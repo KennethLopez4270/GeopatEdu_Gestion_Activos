@@ -21,7 +21,7 @@ public class JwtServiceImpl implements JwtService {
     private final long expirationMs;
 
     public JwtServiceImpl(
-            @Value("${geopatedu.security.jwt.secret:ClaveSecretaInstitucionalGAMLPGeopatEdu2026SeguridadPatrimonial256Bits}") String secret,
+            @Value("${geopatedu.security.jwt.secret}") String secret,
             @Value("${geopatedu.security.jwt.expiration-ms:28800000}") long expirationMs) {
         this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
