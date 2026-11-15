@@ -1,0 +1,507 @@
+package bo.gob.lapaz.geopatedu.integration;
+
+import bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraCreateDTO;
+import bo.gob.lapaz.geopatedu.infraestructura.dto.ValidacionGpsRequestDTO;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.DistritoMunicipal;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.Subalcaldia;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.DistritoMunicipalRepository;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.SieInfraestructuraRepository;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.SubalcaldiaRepository;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoCreateDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudDotacionCreateDTO;
+import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
+import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
+import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
+import bo.gob.lapaz.geopatedu.inventario.util.CodigoPatrimonialGenerator;
+import bo.gob.lapaz.geopatedu.migracion.dto.CodigoAntiguoDTO;
+import bo.gob.lapaz.geopatedu.migracion.dto.ItemHistoricoCreateDTO;
+import bo.gob.lapaz.geopatedu.migracion.dto.LoteHistoricoCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
+import bo.gob.lapaz.geopatedu.seguridad.repository.BitacoraAuditoriaRepository;
+import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionJuradaCreateDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.SolicitudBajaCreateDTO;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import com.lowagie.text.pdf.PdfReader;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+public class FlujoPatrimonialIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private UsuarioRepository usuarioRepository;
+
+    @Autowired
+    private SubalcaldiaRepository subalcaldiaRepository;
+
+    @Autowired
+    private DistritoMunicipalRepository distritoMunicipalRepository;
+
+    @Autowired
+    private SieInfraestructuraRepository sieInfraestructuraRepository;
+
+    @Autowired
+    private UnidadEducativaRepository unidadEducativaRepository;
+
+    @Autowired
+    private AmbienteRepository ambienteRepository;
+
+    @Autowired
+    private CatalogoBienRepository catalogoBienRepository;
+
+    @Autowired
+    private ActivoFijoRepository activoFijoRepository;
+
+    @Autowired
+    private BitacoraAuditoriaRepository bitacoraAuditoriaRepository;
+
+    private static Subalcaldia subalcaldiaBase;
+    private static DistritoMunicipal distritoBase;
+    private static SieInfraestructura infraBase;
+    private static UnidadEducativa ueBase;
+    private static Ambiente ambienteBase;
+    private static CatalogoBien catalogoBase;
+    private static Usuario usuarioAdmin;
+    private static Usuario usuarioDirector;
+    private static boolean dataInitialized = false;
+
+    @BeforeEach
+    void setupBaseData() {
+        if (!dataInitialized) {
+            Subalcaldia sub = new Subalcaldia();
+            sub.setNombreSubalcaldia("Macrodistrito Centro");
+            subalcaldiaBase = subalcaldiaRepository.save(sub);
+
+            DistritoMunicipal dist = new DistritoMunicipal();
+            dist.setNumeroDistrito(1);
+            dist.setSubalcaldia(subalcaldiaBase);
+            distritoBase = distritoMunicipalRepository.save(dist);
+
+            SieInfraestructura infra = new SieInfraestructura();
+            infra.setCodigoSieInfraestructura("SIE-INTEG-001");
+            infra.setNombreEdificio("Unidad Educativa Central");
+            infra.setAreaPoligonoGps("POLYGON((-68.135 -16.495, -68.130 -16.495, -68.130 -16.500, -68.135 -16.500, -68.135 -16.495))");
+            infra.setDistritoMunicipal(distritoBase);
+            infra.setMarcaBaja(false);
+            infra.setFechaCreacion(LocalDateTime.now());
+            infraBase = sieInfraestructuraRepository.save(infra);
+
+            UnidadEducativa ue = new UnidadEducativa();
+            ue.setCodigoSieAcademico("UE-INTEG-807301");
+            ue.setNombreColegio("Colegio Nacional Simón Bolívar");
+            ue.setTurno(1);
+            ue.setNivelEducativo(2);
+            ue.setCantidadEstudiantes(450);
+            ue.setSieInfraestructura(infraBase);
+            ue.setMarcaBaja(false);
+            ue.setFechaCreacion(LocalDateTime.now());
+            ueBase = unidadEducativaRepository.save(ue);
+
+            Ambiente amb = new Ambiente();
+            amb.setNombreAmbiente("Aula 101 - Primaria");
+            amb.setTipoUso(1);
+            amb.setCategoriaEspacio(1);
+            amb.setNivelEscolar(2);
+            amb.setCapacidadAlumnos(35);
+            amb.setSieInfraestructura(infraBase);
+            amb.setUnidadEducativa(ueBase);
+            amb.setMarcaBaja(false);
+            amb.setFechaCreacion(LocalDateTime.now());
+            ambienteBase = ambienteRepository.save(amb);
+
+            CatalogoBien cat = new CatalogoBien();
+            cat.setCodigoClasificador("32100-MUEB");
+            cat.setNombreBien("Pupitre Escolar Bipersonal");
+            cat.setDescripcion("Pupitre bipersonal de madera y estructura de tubo");
+            cat.setCategoria(1);
+            cat.setMarcaBaja(false);
+            cat.setFechaCreacion(LocalDateTime.now());
+            catalogoBase = catalogoBienRepository.save(cat);
+
+            Usuario admin = new Usuario();
+            admin.setCarnetIdentidad("7770001");
+            admin.setNombres("Carlos");
+            admin.setApellidos("Administrador UBM");
+            admin.setRol(1); // UBM Admin
+            admin.setContrasenaHash(passwordEncoder.encode("Password123!"));
+            admin.setMarcaBaja(false);
+            usuarioAdmin = usuarioRepository.save(admin);
+
+            Usuario director = new Usuario();
+            director.setCarnetIdentidad("7770002");
+            director.setNombres("Roberto");
+            director.setApellidos("Director Choque");
+            director.setRol(4); // Director UE
+            director.setUnidadEducativa(ueBase);
+            director.setContrasenaHash(passwordEncoder.encode("Password123!"));
+            director.setMarcaBaja(false);
+            usuarioDirector = usuarioRepository.save(director);
+
+            dataInitialized = true;
+        }
+    }
+
+    @Test
+    @Order(1)
+    @DisplayName("PI-01: Login real con BCrypt, emisión de JWT y verificación en endpoint validar-token")
+    void test01_LoginRealYValidarToken() throws Exception {
+        LoginRequestDTO loginReq = new LoginRequestDTO();
+        loginReq.setCarnetIdentidad("7770001");
+        loginReq.setPassword("Password123!");
+        loginReq.setIpOrigen("127.0.0.1");
+
+        MvcResult loginResult = mockMvc.perform(post("/api/seguridad/usuarios/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isString())
+                .andExpect(jsonPath("$.idUsuario").value(usuarioAdmin.getIdUsuario()))
+                .andExpect(jsonPath("$.rol").value(1))
+                .andReturn();
+
+        JsonNode loginJson = objectMapper.readTree(loginResult.getResponse().getContentAsString());
+        String jwtToken = loginJson.get("token").asText();
+        assertNotNull(jwtToken);
+        assertFalse(jwtToken.isBlank());
+
+        // Validar token emitido mediante el endpoint institucional
+        mockMvc.perform(get("/api/seguridad/usuarios/validar-token")
+                        .param("token", jwtToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valido").value(true))
+                .andExpect(jsonPath("$.carnetIdentidad").value("7770001"))
+                .andExpect(jsonPath("$.rol").value(1));
+    }
+
+    @Test
+    @Order(2)
+    @DisplayName("PI-02: Registro de infraestructura con polígono WKT y validación geocerca (dentro/fuera) por HTTP")
+    void test02_RegistrarInfraestructuraYValidarGeocercaHttp() throws Exception {
+        SieInfraestructuraCreateDTO nuevaInfra = SieInfraestructuraCreateDTO.builder()
+                .codigoSieInfraestructura("SIE-AUTO-999")
+                .nombreEdificio("Predio Escolar Miraflores")
+                .areaPoligonoGps("POLYGON((-68.130 -16.500, -68.125 -16.500, -68.125 -16.505, -68.130 -16.505, -68.130 -16.500))")
+                .idDistrito(distritoBase.getIdDistrito())
+                .usuarioCreacion(usuarioAdmin.getIdUsuario())
+                .build();
+
+        MvcResult regResult = mockMvc.perform(post("/api/infraestructura/edificios")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(nuevaInfra)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.idSieInfraestructura").isNumber())
+                .andExpect(jsonPath("$.codigoSieInfraestructura").value("SIE-AUTO-999"))
+                .andReturn();
+
+        JsonNode infraJson = objectMapper.readTree(regResult.getResponse().getContentAsString());
+        int idInfra = infraJson.get("idSieInfraestructura").asInt();
+
+        // 1. Punto DENTRO de la geocerca (-16.5020, -68.1270)
+        ValidacionGpsRequestDTO dentroReq = ValidacionGpsRequestDTO.builder()
+                .idSieInfraestructura(idInfra)
+                .latitud(-16.5020)
+                .longitud(-68.1270)
+                .build();
+
+        mockMvc.perform(post("/api/infraestructura/edificios/validar-geofencing")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dentroReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dentroDelPerimetro").value(true));
+
+        // 2. Punto FUERA de la geocerca (-16.6000, -68.1270)
+        ValidacionGpsRequestDTO fueraReq = ValidacionGpsRequestDTO.builder()
+                .idSieInfraestructura(idInfra)
+                .latitud(-16.6000)
+                .longitud(-68.1270)
+                .build();
+
+        mockMvc.perform(post("/api/infraestructura/edificios/validar-geofencing")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(fueraReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dentroDelPerimetro").value(false));
+    }
+
+    @Test
+    @Order(3)
+    @DisplayName("PI-03: Alta de activo con generación automática de código de 15 dígitos válido bajo Luhn")
+    void test03_AltaActivoConCodigo15DigitosLuhn() throws Exception {
+        ActivoFijoCreateDTO activoReq = ActivoFijoCreateDTO.builder()
+                .codigoPatrimonial("") // Omitido deliberadamente para forzar generador oficial
+                .origenAdquisicion(601) // Compra GAMLP
+                .estadoFisico(701)      // Bueno
+                .esOperativo(true)
+                .usuarioCustodio(usuarioDirector.getIdUsuario())
+                .estadoLegal(801)       // Activo
+                .idAmbiente(ambienteBase.getIdAmbiente())
+                .idCatalogo(catalogoBase.getIdCatalogo())
+                .usuarioCreacion(usuarioAdmin.getIdUsuario())
+                .build();
+
+        MvcResult result = mockMvc.perform(post("/api/inventario/activos")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(activoReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.codigoPatrimonial").isString())
+                .andReturn();
+
+        JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
+        String codigoGenerado = json.get("codigoPatrimonial").asText();
+
+        assertNotNull(codigoGenerado);
+        assertEquals(15, codigoGenerado.length(), "El código patrimonial generado debe tener exactamente 15 dígitos");
+        assertTrue(CodigoPatrimonialGenerator.esValido15Digitos(codigoGenerado),
+                "El código generado debe ser matemáticamente válido según el algoritmo de Luhn GAMLP");
+
+        // Verificar persistencia real en la BD H2
+        ActivoFijo guardado = activoFijoRepository.findById(json.get("idActivo").asInt()).orElse(null);
+        assertNotNull(guardado);
+        assertEquals(codigoGenerado, guardado.getCodigoPatrimonial());
+    }
+
+    @Test
+    @Order(4)
+    @DisplayName("PI-04: Ciclo de vida de Dotación escolar (Crear por Director -> Derivar UBM -> Dictaminar Aprobado)")
+    void test04_FlujoDotacion_CrearDerivarAprobar() throws Exception {
+        SolicitudDotacionCreateDTO dotReq = SolicitudDotacionCreateDTO.builder()
+                .idUe(ueBase.getIdUe())
+                .usuarioDirector(usuarioDirector.getIdUsuario())
+                .descripcionPedido("Dotación urgente de 40 mesas para primaria")
+                .cantidad(40)
+                .build();
+
+        // 1. Crear
+        MvcResult postRes = mockMvc.perform(post("/api/inventario/dotaciones")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dotReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.idSolicitudDotacion").isNumber())
+                .andExpect(jsonPath("$.estadoFlujo").value(1)) // 1 = Solicitado
+                .andReturn();
+
+        int idDotacion = objectMapper.readTree(postRes.getResponse().getContentAsString())
+                .get("idSolicitudDotacion").asInt();
+
+        // 2. Derivar a UBM por Dirección de Educación (rol 3)
+        mockMvc.perform(patch("/api/inventario/dotaciones/" + idDotacion + "/derivar-ubm")
+                        .param("usuarioDirEducacion", "3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estadoFlujo").value(2)); // 2 = Derivado a UBM
+
+        // 3. Dictaminar por Administrador UBM (aprobado = true)
+        mockMvc.perform(patch("/api/inventario/dotaciones/" + idDotacion + "/dictaminar")
+                        .param("usuarioUbm", usuarioAdmin.getIdUsuario().toString())
+                        .param("aprobado", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estadoFlujo").value(3)); // 3 = Aprobado
+    }
+
+    @Test
+    @Order(5)
+    @DisplayName("PI-05: Migración histórica con descarte de código antiguo duplicado contrastado contra BD")
+    void test05_MigracionHistorica_CodigoDuplicadoDescartadoContraBd() throws Exception {
+        // Lote 1: Registra código inicial "GAMLP-SISPAM-9901"
+        CodigoAntiguoDTO codInicial = CodigoAntiguoDTO.builder()
+                .tipoCodigo(901)
+                .valorCodigo("GAMLP-SISPAM-9901")
+                .build();
+
+        ItemHistoricoCreateDTO item1 = ItemHistoricoCreateDTO.builder()
+                .descripcionOriginal("Escritorio de Madera Cedro")
+                .codigosAntiguos(List.of(codInicial))
+                .build();
+
+        LoteHistoricoCreateDTO lote1 = LoteHistoricoCreateDTO.builder()
+                .usuarioRegistro(usuarioAdmin.getIdUsuario())
+                .macrodistrito("Centro")
+                .codigoSie("80730001")
+                .centroEducativo("Colegio Simón Bolívar")
+                .turno("Mañana")
+                .nombreDirector("Roberto Choque")
+                .ciDirector("7770002")
+                .fechaDocumentoOriginal(LocalDateTime.now())
+                .activos(List.of(item1))
+                .build();
+
+        mockMvc.perform(post("/api/migracion/historico/lotes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(lote1)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.totalInsertados").value(1))
+                .andExpect(jsonPath("$.totalDescartadosPorAnomalia").value(0));
+
+        // Lote 2: Envía 2 ítems: uno nuevo y uno que repite el código "GAMLP-SISPAM-9901"
+        CodigoAntiguoDTO codNuevo = CodigoAntiguoDTO.builder()
+                .tipoCodigo(901)
+                .valorCodigo("GAMLP-SISPAM-9902")
+                .build();
+        ItemHistoricoCreateDTO itemNuevo = ItemHistoricoCreateDTO.builder()
+                .descripcionOriginal("Estante Metálico 5 Divisiones")
+                .codigosAntiguos(List.of(codNuevo))
+                .build();
+
+        ItemHistoricoCreateDTO itemDuplicado = ItemHistoricoCreateDTO.builder()
+                .descripcionOriginal("Mueble Replicado con Código Existente")
+                .codigosAntiguos(List.of(codInicial)) // Repite código del Lote 1
+                .build();
+
+        LoteHistoricoCreateDTO lote2 = LoteHistoricoCreateDTO.builder()
+                .usuarioRegistro(usuarioAdmin.getIdUsuario())
+                .macrodistrito("Centro")
+                .codigoSie("80730001")
+                .centroEducativo("Colegio Simón Bolívar")
+                .turno("Mañana")
+                .nombreDirector("Roberto Choque")
+                .ciDirector("7770002")
+                .fechaDocumentoOriginal(LocalDateTime.now())
+                .activos(List.of(itemNuevo, itemDuplicado))
+                .build();
+
+        // El servicio debe contrastar contra la tabla codigos_antiguos_activo de la BD H2 y descartar el duplicado
+        mockMvc.perform(post("/api/migracion/historico/lotes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(lote2)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.totalRecibidos").value(2))
+                .andExpect(jsonPath("$.totalInsertados").value(1))
+                .andExpect(jsonPath("$.totalDescartadosPorAnomalia").value(1));
+    }
+
+    @Test
+    @Order(6)
+    @DisplayName("PI-06: Solicitud de baja congela estado legal del activo y genera registro inmutable en Bitácora")
+    void test06_SolicitudBaja_CongelaActivoYRegistraBitacora() throws Exception {
+        // Crear un activo activo en BD
+        ActivoFijo activo = new ActivoFijo();
+        activo.setCodigoPatrimonial("100000000000059");
+        activo.setOrigenAdquisicion(601);
+        activo.setEstadoFisico(701);
+        activo.setEsOperativo(true);
+        activo.setUsuarioCustodio(usuarioDirector.getIdUsuario());
+        activo.setEstadoLegal(1); // 1 = Activo
+        activo.setAmbiente(ambienteBase);
+        activo.setCatalogoBien(catalogoBase);
+        activo.setMarcaBaja(false);
+        activo.setFechaCreacion(LocalDateTime.now());
+        activo = activoFijoRepository.save(activo);
+
+        long bitacoraPre = bitacoraAuditoriaRepository.count();
+
+        SolicitudBajaCreateDTO bajaReq = SolicitudBajaCreateDTO.builder()
+                .idActivo(activo.getIdActivo())
+                .usuarioEmisor(usuarioDirector.getIdUsuario())
+                .esDirectorCustodio(true)
+                .coordenadasGps("-16.4980,-68.1320")
+                .observaciones("Rotura irreparable de estructura metálica por siniestro")
+                .archivoFotografia("FOTOGRAFIA_RESPALDO_BINARIO".getBytes(StandardCharsets.UTF_8))
+                .build();
+
+        mockMvc.perform(post("/api/trazabilidad/movimientos/solicitud-baja")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(bajaReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.idMovimiento").isNumber())
+                .andExpect(jsonPath("$.tipoMovimiento").value(6)); // 6 = Solicitud de baja
+
+        // Verificar congelamiento en la entidad ActivoFijo
+        ActivoFijo activoActualizado = activoFijoRepository.findById(activo.getIdActivo()).orElseThrow();
+        assertEquals(3, activoActualizado.getEstadoLegal(), "El activo debe transicionar a estadoLegal=3 (Congelado por trámite de baja)");
+        assertFalse(activoActualizado.getEsOperativo(), "El activo debe marcarse como inoperativo");
+
+        // Verificar registro de auditoría en Bitácora
+        long bitacoraPost = bitacoraAuditoriaRepository.count();
+        assertTrue(bitacoraPost > bitacoraPre, "Debe haberse persistido un evento de auditoría en la tabla bitacora_auditoria");
+    }
+
+    @Test
+    @Order(7)
+    @DisplayName("PI-07: Emisión de Declaración Jurada, generación de PDF y extracción de UUID verificando impresión en documento")
+    void test07_EmisionDeclaracionJurada_UuidImpresoEnPdf() throws Exception {
+        DeclaracionJuradaCreateDTO ddjjReq = DeclaracionJuradaCreateDTO.builder()
+                .idSieInfraestructura(infraBase.getIdSieInfraestructura())
+                .usuarioDirector(usuarioDirector.getIdUsuario())
+                .tipoActa(1001) // Acta oficial
+                .build();
+
+        MvcResult emitResult = mockMvc.perform(post("/api/trazabilidad/declaraciones-juradas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(ddjjReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.idDeclaracion").isNumber())
+                .andExpect(jsonPath("$.codigoVerificacionUuid").isString())
+                .andReturn();
+
+        JsonNode ddjjJson = objectMapper.readTree(emitResult.getResponse().getContentAsString());
+        int idDeclaracion = ddjjJson.get("idDeclaracion").asInt();
+        String uuidEsperado = ddjjJson.get("codigoVerificacionUuid").asText();
+        assertNotNull(uuidEsperado);
+        assertFalse(uuidEsperado.isBlank());
+
+        // Descargar PDF original mediante GET
+        MvcResult pdfResult = mockMvc.perform(get("/api/trazabilidad/declaraciones-juradas/" + idDeclaracion + "/pdf-original"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        byte[] pdfBytes = pdfResult.getResponse().getContentAsByteArray();
+        assertNotNull(pdfBytes);
+        assertTrue(pdfBytes.length > 500, "El binario descargado debe ser un archivo PDF válido");
+
+        // Verificar cabecera estándar PDF
+        String header = new String(pdfBytes, 0, 4, StandardCharsets.US_ASCII);
+        assertEquals("%PDF", header, "El archivo debe iniciar con la firma binaria %PDF");
+
+        // Extraer contenido con PdfReader y verificar presencia física del UUID
+        PdfReader reader = new PdfReader(pdfBytes);
+        assertTrue(reader.getNumberOfPages() >= 1, "El PDF generado debe contener al menos 1 página");
+
+        byte[] pageContentBytes = reader.getPageContent(1);
+        String pageContentText = new String(pageContentBytes, StandardCharsets.ISO_8859_1);
+
+        assertTrue(pageContentText.contains(uuidEsperado),
+                "El código UUID generado ('" + uuidEsperado + "') debe estar físicamente impreso en el contenido del documento PDF");
+        reader.close();
+    }
+}
