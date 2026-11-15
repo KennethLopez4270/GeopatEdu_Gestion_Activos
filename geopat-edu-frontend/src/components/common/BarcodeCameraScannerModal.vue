@@ -50,30 +50,28 @@
           </select>
         </div>
 
-        <!-- Contenedor del Visor de Escáner -->
-        <div class="relative w-full aspect-video bg-slate-950 rounded-2xl overflow-hidden border border-slate-200 shadow-inner flex items-center justify-center">
+        <!-- Contenedor del Visor de Escáner Óptico -->
+        <div class="relative w-full aspect-video bg-slate-900 rounded-2xl overflow-hidden border border-slate-200 shadow-inner flex items-center justify-center">
           <!-- Div contenedor montado por Quagga -->
           <div id="quagga-reader" ref="scannerContainerRef" class="w-full h-full"></div>
 
-          <!-- Capa de Superposición con Visor Rectangular Horizontal 1D y Línea Láser Roja -->
+          <!-- Capa de Superposición con Recuadro de Esquinas Marcadas -->
           <div
             v-if="estadoCamara === 'activo'"
             class="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-4 z-20"
           >
-            <!-- Marco Rectangular 1D -->
-            <div class="relative w-[85%] max-w-[340px] h-[90px] border-2 border-sky-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(15,23,42,0.6)] flex items-center justify-center overflow-hidden">
-              <span class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white"></span>
-              <span class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white"></span>
-              <span class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white"></span>
-              <span class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white"></span>
-
-              <!-- Línea Láser Roja Animada Horizontal -->
-              <div class="laser-line"></div>
+            <!-- Recuadro Centrado con Esquinas Marcadas -->
+            <div class="relative w-[75%] max-w-[280px] aspect-[4/3] max-h-[200px] border border-sky-400/30 rounded-2xl flex items-center justify-center bg-sky-500/5">
+              <!-- 4 Esquinas Marcadas en Azul Cielo Institucional -->
+              <span class="absolute -top-[2px] -left-[2px] w-7 h-7 border-t-4 border-l-4 border-sky-500 rounded-tl-xl shadow-sm"></span>
+              <span class="absolute -top-[2px] -right-[2px] w-7 h-7 border-t-4 border-r-4 border-sky-500 rounded-tr-xl shadow-sm"></span>
+              <span class="absolute -bottom-[2px] -left-[2px] w-7 h-7 border-b-4 border-l-4 border-sky-500 rounded-bl-xl shadow-sm"></span>
+              <span class="absolute -bottom-[2px] -right-[2px] w-7 h-7 border-b-4 border-r-4 border-sky-500 rounded-br-xl shadow-sm"></span>
             </div>
 
             <!-- Indicador de Enfoque -->
-            <div class="mt-4 px-3 py-1 rounded-full bg-slate-900/80 backdrop-blur-sm border border-slate-700/80 text-[11px] font-medium text-white text-center shadow">
-              Enfoque las barras lineales Code 128 (Lectura instantánea)
+            <div class="mt-3 px-3.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-sm border border-slate-700 text-[11px] font-medium text-slate-100 text-center shadow">
+              Ubique el código dentro de las esquinas
             </div>
           </div>
 
@@ -323,21 +321,26 @@ async function listarCamaras() {
 async function iniciarScanner() {
   estadoCamara.value = 'cargando'
   mensajeErrorCamara.value = ''
+  yaEscaneado.value = false
   detenerScanner()
 
   await nextTick()
+  if (scannerContainerRef.value) {
+    scannerContainerRef.value.innerHTML = ''
+  }
+
   await listarCamaras()
   await inicializarNativeDetector()
 
   const constraints = {
-    width: { min: 640, ideal: 1280 },
-    height: { min: 480, ideal: 720 }
+    width: { ideal: 1280 },
+    height: { ideal: 720 }
   }
 
   if (idDispositivoSeleccionado.value) {
-    constraints.deviceId = { exact: idDispositivoSeleccionado.value }
+    constraints.deviceId = { ideal: idDispositivoSeleccionado.value }
   } else {
-    constraints.facingMode = 'environment'
+    constraints.facingMode = { ideal: 'environment' }
   }
 
   const quaggaConfig = {
@@ -347,17 +350,17 @@ async function iniciarScanner() {
       target: scannerContainerRef.value || '#quagga-reader',
       constraints: constraints,
       area: {
-        top: '15%',
+        top: '10%',
         right: '10%',
         left: '10%',
-        bottom: '15%'
+        bottom: '10%'
       }
     },
     locator: {
       patchSize: 'medium',
       halfSample: true
     },
-    numOfWorkers: 2,
+    numOfWorkers: 0,
     frequency: 20, // 20 cuadros por segundo
     decoder: {
       readers: ['code_128_reader', 'code_39_reader', 'ean_reader']
@@ -386,10 +389,15 @@ async function iniciarScanner() {
       // Registrar callback de detección de Quagga
       Quagga.onDetected(handleQuaggaDetected)
 
-      // Activar además el motor nativo de BarcodeDetector si existe
+      // Activar además el motor nativo de BarcodeDetector si existe y asegurar reproducción del video
       nextTick(() => {
         const videoEl = scannerContainerRef.value?.querySelector('video')
         if (videoEl) {
+          videoEl.setAttribute('autoplay', 'true')
+          videoEl.setAttribute('muted', 'true')
+          videoEl.setAttribute('playsinline', 'true')
+          videoEl.muted = true
+          videoEl.play().catch(() => {})
           iniciarLoopNativo(videoEl)
         }
       })
@@ -437,14 +445,14 @@ function onBarcodeScanned(codigoDetectado) {
   // 2. Detener sensores de inmediato
   detenerScanner()
 
-  // 3. Emitir el cierre del modal PRIMERO para asegurar que se salga
-  emit('close')
-  emit('cerrar')
-
-  // 4. Emitir el código al componente padre
+  // 3. Emitir el código al componente padre PRIMERO para que capture los datos
   emit('scan', limpio)
   emit('detected', limpio)
   emit('detectado', limpio)
+
+  // 4. Emitir el cierre del modal para salir de inmediato
+  emit('close')
+  emit('cerrar')
 }
 
 // Entrada manual instantánea al completar 15 dígitos
@@ -536,6 +544,10 @@ function detenerScanner() {
   } catch (e) {
     // ignorar
   }
+
+  if (scannerContainerRef.value) {
+    scannerContainerRef.value.innerHTML = ''
+  }
 }
 
 // Cierre garantizado e incondicional (nunca queda atrapado)
@@ -571,24 +583,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.laser-line {
-  position: absolute;
-  width: 100%;
-  height: 2px;
-  background-color: #ef4444;
-  box-shadow: 0 0 8px #ef4444, 0 0 16px #f87171;
-  animation: scanLaser 1.8s ease-in-out infinite alternate;
-}
-
-@keyframes scanLaser {
-  0% {
-    top: 5%;
-  }
-  100% {
-    top: 90%;
-  }
-}
-
 :deep(#quagga-reader) {
   position: relative;
   width: 100%;

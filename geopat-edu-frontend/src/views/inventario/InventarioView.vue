@@ -1472,9 +1472,11 @@
     <!-- Modal Escáner de Código de Barras con Cámara Móvil -->
     <BarcodeCameraScannerModal
       v-if="mostrarEscanerModal"
-      @scan="manejarCodigoEscaneado"
-      @close="mostrarEscanerModal = false"
       @cerrar="mostrarEscanerModal = false"
+      @close="mostrarEscanerModal = false"
+      @detectado="manejarCodigoEscaneado"
+      @detected="manejarCodigoEscaneado"
+      @scan="manejarCodigoEscaneado"
     />
   </div>
 </template>
@@ -1582,36 +1584,20 @@ const activoSeleccionado = ref(null)
 const guardandoGestion = ref(false)
 const guardandoCatalogo = ref(false)
 
-async function manejarCodigoEscaneado(codigo) {
+function manejarCodigoEscaneado(codigo) {
   mostrarEscanerModal.value = false
   if (!codigo) return
-  const limpio = String(codigo).trim()
-  filtroBusqueda.value = limpio
+  const limpio = String(codigo).trim().toUpperCase()
 
-  // 1. Buscar el activo en la lista cargada en memoria
+  // 1. Buscar el activo en la lista cargada en memoria con concordancia flexible (igual que en Bajas)
   let encontrado = activos.value.find(a =>
     a.codigoPatrimonial === limpio ||
-    (a.codigoPatrimonial && a.codigoPatrimonial.toUpperCase() === limpio.toUpperCase()) ||
-    (a.codigoPatrimonial && a.codigoPatrimonial.includes(limpio)) ||
-    (a.codigoSecundario && a.codigoSecundario.includes(limpio)) ||
-    (a.codigoAnterior && a.codigoAnterior.includes(limpio))
+    (a.codigoPatrimonial && String(a.codigoPatrimonial).toUpperCase() === limpio) ||
+    (a.codigoPatrimonial && String(a.codigoPatrimonial).toUpperCase().endsWith(limpio)) ||
+    (a.codigoPatrimonial && limpio.includes(String(a.codigoPatrimonial).toUpperCase())) ||
+    (a.codigoSecundario && String(a.codigoSecundario).toUpperCase().includes(limpio)) ||
+    (a.codigoAnterior && String(a.codigoAnterior).toUpperCase().includes(limpio))
   )
-
-  // 2. Si no se encuentra en la lista local, consultar directamente al endpoint del backend
-  if (!encontrado) {
-    try {
-      const activoApi = await inventarioService.consultarPublicoPorCodigo(limpio)
-      if (activoApi && (activoApi.codigoPatrimonial || activoApi.idActivo)) {
-        encontrado = activoApi
-        // Si no figuraba en la lista local, agregarlo al inicio para visualización inmediata
-        if (!activos.value.some(a => a.idActivo === activoApi.idActivo)) {
-          activos.value.unshift(activoApi)
-        }
-      }
-    } catch (errApi) {
-      console.warn('Activo no localizado en consulta directa por código:', errApi)
-    }
-  }
 
   if (encontrado) {
     // Si algún filtro activo oculta el bien encontrado, limpiamos los filtros que entren en conflicto
@@ -1624,16 +1610,32 @@ async function manejarCodigoEscaneado(codigo) {
     filtroRegimen.value = null
     filtroEstadoPatrimonial.value = null
 
-    await notifyExito(
-      `Activo localizado: ${encontrado.codigoPatrimonial} - ${encontrado.nombreBien || 'Buscado'}`,
-      'Activo Localizado'
-    )
-    verFichaTecnica(encontrado)
+    filtroBusqueda.value = encontrado.codigoPatrimonial
+    activoSeleccionado.value = encontrado
   } else {
-    await notifyAdvertencia(
-      `El código patrimonial "${limpio}" no se encuentra registrado en el Padrón de Activos.`,
-      'Activo No Encontrado'
-    )
+    // 2. Si no se encuentra en memoria local, consultar directamente al endpoint del backend
+    inventarioService.consultarPublicoPorCodigo(limpio).then(activoApi => {
+      if (activoApi && (activoApi.codigoPatrimonial || activoApi.idActivo)) {
+        if (!activos.value.some(a => a.idActivo === activoApi.idActivo)) {
+          activos.value.unshift(activoApi)
+        }
+        filtroEdificio.value = null
+        filtroUe.value = null
+        filtroAmbiente.value = null
+        filtroCategoria.value = null
+        filtroEstadoFisico.value = null
+        filtroOperatividad.value = null
+        filtroRegimen.value = null
+        filtroEstadoPatrimonial.value = null
+
+        filtroBusqueda.value = activoApi.codigoPatrimonial
+        activoSeleccionado.value = activoApi
+      } else {
+        notifyAdvertencia(`El código patrimonial "${codigo}" no se encuentra registrado en el Padrón de Activos.`, 'Activo No Encontrado')
+      }
+    }).catch(() => {
+      notifyAdvertencia(`El código patrimonial "${codigo}" no se encuentra registrado en el Padrón de Activos.`, 'Activo No Encontrado')
+    })
   }
 }
 
