@@ -1474,9 +1474,8 @@
       v-if="mostrarEscanerModal"
       @cerrar="mostrarEscanerModal = false"
       @close="mostrarEscanerModal = false"
-      @detectado="manejarCodigoEscaneado"
-      @detected="manejarCodigoEscaneado"
       @scan="manejarCodigoEscaneado"
+      @detectado="manejarCodigoEscaneado"
     />
   </div>
 </template>
@@ -1587,12 +1586,15 @@ const guardandoCatalogo = ref(false)
 function manejarCodigoEscaneado(codigo) {
   mostrarEscanerModal.value = false
   if (!codigo) return
-  const limpio = String(codigo).trim().toUpperCase()
+  const limpio = String(codigo).trim()
 
-  // 1. Cargar de inmediato el código en el input de búsqueda del padrón
+  // 1. Asignar directamente el código al buscador principal del padrón
   filtroBusqueda.value = limpio
 
-  // 2. Limpiar filtros que puedan entrar en conflicto y ocultar el resultado
+  // 2. Asegurar que estamos en la pestaña del padrón
+  pestanaActiva.value = 'padron'
+
+  // 3. Limpiar filtros excluyentes para que el activo aparezca de inmediato en la tabla
   filtroEdificio.value = null
   filtroUe.value = null
   filtroAmbiente.value = null
@@ -1601,36 +1603,6 @@ function manejarCodigoEscaneado(codigo) {
   filtroOperatividad.value = null
   filtroRegimen.value = null
   filtroEstadoPatrimonial.value = null
-
-  // 3. Buscar concordancia en la lista cargada en memoria
-  const encontrado = activos.value.find(a =>
-    a && (
-      a.codigoPatrimonial === limpio ||
-      (a.codigoPatrimonial && String(a.codigoPatrimonial).toUpperCase() === limpio) ||
-      (a.codigoPatrimonial && String(a.codigoPatrimonial).toUpperCase().endsWith(limpio)) ||
-      (a.codigoPatrimonial && limpio.includes(String(a.codigoPatrimonial).toUpperCase())) ||
-      (a.codigoSecundario && String(a.codigoSecundario).toUpperCase().includes(limpio)) ||
-      (a.codigoAnterior && String(a.codigoAnterior).toUpperCase().includes(limpio))
-    )
-  )
-
-  if (encontrado) {
-    filtroBusqueda.value = encontrado.codigoPatrimonial
-    activoSeleccionado.value = encontrado
-  } else {
-    // 4. Si no se encuentra en memoria local, consultar en segundo plano al backend sin interrumpir la vista
-    inventarioService.consultarPublicoPorCodigo(limpio).then(activoApi => {
-      if (activoApi && (activoApi.codigoPatrimonial || activoApi.idActivo)) {
-        if (!activos.value.some(a => a.idActivo === activoApi.idActivo)) {
-          activos.value.unshift(activoApi)
-        }
-        filtroBusqueda.value = activoApi.codigoPatrimonial
-        activoSeleccionado.value = activoApi
-      }
-    }).catch(() => {
-      // Si no existe, no mostramos modal bloqueante: la tabla muestra naturalmente "No se encontraron activos"
-    })
-  }
 }
 
 // Trazabilidad

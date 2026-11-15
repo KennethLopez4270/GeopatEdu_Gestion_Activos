@@ -450,18 +450,11 @@ function onBarcodeScanned(codigoDetectado) {
   // 3. Emitir el código y el evento de cierre al componente padre
   emit('scan', limpio)
   emit('detectado', limpio)
-  emit('detected', limpio)
   emit('close')
   emit('cerrar')
 
-  // 4. Detener sensores en segundo plano para no bloquear el cierre inmediato
-  setTimeout(() => {
-    try {
-      detenerScanner()
-    } catch (e) {
-      console.warn('Aviso deteniendo escáner tras detección:', e)
-    }
-  }, 40)
+  // 4. Detener sensores de cámara de forma limpia
+  detenerScanner()
 }
 
 // Entrada manual instantánea al completar 15 dígitos
@@ -555,10 +548,6 @@ function detenerScanner() {
   } catch (e) {
     // ignorar
   }
-
-  if (scannerContainerRef.value) {
-    scannerContainerRef.value.innerHTML = ''
-  }
 }
 
 // Cierre garantizado e incondicional (nunca queda atrapado)
@@ -566,13 +555,7 @@ function cerrar() {
   modalVisible.value = false
   emit('close')
   emit('cerrar')
-  setTimeout(() => {
-    try {
-      detenerScanner()
-    } catch (e) {
-      console.warn('Aviso al cerrar escáner:', e)
-    }
-  }, 40)
+  detenerScanner()
 }
 
 // Atajo global con tecla Escape
