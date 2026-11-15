@@ -28,7 +28,7 @@ const baseSwal = Swal.mixin({
 export function notifyExito(mensaje, titulo = 'Operación exitosa') {
   return baseSwal.fire({
     icon: 'success',
-    title,
+    title: titulo,
     text: String(mensaje || ''),
     confirmButtonColor: '#16a34a', // Verde Tailwind (emerald-600 / green-600)
     confirmButtonText: 'Aceptar'
@@ -44,7 +44,7 @@ export function notifyExito(mensaje, titulo = 'Operación exitosa') {
 export function notifyError(mensaje, titulo = 'Ocurrió un error') {
   return baseSwal.fire({
     icon: 'error',
-    title,
+    title: titulo,
     text: String(mensaje || 'Ha ocurrido un error inesperado. Por favor, reintente.'),
     confirmButtonColor: '#dc2626', // Rojo Tailwind (red-600)
     confirmButtonText: 'Entendido'
@@ -60,7 +60,7 @@ export function notifyError(mensaje, titulo = 'Ocurrió un error') {
 export function notifyAdvertencia(mensaje, titulo = 'Atención') {
   return baseSwal.fire({
     icon: 'warning',
-    title,
+    title: titulo,
     text: String(mensaje || ''),
     confirmButtonColor: '#d97706', // Ámbar Tailwind (amber-600)
     confirmButtonText: 'Entendido'
@@ -76,7 +76,7 @@ export function notifyAdvertencia(mensaje, titulo = 'Atención') {
 export function notifyInfo(mensaje, titulo = 'Información') {
   return baseSwal.fire({
     icon: 'info',
-    title,
+    title: titulo,
     text: String(mensaje || ''),
     confirmButtonColor: '#2563eb', // Azul Tailwind (blue-600)
     confirmButtonText: 'Aceptar'
@@ -101,7 +101,7 @@ export async function confirmar({
   peligro = false
 }) {
   const result = await baseSwal.fire({
-    title,
+    title: titulo,
     text: String(mensaje || ''),
     icon: peligro ? 'warning' : 'question',
     showCancelButton: true,
