@@ -114,17 +114,16 @@
             <div class="flex items-center justify-between">
               <label class="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                 <Keyboard class="w-3.5 h-3.5 text-sky-600" />
-                <span>Ingreso Numérico Manual (15 Dígitos)</span>
+                <span>Ingreso Manual de Código</span>
               </label>
-              <span class="text-[10px] font-mono text-slate-400">{{ codigoManual.length }} / 15</span>
+              <span class="text-[10px] font-mono text-slate-400">{{ codigoManual.length }} caracteres</span>
             </div>
 
             <div class="flex items-center gap-2">
               <input
                 ref="inputManualRef"
                 type="text"
-                inputmode="numeric"
-                maxlength="15"
+                maxlength="50"
                 v-model="codigoManual"
                 @input="alEscribirManual"
                 placeholder="Ej. 100000000000017..."
@@ -210,8 +209,7 @@ let nativeBarcodeDetector = null
 let nativeScanInterval = null
 
 const codigoManualValido = computed(() => {
-  const digits = codigoManual.value.replace(/\D/g, '')
-  return digits.length >= 4 // Permite 15 dígitos o secuencias directas
+  return codigoManual.value.trim().length >= 1
 })
 
 // Reproductor de Audio Beep instantáneo (<0.2s) con Web Audio API pura
@@ -321,6 +319,7 @@ async function listarCamaras() {
 async function iniciarScanner() {
   estadoCamara.value = 'cargando'
   mensajeErrorCamara.value = ''
+  codigoManual.value = ''
   yaEscaneado.value = false
   detenerScanner()
 
@@ -447,7 +446,6 @@ function onBarcodeScanned(codigoDetectado) {
 
   // 3. Emitir el código al componente padre PRIMERO para que capture los datos
   emit('scan', limpio)
-  emit('detected', limpio)
   emit('detectado', limpio)
 
   // 4. Emitir el cierre del modal para salir de inmediato
@@ -464,8 +462,10 @@ function alEscribirManual() {
 }
 
 function confirmarCodigoManual() {
-  if (!codigoManualValido.value) return
-  onBarcodeScanned(codigoManual.value.trim())
+  const code = codigoManual.value.trim()
+  if (!code) return
+  yaEscaneado.value = false // Permitir confirmación manual incondicional
+  onBarcodeScanned(code)
 }
 
 // Procesar foto capturada con la cámara o subida de archivo
