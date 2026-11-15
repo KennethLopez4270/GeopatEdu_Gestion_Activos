@@ -1,44 +1,44 @@
 <template>
   <div
-    class="gp-modal-backdrop fixed inset-0 z-[9999] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+    class="gp-modal-backdrop fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
     @click.self="cerrar"
   >
     <div
-      class="gp-modal relative w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl text-white overflow-hidden shadow-2xl my-auto"
+      class="gp-modal relative w-full max-w-lg bg-white border border-slate-200 rounded-2xl text-slate-800 overflow-hidden shadow-2xl my-auto"
       role="dialog"
       aria-modal="true"
     >
-      <!-- Encabezado del Escáner -->
-      <div class="gp-modal-header border-b border-slate-800 bg-slate-950 px-4 py-3 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <div class="p-1.5 rounded-lg bg-sky-500/10 text-sky-400 border border-sky-500/20">
+      <!-- Encabezado del Escáner (Estilo Claro Institucional) -->
+      <div class="gp-modal-header border-b border-slate-100 bg-slate-50/80 px-5 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="p-2 rounded-xl bg-sky-50 text-sky-600 border border-sky-100 shadow-sm">
             <Scan class="w-4 h-4" />
           </div>
           <div>
-            <h3 class="text-sm font-bold text-white">Escáner de Código de Barras Lineal</h3>
-            <p class="text-[11px] text-slate-400">Code 128 &bull; 15 Dígitos Numéricos Puros UBM</p>
+            <h3 class="text-sm font-bold text-slate-900">Escáner de Código de Barras Lineal</h3>
+            <p class="text-[11px] text-slate-500">Code 128 &bull; 15 Dígitos Numéricos Puros UBM</p>
           </div>
         </div>
         <button
           type="button"
           @click="cerrar"
-          class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+          class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
           title="Cerrar modal (Esc)"
         >
           <X class="w-5 h-5" />
         </button>
       </div>
 
-      <!-- Cuerpo del Modal: Visor Quagga2 + BarcodeDetector -->
-      <div class="p-4 space-y-4 bg-slate-950">
+      <!-- Cuerpo del Modal: Visor Óptico + Controles -->
+      <div class="p-5 space-y-4 bg-white">
         <!-- Selector de Cámara si existen múltiples dispositivos -->
         <div v-if="dispositivosCamara.length > 1" class="flex items-center gap-2 text-xs">
-          <Video class="w-4 h-4 text-sky-400 shrink-0" />
-          <span class="text-slate-400 text-[11px] shrink-0">Cámara:</span>
+          <Video class="w-4 h-4 text-sky-600 shrink-0" />
+          <span class="text-slate-500 text-[11px] shrink-0 font-medium">Cámara:</span>
           <select
             v-model="idDispositivoSeleccionado"
             @change="cambiarCamara"
-            class="w-full bg-slate-900 border border-slate-700 rounded-lg py-1 px-2 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
+            class="w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs text-slate-700 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all"
           >
             <option
               v-for="(dev, idx) in dispositivosCamara"
@@ -51,7 +51,7 @@
         </div>
 
         <!-- Contenedor del Visor de Escáner -->
-        <div class="relative w-full aspect-video bg-black rounded-2xl overflow-hidden border border-slate-800 flex items-center justify-center">
+        <div class="relative w-full aspect-video bg-slate-950 rounded-2xl overflow-hidden border border-slate-200 shadow-inner flex items-center justify-center">
           <!-- Div contenedor montado por Quagga -->
           <div id="quagga-reader" ref="scannerContainerRef" class="w-full h-full"></div>
 
@@ -61,7 +61,7 @@
             class="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-4 z-20"
           >
             <!-- Marco Rectangular 1D -->
-            <div class="relative w-[85%] max-w-[340px] h-[90px] border-2 border-sky-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(0,0,0,0.55)] flex items-center justify-center overflow-hidden">
+            <div class="relative w-[85%] max-w-[340px] h-[90px] border-2 border-sky-400/90 rounded-xl shadow-[0_0_0_9999px_rgba(15,23,42,0.6)] flex items-center justify-center overflow-hidden">
               <span class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white"></span>
               <span class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white"></span>
               <span class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white"></span>
@@ -72,7 +72,7 @@
             </div>
 
             <!-- Indicador de Enfoque -->
-            <div class="mt-4 px-3 py-1 rounded-full bg-slate-900/90 border border-slate-700/80 text-[11px] font-medium text-slate-200 text-center shadow">
+            <div class="mt-4 px-3 py-1 rounded-full bg-slate-900/80 backdrop-blur-sm border border-slate-700/80 text-[11px] font-medium text-white text-center shadow">
               Enfoque las barras lineales Code 128 (Lectura instantánea)
             </div>
           </div>
@@ -80,7 +80,7 @@
           <!-- Estado de Carga -->
           <div
             v-if="estadoCamara === 'cargando'"
-            class="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center text-slate-300 p-4 text-center z-30"
+            class="absolute inset-0 bg-slate-900/85 backdrop-blur-sm flex flex-col items-center justify-center text-white p-4 text-center z-30"
           >
             <RefreshCw class="w-8 h-8 text-sky-400 animate-spin mb-2" />
             <p class="text-xs font-semibold">Iniciando sensor óptico de cámara...</p>
@@ -89,18 +89,18 @@
           <!-- Estado de Error de Cámara -->
           <div
             v-else-if="estadoCamara === 'error'"
-            class="absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center text-slate-300 p-6 text-center space-y-2 z-30"
+            class="absolute inset-0 bg-slate-900/90 backdrop-blur-sm flex flex-col items-center justify-center text-slate-200 p-6 text-center space-y-2 z-30"
           >
             <AlertCircle class="w-8 h-8 text-amber-400 mb-1" />
             <p class="text-xs font-bold text-white">Sensor de cámara no disponible</p>
-            <p class="text-[11px] text-slate-400 max-w-xs leading-relaxed">
+            <p class="text-[11px] text-slate-300 max-w-xs leading-relaxed">
               {{ mensajeErrorCamara || 'Habilite los permisos de cámara en su navegador o utilice el teclado numérico alternativo.' }}
             </p>
             <div class="flex items-center gap-2 mt-2">
               <button
                 type="button"
                 @click="iniciarScanner"
-                class="gp-btn gp-btn-secondary !text-xs !py-1"
+                class="gp-btn gp-btn-secondary !text-xs !py-1.5"
               >
                 <RefreshCw class="w-3.5 h-3.5" />
                 <span>Reintentar</span>
@@ -109,13 +109,13 @@
           </div>
         </div>
 
-        <!-- Opciones Alternativas de Captura: Teclado Numérico y Fotografía -->
+        <!-- Entrada Numérica Directa (15 Dígitos) y Foto (Sin Botones de Prueba) -->
         <div class="space-y-3 pt-1">
           <!-- Entrada Numérica Directa (15 Dígitos) -->
-          <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
             <div class="flex items-center justify-between">
-              <label class="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                <Keyboard class="w-3.5 h-3.5 text-sky-400" />
+              <label class="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <Keyboard class="w-3.5 h-3.5 text-sky-600" />
                 <span>Ingreso Numérico Manual (15 Dígitos)</span>
               </label>
               <span class="text-[10px] font-mono text-slate-400">{{ codigoManual.length }} / 15</span>
@@ -130,7 +130,7 @@
                 v-model="codigoManual"
                 @input="alEscribirManual"
                 placeholder="Ej. 100000000000017..."
-                class="gp-input !py-2 !text-xs font-mono tracking-wider flex-1 !bg-slate-950 !border-slate-700 !text-white focus:!border-sky-500"
+                class="gp-input !py-2 !text-xs font-mono tracking-wider flex-1 !bg-white !border-slate-300 !text-slate-900 focus:!border-sky-500 shadow-sm"
                 @keyup.enter="confirmarCodigoManual"
               />
               <button
@@ -145,11 +145,11 @@
             </div>
           </div>
 
-          <!-- Captura por Imagen y Pruebas Rápidas -->
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-400 gap-2 px-1">
-            <label class="text-sky-400 hover:text-sky-300 cursor-pointer font-semibold flex items-center gap-1.5">
-              <Camera class="w-4 h-4 text-sky-400" />
-              <span>Capturar Imagen del Código</span>
+          <!-- Captura alternativa por imagen/archivo -->
+          <div class="flex items-center justify-between text-xs text-slate-500 px-1">
+            <label class="text-sky-600 hover:text-sky-700 cursor-pointer font-semibold flex items-center gap-1.5 transition-colors">
+              <Camera class="w-4 h-4 text-sky-600" />
+              <span>Subir o fotografiar código</span>
               <input
                 type="file"
                 accept="image/*"
@@ -159,41 +159,14 @@
               />
             </label>
 
-            <!-- Píldoras con Códigos de Prueba Semilla 15 Dígitos -->
-            <div class="flex items-center gap-1.5">
-              <span class="text-[10px] text-slate-500">Prueba Rápida:</span>
-              <button
-                type="button"
-                @click="seleccionarCodigoPrueba('100000000000017')"
-                class="text-[10px] font-mono bg-slate-800 hover:bg-slate-700 text-sky-300 px-2 py-0.5 rounded border border-slate-700 transition-colors"
-                title="Cargar activo 1 (Copacabana - Pupitre)"
-              >
-                ...00017
-              </button>
-              <button
-                type="button"
-                @click="seleccionarCodigoPrueba('100000000000025')"
-                class="text-[10px] font-mono bg-slate-800 hover:bg-slate-700 text-sky-300 px-2 py-0.5 rounded border border-slate-700 transition-colors"
-                title="Cargar activo 2 (Copacabana - Silla)"
-              >
-                ...00025
-              </button>
-              <button
-                type="button"
-                @click="seleccionarCodigoPrueba('100000000000033')"
-                class="text-[10px] font-mono bg-slate-800 hover:bg-slate-700 text-sky-300 px-2 py-0.5 rounded border border-slate-700 transition-colors"
-                title="Cargar activo 3 (Copacabana - Pizarra)"
-              >
-                ...00033
-              </button>
-            </div>
+            <span class="text-[11px] text-slate-400 font-medium">Code 128 &bull; 1D</span>
           </div>
         </div>
       </div>
 
       <!-- Pie del Modal con Botón Cancelar -->
-      <div class="gp-modal-footer border-t border-slate-800 bg-slate-950 px-4 py-3 flex items-center justify-between">
-        <span class="text-[11px] text-slate-400">
+      <div class="gp-modal-footer border-t border-slate-100 bg-slate-50 px-5 py-3 flex items-center justify-between">
+        <span class="text-[11px] text-slate-500">
           Formatos: Code 128 &bull; Code 39 &bull; EAN-13
         </span>
         <button
@@ -306,7 +279,10 @@ function iniciarLoopNativo(videoEl) {
     try {
       const barcodes = await nativeBarcodeDetector.detect(videoEl)
       if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-        onBarcodeScanned(barcodes[0].rawValue)
+        const code = String(barcodes[0].rawValue).trim()
+        if (code.length >= 4) {
+          onBarcodeScanned(code)
+        }
       }
     } catch (e) {
       // Ignorar fallos de cuadros intermedios sin barras legibles
@@ -428,14 +404,26 @@ async function iniciarScanner() {
 function handleQuaggaDetected(result) {
   if (yaEscaneado.value) return
   if (!result || !result.codeResult || !result.codeResult.code) return
-  onBarcodeScanned(result.codeResult.code)
+  const code = String(result.codeResult.code).trim()
+  if (code.length < 4) return // Descartar ruidos ópticos espurios (< 4 caracteres)
+
+  // Validar nivel de error promedio si Quagga lo provee
+  if (result.codeResult.decodedCodes && result.codeResult.decodedCodes.length > 0) {
+    const errorList = result.codeResult.decodedCodes.filter(c => c.error !== undefined).map(c => c.error)
+    if (errorList.length > 0) {
+      const avgError = errorList.reduce((acc, val) => acc + val, 0) / errorList.length
+      if (avgError > 0.25) return // Descartar lecturas con error alto
+    }
+  }
+
+  onBarcodeScanned(code)
 }
 
 async function cambiarCamara() {
   await iniciarScanner()
 }
 
-// Acción al detectar código con éxito: Beep, Autocompletado y Auto-cierre sin clics intermedios
+// Acción al detectar código con éxito: Beep, Autocompletado y Auto-cierre garantizado
 function onBarcodeScanned(codigoDetectado) {
   if (yaEscaneado.value) return
   yaEscaneado.value = true
@@ -449,14 +437,14 @@ function onBarcodeScanned(codigoDetectado) {
   // 2. Detener sensores de inmediato
   detenerScanner()
 
-  // 3. Emitir eventos con el código al componente padre
+  // 3. Emitir el cierre del modal PRIMERO para asegurar que se salga
+  emit('close')
+  emit('cerrar')
+
+  // 4. Emitir el código al componente padre
   emit('scan', limpio)
   emit('detected', limpio)
   emit('detectado', limpio)
-
-  // 4. Cerrar el modal automáticamente
-  emit('close')
-  emit('cerrar')
 }
 
 // Entrada manual instantánea al completar 15 dígitos
@@ -469,12 +457,7 @@ function alEscribirManual() {
 
 function confirmarCodigoManual() {
   if (!codigoManualValido.value) return
-  onBarcodeScanned(codigoManual.value)
-}
-
-function seleccionarCodigoPrueba(codigo) {
-  codigoManual.value = codigo
-  onBarcodeScanned(codigo)
+  onBarcodeScanned(codigoManual.value.trim())
 }
 
 // Procesar foto capturada con la cámara o subida de archivo

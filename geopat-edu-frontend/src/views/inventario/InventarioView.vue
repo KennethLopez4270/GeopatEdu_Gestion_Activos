@@ -1473,7 +1473,6 @@
     <BarcodeCameraScannerModal
       v-if="mostrarEscanerModal"
       @scan="manejarCodigoEscaneado"
-      @detectado="manejarCodigoEscaneado"
       @close="mostrarEscanerModal = false"
       @cerrar="mostrarEscanerModal = false"
     />
@@ -1489,7 +1488,7 @@ import trazabilidadService from '@/services/trazabilidadService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import Code128Barcode from '@/components/common/Code128Barcode.vue'
 import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
-import { notifyAdvertencia } from '@/utils/notify'
+import { notifyExito, notifyAdvertencia } from '@/utils/notify'
 import {
   Package,
   Search,
@@ -1583,41 +1582,58 @@ const activoSeleccionado = ref(null)
 const guardandoGestion = ref(false)
 const guardandoCatalogo = ref(false)
 
-function manejarCodigoEscaneado(codigo) {
+async function manejarCodigoEscaneado(codigo) {
   mostrarEscanerModal.value = false
   if (!codigo) return
   const limpio = String(codigo).trim()
   filtroBusqueda.value = limpio
 
-  // Buscar el activo en la lista completa
-  const encontrado = activos.value.find(a =>
+  // 1. Buscar el activo en la lista cargada en memoria
+  let encontrado = activos.value.find(a =>
     a.codigoPatrimonial === limpio ||
+    (a.codigoPatrimonial && a.codigoPatrimonial.toUpperCase() === limpio.toUpperCase()) ||
     (a.codigoPatrimonial && a.codigoPatrimonial.includes(limpio)) ||
     (a.codigoSecundario && a.codigoSecundario.includes(limpio)) ||
     (a.codigoAnterior && a.codigoAnterior.includes(limpio))
   )
 
+  // 2. Si no se encuentra en la lista local, consultar directamente al endpoint del backend
+  if (!encontrado) {
+    try {
+      const activoApi = await inventarioService.consultarPublicoPorCodigo(limpio)
+      if (activoApi && (activoApi.codigoPatrimonial || activoApi.idActivo)) {
+        encontrado = activoApi
+        // Si no figuraba en la lista local, agregarlo al inicio para visualización inmediata
+        if (!activos.value.some(a => a.idActivo === activoApi.idActivo)) {
+          activos.value.unshift(activoApi)
+        }
+      }
+    } catch (errApi) {
+      console.warn('Activo no localizado en consulta directa por código:', errApi)
+    }
+  }
+
   if (encontrado) {
     // Si algún filtro activo oculta el bien encontrado, limpiamos los filtros que entren en conflicto
-    if (filtroEdificio.value && encontrado.idSieInfraestructura !== filtroEdificio.value) {
-      filtroEdificio.value = null
-    }
-    if (filtroUe.value && encontrado.idUe !== filtroUe.value) {
-      filtroUe.value = null
-    }
-    if (filtroAmbiente.value && encontrado.idAmbiente !== filtroAmbiente.value) {
-      filtroAmbiente.value = null
-    }
-    if (filtroCategoria.value && encontrado.idCatalogo !== filtroCategoria.value) {
-      filtroCategoria.value = null
-    }
-    if (filtroEstadoFisico.value && encontrado.estadoFisico !== filtroEstadoFisico.value) {
-      filtroEstadoFisico.value = null
-    }
-    if (filtroOperatividad.value !== null && encontrado.esOperativo !== filtroOperatividad.value) {
-      filtroOperatividad.value = null
-    }
+    filtroEdificio.value = null
+    filtroUe.value = null
+    filtroAmbiente.value = null
+    filtroCategoria.value = null
+    filtroEstadoFisico.value = null
+    filtroOperatividad.value = null
+    filtroRegimen.value = null
+    filtroEstadoPatrimonial.value = null
+
+    await notifyExito(
+      `Activo localizado: ${encontrado.codigoPatrimonial} - ${encontrado.nombreBien || 'Buscado'}`,
+      'Activo Localizado'
+    )
     verFichaTecnica(encontrado)
+  } else {
+    await notifyAdvertencia(
+      `El código patrimonial "${limpio}" no se encuentra registrado en el Padrón de Activos.`,
+      'Activo No Encontrado'
+    )
   }
 }
 
