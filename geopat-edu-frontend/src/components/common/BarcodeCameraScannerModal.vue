@@ -221,6 +221,7 @@ import {
   Video
 } from 'lucide-vue-next'
 import Quagga from '@ericblade/quagga2'
+import { notifyAdvertencia, notifyError } from '@/utils/notify'
 
 // Emisión compatible para todas las vistas padre
 const emit = defineEmits(['scan', 'detected', 'detectado', 'close', 'cerrar'])
@@ -515,12 +516,12 @@ async function procesarFotoArchivo(event) {
       if (result && result.codeResult && result.codeResult.code) {
         onBarcodeScanned(result.codeResult.code)
       } else {
-        alert('No se pudo decodificar el código de barras en la imagen. Por favor ingrese los 15 dígitos numéricos manualmente.')
+        notifyAdvertencia('No se pudo decodificar el código de barras en la imagen. Por favor ingrese los 15 dígitos numéricos manualmente.')
       }
     })
   } catch (err) {
     console.warn('Error decodificando foto:', err)
-    alert('No se pudo procesar la imagen seleccionada. Digite los 15 dígitos manualmente.')
+    notifyError('No se pudo procesar la imagen seleccionada. Digite los 15 dígitos manualmente.')
   }
 }
 

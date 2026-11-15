@@ -665,6 +665,7 @@ import { useAuthStore } from '@/store/authStore'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { inventarioService } from '@/services/inventarioService'
 import { seguridadService } from '@/services/seguridadService'
+import { notifyError } from '@/utils/notify'
 
 const authStore = useAuthStore()
 
@@ -813,7 +814,7 @@ async function iniciarTramiteRelevo() {
     seccionActiva.value = 'firmar'
   } catch (error) {
     console.error('Error al iniciar relevo:', error)
-    alert(error.response?.data?.mensaje || 'Error al iniciar la transferencia de custodia.')
+    await notifyError(error.response?.data?.mensaje || 'Error al iniciar la transferencia de custodia.')
   } finally {
     iniciandoRelevo.value = false
   }
@@ -826,7 +827,7 @@ async function descargarActaPreliminar(relevo) {
     await trazabilidadService.descargarActaConformidadPdf(relevo.idMovimiento)
   } catch (error) {
     console.error('Error al descargar acta preliminar:', error)
-    alert('No se pudo generar o descargar el acta preliminar en PDF.')
+    await notifyError('No se pudo generar o descargar el acta preliminar en PDF.')
   } finally {
     descargandoPdf.value = false
   }
@@ -852,7 +853,7 @@ async function subirActaFirmada(relevo) {
     seccionActiva.value = 'bandeja'
   } catch (error) {
     console.error('Error al subir acta firmada:', error)
-    alert('Error al adjuntar el documento firmado.')
+    await notifyError('Error al adjuntar el documento firmado.')
   } finally {
     subiendoPdf.value = false
   }
@@ -891,7 +892,7 @@ async function confirmarDictamenUbm() {
     await cargarDatos()
   } catch (error) {
     console.error('Error al dictaminar resolución UBM:', error)
-    alert('Error al procesar la aprobación de la UBM.')
+    await notifyError('Error al procesar la aprobación de la UBM.')
   } finally {
     dictaminando.value = false
   }
@@ -902,7 +903,7 @@ async function descargarPdfSellado(relevo) {
     await trazabilidadService.descargarDocumentoSelladoRelevo(relevo.idMovimiento)
   } catch (error) {
     console.error('Error al descargar documento sellado:', error)
-    alert('No se pudo descargar el documento sellado.')
+    await notifyError('No se pudo descargar el documento sellado.')
   }
 }
 

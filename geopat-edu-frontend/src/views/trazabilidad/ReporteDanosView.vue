@@ -711,6 +711,7 @@ import { useAuthStore } from '@/store/authStore'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
 import { inventarioService } from '@/services/inventarioService'
+import { notifyExito, notifyAdvertencia, notifyError } from '@/utils/notify'
 
 const authStore = useAuthStore()
 
@@ -849,7 +850,7 @@ function alEscanearCodigo(codigoEscaneado) {
     }
     idActivoSeleccionado.value = encontrado.idActivo
   } else {
-    alert(`Código patrimonial "${codigoEscaneado}" no registrado en esta Unidad Educativa.`)
+    notifyAdvertencia(`Código patrimonial "${codigoEscaneado}" no registrado en esta Unidad Educativa.`, 'Activo No Encontrado')
   }
 }
 
@@ -867,11 +868,11 @@ function manejarSoltarFoto(event) {
 
 function procesarArchivoFoto(file) {
   if (!file.type.startsWith('image/')) {
-    alert('Por favor seleccione un archivo de imagen válido (JPG, PNG, WEBP).')
+    notifyAdvertencia('Por favor seleccione un archivo de imagen válido (JPG, PNG, WEBP).', 'Formato no Válido')
     return
   }
   if (file.size > 5 * 1024 * 1024) {
-    alert('La fotografía no debe superar los 5MB de tamaño.')
+    notifyAdvertencia('La fotografía no debe superar los 5MB de tamaño.', 'Archivo Demasiado Grande')
     return
   }
 
@@ -962,10 +963,10 @@ async function enviarReporteDano() {
 
     // Recargar bandeja y activos
     await cargarDatos()
-    alert('Reporte de daño registrado con éxito. Se ha notificado formalmente a la Dirección conforme al régimen del espacio.')
+    await notifyExito('Reporte de daño registrado con éxito. Se ha notificado formalmente a la Dirección conforme al régimen del espacio.', 'Reporte Registrado')
   } catch (error) {
     console.error('Error al registrar reporte de daño:', error)
-    alert('Error al registrar el reporte. Por favor verifique los datos.')
+    await notifyError('Error al registrar el reporte. Por favor verifique los datos.')
   } finally {
     enviando.value = false
   }

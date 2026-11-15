@@ -541,6 +541,7 @@ import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
+import { notifyExito, notifyError } from '@/utils/notify'
 
 const authStore = useAuthStore()
 
@@ -674,10 +675,10 @@ async function confirmarVistoBuenoUbm() {
     await trazabilidadService.vistoBuenoDirector(expedienteSeleccionado.value.idMovimiento, dto)
     cerrarModalVistoBueno()
     await cargarDatos()
-    alert('Visto Bueno registrado. La solicitud de baja ha sido remitida directamente a la UBM.')
+    await notifyExito('Visto Bueno registrado. La solicitud de baja ha sido remitida directamente a la UBM.', 'Visto Bueno Registrado')
   } catch (error) {
     console.error('Error al emitir visto bueno directivo:', error)
-    alert('Error al remitir la solicitud a UBM. Intente nuevamente.')
+    await notifyError('Error al remitir la solicitud a UBM. Intente nuevamente.')
   } finally {
     procesando.value = false
   }
@@ -710,10 +711,10 @@ async function confirmarReparacionColegio() {
     await trazabilidadService.vistoBuenoDirector(expedienteSeleccionado.value.idMovimiento, dto)
     cerrarModalReparacion()
     await cargarDatos()
-    alert('Orden de reparación interna registrada exitosamente.')
+    await notifyExito('Orden de reparación interna registrada exitosamente.', 'Reparación Registrada')
   } catch (error) {
     console.error('Error al ordenar reparación en colegio:', error)
-    alert('Error al registrar la instrucción de reparación.')
+    await notifyError('Error al registrar la instrucción de reparación.')
   } finally {
     procesando.value = false
   }

@@ -510,6 +510,7 @@ import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
+import { notifyExito, notifyAdvertencia, notifyError } from '@/utils/notify'
 
 const authStore = useAuthStore()
 
@@ -642,10 +643,14 @@ async function resolverExpedienteUbm(aprobado) {
     await trazabilidadService.resolverBajaUbm(expedienteSeleccionado.value.idMovimiento, dto)
     cerrarModalResolucion()
     await cargarDatos()
-    alert(aprobado ? 'Baja patrimonial admitida y ejecutada en el Padrón Municipal.' : 'Solicitud de baja observada/desestimada.')
+    if (aprobado) {
+      notifyExito('Baja patrimonial admitida y ejecutada en el Padrón Municipal.')
+    } else {
+      notifyAdvertencia('Solicitud de baja observada/desestimada.')
+    }
   } catch (error) {
     console.error('Error al resolver baja UBM:', error)
-    alert('Error al procesar el dictamen UBM. Intente nuevamente.')
+    notifyError(error.response?.data?.mensaje || 'Error al procesar el dictamen UBM. Intente nuevamente.')
   } finally {
     procesando.value = false
   }

@@ -654,6 +654,7 @@ import { useAuthStore } from '@/store/authStore'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
 import { inventarioService } from '@/services/inventarioService'
+import { notifyError, confirmar } from '@/utils/notify'
 
 const authStore = useAuthStore()
 
@@ -876,14 +877,20 @@ async function ejecutarOEnviarTraslado() {
     pestanaActiva.value = 'bandeja'
   } catch (error) {
     console.error('Error al ejecutar traslado:', error)
-    alert(error.response?.data?.mensaje || 'Ocurrió un error al procesar el traslado de bienes.')
+    await notifyError(error.response?.data?.mensaje || 'Ocurrió un error al procesar el traslado de bienes.')
   } finally {
     guardando.value = false
   }
 }
 
 async function aprobarMovimientoDirecto(mov) {
-  if (!confirm(`¿Desea autorizar y reubicar de inmediato el activo ${mov.codigoPatrimonial} al aula ${mov.nombreAmbienteDestino}?`)) {
+  const ok = await confirmar({
+    titulo: 'Autorizar Traslado Inmediato',
+    mensaje: `¿Desea autorizar y reubicar de inmediato el activo ${mov.codigoPatrimonial} al aula ${mov.nombreAmbienteDestino}?`,
+    textoConfirmar: 'Autorizar y Reubicar',
+    peligro: false
+  })
+  if (!ok) {
     return
   }
 
@@ -897,7 +904,7 @@ async function aprobarMovimientoDirecto(mov) {
     await cargarDatosIniciales()
   } catch (error) {
     console.error('Error al autorizar movimiento:', error)
-    alert('Error al autorizar el movimiento de traslado.')
+    await notifyError('Error al autorizar el movimiento de traslado.')
   } finally {
     procesandoResolucion.value = false
   }
@@ -929,7 +936,7 @@ async function confirmarRechazo() {
     await cargarDatosIniciales()
   } catch (error) {
     console.error('Error al rechazar movimiento:', error)
-    alert('Error al registrar el rechazo de la solicitud.')
+    await notifyError('Error al registrar el rechazo de la solicitud.')
   } finally {
     procesandoResolucion.value = false
   }

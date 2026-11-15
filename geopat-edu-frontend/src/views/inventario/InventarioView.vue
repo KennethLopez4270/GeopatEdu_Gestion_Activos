@@ -1489,6 +1489,7 @@ import trazabilidadService from '@/services/trazabilidadService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import Code128Barcode from '@/components/common/Code128Barcode.vue'
 import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
+import { notifyAdvertencia } from '@/utils/notify'
 import {
   Package,
   Search,
@@ -2471,7 +2472,7 @@ function onFotoGestionSeleccionada(event) {
   const file = event.target.files?.[0]
   if (!file) return
   if (!file.type.startsWith('image/')) {
-    alert('Solo se permiten archivos de imagen (JPG, PNG, WebP).')
+    notifyAdvertencia('Solo se permiten archivos de imagen (JPG, PNG, WebP).')
     return
   }
   const reader = new FileReader()

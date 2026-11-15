@@ -953,6 +953,7 @@ import { useAuthStore } from '@/store/authStore'
 import inventarioService from '@/services/inventarioService'
 import infraestructuraService from '@/services/infraestructuraService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
+import { notifyExito, notifyError, notifyAdvertencia } from '@/utils/notify'
 import {
   BarChart3,
   AlertTriangle,
@@ -1247,10 +1248,10 @@ async function enviarSolicitudDirector() {
     dotaciones.value.unshift(nueva)
     mostrarModalSolicitud.value = false
     formSolicitud.value = { idCatalogo: null, cantidadSolicitada: 30, justificativo: '' }
-    alert('Solicitud de dotación remitida exitosamente a la Dirección Municipal de Educación (DME).')
+    notifyExito('Solicitud de dotación remitida exitosamente a la Dirección Municipal de Educación (DME).')
   } catch (err) {
     console.error('Error al crear solicitud de dotación:', err)
-    alert('Error al enviar la solicitud de dotación.')
+    notifyError(err.response?.data?.mensaje || 'Error al enviar la solicitud de dotación.')
   } finally {
     enviando.value = false
   }
@@ -1272,10 +1273,10 @@ async function enviarDotacionOficio() {
     dotaciones.value.unshift(nueva)
     mostrarModalOficio.value = false
     formOficio.value = { idUe: null, idCatalogo: null, cantidadSolicitada: 50, justificativo: '' }
-    alert('Dotación de oficio registrada y derivada exitosamente a la UBM.')
+    notifyExito('Dotación de oficio registrada y derivada exitosamente a la UBM.')
   } catch (err) {
     console.error('Error al registrar dotación de oficio:', err)
-    alert('Error al registrar la dotación de oficio.')
+    notifyError(err.response?.data?.mensaje || 'Error al registrar la dotación de oficio.')
   } finally {
     enviandoOficio.value = false
   }
@@ -1288,10 +1289,10 @@ async function derivarAUbm(d) {
   try {
     const resp = await inventarioService.derivarDotacionAUbm(d.idSolicitudDotacion, idUsuario)
     d.estadoFlujo = resp.estadoFlujo || 2
-    alert(`Trámite #DOT-${d.idSolicitudDotacion} derivado exitosamente a la Unidad de Bienes Municipales (UBM).`)
+    notifyExito(`Trámite #DOT-${d.idSolicitudDotacion} derivado exitosamente a la Unidad de Bienes Municipales (UBM).`)
   } catch (err) {
     console.error('Error al derivar dotación a UBM:', err)
-    alert('Error al derivar el trámite a UBM.')
+    notifyError(err.response?.data?.mensaje || 'Error al derivar el trámite a UBM.')
   } finally {
     procesandoId.value = null
   }
@@ -1316,10 +1317,10 @@ async function ejecutarRechazoUbm() {
     dotacionSeleccionada.value.estadoFlujo = resp.estadoFlujo || 4
     dotacionSeleccionada.value.motivoRechazo = motivoRechazoTexto.value.trim()
     mostrarModalRechazo.value = false
-    alert(`Trámite #DOT-${dotacionSeleccionada.value.idSolicitudDotacion} rechazado con registro formal del motivo.`)
+    notifyAdvertencia(`Trámite #DOT-${dotacionSeleccionada.value.idSolicitudDotacion} rechazado con registro formal del motivo.`)
   } catch (err) {
     console.error('Error al rechazar dotación:', err)
-    alert('Error al rechazar la dotación.')
+    notifyError(err.response?.data?.mensaje || 'Error al rechazar la dotación.')
   } finally {
     procesandoRechazo.value = false
   }
@@ -1397,11 +1398,11 @@ function procesarArchivoExcel(event) {
         if (primerFila.Color) formAprobacion.value.color = String(primerFila.Color)
         if (primerFila.Observaciones) formAprobacion.value.observaciones = String(primerFila.Observaciones)
       } else {
-        alert('El archivo Excel no contiene filas de datos válidas.')
+        notifyAdvertencia('El archivo Excel no contiene filas de datos válidas.')
       }
     } catch (err) {
       console.error('Error al parsear Excel:', err)
-      alert('No se pudo procesar el archivo Excel. Verifique el formato.')
+      notifyError('No se pudo procesar el archivo Excel. Verifique el formato.')
     } finally {
       cargandoExcel.value = false
     }
@@ -1432,13 +1433,13 @@ async function ejecutarAprobacionUbm() {
     dotacionSeleccionada.value.codigosGenerados = resp.codigosGenerados
     mostrarModalAprobacion.value = false
 
-    alert(`Dotación aprobada con éxito. Se generaron los activos con códigos patrimoniales de 15 dígitos y se emitió el Acta Oficial: ${resp.numeroActaAsignacion || 'ACTA'}.`)
+    notifyExito(`Dotación aprobada con éxito. Se generaron los activos con códigos patrimoniales de 15 dígitos y se emitió el Acta Oficial: ${resp.numeroActaAsignacion || 'ACTA'}.`)
 
     // Descarga automática del acta oficial en PDF
     await descargarActaPdf(dotacionSeleccionada.value)
   } catch (err) {
     console.error('Error al aprobar y registrar dotación:', err)
-    alert('Error al registrar los activos dotados.')
+    notifyError(err.response?.data?.mensaje || 'Error al registrar los activos dotados.')
   } finally {
     procesandoAprobacion.value = false
   }
@@ -1455,7 +1456,7 @@ function onArchivoActaFirmadaSeleccionado(e) {
   if (!file) return
 
   if (file.size > 5 * 1024 * 1024) {
-    alert('El documento firmado no debe superar 5MB de tamaño.')
+    notifyAdvertencia('El documento firmado no debe superar 5MB de tamaño.')
     return
   }
 
@@ -1479,10 +1480,10 @@ async function ejecutarFirmaDirector() {
     dotacionSeleccionada.value.estadoFlujo = resp.estadoFlujo || 5
     dotacionSeleccionada.value.fechaRecepcionDirector = new Date().toISOString()
     mostrarModalFirma.value = false
-    alert('Recepción física y acta firmada registradas exitosamente. El trámite ha finalizado.')
+    notifyExito('Recepción física y acta firmada registradas exitosamente. El trámite ha finalizado.')
   } catch (err) {
     console.error('Error al confirmar recepción del director:', err)
-    alert('Error al registrar la confirmación de recepción.')
+    notifyError(err.response?.data?.mensaje || 'Error al registrar la confirmación de recepción.')
   } finally {
     procesandoFirma.value = false
   }
@@ -1495,7 +1496,7 @@ async function descargarActaPdf(d) {
     await inventarioService.descargarActaDotacionPdf(d.idSolicitudDotacion, nombre)
   } catch (err) {
     console.error('Error al descargar acta PDF:', err)
-    alert('Error al generar y descargar el documento PDF del acta.')
+    notifyError(err.response?.data?.mensaje || 'Error al generar y descargar el documento PDF del acta.')
   } finally {
     descargandoPdfId.value = null
   }

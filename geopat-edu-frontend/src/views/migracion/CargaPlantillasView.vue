@@ -858,6 +858,7 @@ import { useAuthStore } from '@/store/authStore'
 import migracionService from '@/services/migracionService'
 import inventarioService from '@/services/inventarioService'
 import infraestructuraService from '@/services/infraestructuraService'
+import { notifyExito, notifyError, notifyAdvertencia, confirmar } from '@/utils/notify'
 import {
   FileSpreadsheet,
   Upload,
@@ -1062,7 +1063,7 @@ async function onArchivoSeleccionado(e) {
     const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' })
 
     if (!rows || rows.length <= 1) {
-      alert('La planilla no contiene filas de datos para procesar.')
+      await notifyAdvertencia('La planilla no contiene filas de datos para procesar.')
       return
     }
 
@@ -1147,13 +1148,13 @@ async function onArchivoSeleccionado(e) {
 
     if (parsed.length > 0) {
       stagingItems.value = parsed
-      alert(`Se importaron ${parsed.length} filas desde el archivo. Revise y valide las asignaciones en la tabla de staging.`)
+      await notifyExito(`Se importaron ${parsed.length} filas desde el archivo. Revise y valide las asignaciones en la tabla de staging.`, 'Importación Exitosa')
     } else {
-      alert('No se encontraron registros válidos en la planilla seleccionada.')
+      await notifyAdvertencia('No se encontraron registros válidos en la planilla seleccionada.')
     }
   } catch (err) {
     console.error('Error al procesar archivo:', err)
-    alert('Error al leer el archivo. Asegúrese de que sea un archivo Excel (.xlsx) o CSV válido.')
+    await notifyError('Error al leer el archivo. Asegúrese de que sea un archivo Excel (.xlsx) o CSV válido.')
   }
 }
 
@@ -1223,7 +1224,7 @@ function eliminarFilaStaging(idx) {
 
 async function guardarPlanillaHomologada() {
   if (totalFilasConAdvertencias.value > 0) {
-    alert(`Por favor resuelva las ${totalFilasConAdvertencias.value} advertencias antes de remitir la planilla al Director.`)
+    await notifyAdvertencia(`Por favor resuelva las ${totalFilasConAdvertencias.value} advertencias antes de remitir la planilla al Director.`, 'Advertencias Pendientes')
     return
   }
 
@@ -1270,12 +1271,12 @@ async function guardarPlanillaHomologada() {
 
   try {
     const res = await migracionService.procesarLoteJson(payload)
-    alert(`Planilla homologada guardada con éxito como Lote #${res.idHistoricoCustodio} con ${res.totalInsertados || activosPayload.length} ítems. Remitida al Director para Visto Bueno Legal.`)
+    await notifyExito(`Planilla homologada guardada con éxito como Lote #${res.idHistoricoCustodio} con ${res.totalInsertados || activosPayload.length} ítems. Remitida al Director para Visto Bueno Legal.`, 'Planilla Guardada')
     await cargarDatos()
     etapaActiva.value = 2 // Cambiar a etapa 2 para Director
   } catch (err) {
     console.error('Error al guardar planilla homologada:', err)
-    alert('Ocurrió un error al persistir el lote histórico.')
+    await notifyError('Ocurrió un error al persistir el lote histórico.')
   } finally {
     guardandoLote.value = false
   }
@@ -1288,11 +1289,11 @@ async function darVistoBueno(lote) {
   try {
     const resp = await migracionService.darVistoBuenoDirector(lote.idHistoricoCustodio, idDirector)
     lote.estadoLote = resp.estadoLote
-    alert(`Visto Bueno Oficial otorgado al Lote #${lote.idHistoricoCustodio}. Notificado al Administrador UBM para homologación oficial.`)
+    await notifyExito(`Visto Bueno Oficial otorgado al Lote #${lote.idHistoricoCustodio}. Notificado al Administrador UBM para homologación oficial.`, 'Visto Bueno Otorgado')
     await cargarDatos()
   } catch (err) {
     console.error('Error al otorgar visto bueno de director:', err)
-    alert('Error al otorgar visto bueno del director.')
+    await notifyError('Error al otorgar visto bueno del director.')
   } finally {
     procesandoLoteId.value = null
   }
@@ -1318,11 +1319,11 @@ async function guardarCorreccionesDirector() {
 
   try {
     const resp = await migracionService.actualizarItemsLote(loteSeleccionado.value.idHistoricoCustodio, itemsLote.value)
-    alert('Correcciones directivas guardadas exitosamente en la base de datos.')
+    await notifyExito('Correcciones directivas guardadas exitosamente en la base de datos.', 'Correcciones Guardadas')
     itemsLote.value = resp
   } catch (err) {
     console.error('Error al guardar correcciones directivas:', err)
-    alert('Error al persistir las correcciones.')
+    await notifyError('Error al persistir las correcciones.')
   } finally {
     guardandoCorrecciones.value = false
   }
@@ -1341,18 +1342,24 @@ async function ejecutarObservacionDirector() {
     )
     mostrarModalObservar.value = false
     mostrarModalDetalle.value = false
-    alert(`Lote #${loteSeleccionado.value.idHistoricoCustodio} devuelto a Secretaría con las observaciones registradas.`)
+    await notifyExito(`Lote #${loteSeleccionado.value.idHistoricoCustodio} devuelto a Secretaría con las observaciones registradas.`, 'Lote Observado')
     await cargarDatos()
   } catch (err) {
     console.error('Error al observar lote:', err)
-    alert('Error al devolver el lote a Secretaría.')
+    await notifyError('Error al devolver el lote a Secretaría.')
   } finally {
     procesandoObservacion.value = false
   }
 }
 
 async function darVistoBuenoUbmLoteCompleto(lote) {
-  if (!confirm(`¿Confirma el Visto Bueno UBM y dar de alta todos los bienes del Lote #${lote.idHistoricoCustodio} en el Padrón Oficial de Activos con códigos de 15 dígitos?`)) {
+  const ok = await confirmar({
+    titulo: 'Visto Bueno UBM',
+    mensaje: `¿Confirma el Visto Bueno UBM y dar de alta todos los bienes del Lote #${lote.idHistoricoCustodio} en el Padrón Oficial de Activos con códigos de 15 dígitos?`,
+    textoConfirmar: 'Aprobar y Dar de Alta',
+    peligro: false
+  })
+  if (!ok) {
     return
   }
   procesandoLoteId.value = lote.idHistoricoCustodio
@@ -1362,11 +1369,11 @@ async function darVistoBuenoUbmLoteCompleto(lote) {
     await migracionService.darVistoBuenoUbmLote(lote.idHistoricoCustodio, idUbm)
     lote.estadoLote = 4
     mostrarModalDetalle.value = false
-    alert(`Lote #${lote.idHistoricoCustodio} aprobado por UBM. Todos los activos fueron dados de alta exitosamente en el Padrón Oficial con códigos de 15 dígitos (Luhn Módulo 10).`)
+    await notifyExito(`Lote #${lote.idHistoricoCustodio} aprobado por UBM. Todos los activos fueron dados de alta exitosamente en el Padrón Oficial con códigos de 15 dígitos (Luhn Módulo 10).`, 'Homologación Exitosa')
     await cargarDatos()
   } catch (err) {
     console.error('Error al homologar lote UBM:', err)
-    alert('Error al homologar el lote en UBM.')
+    await notifyError('Error al homologar el lote en UBM.')
   } finally {
     procesandoLoteId.value = null
   }

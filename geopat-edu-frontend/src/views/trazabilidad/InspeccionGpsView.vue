@@ -746,6 +746,7 @@ import { useAuthStore } from '@/store/authStore'
 import infraestructuraService from '@/services/infraestructuraService'
 import inventarioService from '@/services/inventarioService'
 import trazabilidadService from '@/services/trazabilidadService'
+import { notifyExito, notifyAdvertencia, notifyError, notifyInfo } from '@/utils/notify'
 
 const authStore = useAuthStore()
 
@@ -1053,7 +1054,7 @@ async function simularUbicacionFuera() {
 
 function obtenerGpsNavegador() {
   if (!navigator.geolocation) {
-    alert('La geolocalización no está soportada por este navegador.')
+    notifyAdvertencia('La geolocalización no está soportada por este navegador.')
     return
   }
 
@@ -1070,7 +1071,7 @@ function obtenerGpsNavegador() {
     },
     (err) => {
       console.warn('Error al obtener GPS:', err)
-      alert('No se pudo acceder a la ubicación GPS. Por favor verifique los permisos en el navegador.')
+      notifyAdvertencia('No se pudo acceder a la ubicación GPS. Por favor verifique los permisos en el navegador.')
       obteniendoGps.value = false
     },
     { enableHighAccuracy: true, timeout: 8000 }
@@ -1110,7 +1111,7 @@ async function alEscanearCodigoEnAula(codigoEscaneado) {
   if (encontrado) {
     encontrado.presente = true
     encontrado.verificadoInSitu = true
-    alert(`Activo ${encontrado.codigoPatrimonial} constatado y VERIFICADO IN SITU exitosamente.`)
+    notifyExito(`Activo ${encontrado.codigoPatrimonial} constatado y VERIFICADO IN SITU exitosamente.`)
     return
   }
 
@@ -1133,7 +1134,7 @@ async function alEscanearCodigoEnAula(codigoEscaneado) {
           encontrado.presente = true
           encontrado.verificadoInSitu = true
         }
-        alert(`Activo ubicado en aula "${amb.nombreAmbiente}". Enfocando ambiente y marcado como VERIFICADO IN SITU.`)
+        notifyInfo(`Activo ubicado en aula "${amb.nombreAmbiente}". Enfocando ambiente y marcado como VERIFICADO IN SITU.`)
         return
       }
     }
@@ -1168,7 +1169,7 @@ async function alEscanearCodigoEnAula(codigoEscaneado) {
     verificandoCodigo.value = false
   }
 
-  alert(`El código escaneado "${codigoEscaneado}" no fue encontrado en los registros de bienes municipales.`)
+  notifyAdvertencia(`El código escaneado "${codigoEscaneado}" no fue encontrado en los registros de bienes municipales.`)
 }
 
 async function cotejarCodigoManual() {
@@ -1193,11 +1194,11 @@ async function confirmarRegistroHallazgo() {
 
     const res = await trazabilidadService.registrarHallazgoInterUe(payload)
     historialInspecciones.value.unshift(res)
-    alert(`Hallazgo registrado exitosamente. Se notificó a la UBM y se guardó la coordenada GPS del bien. UUID: ${res.codigoVerificacionUuid || 'Registrado'}`)
+    notifyExito(`Hallazgo registrado exitosamente. Se notificó a la UBM y se guardó la coordenada GPS del bien. UUID: ${res.codigoVerificacionUuid || 'Registrado'}`)
     hallazgoDetectado.value = null
   } catch (err) {
     console.error('Error al registrar hallazgo inter-UE:', err)
-    alert(err.response?.data?.mensaje || 'Error al registrar el hallazgo en otra Unidad Educativa.')
+    notifyError(err.response?.data?.mensaje || 'Error al registrar el hallazgo en otra Unidad Educativa.')
   } finally {
     guardandoHallazgo.value = false
   }
@@ -1301,12 +1302,12 @@ async function cargarActivosDelAmbiente(idAmbiente) {
 // ==========================================
 async function guardarInspeccionAula() {
   if (!idAmbienteSeleccionado.value) {
-    alert('Seleccione un aula o ambiente para inspeccionar.')
+    notifyAdvertencia('Seleccione un aula o ambiente para inspeccionar.')
     return
   }
 
   if (!dentroDelPerimetro.value) {
-    alert('Operación bloqueada. Debe encontrarse dentro de la geocerca perimetral para registrar la auditoría in situ.')
+    notifyError('Operación bloqueada. Debe encontrarse dentro de la geocerca perimetral para registrar la auditoría in situ.', 'Fuera de Perímetro')
     return
   }
 
@@ -1333,7 +1334,7 @@ async function guardarInspeccionAula() {
     // Agregar registro al historial localmente
     historialInspecciones.value.unshift(res)
 
-    alert(`Inspección física auditada exitosamente. Se verificaron ${checklistActivos.value.length} bien(es) en aula. UUID generado: ${res.codigoVerificacionUuid || 'Registrado'}`)
+    notifyExito(`Inspección física auditada exitosamente. Se verificaron ${checklistActivos.value.length} bien(es) en aula. UUID generado: ${res.codigoVerificacionUuid || 'Registrado'}`)
 
     // Limpiar observaciones y marcar activos como verificados
     observacionesInspeccion.value = ''
@@ -1342,7 +1343,7 @@ async function guardarInspeccionAula() {
     })
   } catch (err) {
     console.error('Error al registrar inspección de aula:', err)
-    alert(err.response?.data?.mensaje || 'Error al guardar la inspección física in situ.')
+    notifyError(err.response?.data?.mensaje || 'Error al guardar la inspección física in situ.')
   } finally {
     guardandoInspeccion.value = false
   }

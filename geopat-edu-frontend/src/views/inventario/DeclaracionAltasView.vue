@@ -712,6 +712,7 @@ import { useAuthStore } from '@/store/authStore'
 import inventarioService from '@/services/inventarioService'
 import infraestructuraService from '@/services/infraestructuraService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
+import { notifyAdvertencia, notifyError, notifyExito } from '@/utils/notify'
 import {
   PlusCircle,
   Plus,
@@ -969,7 +970,7 @@ function onArchivoPdfSeleccionado(e) {
   if (!file) return
 
   if (file.type !== 'application/pdf') {
-    alert('El archivo de respaldo debe ser un documento PDF.')
+    notifyAdvertencia('El archivo de respaldo debe ser un documento PDF.')
     return
   }
 
@@ -1104,11 +1105,12 @@ async function enviarDeclaracionFinal() {
     }
 
     // Cambiar a vista de historial y recargar trámites reales
+    notifyExito('Solicitud de incorporación remitida exitosamente a la Unidad de Bienes Municipales (UBM).')
     modoVista.value = 'historial'
     await cargarHistorial()
   } catch (err) {
     console.error('Error al remitir solicitud de incorporación a UBM:', err)
-    alert('Ocurrió un error al enviar el trámite a UBM. Verifique los datos e intente nuevamente.')
+    notifyError(err.response?.data?.mensaje || 'Ocurrió un error al enviar el trámite a UBM. Verifique los datos e intente nuevamente.')
   } finally {
     enviando.value = false
   }

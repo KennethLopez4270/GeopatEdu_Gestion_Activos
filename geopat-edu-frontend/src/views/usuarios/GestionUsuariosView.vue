@@ -505,6 +505,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useAuthStore } from '@/store/authStore'
 import { seguridadService } from '@/services/seguridadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
+import { notifyError, confirmar } from '@/utils/notify'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import {
   Users,
@@ -791,7 +792,13 @@ async function toggleEstadoUsuario(u) {
   }
 
   const accion = u.marcaBaja ? 'reactivar' : 'dar de baja lógica'
-  if (!confirm(`¿Está seguro de ${accion} al funcionario ${u.nombres} ${u.apellidos} (CI: ${u.carnetIdentidad})?`)) {
+  const ok = await confirmar({
+    titulo: u.marcaBaja ? 'Confirmar Reactivación' : 'Confirmar Baja Lógica',
+    mensaje: `¿Está seguro de ${accion} al funcionario ${u.nombres} ${u.apellidos} (CI: ${u.carnetIdentidad})?`,
+    textoConfirmar: u.marcaBaja ? 'Reactivar' : 'Dar de Baja',
+    peligro: !u.marcaBaja
+  })
+  if (!ok) {
     return
   }
 
@@ -805,7 +812,7 @@ async function toggleEstadoUsuario(u) {
     u.marcaBaja = nuevoEstado
     await cargarDatos()
   } catch (err) {
-    alert('Error al actualizar el estado del funcionario: ' + (err.response?.data?.mensaje || err.message))
+    await notifyError('Error al actualizar el estado del funcionario: ' + (err.response?.data?.mensaje || err.message))
   }
 }
 
@@ -821,14 +828,20 @@ async function ejecutarBajaDirector() {
     directorABajar.value = null
     await cargarDatos()
   } catch (err) {
-    alert('Error al aplicar la baja lógica del Director: ' + (err.response?.data?.mensaje || err.message))
+    await notifyError('Error al aplicar la baja lógica del Director: ' + (err.response?.data?.mensaje || err.message))
   } finally {
     procesandoBaja.value = false
   }
 }
 
 async function confirmarBajaLogica(u) {
-  if (!confirm(`CONFIRMAR RELEVO / BAJA LÓGICA:\n\nSe dará de baja lógica a ${u.nombres} ${u.apellidos} (CI: ${u.carnetIdentidad}) para liberar la vacante de este puesto escolar.\n\n¿Desea proceder?`)) {
+  const ok = await confirmar({
+    titulo: 'Confirmar Relevo / Baja Lógica',
+    mensaje: `Se dará de baja lógica a ${u.nombres} ${u.apellidos} (CI: ${u.carnetIdentidad}) para liberar la vacante de este puesto escolar.\n\n¿Desea proceder?`,
+    textoConfirmar: 'Proceder con Baja',
+    peligro: true
+  })
+  if (!ok) {
     return
   }
 
@@ -840,7 +853,7 @@ async function confirmarBajaLogica(u) {
     )
     await cargarDatos()
   } catch (err) {
-    alert('Error al aplicar la baja lógica: ' + (err.response?.data?.mensaje || err.message))
+    await notifyError('Error al aplicar la baja lógica: ' + (err.response?.data?.mensaje || err.message))
   }
 }
 

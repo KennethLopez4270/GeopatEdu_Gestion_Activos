@@ -802,6 +802,7 @@ import infraestructuraService from '@/services/infraestructuraService'
 import inventarioService from '@/services/inventarioService'
 import declaracionService from '@/services/declaracionService'
 import { seguridadService } from '@/services/seguridadService'
+import { notifyExito, notifyError, notifyAdvertencia } from '@/utils/notify'
 
 const authStore = useAuthStore()
 
@@ -1111,7 +1112,7 @@ async function imprimirInventarioAnualDirecto() {
 // ==========================================
 async function ejecutarGeneracionCierre() {
   if (!idUeSeleccionada.value) {
-    alert('Seleccione una Unidad Educativa.')
+    await notifyAdvertencia('Seleccione una Unidad Educativa.', 'Validación')
     return
   }
 
@@ -1130,13 +1131,13 @@ async function ejecutarGeneracionCierre() {
     declaracionesHistoricas.value.unshift(res)
     idDeclaracionSeleccionada.value = res.idDeclaracion
 
-    alert(`Declaración Jurada Anual de Cierre de Gestión ${gestionSeleccionada.value} generada exitosamente.\nCódigo UUID asignado: ${res.codigoVerificacionUuid}`)
+    await notifyExito(`Declaración Jurada Anual de Cierre de Gestión ${gestionSeleccionada.value} generada exitosamente.\nCódigo UUID asignado: ${res.codigoVerificacionUuid}`, 'Cierre Generado')
 
     // Pasar automáticamente a Etapa 2
     etapaActiva.value = 2
   } catch (err) {
     console.error('Error al generar cierre anual:', err)
-    alert(err.response?.data?.mensaje || 'Error al generar la Declaración Jurada Anual.')
+    await notifyError(err.response?.data?.mensaje || 'Error al generar la Declaración Jurada Anual.')
   } finally {
     generandoCierre.value = false
   }
@@ -1152,7 +1153,7 @@ async function descargarPdfCarta() {
     await declaracionService.descargarPdfCartaCierre(declaracionActual.value.idDeclaracion)
   } catch (e) {
     console.error('Error al descargar PDF Carta:', e)
-    alert('Error al descargar el PDF Carta oficial.')
+    await notifyError('Error al descargar el PDF Carta oficial.')
   } finally {
     descargandoPdf.value = false
   }
@@ -1162,7 +1163,7 @@ function alSeleccionarArchivoPdf(e) {
   const file = e.target.files[0]
   if (file) {
     if (file.type !== 'application/pdf') {
-      alert('Solo se permiten documentos en formato PDF.')
+      notifyAdvertencia('Solo se permiten documentos en formato PDF.', 'Formato no Válido')
       return
     }
     archivoPdfSeleccionado.value = file
@@ -1171,7 +1172,7 @@ function alSeleccionarArchivoPdf(e) {
 
 async function subirActaFirmada() {
   if (!declaracionActual.value?.idDeclaracion || !archivoPdfSeleccionado.value) {
-    alert('Seleccione el archivo PDF con firmas y sellos.')
+    await notifyAdvertencia('Seleccione el archivo PDF con firmas y sellos.', 'Archivo Requerido')
     return
   }
 
@@ -1189,7 +1190,7 @@ async function subirActaFirmada() {
       declaracionesHistoricas.value[idx] = res
     }
 
-    alert('Acta firmada y sellada remitida exitosamente a la Unidad de Bienes Municipales (UBM) para su validación final.')
+    await notifyExito('Acta firmada y sellada remitida exitosamente a la Unidad de Bienes Municipales (UBM) para su validación final.', 'Remisión Exitosa')
     archivoPdfSeleccionado.value = null
 
     // Pasar a Etapa 3 si es UBM o quedarse en Etapa 2
@@ -1198,7 +1199,7 @@ async function subirActaFirmada() {
     }
   } catch (err) {
     console.error('Error al subir acta firmada:', err)
-    alert(err.response?.data?.mensaje || 'Error al remitir el documento firmado.')
+    await notifyError(err.response?.data?.mensaje || 'Error al remitir el documento firmado.')
   } finally {
     subiendoPdf.value = false
   }
@@ -1236,14 +1237,17 @@ async function ejecutarResolucionUbm() {
       declaracionesHistoricas.value[idx] = res
     }
 
-    alert(decisionUbmAprobada.value
-      ? 'Cierre de Gestión Anual aprobado y archivado oficialmente. La Dirección Escolar ha sido notificada.'
-      : 'Cierre devuelto con observaciones a la Dirección Escolar.')
+    await notifyExito(
+      decisionUbmAprobada.value
+        ? 'Cierre de Gestión Anual aprobado y archivado oficialmente. La Dirección Escolar ha sido notificada.'
+        : 'Cierre devuelto con observaciones a la Dirección Escolar.',
+      decisionUbmAprobada.value ? 'Resolución Aprobada' : 'Cierre Observado'
+    )
 
     modalEvaluacionVisible.value = false
   } catch (err) {
     console.error('Error al emitir resolución UBM:', err)
-    alert(err.response?.data?.mensaje || 'Error al emitir resolución UBM.')
+    await notifyError(err.response?.data?.mensaje || 'Error al emitir resolución UBM.')
   } finally {
     enviandoDictamenUbm.value = false
   }
@@ -1254,7 +1258,7 @@ async function descargarDocumentoSellado(idDeclaracion) {
     await declaracionService.descargarPdfSelladoCierre(idDeclaracion)
   } catch (e) {
     console.error('Error descargando documento sellado:', e)
-    alert('No se pudo descargar el documento sellado.')
+    await notifyError('No se pudo descargar el documento sellado.')
   }
 }
 
@@ -1263,7 +1267,7 @@ async function descargarPdfBorrador(idDeclaracion) {
     await declaracionService.descargarPdfCartaCierre(idDeclaracion)
   } catch (e) {
     console.error('Error descargando PDF borrador:', e)
-    alert('No se pudo descargar el PDF borrador.')
+    await notifyError('No se pudo descargar el PDF borrador.')
   }
 }
 
