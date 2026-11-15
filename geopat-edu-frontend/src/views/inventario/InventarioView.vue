@@ -1475,6 +1475,7 @@
       @cerrar="mostrarEscanerModal = false"
       @close="mostrarEscanerModal = false"
       @detectado="manejarCodigoEscaneado"
+      @detected="manejarCodigoEscaneado"
       @scan="manejarCodigoEscaneado"
     />
   </div>

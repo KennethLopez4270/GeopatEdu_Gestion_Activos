@@ -1,5 +1,6 @@
 <template>
   <div
+    v-if="modalVisible"
     class="gp-modal-backdrop fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
     @click.self="cerrar"
   >
@@ -196,6 +197,7 @@ import { notifyAdvertencia, notifyError } from '@/utils/notify'
 // Emisión compatible para todas las vistas padre
 const emit = defineEmits(['scan', 'detected', 'detectado', 'close', 'cerrar'])
 
+const modalVisible = ref(true)
 const scannerContainerRef = ref(null)
 const inputManualRef = ref(null)
 const estadoCamara = ref('cargando') // 'cargando' | 'activo' | 'error'
@@ -317,6 +319,7 @@ async function listarCamaras() {
 
 // Iniciar decodificador Quagga2 + loop BarcodeDetector nativo
 async function iniciarScanner() {
+  modalVisible.value = true
   estadoCamara.value = 'cargando'
   mensajeErrorCamara.value = ''
   codigoManual.value = ''
@@ -435,22 +438,30 @@ function onBarcodeScanned(codigoDetectado) {
   if (yaEscaneado.value) return
   yaEscaneado.value = true
 
-  // 1. Emitir Beep de confirmación y vibración
+  // 1. Ocultar el modal de inmediato de forma local
+  modalVisible.value = false
+
+  // 2. Emitir Beep de confirmación y vibración
   reproducirBeep()
   vibrar()
 
   const limpio = String(codigoDetectado || '').trim()
 
-  // 2. Detener sensores de inmediato
-  detenerScanner()
-
-  // 3. Emitir el código al componente padre PRIMERO para que capture los datos
+  // 3. Emitir el código y el evento de cierre al componente padre
   emit('scan', limpio)
   emit('detectado', limpio)
-
-  // 4. Emitir el cierre del modal para salir de inmediato
+  emit('detected', limpio)
   emit('close')
   emit('cerrar')
+
+  // 4. Detener sensores en segundo plano para no bloquear el cierre inmediato
+  setTimeout(() => {
+    try {
+      detenerScanner()
+    } catch (e) {
+      console.warn('Aviso deteniendo escáner tras detección:', e)
+    }
+  }, 40)
 }
 
 // Entrada manual instantánea al completar 15 dígitos
@@ -552,13 +563,16 @@ function detenerScanner() {
 
 // Cierre garantizado e incondicional (nunca queda atrapado)
 function cerrar() {
-  try {
-    detenerScanner()
-  } catch (e) {
-    console.warn('Aviso al cerrar escáner:', e)
-  }
+  modalVisible.value = false
   emit('close')
   emit('cerrar')
+  setTimeout(() => {
+    try {
+      detenerScanner()
+    } catch (e) {
+      console.warn('Aviso al cerrar escáner:', e)
+    }
+  }, 40)
 }
 
 // Atajo global con tecla Escape
