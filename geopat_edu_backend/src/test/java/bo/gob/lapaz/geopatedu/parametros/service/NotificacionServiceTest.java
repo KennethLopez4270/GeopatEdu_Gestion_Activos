@@ -1,0 +1,101 @@
+package bo.gob.lapaz.geopatedu.parametros.service;
+
+import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
+import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionDTO;
+import bo.gob.lapaz.geopatedu.parametros.entity.Notificacion;
+import bo.gob.lapaz.geopatedu.parametros.repository.NotificacionRepository;
+import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class NotificacionServiceTest {
+
+    @Mock
+    private NotificacionRepository notificacionRepository;
+
+    @Mock
+    private UsuarioRepository usuarioRepository;
+
+    @InjectMocks
+    private NotificacionServiceImpl notificacionService;
+
+    private Notificacion notif1;
+    private Notificacion notif2;
+
+    @BeforeEach
+    void setUp() {
+        notif1 = new Notificacion(1, 5, null, 1, "Alerta 1", "Mensaje 1", false, LocalDateTime.now().minusHours(1), null);
+        notif2 = new Notificacion(2, null, 2, 2, "Alerta Rol", "Mensaje Rol", false, LocalDateTime.now(), null);
+    }
+
+    @Test
+    void testCrearNotificacion() {
+        NotificacionCreateDTO dto = NotificacionCreateDTO.builder()
+                .usuarioDestino(10)
+                .rolDestino(3)
+                .tipoNotificacion(1)
+                .tituloAlerta("Nueva Solicitud")
+                .mensajeAlerta("Se ha registrado una nueva solicitud")
+                .build();
+
+        when(notificacionRepository.save(any(Notificacion.class))).thenAnswer(invocation -> {
+            Notificacion n = invocation.getArgument(0);
+            n.setIdNotificacion(1);
+            return n;
+        });
+
+        notificacionService.crearNotificacion(dto);
+
+        ArgumentCaptor<Notificacion> captor = ArgumentCaptor.forClass(Notificacion.class);
+        verify(notificacionRepository).save(captor.capture());
+
+        Notificacion saved = captor.getValue();
+        assertEquals(10, saved.getUsuarioDestino());
+        assertEquals("Nueva Solicitud", saved.getTituloAlerta());
+        assertFalse(saved.getLeido());
+        assertNotNull(saved.getFechaEmision());
+    }
+
+    @Test
+    void testObtenerAlertasPorUsuario() {
+        when(notificacionRepository.findAlertasParaUsuarioYRol(5, 2))
+                .thenReturn(List.of(notif2, notif1));
+
+        List<NotificacionDTO> result = notificacionService.obtenerAlertasPorUsuario(5, 2);
+
+        assertEquals(2, result.size());
+        // Should be sorted by fechaEmision desc (notif2 is newer than notif1)
+        assertEquals(2, result.get(0).getIdNotificacion());
+        assertEquals(1, result.get(1).getIdNotificacion());
+    }
+
+    @Test
+    void testMarcarComoLeida() {
+        when(notificacionRepository.findById(1)).thenReturn(Optional.of(notif1));
+
+        notificacionService.marcarComoLeida(1);
+
+        assertTrue(notif1.getLeido());
+        assertNotNull(notif1.getFechaLeido());
+        verify(notificacionRepository).save(notif1);
+    }
+}
+

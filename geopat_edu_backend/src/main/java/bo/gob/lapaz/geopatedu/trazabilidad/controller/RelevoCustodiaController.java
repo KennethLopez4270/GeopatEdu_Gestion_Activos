@@ -1,0 +1,103 @@
+package bo.gob.lapaz.geopatedu.trazabilidad.controller;
+
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.service.MovimientoTrazabilidadService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.List;
+
+@Slf4j
+@RestController
+@RequestMapping("/api/trazabilidad/relevos")
+@Tag(name = "Trazabilidad - Relevo de Custodia Directiva en 3 Etapas", description = "Procedimiento multipartito de traspaso de inventario entre Director Saliente, Director Entrante y homologación UBM")
+@RequiredArgsConstructor
+public class RelevoCustodiaController {
+
+    private final MovimientoTrazabilidadService movimientoTrazabilidadService;
+
+    @GetMapping
+    @Operation(summary = "Listar trámites de relevo de custodia directiva escolar", description = "Retorna el historial de expedientes de relevo con estado de trámite, directores y número de bienes")
+    public ResponseEntity<List<RelevoCustodiaDTO>> listarRelevos() {
+        log.info("REST: Consultando listado de trámites de relevo de custodia");
+        return ResponseEntity.ok(movimientoTrazabilidadService.listarRelevosCustodia());
+    }
+
+    @PostMapping("/iniciar")
+    @Operation(summary = "Etapa 1: Iniciar acta de relevo de custodia directiva", description = "El Director Saliente inicia el traspaso institucional de bienes hacia la nueva autoridad escolar")
+    public ResponseEntity<RelevoCustodiaDTO> iniciarRelevo(@RequestBody IniciarRelevoDTO dto) {
+        log.info("REST: Iniciando relevo de custodia para UE ID: {}", dto.getIdUe());
+        RelevoCustodiaDTO resultado = movimientoTrazabilidadService.iniciarRelevoCustodia(dto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(resultado);
+    }
+
+    @GetMapping("/{idMovimiento}/acta-conformidad-pdf")
+    @Operation(summary = "Etapa 2A: Descargar acta preliminar oficial de entrega-recepción en PDF", description = "Genera en tiempo real con OpenPDF el acta oficial en tamaño Carta con doble cuadro de firma")
+    public ResponseEntity<byte[]> descargarActaPdf(
+            @Parameter(description = "ID del movimiento principal del relevo", example = "10")
+            @PathVariable Integer idMovimiento) {
+        log.info("REST: Generando PDF de acta preliminar para relevo ID: {}", idMovimiento);
+        byte[] pdf = movimientoTrazabilidadService.generarActaConformidadPdfRelevo(idMovimiento);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"acta_relevo_custodia_" + idMovimiento + ".pdf\"")
+                .body(pdf);
+    }
+
+    @PatchMapping(value = "/{idMovimiento}/subir-acta-firmada", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Etapa 2B: Subir acta firmada y sellada por directores", description = "El Director Entrante adjunta el documento PDF escaneado con firmas y sellos, pasando el trámite a revisión UBM")
+    public ResponseEntity<RelevoCustodiaDTO> subirActaFirmada(
+            @Parameter(description = "ID del movimiento de relevo", example = "10")
+            @PathVariable Integer idMovimiento,
+            @Parameter(description = "Archivo PDF escaneado con sellos y firmas")
+            @RequestPart("archivoFirmado") MultipartFile archivoFirmado) throws IOException {
+        log.info("REST: Subiendo acta firmada para relevo ID: {}", idMovimiento);
+        byte[] bytes = (archivoFirmado != null && !archivoFirmado.isEmpty()) ? archivoFirmado.getBytes() : null;
+        RelevoCustodiaDTO resultado = movimientoTrazabilidadService.subirActaFirmadaRelevo(idMovimiento, bytes);
+        return ResponseEntity.ok(resultado);
+    }
+
+    @PatchMapping("/{idMovimiento}/resolver-ubm")
+    @Operation(summary = "Etapa 3: Dictaminar resolución UBM (Aprobación o Rechazo)", description = "El Administrador UBM emite el dictamen formal, homologando la custodia o devolviendo el trámite con observaciones")
+    public ResponseEntity<RelevoCustodiaDTO> resolverUbm(
+            @Parameter(description = "ID del movimiento de relevo", example = "10")
+            @PathVariable Integer idMovimiento,
+            @RequestBody ResolucionRelevoDTO dto) {
+        log.info("REST: Dictaminando relevo ID: {} por UBM, aprobado: {}", idMovimiento, dto.isAprobado());
+        RelevoCustodiaDTO resultado = movimientoTrazabilidadService.resolverRelevoUbm(idMovimiento, dto);
+        return ResponseEntity.ok(resultado);
+    }
+
+    @GetMapping("/{idMovimiento}/documento-sellado")
+    @Operation(summary = "Descargar documento firmado y sellado del relevo", description = "Retorna el PDF escaneado con sellos y firmas adjunto al trámite")
+    public ResponseEntity<byte[]> descargarDocumentoSellado(
+            @Parameter(description = "ID del movimiento", example = "10")
+            @PathVariable Integer idMovimiento) {
+        log.info("REST: Descargando PDF sellado de relevo ID: {}", idMovimiento);
+        byte[] pdf = movimientoTrazabilidadService.obtenerDocumentoSelladoMovimiento(idMovimiento);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"acta_relevo_" + idMovimiento + "_sellado.pdf\"")
+                .body(pdf);
+    }
+}
+

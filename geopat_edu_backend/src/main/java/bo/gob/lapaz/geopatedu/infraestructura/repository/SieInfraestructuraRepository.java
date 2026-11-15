@@ -1,0 +1,18 @@
+package bo.gob.lapaz.geopatedu.infraestructura.repository;
+
+import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface SieInfraestructuraRepository extends JpaRepository<SieInfraestructura, Integer> {
+
+    Optional<SieInfraestructura> findByCodigoSieInfraestructuraAndMarcaBajaFalse(String codigoSieInfraestructura);
+
+    List<SieInfraestructura> findByMarcaBajaFalseOrderByNombreEdificioAsc();
+
+    List<SieInfraestructura> findByDistritoMunicipal_IdDistritoAndMarcaBajaFalse(Integer idDistrito);
+}

@@ -1,0 +1,29 @@
+package bo.gob.lapaz.geopatedu.seguridad.service;
+
+import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
+
+import java.util.List;
+
+public interface UsuarioService {
+
+    AuthResponseDTO autenticar(LoginRequestDTO dto);
+
+    UsuarioDTO registrarUsuario(UsuarioCreateDTO dto);
+
+    List<UsuarioDTO> listarUsuariosActivos();
+
+    List<UsuarioDTO> listarUsuariosPorJurisdiccion(Integer idUsuarioSolicitante, Integer rolSolicitante, Integer idUeSolicitante);
+
+    List<UsuarioDTO> listarPorUnidadEducativa(Integer idUe);
+
+    void darBajaLogica(Integer idUsuario, Integer usuarioModificacion);
+
+    TokenValidacionDTO validarToken(String token);
+
+    String generarHashPassword(String password);
+}
+

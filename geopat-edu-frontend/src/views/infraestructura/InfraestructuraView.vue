@@ -1,0 +1,1409 @@
+<template>
+  <div class="gp-page">
+    <!-- Encabezado del Módulo con Control de Permisos -->
+    <div class="gp-header">
+      <div>
+        <div class="flex items-center gap-2 mb-2">
+          <span class="gp-badge gp-badge-info">
+            <School class="w-3.5 h-3.5" />
+            Módulo 2 &bull; Infraestructura Escolar y Territorial
+          </span>
+          <span v-if="!canEditInfraestructura" class="gp-badge gp-badge-neutral">
+            Modo Consulta
+          </span>
+          <span v-else class="gp-badge gp-badge-success">
+            Gestión Autorizada
+          </span>
+        </div>
+        <h2 class="gp-header-title">Edificios Escolares SIE, Unidades y Ambientes</h2>
+        <p class="gp-header-desc">
+          Catastro físico-territorial del Municipio de La Paz, polígonos georreferenciados (WKT) con validación Ray-Casting y control de aforo.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button
+          @click="recargarDatosActuales"
+          :disabled="cargando"
+          class="gp-btn gp-btn-secondary"
+          title="Recargar datos desde el backend"
+        >
+          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': cargando }" />
+          <span>Actualizar</span>
+        </button>
+
+        <!-- Botones de Acción según la Pestaña Activa -->
+        <button
+          v-if="canEditInfraestructura && tabActiva === 'edificios'"
+          @click="abrirModalNuevoEdificio"
+          class="gp-btn gp-btn-primary"
+        >
+          <Plus class="w-4 h-4" />
+          <span>Nuevo Edificio SIE</span>
+        </button>
+
+        <button
+          v-if="canEditInfraestructura && tabActiva === 'unidades'"
+          @click="abrirModalNuevaUnidad"
+          class="gp-btn gp-btn-primary"
+        >
+          <Plus class="w-4 h-4" />
+          <span>Nueva Unidad Educativa</span>
+        </button>
+
+        <button
+          v-if="canEditInfraestructura && tabActiva === 'ambientes'"
+          @click="abrirModalNuevoAmbiente"
+          class="gp-btn gp-btn-primary"
+        >
+          <Plus class="w-4 h-4" />
+          <span>Nuevo Ambiente</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navegación por Pestañas (Tabs) Sincronizadas con ?tab= -->
+    <div class="gp-tabs">
+      <button
+        @click="cambiarTab('edificios')"
+        class="gp-tab-btn"
+        :class="{ 'is-active': tabActiva === 'edificios' }"
+      >
+        <Building2 class="w-4 h-4" />
+        <span>Territorio y Edificios SIE</span>
+        <span class="gp-tab-badge">{{ edificiosFiltrados.length }}</span>
+      </button>
+
+      <button
+        @click="cambiarTab('unidades')"
+        class="gp-tab-btn"
+        :class="{ 'is-active': tabActiva === 'unidades' }"
+      >
+        <School class="w-4 h-4" />
+        <span>Unidades Educativas Co-habitantes</span>
+        <span class="gp-tab-badge">{{ unidades.length }}</span>
+      </button>
+
+      <button
+        @click="cambiarTab('ambientes')"
+        class="gp-tab-btn"
+        :class="{ 'is-active': tabActiva === 'ambientes' }"
+      >
+        <DoorOpen class="w-4 h-4" />
+        <span>Ambientes y Aulas del Predio</span>
+        <span class="gp-tab-badge">{{ ambientes.length }}</span>
+      </button>
+    </div>
+
+    <!-- ====================================================================
+         PESTAÑA 1: TERRITORIO Y EDIFICIOS ESCOLARES SIE
+         ==================================================================== -->
+    <div v-if="tabActiva === 'edificios'" class="space-y-5">
+      <!-- Filtro Territorial Superior -->
+      <div class="gp-card">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+          <div>
+            <label class="gp-label">Subalcaldía Municipal</label>
+            <select
+              v-model.number="filtroSubalcaldia"
+              @change="onSubalcaldiaChange"
+              class="gp-select"
+            >
+              <option :value="0">Todas las Subalcaldías (La Paz)</option>
+              <option
+                v-for="sub in subalcaldias"
+                :key="sub.idSubalcaldia"
+                :value="sub.idSubalcaldia"
+              >
+                {{ sub.nombreSubalcaldia }}
+              </option>
+            </select>
+          </div>
+
+          <div>
+            <label class="gp-label">Distrito Municipal</label>
+            <select
+              v-model.number="filtroDistrito"
+              class="gp-select"
+              :disabled="distritos.length === 0"
+            >
+              <option :value="0">Todos los Distritos</option>
+              <option
+                v-for="dist in distritos"
+                :key="dist.idDistrito"
+                :value="dist.idDistrito"
+              >
+                Distrito {{ dist.numeroDistrito }} ({{ dist.nombreSubalcaldia || 'GAMLP' }})
+              </option>
+            </select>
+          </div>
+
+          <div>
+            <label class="gp-label">Búsqueda Rápida</label>
+            <div class="relative">
+              <input
+                v-model.trim="busquedaEdificio"
+                type="text"
+                placeholder="Buscar por código SIE o nombre..."
+                class="gp-input pl-8"
+              />
+              <Search class="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabla de Edificios Escolares -->
+      <div class="gp-table-container">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <Building2 class="w-4 h-4 text-sky-600" />
+            <h3 class="font-bold text-slate-800 text-sm">Padrón de Infraestructuras y Polígonos Geográficos</h3>
+          </div>
+          <span class="text-xs text-slate-500 font-medium">
+            {{ edificiosFiltrados.length }} predio(s) encontrado(s)
+          </span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="gp-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Código SIE</th>
+                <th>Nombre del Edificio</th>
+                <th>Distrito y Subalcaldía</th>
+                <th>Matrícula Máx. Turno</th>
+                <th>Polígono Geográfico WKT</th>
+                <th>Estado</th>
+                <th class="text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="ed in edificiosFiltrados" :key="ed.idSieInfraestructura">
+                <td class="font-mono font-bold text-slate-800">#{{ ed.idSieInfraestructura }}</td>
+                <td>
+                  <span class="gp-badge gp-badge-info font-mono">
+                    {{ ed.codigoSieInfraestructura }}
+                  </span>
+                </td>
+                <td class="font-semibold text-slate-800">{{ ed.nombreEdificio }}</td>
+                <td>
+                  <div class="text-xs text-slate-700 font-medium">
+                    {{ ed.numeroDistrito ? `Distrito ${ed.numeroDistrito}` : 'Distrito ' + ed.idDistrito }}
+                  </div>
+                  <div class="text-[11px] text-slate-400">{{ ed.nombreSubalcaldia || 'N/A' }}</div>
+                </td>
+                <td>
+                  <span class="gp-badge gp-badge-neutral font-bold">
+                    {{ ed.matriculaMaximaTurno ? `${ed.matriculaMaximaTurno} alumnos` : 'Calculando...' }}
+                  </span>
+                </td>
+                <td>
+                  <span
+                    class="font-mono text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded truncate max-w-xs block cursor-pointer"
+                    :title="ed.areaPoligonoGps"
+                  >
+                    {{ ed.areaPoligonoGps || 'Sin polígono' }}
+                  </span>
+                </td>
+                <td>
+                  <span
+                    class="gp-badge"
+                    :class="!ed.marcaBaja ? 'gp-badge-success' : 'gp-badge-danger'"
+                  >
+                    {{ !ed.marcaBaja ? 'Activo' : 'Baja' }}
+                  </span>
+                </td>
+                <td class="text-right">
+                  <div class="inline-flex items-center gap-1.5">
+                    <button
+                      @click="seleccionarEdificioYVerUnidades(ed.idSieInfraestructura)"
+                      class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-sky-700"
+                      title="Ver Unidades Educativas y Aulas de este predio"
+                    >
+                      <School class="w-3.5 h-3.5" />
+                      <span>Ver Unidades</span>
+                    </button>
+
+                    <button
+                      @click="abrirValidadorGps(ed)"
+                      class="gp-btn gp-btn-secondary py-1 px-2 text-xs text-emerald-700"
+                      title="Probar Geocerca GPS con PostGIS"
+                    >
+                      <MapPin class="w-3.5 h-3.5" />
+                      <span>Geofencing</span>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="edificiosFiltrados.length === 0 && !cargando">
+                <td colspan="8" class="p-8 text-center text-slate-400">
+                  No se encontraron edificios escolares con los filtros seleccionados.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         PESTAÑA 2: UNIDADES EDUCATIVAS CO-HABITANTES
+         ==================================================================== -->
+    <div v-if="tabActiva === 'unidades'" class="space-y-5">
+      <!-- Selector de Edificio Activo -->
+      <div class="gp-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+            <Building2 class="w-5 h-5" />
+          </div>
+          <div>
+            <label class="gp-label mb-0.5">Edificio Escolar Activo (Predio Físico)</label>
+            <p class="text-xs text-slate-500">Unidades que co-habitan y se alternan por turnos en esta infraestructura</p>
+          </div>
+        </div>
+
+        <div class="w-full md:w-80">
+          <select
+            v-model.number="idEdificioActivo"
+            @change="cargarUnidadesEdificio"
+            class="gp-select font-semibold"
+          >
+            <option
+              v-for="ed in edificios"
+              :key="ed.idSieInfraestructura"
+              :value="ed.idSieInfraestructura"
+            >
+              {{ ed.nombreEdificio }} (SIE: {{ ed.codigoSieInfraestructura }})
+            </option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Tabla de Unidades Educativas -->
+      <div class="gp-table-container">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <School class="w-4 h-4 text-emerald-600" />
+            <h3 class="font-bold text-slate-800 text-sm">Colegios y Turnos Co-habitantes en el Predio</h3>
+          </div>
+          <span class="text-xs text-slate-500 font-medium">
+            {{ unidades.length }} unidad(es) educativa(s)
+          </span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="gp-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Código SIE Académico</th>
+                <th>Nombre del Colegio / Unidad</th>
+                <th>Turno Escolar</th>
+                <th>Nivel Educativo</th>
+                <th>Matrícula Estudiantil</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="ue in unidades" :key="ue.idUe">
+                <td class="font-mono font-bold text-slate-800">#{{ ue.idUe }}</td>
+                <td>
+                  <span class="gp-badge gp-badge-info font-mono">
+                    {{ ue.codigoSieAcademico }}
+                  </span>
+                </td>
+                <td class="font-bold text-slate-800">{{ ue.nombreColegio }}</td>
+                <td>
+                  <span class="gp-badge" :class="claseTurno(ue.turno)">
+                    {{ formatearTurno(ue.turno) }}
+                  </span>
+                </td>
+                <td>
+                  <span class="gp-badge gp-badge-neutral">
+                    {{ formatearNivel(ue.nivelEducativo) }}
+                  </span>
+                </td>
+                <td>
+                  <div class="font-bold text-slate-800 text-sm">
+                    {{ ue.cantidadEstudiantes }} alumnos
+                  </div>
+                  <div class="text-[10px] text-slate-400">Base cálculo déficit</div>
+                </td>
+                <td>
+                  <span
+                    class="gp-badge"
+                    :class="!ue.marcaBaja ? 'gp-badge-success' : 'gp-badge-danger'"
+                  >
+                    {{ !ue.marcaBaja ? 'Activo' : 'Inactivo' }}
+                  </span>
+                </td>
+              </tr>
+              <tr v-if="unidades.length === 0 && !cargando">
+                <td colspan="7" class="p-8 text-center text-slate-400">
+                  No hay unidades educativas registradas para este edificio escolar.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         PESTAÑA 3: AMBIENTES Y AULAS DEL PREDIO
+         ==================================================================== -->
+    <div v-if="tabActiva === 'ambientes'" class="space-y-5">
+      <!-- Selector de Edificio Activo -->
+      <div class="gp-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <DoorOpen class="w-5 h-5" />
+          </div>
+          <div>
+            <label class="gp-label mb-0.5">Edificio Escolar Activo</label>
+            <p class="text-xs text-slate-500">Aulas pedagógicas, laboratorios y oficinas del predio</p>
+          </div>
+        </div>
+
+        <div class="w-full md:w-80">
+          <select
+            v-model.number="idEdificioActivo"
+            @change="cargarAmbientesEdificio"
+            class="gp-select font-semibold"
+          >
+            <option
+              v-for="ed in edificios"
+              :key="ed.idSieInfraestructura"
+              :value="ed.idSieInfraestructura"
+            >
+              {{ ed.nombreEdificio }} (SIE: {{ ed.codigoSieInfraestructura }})
+            </option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Tarjetas de Resumen de Capacidad del Predio -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="gp-card flex items-center gap-3">
+          <div class="w-10 h-10 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
+            <DoorOpen class="w-5 h-5" />
+          </div>
+          <div>
+            <p class="text-xs text-slate-500 font-medium">Total Ambientes</p>
+            <p class="text-xl font-bold text-slate-800">{{ ambientes.length }} espacios</p>
+          </div>
+        </div>
+
+        <div class="gp-card flex items-center gap-3">
+          <div class="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+            <Layers class="w-5 h-5" />
+          </div>
+          <div>
+            <p class="text-xs text-slate-500 font-medium">Uso Compartido vs Exclusivo</p>
+            <p class="text-sm font-bold text-slate-800 mt-0.5">
+              {{ ambientesCompartidos }} compartidos / {{ ambientesExclusivos }} exclusivos
+            </p>
+          </div>
+        </div>
+
+        <div class="gp-card flex items-center gap-3">
+          <div class="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <Users class="w-5 h-5" />
+          </div>
+          <div>
+            <p class="text-xs text-slate-500 font-medium">Aforo Total Instalado</p>
+            <p class="text-xl font-bold text-slate-800">{{ capacidadTotalAlumnos }} plazas</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabla de Ambientes -->
+      <div class="gp-table-container">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <DoorOpen class="w-4 h-4 text-indigo-600" />
+            <h3 class="font-bold text-slate-800 text-sm">Distribución de Espacios Físicos</h3>
+          </div>
+          <span class="text-xs text-slate-500 font-medium">
+            {{ ambientes.length }} ambiente(s)
+          </span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="gp-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Nombre del Ambiente</th>
+                <th>Régimen de Uso</th>
+                <th>Categoría de Espacio</th>
+                <th>Nivel Pedagógico</th>
+                <th>Aforo (Capacidad)</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="amb in ambientes" :key="amb.idAmbiente">
+                <td class="font-mono font-bold text-slate-800">#{{ amb.idAmbiente }}</td>
+                <td class="font-bold text-slate-800">{{ amb.nombreAmbiente }}</td>
+                <td>
+                  <span
+                    class="gp-badge"
+                    :class="amb.tipoUso === 2 ? 'gp-badge-warning' : 'gp-badge-info'"
+                  >
+                    {{ amb.tipoUso === 2 ? 'Uso Compartido' : 'Uso Exclusivo' }}
+                  </span>
+                </td>
+                <td>
+                  <span class="gp-badge gp-badge-neutral">
+                    {{ amb.categoriaEspacio === 2 ? 'Administrativo' : 'Pedagógico / Aula' }}
+                  </span>
+                </td>
+                <td>
+                  <span class="gp-badge gp-badge-neutral">
+                    {{ formatearNivel(amb.nivelEscolar) }}
+                  </span>
+                </td>
+                <td>
+                  <span class="font-semibold text-slate-700">
+                    {{ amb.capacidadAlumnos || 0 }} estudiantes
+                  </span>
+                </td>
+                <td>
+                  <span
+                    class="gp-badge"
+                    :class="!amb.marcaBaja ? 'gp-badge-success' : 'gp-badge-danger'"
+                  >
+                    {{ !amb.marcaBaja ? 'Activo' : 'Inactivo' }}
+                  </span>
+                </td>
+              </tr>
+              <tr v-if="ambientes.length === 0 && !cargando">
+                <td colspan="7" class="p-8 text-center text-slate-400">
+                  No se registran ambientes para este edificio escolar.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         MODAL: REGISTRAR NUEVO EDIFICIO SIE
+         ==================================================================== -->
+    <div v-if="mostrarModalEdificio" class="gp-modal-backdrop" @click.self="mostrarModalEdificio = false">
+      <div class="gp-modal gp-modal-lg">
+        <div class="gp-modal-header">
+          <div class="gp-modal-title">
+            <Building2 class="w-5 h-5 text-sky-600" />
+            <span>Registrar Nuevo Edificio Escolar (SIE)</span>
+          </div>
+          <button @click="mostrarModalEdificio = false" class="gp-modal-close">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <form @submit.prevent="guardarNuevoEdificio">
+          <div class="gp-modal-body">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="gp-label">Código SIE Infraestructura *</label>
+                <input
+                  v-model.trim="formEdificio.codigoSieInfraestructura"
+                  type="text"
+                  required
+                  placeholder="Ej. SIE-80730099"
+                  class="gp-input"
+                />
+              </div>
+
+              <div>
+                <label class="gp-label">Nombre del Edificio / Módulo *</label>
+                <input
+                  v-model.trim="formEdificio.nombreEdificio"
+                  type="text"
+                  required
+                  placeholder="Ej. Módulo Educativo Copacabana"
+                  class="gp-input"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label class="gp-label">Distrito Municipal *</label>
+              <select
+                v-model.number="formEdificio.idDistrito"
+                required
+                class="gp-select"
+              >
+                <option :value="null" disabled>Seleccione un distrito municipal</option>
+                <option
+                  v-for="dist in distritosTodos"
+                  :key="dist.idDistrito"
+                  :value="dist.idDistrito"
+                >
+                  Distrito {{ dist.numeroDistrito }} &bull; {{ dist.nombreSubalcaldia }}
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="gp-label mb-0">Polígono WKT Georreferenciado *</label>
+                <button
+                  type="button"
+                  @click="autocompletarWktLaPaz"
+                  class="text-[11px] text-sky-600 hover:text-sky-700 font-semibold"
+                >
+                  Autocompletar WKT Válido (La Paz)
+                </button>
+              </div>
+              <textarea
+                v-model.trim="formEdificio.areaPoligonoGps"
+                required
+                rows="3"
+                placeholder="POLYGON((-68.1200 -16.4950, -68.1180 -16.4950, -68.1180 -16.4965, -68.1200 -16.4965, -68.1200 -16.4950))"
+                class="gp-textarea font-mono text-xs"
+              ></textarea>
+              <p class="text-[11px] text-slate-400 mt-1">
+                Formato PostGIS estándar WKT con coordenadas EPSG:4326.
+              </p>
+            </div>
+
+            <div v-if="errorModalEdificio" class="gp-alert gp-alert-danger">
+              <XCircle class="w-4 h-4 shrink-0" />
+              <span>{{ errorModalEdificio }}</span>
+            </div>
+          </div>
+
+          <div class="gp-modal-footer">
+            <button
+              type="button"
+              @click="mostrarModalEdificio = false"
+              class="gp-btn gp-btn-secondary"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              :disabled="guardandoEdificio"
+              class="gp-btn gp-btn-primary"
+            >
+              <Loader2 v-if="guardandoEdificio" class="w-4 h-4 animate-spin" />
+              <span>{{ guardandoEdificio ? 'Guardando...' : 'Guardar Edificio' }}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         MODAL: REGISTRAR NUEVA UNIDAD EDUCATIVA
+         ==================================================================== -->
+    <div v-if="mostrarModalUnidad" class="gp-modal-backdrop" @click.self="mostrarModalUnidad = false">
+      <div class="gp-modal">
+        <div class="gp-modal-header">
+          <div class="gp-modal-title">
+            <School class="w-5 h-5 text-emerald-600" />
+            <span>Registrar Nueva Unidad Educativa</span>
+          </div>
+          <button @click="mostrarModalUnidad = false" class="gp-modal-close">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <form @submit.prevent="guardarNuevaUnidad">
+          <div class="gp-modal-body">
+            <div>
+              <label class="gp-label">Edificio Escolar (Predio Físico) *</label>
+              <select
+                v-model.number="formUnidad.idSieInfraestructura"
+                required
+                class="gp-select font-semibold"
+              >
+                <option
+                  v-for="ed in edificios"
+                  :key="ed.idSieInfraestructura"
+                  :value="ed.idSieInfraestructura"
+                >
+                  {{ ed.nombreEdificio }} (SIE: {{ ed.codigoSieInfraestructura }})
+                </option>
+              </select>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="gp-label">Código SIE Académico *</label>
+                <input
+                  v-model.trim="formUnidad.codigoSieAcademico"
+                  type="text"
+                  required
+                  placeholder="Ej. 80730091"
+                  class="gp-input"
+                />
+              </div>
+
+              <div>
+                <label class="gp-label">Nombre del Colegio *</label>
+                <input
+                  v-model.trim="formUnidad.nombreColegio"
+                  type="text"
+                  required
+                  placeholder="Ej. U.E. Copacabana 'C' Secundaria"
+                  class="gp-input"
+                />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="gp-label">Turno Escolar *</label>
+                <select v-model.number="formUnidad.turno" required class="gp-select">
+                  <option :value="1">Mañana</option>
+                  <option :value="2">Tarde</option>
+                  <option :value="3">Noche</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="gp-label">Nivel Educativo *</label>
+                <select v-model.number="formUnidad.nivelEducativo" required class="gp-select">
+                  <option :value="1">Inicial</option>
+                  <option :value="2">Primaria</option>
+                  <option :value="3">Secundaria</option>
+                  <option :value="4">General</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="gp-label">Cantidad Alumnos *</label>
+                <input
+                  v-model.number="formUnidad.cantidadEstudiantes"
+                  type="number"
+                  min="1"
+                  required
+                  placeholder="Ej. 450"
+                  class="gp-input"
+                />
+              </div>
+            </div>
+
+            <div v-if="errorModalUnidad" class="gp-alert gp-alert-danger">
+              <XCircle class="w-4 h-4 shrink-0" />
+              <span>{{ errorModalUnidad }}</span>
+            </div>
+          </div>
+
+          <div class="gp-modal-footer">
+            <button
+              type="button"
+              @click="mostrarModalUnidad = false"
+              class="gp-btn gp-btn-secondary"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              :disabled="guardandoUnidad"
+              class="gp-btn gp-btn-primary"
+            >
+              <Loader2 v-if="guardandoUnidad" class="w-4 h-4 animate-spin" />
+              <span>{{ guardandoUnidad ? 'Guardando...' : 'Guardar Unidad' }}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         MODAL: REGISTRAR NUEVO AMBIENTE / AULA
+         ==================================================================== -->
+    <div v-if="mostrarModalAmbiente" class="gp-modal-backdrop" @click.self="mostrarModalAmbiente = false">
+      <div class="gp-modal">
+        <div class="gp-modal-header">
+          <div class="gp-modal-title">
+            <DoorOpen class="w-5 h-5 text-indigo-600" />
+            <span>Registrar Nuevo Ambiente Escolar</span>
+          </div>
+          <button @click="mostrarModalAmbiente = false" class="gp-modal-close">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <form @submit.prevent="guardarNuevoAmbiente">
+          <div class="gp-modal-body">
+            <div>
+              <label class="gp-label">Edificio Escolar *</label>
+              <select
+                v-model.number="formAmbiente.idSieInfraestructura"
+                required
+                class="gp-select font-semibold"
+              >
+                <option
+                  v-for="ed in edificios"
+                  :key="ed.idSieInfraestructura"
+                  :value="ed.idSieInfraestructura"
+                >
+                  {{ ed.nombreEdificio }} (SIE: {{ ed.codigoSieInfraestructura }})
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <label class="gp-label">Denominación del Ambiente *</label>
+              <input
+                v-model.trim="formAmbiente.nombreAmbiente"
+                type="text"
+                required
+                placeholder="Ej. Aula 201 - Primaria 5to A"
+                class="gp-input"
+              />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="gp-label">Régimen de Uso *</label>
+                <select v-model.number="formAmbiente.tipoUso" required class="gp-select">
+                  <option :value="1">Uso Exclusivo</option>
+                  <option :value="2">Uso Compartido entre Turnos</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="gp-label">Categoría de Espacio *</label>
+                <select v-model.number="formAmbiente.categoriaEspacio" required class="gp-select">
+                  <option :value="1">Pedagógico / Aula / Laboratorio</option>
+                  <option :value="2">Administrativo / Dirección / Secretaría</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="gp-label">Nivel Escolar Preferente *</label>
+                <select v-model.number="formAmbiente.nivelEscolar" required class="gp-select">
+                  <option :value="1">Inicial</option>
+                  <option :value="2">Primaria</option>
+                  <option :value="3">Secundaria</option>
+                  <option :value="4">General / Administrativo</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="gp-label">Capacidad de Alumnos (Aforo) *</label>
+                <input
+                  v-model.number="formAmbiente.capacidadAlumnos"
+                  type="number"
+                  min="0"
+                  required
+                  placeholder="Ej. 35"
+                  class="gp-input"
+                />
+              </div>
+            </div>
+
+            <div v-if="errorModalAmbiente" class="gp-alert gp-alert-danger">
+              <XCircle class="w-4 h-4 shrink-0" />
+              <span>{{ errorModalAmbiente }}</span>
+            </div>
+          </div>
+
+          <div class="gp-modal-footer">
+            <button
+              type="button"
+              @click="mostrarModalAmbiente = false"
+              class="gp-btn gp-btn-secondary"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              :disabled="guardandoAmbiente"
+              class="gp-btn gp-btn-primary"
+            >
+              <Loader2 v-if="guardandoAmbiente" class="w-4 h-4 animate-spin" />
+              <span>{{ guardandoAmbiente ? 'Guardando...' : 'Guardar Ambiente' }}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         MODAL: VALIDADOR DE PERÍMETRO GPS (GEOFENCING POSTGIS)
+         ==================================================================== -->
+    <div v-if="mostrarModalGps" class="gp-modal-backdrop" @click.self="mostrarModalGps = false">
+      <div class="gp-modal">
+        <div class="gp-modal-header">
+          <div class="gp-modal-title">
+            <Compass class="w-5 h-5 text-emerald-600" />
+            <span>Validador Geofencing GPS (PostGIS Ray-Casting)</span>
+          </div>
+          <button @click="mostrarModalGps = false" class="gp-modal-close">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <div class="gp-modal-body">
+          <div>
+            <label class="gp-label">Edificio Escolar a Evaluar</label>
+            <select
+              v-model.number="gpsEval.idSieInfraestructura"
+              class="gp-select font-semibold"
+            >
+              <option
+                v-for="ed in edificios"
+                :key="ed.idSieInfraestructura"
+                :value="ed.idSieInfraestructura"
+              >
+                {{ ed.nombreEdificio }} ({{ ed.codigoSieInfraestructura }})
+              </option>
+            </select>
+          </div>
+
+          <!-- Botones rápidos de simulación -->
+          <div>
+            <label class="gp-label">Simulación Rápida de Coordenadas</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                @click="simularCoordenada(true)"
+                class="gp-btn gp-btn-secondary py-1.5 px-3 text-emerald-700 text-xs"
+              >
+                <Crosshair class="w-3.5 h-3.5" />
+                <span>Dentro del Predio (-16.4955, -68.1190)</span>
+              </button>
+              <button
+                type="button"
+                @click="simularCoordenada(false)"
+                class="gp-btn gp-btn-secondary py-1.5 px-3 text-rose-700 text-xs"
+              >
+                <Crosshair class="w-3.5 h-3.5" />
+                <span>Fuera del Predio (-16.5100, -68.1300)</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="gp-label">Latitud GPS</label>
+              <input
+                v-model.number="gpsEval.latitud"
+                type="number"
+                step="0.000001"
+                class="gp-input font-mono"
+              />
+            </div>
+            <div>
+              <label class="gp-label">Longitud GPS</label>
+              <input
+                v-model.number="gpsEval.longitud"
+                type="number"
+                step="0.000001"
+                class="gp-input font-mono"
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
+            @click="ejecutarValidacionGps"
+            :disabled="validandoGps"
+            class="gp-btn gp-btn-primary w-full"
+          >
+            <Loader2 v-if="validandoGps" class="w-4 h-4 animate-spin" />
+            <span>{{ validandoGps ? 'Evaluando Ray-Casting...' : 'Validar Coordenada con PostGIS' }}</span>
+          </button>
+
+          <!-- Resultado de la Evaluación -->
+          <div v-if="resultadoGps !== null" class="mt-2">
+            <div
+              class="p-4 rounded-xl border flex items-start gap-3"
+              :class="resultadoGps.dentroDelPerimetro ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'"
+            >
+              <CheckCircle2 v-if="resultadoGps.dentroDelPerimetro" class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <XCircle v-else class="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <div>
+                <p class="font-bold text-xs uppercase tracking-wide">
+                  {{ resultadoGps.dentroDelPerimetro ? 'Coordenada Válida: Dentro del Predio Escolar' : 'Coordenada Inválida: Fuera de la Geocerca' }}
+                </p>
+                <p class="text-xs mt-1 text-slate-700">
+                  {{ resultadoGps.mensaje }}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="gp-modal-footer">
+          <button
+            type="button"
+            @click="mostrarModalGps = false"
+            class="gp-btn gp-btn-secondary"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/store/authStore'
+import infraestructuraService from '@/services/infraestructuraService'
+import {
+  Building2,
+  School,
+  DoorOpen,
+  MapPin,
+  Users,
+  CheckCircle2,
+  XCircle,
+  Plus,
+  RefreshCw,
+  Loader2,
+  Layers,
+  Search,
+  Compass,
+  Crosshair,
+  X
+} from 'lucide-vue-next'
+
+const route = useRoute()
+const router = useRouter()
+const authStore = useAuthStore()
+
+// 1. Control de Permisos
+const canEditInfraestructura = computed(() => [1, 3].includes(authStore.userRole))
+
+// 2. Control de Pestaña Activa con sincronización ?tab=
+const tabActiva = ref('edificios')
+
+watch(
+  () => route.query.tab,
+  (newTab) => {
+    if (newTab && ['edificios', 'unidades', 'ambientes'].includes(newTab)) {
+      tabActiva.value = newTab
+    }
+  },
+  { immediate: true }
+)
+
+function cambiarTab(tab) {
+  tabActiva.value = tab
+  router.push({ query: { ...route.query, tab } })
+}
+
+// 3. Estado de Datos
+const cargando = ref(false)
+const edificios = ref([])
+const subalcaldias = ref([])
+const distritos = ref([])
+const distritosTodos = ref([])
+
+// Filtros territoriales
+const filtroSubalcaldia = ref(0)
+const filtroDistrito = ref(0)
+const busquedaEdificio = ref('')
+
+// Edificio seleccionado para Unidades y Ambientes
+const idEdificioActivo = ref(1)
+const unidades = ref([])
+const ambientes = ref([])
+
+// 4. Edificios Filtrados
+const edificiosFiltrados = computed(() => {
+  return edificios.value.filter((ed) => {
+    // Filtro por subalcaldía
+    if (filtroSubalcaldia.value > 0) {
+      const distritosIds = distritos.value.map(d => d.idDistrito)
+      if (!distritosIds.includes(ed.idDistrito)) return false
+    }
+    // Filtro por distrito
+    if (filtroDistrito.value > 0 && ed.idDistrito !== filtroDistrito.value) {
+      return false
+    }
+    // Filtro por texto
+    if (busquedaEdificio.value) {
+      const q = busquedaEdificio.value.toLowerCase()
+      const matchCod = (ed.codigoSieInfraestructura || '').toLowerCase().includes(q)
+      const matchNom = (ed.nombreEdificio || '').toLowerCase().includes(q)
+      if (!matchCod && !matchNom) return false
+    }
+    return true
+  })
+})
+
+// 5. Métricas de Capacidad en Ambientes
+const ambientesCompartidos = computed(() => {
+  return ambientes.value.filter(a => a.tipoUso === 2).length
+})
+
+const ambientesExclusivos = computed(() => {
+  return ambientes.value.filter(a => a.tipoUso !== 2).length
+})
+
+const capacidadTotalAlumnos = computed(() => {
+  return ambientes.value.reduce((acc, curr) => acc + (curr.capacidadAlumnos || 0), 0)
+})
+
+// 6. Carga de Datos Territorial y Edificios
+async function cargarDatosIniciales() {
+  cargando.value = true
+  try {
+    const [edRes, subRes] = await Promise.allSettled([
+      infraestructuraService.listarEdificios(),
+      infraestructuraService.listarSubalcaldias()
+    ])
+
+    if (edRes.status === 'fulfilled') {
+      edificios.value = edRes.value || []
+      if (edificios.value.length > 0 && !idEdificioActivo.value) {
+        idEdificioActivo.value = edificios.value[0].idSieInfraestructura
+      }
+    }
+
+    if (subRes.status === 'fulfilled') {
+      subalcaldias.value = subRes.value || []
+      // Cargar distritos de todas las subalcaldías para los modales
+      await cargarTodosLosDistritos()
+    }
+
+    // Cargar detalles del edificio activo
+    if (idEdificioActivo.value) {
+      await Promise.allSettled([
+        cargarUnidadesEdificio(),
+        cargarAmbientesEdificio()
+      ])
+    }
+  } catch (err) {
+    console.warn('Error al cargar datos de infraestructura:', err)
+  } finally {
+    cargando.value = false
+  }
+}
+
+async function cargarTodosLosDistritos() {
+  const todos = []
+  for (const sub of subalcaldias.value) {
+    try {
+      const dists = await infraestructuraService.listarDistritosPorSubalcaldia(sub.idSubalcaldia)
+      if (Array.isArray(dists)) {
+        dists.forEach(d => {
+          todos.push({
+            ...d,
+            nombreSubalcaldia: sub.nombreSubalcaldia
+          })
+        })
+      }
+    } catch (e) {
+      console.warn('Error cargando distritos para subalcaldía:', sub.idSubalcaldia)
+    }
+  }
+  distritosTodos.value = todos
+}
+
+async function onSubalcaldiaChange() {
+  filtroDistrito.value = 0
+  distritos.value = []
+  if (filtroSubalcaldia.value > 0) {
+    try {
+      distritos.value = await infraestructuraService.listarDistritosPorSubalcaldia(filtroSubalcaldia.value)
+    } catch (err) {
+      console.warn('Error al listar distritos de subalcaldía:', err)
+    }
+  }
+}
+
+async function cargarUnidadesEdificio() {
+  if (!idEdificioActivo.value) return
+  try {
+    unidades.value = await infraestructuraService.listarUnidadesPorEdificio(idEdificioActivo.value)
+  } catch (err) {
+    console.warn('Error al listar unidades del edificio:', err)
+    unidades.value = []
+  }
+}
+
+async function cargarAmbientesEdificio() {
+  if (!idEdificioActivo.value) return
+  try {
+    ambientes.value = await infraestructuraService.listarAmbientesPorEdificio(idEdificioActivo.value)
+  } catch (err) {
+    console.warn('Error al listar ambientes del edificio:', err)
+    ambientes.value = []
+  }
+}
+
+function seleccionarEdificioYVerUnidades(idEdificio) {
+  idEdificioActivo.value = idEdificio
+  cargarUnidadesEdificio()
+  cargarAmbientesEdificio()
+  cambiarTab('unidades')
+}
+
+async function recargarDatosActuales() {
+  await cargarDatosIniciales()
+}
+
+// ==========================================================================
+// MODAL: NUEVO EDIFICIO
+// ==========================================================================
+const mostrarModalEdificio = ref(false)
+const guardandoEdificio = ref(false)
+const errorModalEdificio = ref(null)
+
+const formEdificio = reactive({
+  codigoSieInfraestructura: '',
+  nombreEdificio: '',
+  idDistrito: null,
+  areaPoligonoGps: ''
+})
+
+function abrirModalNuevoEdificio() {
+  formEdificio.codigoSieInfraestructura = `SIE-${Math.floor(10000000 + Math.random() * 90000000)}`
+  formEdificio.nombreEdificio = ''
+  formEdificio.idDistrito = distritosTodos.value[0]?.idDistrito || null
+  formEdificio.areaPoligonoGps = ''
+  errorModalEdificio.value = null
+  mostrarModalEdificio.value = true
+}
+
+function autocompletarWktLaPaz() {
+  formEdificio.areaPoligonoGps = 'POLYGON((-68.1200 -16.4950, -68.1180 -16.4950, -68.1180 -16.4965, -68.1200 -16.4965, -68.1200 -16.4950))'
+}
+
+async function guardarNuevoEdificio() {
+  guardandoEdificio.value = true
+  errorModalEdificio.value = null
+  try {
+    const nuevo = await infraestructuraService.crearEdificio({
+      codigoSieInfraestructura: formEdificio.codigoSieInfraestructura,
+      nombreEdificio: formEdificio.nombreEdificio,
+      idDistrito: formEdificio.idDistrito,
+      areaPoligonoGps: formEdificio.areaPoligonoGps,
+      usuarioCreacion: authStore.usuario?.idUsuario || 1
+    })
+    edificios.value.unshift(nuevo)
+    idEdificioActivo.value = nuevo.idSieInfraestructura
+    mostrarModalEdificio.value = false
+  } catch (err) {
+    errorModalEdificio.value = err.response?.data?.mensaje || 'Error al guardar el nuevo edificio escolar.'
+  } finally {
+    guardandoEdificio.value = false
+  }
+}
+
+// ==========================================================================
+// MODAL: NUEVA UNIDAD EDUCATIVA
+// ==========================================================================
+const mostrarModalUnidad = ref(false)
+const guardandoUnidad = ref(false)
+const errorModalUnidad = ref(null)
+
+const formUnidad = reactive({
+  idSieInfraestructura: 1,
+  codigoSieAcademico: '',
+  nombreColegio: '',
+  turno: 1,
+  nivelEducativo: 3,
+  cantidadEstudiantes: 350
+})
+
+function abrirModalNuevaUnidad() {
+  formUnidad.idSieInfraestructura = idEdificioActivo.value || 1
+  formUnidad.codigoSieAcademico = `8073${Math.floor(1000 + Math.random() * 9000)}`
+  formUnidad.nombreColegio = ''
+  formUnidad.turno = 1
+  formUnidad.nivelEducativo = 3
+  formUnidad.cantidadEstudiantes = 350
+  errorModalUnidad.value = null
+  mostrarModalUnidad.value = true
+}
+
+async function guardarNuevaUnidad() {
+  guardandoUnidad.value = true
+  errorModalUnidad.value = null
+  try {
+    const nueva = await infraestructuraService.crearUnidadEducativa({
+      idSieInfraestructura: formUnidad.idSieInfraestructura,
+      codigoSieAcademico: formUnidad.codigoSieAcademico,
+      nombreColegio: formUnidad.nombreColegio,
+      turno: formUnidad.turno,
+      nivelEducativo: formUnidad.nivelEducativo,
+      cantidadEstudiantes: formUnidad.cantidadEstudiantes,
+      usuarioCreacion: authStore.usuario?.idUsuario || 1
+    })
+    if (formUnidad.idSieInfraestructura === idEdificioActivo.value) {
+      unidades.value.unshift(nueva)
+    }
+    mostrarModalUnidad.value = false
+  } catch (err) {
+    errorModalUnidad.value = err.response?.data?.mensaje || 'Error al guardar la nueva unidad educativa.'
+  } finally {
+    guardandoUnidad.value = false
+  }
+}
+
+// ==========================================================================
+// MODAL: NUEVO AMBIENTE
+// ==========================================================================
+const mostrarModalAmbiente = ref(false)
+const guardandoAmbiente = ref(false)
+const errorModalAmbiente = ref(null)
+
+const formAmbiente = reactive({
+  idSieInfraestructura: 1,
+  nombreAmbiente: '',
+  tipoUso: 1,
+  categoriaEspacio: 1,
+  nivelEscolar: 3,
+  capacidadAlumnos: 35
+})
+
+function abrirModalNuevoAmbiente() {
+  formAmbiente.idSieInfraestructura = idEdificioActivo.value || 1
+  formAmbiente.nombreAmbiente = ''
+  formAmbiente.tipoUso = 1
+  formAmbiente.categoriaEspacio = 1
+  formAmbiente.nivelEscolar = 3
+  formAmbiente.capacidadAlumnos = 35
+  errorModalAmbiente.value = null
+  mostrarModalAmbiente.value = true
+}
+
+async function guardarNuevoAmbiente() {
+  guardandoAmbiente.value = true
+  errorModalAmbiente.value = null
+  try {
+    const nuevo = await infraestructuraService.crearAmbiente({
+      idSieInfraestructura: formAmbiente.idSieInfraestructura,
+      nombreAmbiente: formAmbiente.nombreAmbiente,
+      tipoUso: formAmbiente.tipoUso,
+      categoriaEspacio: formAmbiente.categoriaEspacio,
+      nivelEscolar: formAmbiente.nivelEscolar,
+      capacidadAlumnos: formAmbiente.capacidadAlumnos,
+      usuarioCreacion: authStore.usuario?.idUsuario || 1
+    })
+    if (formAmbiente.idSieInfraestructura === idEdificioActivo.value) {
+      ambientes.value.unshift(nuevo)
+    }
+    mostrarModalAmbiente.value = false
+  } catch (err) {
+    errorModalAmbiente.value = err.response?.data?.mensaje || 'Error al guardar el nuevo ambiente.'
+  } finally {
+    guardandoAmbiente.value = false
+  }
+}
+
+// ==========================================================================
+// MODAL: VALIDADOR GEOFENCING GPS
+// ==========================================================================
+const mostrarModalGps = ref(false)
+const validandoGps = ref(false)
+const resultadoGps = ref(null)
+
+const gpsEval = reactive({
+  idSieInfraestructura: 1,
+  latitud: -16.4955,
+  longitud: -68.1190
+})
+
+function abrirValidadorGps(ed) {
+  if (ed) {
+    gpsEval.idSieInfraestructura = ed.idSieInfraestructura
+  }
+  resultadoGps.value = null
+  mostrarModalGps.value = true
+}
+
+function simularCoordenada(dentro) {
+  if (dentro) {
+    gpsEval.latitud = -16.4955
+    gpsEval.longitud = -68.1190
+  } else {
+    gpsEval.latitud = -16.5100
+    gpsEval.longitud = -68.1300
+  }
+  resultadoGps.value = null
+}
+
+async function ejecutarValidacionGps() {
+  validandoGps.value = true
+  resultadoGps.value = null
+  try {
+    const res = await infraestructuraService.validarPerimetroGps(
+      gpsEval.idSieInfraestructura,
+      gpsEval.latitud,
+      gpsEval.longitud
+    )
+    resultadoGps.value = res
+  } catch (err) {
+    resultadoGps.value = {
+      dentroDelPerimetro: false,
+      mensaje: err.response?.data?.mensaje || 'Error al validar geocerca espacial con el backend.'
+    }
+  } finally {
+    validandoGps.value = false
+  }
+}
+
+// ==========================================================================
+// FORMATTERS
+// ==========================================================================
+function formatearTurno(t) {
+  switch (t) {
+    case 1:
+    case 101:
+    case 301: return 'Mañana'
+    case 2:
+    case 102:
+    case 302: return 'Tarde'
+    case 3:
+    case 103:
+    case 303: return 'Noche'
+    default: return String(t || 'General')
+  }
+}
+
+function claseTurno(t) {
+  switch (t) {
+    case 1:
+    case 101:
+    case 301: return 'gp-badge-info'
+    case 2:
+    case 102:
+    case 302: return 'gp-badge-warning'
+    case 3:
+    case 103:
+    case 303: return 'gp-badge-neutral'
+    default: return 'gp-badge-neutral'
+  }
+}
+
+function formatearNivel(n) {
+  switch (n) {
+    case 1:
+    case 201: return 'Inicial'
+    case 2:
+    case 202: return 'Primaria'
+    case 3:
+    case 203: return 'Secundaria'
+    case 4:
+    case 204: return 'Secundaria / General'
+    case 5:
+    case 205: return 'Educación Alternativa (CEA)'
+    default: return String(n || 'General')
+  }
+}
+
+onMounted(() => {
+  cargarDatosIniciales()
+})
+</script>

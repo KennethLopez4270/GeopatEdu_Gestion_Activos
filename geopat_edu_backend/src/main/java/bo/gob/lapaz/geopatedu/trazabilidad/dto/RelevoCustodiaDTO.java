@@ -1,0 +1,82 @@
+package bo.gob.lapaz.geopatedu.trazabilidad.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Schema(description = "Datos informativos de un trámite de Relevo de Custodia Directiva Escolar en 3 Etapas")
+public class RelevoCustodiaDTO {
+
+    @Schema(description = "ID del movimiento de relevo en historial_movimientos", example = "101")
+    private Integer idMovimiento;
+
+    @Schema(description = "ID de la Unidad Educativa relevada", example = "1")
+    private Integer idUe;
+
+    @Schema(description = "Nombre oficial de la Unidad Educativa", example = "U.E. Copacabana \"C\"")
+    private String nombreColegio;
+
+    @Schema(description = "Código SIE Académico oficial", example = "80730001")
+    private String codigoSieAcademico;
+
+    @Schema(description = "Turno escolar", example = "Turno Mañana")
+    private String turnoDesc;
+
+    @Schema(description = "ID del director saliente", example = "4")
+    private Integer idUsuarioSaliente;
+
+    @Schema(description = "Nombre completo del director saliente", example = "Víctor Hugo Morales Mamani")
+    private String nombreDirectorSaliente;
+
+    @Schema(description = "Carnet de identidad del director saliente", example = "4000004")
+    private String carnetDirectorSaliente;
+
+    @Schema(description = "ID del director entrante", example = "7")
+    private Integer idUsuarioEntrante;
+
+    @Schema(description = "Nombre completo del director entrante", example = "Rolando Mendoza Tapia")
+    private String nombreDirectorEntrante;
+
+    @Schema(description = "Carnet de identidad del director entrante", example = "4000007")
+    private String carnetDirectorEntrante;
+
+    @Schema(description = "Total de activos comprendidos en el relevo", example = "45")
+    private Integer totalActivos;
+
+    @Schema(description = "Lista de IDs de activos incluidos en el inventario del relevo")
+    private List<Integer> idsActivos;
+
+    @Schema(description = "Fecha de registro o inicio de entrega", example = "2026-03-25T10:00:00")
+    private LocalDateTime fechaRegistro;
+
+    @Schema(description = "Fecha de resolución o cierre UBM", example = "2026-03-26T14:30:00")
+    private LocalDateTime fechaAutorizacion;
+
+    @Schema(description = "Código de estado del trámite (2=PENDIENTE_FIRMA_ENTRANTE, 3=PENDIENTE_APROBACION_UBM, 4=APROBADO_UBM, 5=OBSERVADO)", example = "2")
+    private Integer estadoTramite;
+
+    @Schema(description = "Descripción legible del estado del trámite", example = "Pendiente Firma Director Entrante")
+    private String estadoTramiteDesc;
+
+    @Schema(description = "Código UUID inmutable para verificación del acta", example = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d")
+    private String codigoVerificacionUuid;
+
+    @Schema(description = "Observaciones o justificativo del relevo", example = "Corte de gestión y entrega formal de inventario físico")
+    private String observaciones;
+
+    @Schema(description = "Número de resolución administrativa de respaldo UBM", example = "RES-UBM-2026-015")
+    private String nroResolucionRespaldo;
+
+    @Schema(description = "Indica si el documento firmado y escaneado por ambos directores ya fue subido al sistema", example = "true")
+    private Boolean tienePdfFirmado;
+}
+

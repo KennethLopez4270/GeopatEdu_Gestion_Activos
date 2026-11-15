@@ -1,0 +1,435 @@
+/* ==========================================================================
+   GEOPAT-EDU - Componentes Reutilizables de Interfaz (Cero Código Basura)
+   ========================================================================== */
+
+/* Contenedor de página */
+.gp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: 100%;
+}
+
+/* Encabezado superior de módulo */
+.gp-header {
+  background-color: var(--gp-bg-card);
+  border: 1px solid var(--gp-border-card);
+  border-radius: 1rem;
+  padding: 1.5rem;
+  box-shadow: var(--gp-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .gp-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.gp-header-title {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--gp-text-heading);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.gp-header-desc {
+  font-size: 0.82rem;
+  color: var(--gp-text-muted);
+  margin-top: 0.25rem;
+}
+
+/* Tarjeta estándar */
+.gp-card {
+  background-color: var(--gp-bg-card);
+  border: 1px solid var(--gp-border-card);
+  border-radius: 1rem;
+  padding: 1.25rem;
+  box-shadow: var(--gp-shadow-sm);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.gp-card:hover {
+  box-shadow: var(--gp-shadow-md);
+  border-color: #cbd5e1;
+}
+
+/* Botones */
+.gp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.55rem 1rem;
+  border-radius: 0.55rem;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.gp-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.gp-btn-primary {
+  background-color: var(--gp-primary);
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(2, 132, 199, 0.3);
+}
+
+.gp-btn-primary:hover:not(:disabled) {
+  background-color: var(--gp-primary-hover);
+}
+
+.gp-btn-secondary {
+  background-color: #ffffff;
+  color: var(--gp-text-body);
+  border-color: var(--gp-border-card);
+}
+
+.gp-btn-secondary:hover:not(:disabled) {
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.gp-btn-danger {
+  background-color: var(--gp-danger);
+  color: #ffffff;
+}
+
+.gp-btn-danger:hover:not(:disabled) {
+  background-color: #dc2626;
+}
+
+/* Inputs y Formularios */
+.gp-input,
+.gp-select {
+  width: 100%;
+  padding: 0.6rem 0.85rem;
+  font-size: 0.82rem;
+  color: var(--gp-text-heading);
+  background-color: #ffffff;
+  border: 1px solid var(--gp-border-card);
+  border-radius: 0.55rem;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gp-input:focus,
+.gp-select:focus {
+  border-color: var(--gp-primary);
+  box-shadow: 0 0 0 3px var(--gp-primary-soft);
+}
+
+/* Tablas de Datos */
+.gp-table-container {
+  background-color: var(--gp-bg-card);
+  border: 1px solid var(--gp-border-card);
+  border-radius: 1rem;
+  overflow: hidden;
+  box-shadow: var(--gp-shadow-sm);
+}
+
+.gp-table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+
+.gp-table th {
+  background-color: #f8fafc;
+  color: #475569;
+  font-weight: 700;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--gp-border-card);
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+}
+
+.gp-table td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #f1f5f9;
+  color: var(--gp-text-body);
+  vertical-align: middle;
+}
+
+.gp-table tbody tr:hover {
+  background-color: #f8fafc;
+}
+
+.gp-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Badges e Indicadores */
+.gp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.gp-badge-success {
+  background-color: var(--gp-success-soft);
+  color: #065f46;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.gp-badge-warning {
+  background-color: var(--gp-warning-soft);
+  color: #92400e;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.gp-badge-danger {
+  background-color: var(--gp-danger-soft);
+  color: #991b1b;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.gp-badge-info {
+  background-color: var(--sb-accent-soft);
+  color: #0369a1;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.gp-badge-neutral {
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+/* ==========================================================================
+   Pestañas / Tabs Reutilizables
+   ========================================================================== */
+.gp-tabs {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  border-bottom: 1px solid var(--gp-border-card);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.gp-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 0.25rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--gp-text-muted);
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  border-top: none;
+  border-left: none;
+  border-right: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.gp-tab-btn:hover {
+  color: var(--gp-text-heading);
+}
+
+.gp-tab-btn.is-active {
+  color: var(--gp-primary);
+  border-bottom-color: var(--gp-primary);
+  font-weight: 700;
+}
+
+.gp-tab-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 9999px;
+  background-color: #f1f5f9;
+  color: #475569;
+}
+
+.gp-tab-btn.is-active .gp-tab-badge {
+  background-color: var(--sb-accent-soft);
+  color: #0369a1;
+}
+
+/* ==========================================================================
+   Modales Reutilizables
+   ========================================================================== */
+.gp-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(9, 13, 22, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.gp-modal {
+  background-color: #ffffff;
+  border: 1px solid var(--gp-border-card);
+  border-radius: 1.25rem;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  width: 100%;
+  max-width: 36rem;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: gpModalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gp-modal-lg {
+  max-width: 48rem;
+}
+
+@keyframes gpModalFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.gp-modal-header {
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.gp-modal-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--gp-text-heading);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.gp-modal-close {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: #94a3b8;
+  padding: 0.35rem;
+  border-radius: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.gp-modal-close:hover {
+  background-color: #f1f5f9;
+  color: #334155;
+}
+
+.gp-modal-body {
+  padding: 1.5rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.gp-modal-footer {
+  padding: 1rem 1.5rem;
+  background-color: #f8fafc;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+/* ==========================================================================
+   Formularios y Alertas Auxiliares
+   ========================================================================== */
+.gp-label {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 0.35rem;
+}
+
+.gp-textarea {
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.82rem;
+  color: var(--gp-text-heading);
+  background-color: #ffffff;
+  border: 1px solid var(--gp-border-card);
+  border-radius: 0.55rem;
+  outline: none;
+  resize: vertical;
+  min-height: 80px;
+  font-family: inherit;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gp-textarea:focus {
+  border-color: var(--gp-primary);
+  box-shadow: 0 0 0 3px var(--gp-primary-soft);
+}
+
+.gp-alert {
+  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.gp-alert-info {
+  background-color: var(--sb-accent-soft);
+  color: #0369a1;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.gp-alert-success {
+  background-color: var(--gp-success-soft);
+  color: #065f46;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.gp-alert-warning {
+  background-color: var(--gp-warning-soft);
+  color: #92400e;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.gp-alert-danger {
+  background-color: var(--gp-danger-soft);
+  color: #991b1b;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+

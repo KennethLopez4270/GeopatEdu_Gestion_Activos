@@ -1,0 +1,125 @@
+package bo.gob.lapaz.geopatedu.trazabilidad.controller;
+
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.CierreSelladoDeclaracionDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionJuradaCreateDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionJuradaDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.service.DeclaracionJuradaService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+@Slf4j
+@RestController
+@RequestMapping("/api/trazabilidad/declaraciones-juradas")
+@Tag(name = "Trazabilidad - Declaraciones Juradas y Verificación UUID", description = "Emisión de actas digitales de custodia, sellado físico y verificación pública de autenticidad mediante código UUID (HU-13)")
+@RequiredArgsConstructor
+public class DeclaracionJuradaController {
+
+    private final DeclaracionJuradaService declaracionJuradaService;
+
+    @PostMapping
+    @Operation(summary = "Emitir Declaración Jurada digital con código UUID", description = "Genera un acta certificada de custodia congelando el estado físico y operatividad de los bienes bajo responsabilidad del director (HU-13)")
+    public ResponseEntity<DeclaracionJuradaDTO> emitirDeclaracionJurada(@RequestBody DeclaracionJuradaCreateDTO dto) {
+        log.info("REST: Solicitud para emitir declaración jurada para edificio ID: {}", dto.getIdSieInfraestructura());
+        DeclaracionJuradaDTO creada = declaracionJuradaService.emitirDeclaracionJurada(dto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(creada);
+    }
+
+    @PatchMapping("/{idDeclaracion}/sellar")
+    @Operation(summary = "Registrar documento sellado de la Declaración Jurada", description = "Adjunta el PDF físico firmado y sellado, consolidando formalmente el cierre de la declaración jurada")
+    public ResponseEntity<DeclaracionJuradaDTO> registrarDocumentoSellado(
+            @Parameter(description = "ID de la declaración jurada", example = "1")
+            @PathVariable Integer idDeclaracion,
+            @RequestBody CierreSelladoDeclaracionDTO dto) {
+        log.info("REST: Solicitud para registrar documento sellado en declaración jurada ID: {}", idDeclaracion);
+        DeclaracionJuradaDTO sellada = declaracionJuradaService.registrarDocumentoSellado(idDeclaracion, dto);
+        return ResponseEntity.ok(sellada);
+    }
+
+    @GetMapping("/verificar/{uuid}")
+    @Operation(summary = "Verificar autenticidad de declaración jurada por UUID", description = "Permite a entes de fiscalización o control social validar la autenticidad y el inventario certificado mediante el código UUID del acta (HU-13)")
+    public ResponseEntity<DeclaracionJuradaDTO> verificarPorUuid(
+            @Parameter(description = "Código UUID de verificación del documento", example = "550e8400-e29b-41d4-a716-446655440000")
+            @PathVariable String uuid) {
+        log.info("REST: Solicitud de verificación para UUID: {}", uuid);
+        return ResponseEntity.ok(declaracionJuradaService.verificarPorUuid(uuid));
+    }
+
+    @GetMapping("/edificio/{idSieInfraestructura}")
+    @Operation(summary = "Listar declaraciones juradas por edificio escolar", description = "Retorna el histórico de declaraciones y actas digitales emitidas para un establecimiento educativo")
+    public ResponseEntity<List<DeclaracionJuradaDTO>> listarPorInfraestructura(
+            @Parameter(description = "ID del edificio de infraestructura", example = "1")
+            @PathVariable Integer idSieInfraestructura) {
+        log.info("REST: Solicitud para listar actas de edificio ID: {}", idSieInfraestructura);
+        return ResponseEntity.ok(declaracionJuradaService.listarPorInfraestructura(idSieInfraestructura));
+    }
+
+    @GetMapping("/edificio/{idSieInfraestructura}/selladas")
+    @Operation(summary = "Listar declaraciones juradas selladas por edificio escolar", description = "Retorna las declaraciones juradas que ya cuentan con sello físico escaneado para la infraestructura")
+    public ResponseEntity<List<DeclaracionJuradaDTO>> listarSelladasPorInfraestructura(
+            @Parameter(description = "ID del edificio de infraestructura", example = "1")
+            @PathVariable Integer idSieInfraestructura) {
+        log.info("REST: Solicitud para listar actas selladas de edificio ID: {}", idSieInfraestructura);
+        return ResponseEntity.ok(declaracionJuradaService.listarSelladasPorInfraestructura(idSieInfraestructura));
+    }
+
+    @GetMapping("/{idDeclaracion}/pdf-original")
+    @Operation(summary = "Descargar PDF original de la declaración jurada", description = "Descarga el archivo PDF original generado por el sistema")
+    public ResponseEntity<byte[]> obtenerPdfOriginal(
+            @Parameter(description = "ID de la declaración jurada", example = "1")
+            @PathVariable Integer idDeclaracion) {
+        log.info("REST: Solicitud de descarga de PDF original para declaración ID: {}", idDeclaracion);
+        byte[] pdf = declaracionJuradaService.obtenerPdfOriginal(idDeclaracion);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"declaracion-" + idDeclaracion + "-original.pdf\"")
+                .body(pdf);
+    }
+
+    @GetMapping("/{idDeclaracion}/pdf-sellado")
+    @Operation(summary = "Descargar PDF sellado de la declaración jurada", description = "Descarga el archivo PDF con sellos y firmas físicas escaneadas")
+    public ResponseEntity<byte[]> obtenerPdfSellado(
+            @Parameter(description = "ID de la declaración jurada", example = "1")
+            @PathVariable Integer idDeclaracion) {
+        log.info("REST: Solicitud de descarga de PDF sellado para declaración ID: {}", idDeclaracion);
+        byte[] pdf = declaracionJuradaService.obtenerPdfSellado(idDeclaracion);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"declaracion-" + idDeclaracion + "-sellado.pdf\"")
+                .body(pdf);
+    }
+
+    @PostMapping(value = "/{idDeclaracion}/sellar-archivo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Registrar documento sellado mediante archivo MultipartFile", description = "Sube el documento escaneado firmado y sellado físicamente para formalizar el cierre de la declaración jurada")
+    public ResponseEntity<DeclaracionJuradaDTO> sellarConArchivo(
+            @Parameter(description = "ID de la declaración jurada", example = "1")
+            @PathVariable Integer idDeclaracion,
+            @Parameter(description = "ID del usuario ejecutor o funcionario que registra el sellado", example = "1")
+            @org.springframework.web.bind.annotation.RequestParam Integer usuarioEjecutor,
+            @Parameter(description = "Archivo PDF escaneado con sellos y firmas físicas")
+            @org.springframework.web.bind.annotation.RequestPart("archivoSellado") org.springframework.web.multipart.MultipartFile archivoSellado) throws java.io.IOException {
+        log.info("REST: Subida de archivo sellado para declaración jurada ID: {} por usuario ID: {}", idDeclaracion, usuarioEjecutor);
+        byte[] bytes = (archivoSellado != null && !archivoSellado.isEmpty()) ? archivoSellado.getBytes() : null;
+        CierreSelladoDeclaracionDTO dto = CierreSelladoDeclaracionDTO.builder()
+                .usuarioEjecutor(usuarioEjecutor)
+                .documentoSellado(bytes)
+                .build();
+        DeclaracionJuradaDTO sellada = declaracionJuradaService.registrarDocumentoSellado(idDeclaracion, dto);
+        return ResponseEntity.ok(sellada);
+    }
+}

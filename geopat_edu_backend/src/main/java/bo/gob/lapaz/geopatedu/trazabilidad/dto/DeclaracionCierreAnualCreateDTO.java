@@ -1,0 +1,28 @@
+package bo.gob.lapaz.geopatedu.trazabilidad.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Schema(description = "Solicitud para generar la Declaración Jurada Anual de Cierre de Gestión (Etapa 1)")
+public class DeclaracionCierreAnualCreateDTO {
+
+    @Schema(description = "ID de la Unidad Educativa", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
+    private Integer idUe;
+
+    @Schema(description = "ID del usuario Director declarante", example = "4", requiredMode = Schema.RequiredMode.REQUIRED)
+    private Integer usuarioDirector;
+
+    @Schema(description = "Gestión fiscal a cerrar", example = "2026")
+    private Integer gestion;
+
+    @Schema(description = "Glosa o declaración de conformidad institucional")
+    private String observacion;
+}
+

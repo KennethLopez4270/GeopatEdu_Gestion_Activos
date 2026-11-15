@@ -1,0 +1,78 @@
+import api from '@/services/api'
+
+/**
+ * Servicio para el Módulo de Seguridad y Auditoría
+ * Gestiona personal custodio, roles, bajas lógicas y bitácora inmutable.
+ */
+export const seguridadService = {
+  /**
+   * Lista usuarios activos del sistema aplicando jurisdicción opcional
+   * @param {object} params { idUsuarioSolicitante, rolSolicitante, idUeSolicitante }
+   */
+  async listarUsuarios(params = {}) {
+    const response = await api.get('/seguridad/usuarios', { params })
+    return response.data
+  },
+
+  /**
+   * Registra un nuevo usuario institucional con hash BCrypt
+   * @param {object} dto { carnetIdentidad, nombres, apellidos, password, rol, idUe, usuarioCreacion }
+   */
+  async registrarUsuario(dto) {
+    const response = await api.post('/seguridad/usuarios', dto)
+    return response.data
+  },
+
+  /**
+   * Ejecuta la baja lógica o cambio de estado de un usuario
+   * @param {number} idUsuario ID del usuario
+   * @param {boolean} marcaBaja Indicador de estado
+   * @param {number} usuarioModificacion ID del administrador que ejecuta la acción
+   */
+  async cambiarEstadoUsuario(idUsuario, marcaBaja = true, usuarioModificacion = 1) {
+    const response = await api.patch(
+      `/seguridad/usuarios/${idUsuario}/baja`,
+      null,
+      { params: { usuarioModificacion } }
+    )
+    return response.data
+  },
+
+  /**
+   * Obtiene la bitácora de auditoría asociada a un usuario específico
+   * @param {number} idUsuario ID del usuario
+   */
+  async listarBitacoraPorUsuario(idUsuario) {
+    const response = await api.get(`/seguridad/bitacora/usuario/${idUsuario}`)
+    return response.data
+  },
+
+  /**
+   * Busca un evento en la bitácora inmutable por su código UUID de respaldo
+   * @param {string} uuid Código UUID de verificación (36 caracteres)
+   */
+  async buscarBitacoraPorUuid(uuid) {
+    const response = await api.get(`/seguridad/bitacora/uuid/${uuid}`)
+    return response.data
+  },
+
+  /**
+   * Lista todos los eventos registrados en la bitácora de auditoría
+   */
+  async listarBitacoraGeneral() {
+    const response = await api.get('/seguridad/bitacora')
+    return response.data
+  },
+
+  /**
+   * Valida un token JWT con el backend verificando su vigencia y claims
+   * @param {string} token Cadena JWT a evaluar
+   */
+  async validarToken(token) {
+    const response = await api.get('/seguridad/usuarios/validar-token', { params: { token } })
+    return response.data
+  }
+}
+
+export default seguridadService
+

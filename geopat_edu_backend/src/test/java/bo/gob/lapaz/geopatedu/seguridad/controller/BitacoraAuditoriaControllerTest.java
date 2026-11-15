@@ -1,0 +1,81 @@
+package bo.gob.lapaz.geopatedu.seguridad.controller;
+
+import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraDTO;
+import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(BitacoraAuditoriaController.class)
+class BitacoraAuditoriaControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private BitacoraAuditoriaService bitacoraAuditoriaService;
+
+    @Test
+    void testListarTodo() throws Exception {
+        BitacoraDTO dto = BitacoraDTO.builder()
+                .idLog(1)
+                .idUsuario(10)
+                .accionRealizada("INICIO_SESION")
+                .ipOrigen("192.168.1.1")
+                .fechaHora(LocalDateTime.now())
+                .build();
+
+        when(bitacoraAuditoriaService.listarTodo()).thenReturn(List.of(dto));
+
+        mockMvc.perform(get("/api/seguridad/bitacora"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idLog").value(1))
+                .andExpect(jsonPath("$[0].accionRealizada").value("INICIO_SESION"));
+    }
+
+    @Test
+    void testListarPorUsuario() throws Exception {
+        BitacoraDTO dto = BitacoraDTO.builder()
+                .idLog(1)
+                .idUsuario(10)
+                .accionRealizada("INICIO_SESION")
+                .ipOrigen("192.168.1.1")
+                .fechaHora(LocalDateTime.now())
+                .build();
+
+        when(bitacoraAuditoriaService.listarPorUsuario(10)).thenReturn(List.of(dto));
+
+        mockMvc.perform(get("/api/seguridad/bitacora/usuario/10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idUsuario").value(10));
+    }
+
+    @Test
+    void testBuscarPorUuid() throws Exception {
+        BitacoraDTO dto = BitacoraDTO.builder()
+                .idLog(1)
+                .idUsuario(10)
+                .accionRealizada("REGISTRO_ACTIVO")
+                .codigoUuidRespaldo("uuid-xyz")
+                .fechaHora(LocalDateTime.now())
+                .build();
+
+        when(bitacoraAuditoriaService.buscarPorUuid("uuid-xyz")).thenReturn(dto);
+
+        mockMvc.perform(get("/api/seguridad/bitacora/uuid/uuid-xyz"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codigoUuidRespaldo").value("uuid-xyz"))
+                .andExpect(jsonPath("$.accionRealizada").value("REGISTRO_ACTIVO"));
+    }
+}
+

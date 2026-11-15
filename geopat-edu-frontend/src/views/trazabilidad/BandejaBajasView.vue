@@ -1,0 +1,728 @@
+<template>
+  <div class="gp-page pt-4 space-y-6">
+    <!-- Encabezado Principal -->
+    <div class="gp-header">
+      <div>
+        <div class="flex items-center gap-2 mb-2">
+          <span class="gp-badge gp-badge-danger">
+            <Trash2 class="w-3.5 h-3.5" />
+            Unidad de Bienes Municipales (UBM)
+          </span>
+          <span class="gp-badge gp-badge-info">
+            Resolución Definitiva de Bajas
+          </span>
+          <span class="gp-badge gp-badge-neutral">
+            Gobernanza Patrimonial GAMLP
+          </span>
+        </div>
+        <h2 class="gp-header-title">Bandeja Oficial de Bajas y Descarte Patrimonial</h2>
+        <p class="gp-header-desc">
+          Dictamen administrativo vinculante sobre expedientes de baja remitidos por las direcciones escolares. Admisión definitiva en el Padrón Municipal con congelamiento contable o devolución con observación técnica.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          @click="cargarDatos"
+          :disabled="cargando"
+          class="gp-btn gp-btn-secondary"
+          title="Actualizar bandeja"
+        >
+          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': cargando }" />
+          <span>Actualizar</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 3 Tarjetas KPI Superiores -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+      <!-- KPI 1: Pendientes de Dictamen UBM -->
+      <div
+        class="gp-card border-l-4 p-4 flex items-center justify-between bg-white border border-slate-200 shadow-sm transition-all"
+        :class="totalPendientesUbm > 0 ? 'border-l-sky-500 ring-1 ring-sky-500/30' : 'border-l-slate-300'"
+      >
+        <div>
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Pendientes de Dictamen</p>
+          <h3 class="text-2xl font-black mt-1" :class="totalPendientesUbm > 0 ? 'text-sky-600' : 'text-slate-800'">
+            {{ totalPendientesUbm }}
+          </h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">Expedientes con V°B° escolar listos</p>
+        </div>
+        <div
+          class="p-3 rounded-xl border"
+          :class="totalPendientesUbm > 0 ? 'bg-sky-50 text-sky-600 border-sky-200' : 'bg-slate-50 text-slate-400 border-slate-200'"
+        >
+          <Clock class="w-6 h-6" :class="{ 'animate-pulse': totalPendientesUbm > 0 }" />
+        </div>
+      </div>
+
+      <!-- KPI 2: Bajas Definitivas Aprobadas -->
+      <div class="gp-card border-l-4 border-l-rose-500 flex items-center justify-between p-4 bg-white border border-slate-200 shadow-sm">
+        <div>
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Bajas Ejecutadas</p>
+          <h3 class="text-2xl font-black text-rose-600 mt-1">{{ totalBajasAprobadas }}</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">Retirados del padrón de activos</p>
+        </div>
+        <div class="p-3 rounded-xl bg-rose-50 text-rose-600 border border-rose-200">
+          <Trash2 class="w-6 h-6" />
+        </div>
+      </div>
+
+      <!-- KPI 3: Solicitudes Observadas / Rechazadas -->
+      <div class="gp-card border-l-4 border-l-amber-500 flex items-center justify-between p-4 bg-white border border-slate-200 shadow-sm">
+        <div>
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Observados / Devueltos</p>
+          <h3 class="text-2xl font-black text-amber-600 mt-1">{{ totalObservados }}</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">Rechazados o derivados a reparación</p>
+        </div>
+        <div class="p-3 rounded-xl bg-amber-50 text-amber-600 border border-amber-200">
+          <AlertCircle class="w-6 h-6" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Filtros de Bandeja -->
+    <div class="gp-card p-4 mb-6 bg-white border border-slate-200 shadow-sm">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- Buscador de Texto -->
+        <div>
+          <label class="gp-label text-slate-700">Buscar Activo o Resolución</label>
+          <div class="relative">
+            <Search class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              v-model="filtroTexto"
+              placeholder="Buscar por código, bien o resolución..."
+              class="gp-input pl-9 text-xs w-full bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
+            />
+          </div>
+        </div>
+
+        <!-- Selector de Unidad Educativa (SearchableSelect) -->
+        <div>
+          <label class="gp-label text-slate-700">Unidad Educativa Solicitante</label>
+          <SearchableSelect
+            v-model="filtroColegio"
+            :options="opcionesColegios"
+            placeholder="Todas las Unidades Educativas..."
+            search-placeholder="Buscar colegio..."
+            allow-clear
+          />
+        </div>
+
+        <!-- Selector de Estado de Trámite -->
+        <div>
+          <label class="gp-label text-slate-700">Estado de la Solicitud</label>
+          <select v-model="filtroEstadoTramite" class="gp-select text-xs w-full py-2.5 bg-white border-slate-300 text-slate-900">
+            <option value="TODOS">Todos los estados</option>
+            <option value="3">3. Pendientes de Dictamen UBM</option>
+            <option value="4">4. Bajas Aprobadas (Ejecutadas)</option>
+            <option value="5">5. Observadas / En Reparación</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tabla de Expedientes Oficiales de Baja -->
+    <div class="gp-table-container bg-white border border-slate-200 shadow-sm rounded-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-100 flex items-center justify-between bg-white">
+        <div class="flex items-center gap-2">
+          <FileCheck class="w-4 h-4 text-rose-600" />
+          <h3 class="font-bold text-slate-900 text-sm">Expedientes de Baja Tramitados ante la UBM</h3>
+          <span class="gp-badge gp-badge-neutral text-xs font-mono ml-2">
+            {{ expedientesFiltrados.length }} expediente(s)
+          </span>
+        </div>
+
+        <span v-if="authStore.isAdmin" class="gp-badge gp-badge-danger text-xs font-bold">
+          Perfil: Administrador UBM (Facultad Resolutiva)
+        </span>
+        <span v-else class="text-xs text-slate-500">
+          Vista Directiva: {{ authStore.usuario?.nombreColegio || 'U.E. Local' }}
+        </span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="gp-table">
+          <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] uppercase font-bold tracking-wider">
+            <tr>
+              <th class="w-16 text-center">Foto</th>
+              <th>Expediente / Código</th>
+              <th>Colegio / Ambiente</th>
+              <th>Bien Mueble</th>
+              <th>Justificación Directiva</th>
+              <th>Resolución UBM</th>
+              <th>Estado</th>
+              <th class="text-right">Acción</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr v-if="cargando">
+              <td colspan="8" class="text-center py-8 text-slate-500">
+                <RefreshCw class="w-5 h-5 mx-auto animate-spin mb-2" />
+                <p class="text-xs">Cargando expedientes de baja UBM...</p>
+              </td>
+            </tr>
+
+            <tr v-else-if="expedientesFiltrados.length === 0">
+              <td colspan="8" class="text-center py-10 text-slate-400">
+                <FileText class="w-6 h-6 mx-auto mb-2 opacity-40" />
+                <p class="text-xs font-medium">No se encontraron expedientes con los filtros seleccionados.</p>
+              </td>
+            </tr>
+
+            <tr
+              v-for="exp in expedientesFiltrados"
+              :key="exp.idMovimiento"
+              class="hover:bg-slate-50/70 transition-colors"
+              :class="{ 'bg-sky-50/40': (exp.estadoTramite || exp.estadoMovimiento) === 3 }"
+            >
+              <!-- Miniatura Foto -->
+              <td class="text-center">
+                <div
+                  v-if="exp.evidenciaFoto"
+                  @click="abrirZoomModal(exp.evidenciaFoto, exp.nombreBien)"
+                  class="w-11 h-11 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 mx-auto cursor-pointer hover:border-sky-500 transition-all flex items-center justify-center group relative shadow-sm"
+                  title="Haga clic para ampliar la fotografía"
+                >
+                  <img :src="exp.evidenciaFoto" alt="Miniatura" class="w-full h-full object-cover" />
+                  <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                    <ZoomIn class="w-3.5 h-3.5 text-white" />
+                  </div>
+                </div>
+                <div v-else class="w-11 h-11 rounded-lg border border-slate-200 bg-slate-50 mx-auto flex items-center justify-center text-slate-400">
+                  <Camera class="w-4 h-4 opacity-40" />
+                </div>
+              </td>
+
+              <!-- ID / Código -->
+              <td>
+                <div class="font-mono text-xs font-bold text-sky-600">#EXP-{{ exp.idMovimiento }}</div>
+                <div class="font-mono text-xs font-semibold text-slate-900">{{ exp.codigoPatrimonial || 'S/C' }}</div>
+              </td>
+
+              <!-- Colegio / Ambiente -->
+              <td>
+                <div class="text-xs font-bold text-slate-800">{{ exp.nombreColegio || 'U.E. República de Cuba' }}</div>
+                <div class="text-[11px] text-slate-500 truncate max-w-xs">{{ exp.nombreAmbienteDestino || exp.nombreAmbienteOrigen || 'Ambiente no asignado' }}</div>
+              </td>
+
+              <!-- Bien Mueble -->
+              <td>
+                <div class="text-xs font-medium text-slate-900 truncate max-w-xs">{{ exp.nombreBien }}</div>
+                <span class="gp-badge mt-0.5 text-[10px]" :class="obtenerBadgeEstadoFisico(exp.estadoFisico)">
+                  {{ obtenerTextoEstadoFisico(exp.estadoFisico) }}
+                </span>
+              </td>
+
+              <!-- Justificación Directiva -->
+              <td>
+                <p class="text-xs text-slate-600 truncate max-w-xs" :title="exp.observaciones || exp.dictamenUbm">
+                  {{ exp.dictamenUbm || exp.observaciones || 'Solicitud de baja formal directiva' }}
+                </p>
+                <span class="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
+                  <Clock class="w-3 h-3 text-slate-400" />
+                  {{ formatearFecha(exp.fechaHoraMovimiento) }}
+                </span>
+              </td>
+
+              <!-- Resolución UBM -->
+              <td>
+                <span v-if="exp.nroResolucionRespaldo" class="font-mono text-xs font-bold text-amber-600 block">
+                  {{ exp.nroResolucionRespaldo }}
+                </span>
+                <span v-else class="text-xs text-slate-400 italic">
+                  Pendiente de emisión
+                </span>
+              </td>
+
+              <!-- Estado -->
+              <td>
+                <span class="gp-badge" :class="obtenerBadgeTramite(exp.estadoTramite || exp.estadoMovimiento)">
+                  {{ obtenerTextoTramite(exp.estadoTramite || exp.estadoMovimiento) }}
+                </span>
+              </td>
+
+              <!-- Acción -->
+              <td class="text-right">
+                <!-- Si es Admin UBM y está pendiente de aprobación (Estado 3) -->
+                <button
+                  v-if="authStore.isAdmin && (exp.estadoTramite || exp.estadoMovimiento) === 3"
+                  type="button"
+                  @click="abrirModalResolucion(exp)"
+                  class="gp-btn gp-btn-danger py-1 px-2.5 text-xs flex items-center gap-1.5 ml-auto"
+                >
+                  <Scale class="w-3.5 h-3.5" />
+                  <span>Emitir Dictamen UBM</span>
+                </button>
+
+                <!-- Si ya fue dictaminado o es consulta general -->
+                <button
+                  v-else
+                  type="button"
+                  @click="abrirModalDetalle(exp)"
+                  class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs flex items-center gap-1.5 ml-auto"
+                >
+                  <Eye class="w-3.5 h-3.5" />
+                  <span>Ver Expediente</span>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Modal de Dictamen / Resolución UBM (Para Admin UBM) -->
+    <div v-if="mostrarModalResolucion" class="gp-modal-backdrop" @click.self="cerrarModalResolucion">
+      <div class="gp-modal max-w-4xl bg-white border border-slate-200 shadow-2xl rounded-2xl">
+        <div class="gp-modal-header border-b border-slate-100">
+          <div class="gp-modal-title text-slate-900 flex items-center gap-2">
+            <Scale class="w-5 h-5 text-rose-600" />
+            <span>Resolución Administrativa de Baja &bull; Expediente #EXP-{{ expedienteSeleccionado?.idMovimiento }}</span>
+          </div>
+          <button type="button" @click="cerrarModalResolucion" class="gp-modal-close text-slate-400 hover:text-slate-600">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <div class="gp-modal-body">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Panel Izquierdo: Datos Técnicos y Evidencia -->
+            <div class="space-y-4">
+              <!-- Datos del Activo -->
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div class="flex items-start justify-between">
+                  <div>
+                    <span class="text-xs font-mono font-bold text-sky-600">{{ expedienteSeleccionado?.codigoPatrimonial }}</span>
+                    <h4 class="text-sm font-bold text-slate-900">{{ expedienteSeleccionado?.nombreBien }}</h4>
+                  </div>
+                  <span class="gp-badge gp-badge-danger">
+                    {{ obtenerTextoEstadoFisico(expedienteSeleccionado?.estadoFisico) }}
+                  </span>
+                </div>
+
+                <div class="text-xs text-slate-500 space-y-1 pt-1 border-t border-slate-200">
+                  <p>Colegio: <strong class="text-slate-800">{{ expedienteSeleccionado?.nombreColegio || 'U.E. Local' }}</strong></p>
+                  <p>Ubicación: <span class="text-slate-700">{{ expedienteSeleccionado?.nombreAmbienteDestino || expedienteSeleccionado?.nombreAmbienteOrigen || 'No asignada' }}</span></p>
+                </div>
+              </div>
+
+              <!-- Informe / Justificación Directiva -->
+              <div>
+                <label class="gp-label text-slate-700">Informe Técnico / Justificación del Director:</label>
+                <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed italic">
+                  "{{ expedienteSeleccionado?.dictamenUbm || expedienteSeleccionado?.observaciones || 'Solicitud formal remitida para baja definitiva.' }}"
+                </div>
+              </div>
+
+              <!-- Fotografía del Daño -->
+              <div>
+                <label class="gp-label text-slate-700">Evidencia Fotográfica In Situ:</label>
+                <div
+                  v-if="expedienteSeleccionado?.evidenciaFoto"
+                  @click="abrirZoomModal(expedienteSeleccionado.evidenciaFoto, expedienteSeleccionado.nombreBien)"
+                  class="rounded-xl overflow-hidden border border-slate-200 bg-slate-50 aspect-video flex items-center justify-center cursor-pointer hover:border-sky-500 transition-all group relative"
+                >
+                  <img :src="expedienteSeleccionado.evidenciaFoto" alt="Foto" class="w-full h-full object-contain" />
+                  <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                    <ZoomIn class="w-5 h-5 text-white" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel Derecho: Formulario de Resolución Administrativa -->
+            <div class="space-y-4 flex flex-col justify-between">
+              <div class="space-y-4">
+                <div>
+                  <label class="gp-label text-slate-700">N° de Resolución / Informe Técnico UBM *</label>
+                  <input
+                    type="text"
+                    v-model="nroResolucion"
+                    placeholder="Ej. RES-UBM-BAJA-2026-003"
+                    class="gp-input font-mono text-xs w-full uppercase bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
+                  />
+                  <p class="text-[11px] text-slate-500 mt-1">Identificador oficial archivado en la Dirección de Bienes Municipales</p>
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between mb-1">
+                    <label class="gp-label mb-0 text-slate-700">Fundamentación del Dictamen UBM *</label>
+                    <span class="text-[11px] text-slate-400 font-mono">{{ fundamentacionUbm.length }} / 400</span>
+                  </div>
+                  <textarea
+                    v-model="fundamentacionUbm"
+                    rows="4"
+                    maxlength="400"
+                    class="gp-input w-full resize-none text-xs bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
+                    placeholder="Fundamentación legal y técnica del dictamen emitida por la UBM..."
+                  ></textarea>
+                </div>
+
+                <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
+                  <div class="flex items-center gap-1.5 text-rose-600 font-bold">
+                    <AlertTriangle class="w-4 h-4" />
+                    <span>Efecto Vinculante del Dictamen:</span>
+                  </div>
+                  <p class="text-[11px] text-slate-500 leading-relaxed">
+                    Al <strong>admitir</strong> la baja, el activo quedará marcado con marca_baja=true, estado_legal=3 (DADO DE BAJA) y se notificará automáticamente al Director solicitante.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Botones de Decisión UBM -->
+              <div class="grid grid-cols-2 gap-3 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  @click="resolverExpedienteUbm(false)"
+                  :disabled="fundamentacionUbm.trim().length < 10 || procesando"
+                  class="gp-btn gp-btn-secondary text-amber-600 hover:text-amber-700 border-amber-200 bg-amber-50 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5"
+                >
+                  <Ban class="w-4 h-4" />
+                  <span>Observar / Rechazar</span>
+                </button>
+
+                <button
+                  type="button"
+                  @click="resolverExpedienteUbm(true)"
+                  :disabled="fundamentacionUbm.trim().length < 10 || !nroResolucion.trim() || procesando"
+                  class="gp-btn gp-btn-danger py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
+                >
+                  <Check class="w-4 h-4" :class="{ 'animate-pulse': procesando }" />
+                  <span>{{ procesando ? 'Procesando...' : 'Admitir Baja Definitiva' }}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Zoom de Fotografía -->
+    <div v-if="mostrarModalZoom" class="gp-modal-backdrop" @click.self="mostrarModalZoom = false">
+      <div class="gp-modal max-w-2xl bg-white border border-slate-200 shadow-2xl rounded-2xl overflow-hidden">
+        <div class="gp-modal-header border-b border-slate-100">
+          <div class="gp-modal-title text-slate-900 flex items-center gap-2">
+            <Camera class="w-5 h-5 text-rose-600" />
+            <span>{{ tituloZoom }}</span>
+          </div>
+          <button type="button" @click="mostrarModalZoom = false" class="gp-modal-close text-slate-400 hover:text-slate-600">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+        <div class="p-4 bg-slate-100 flex items-center justify-center rounded-b-xl overflow-hidden min-h-[300px]">
+          <img :src="fotoZoomUrl" alt="Evidencia Ampliada" class="max-w-full max-h-[70vh] object-contain rounded-lg" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Detalle de Expediente Resuelto -->
+    <div v-if="mostrarModalDetalle" class="gp-modal-backdrop" @click.self="mostrarModalDetalle = false">
+      <div class="gp-modal max-w-2xl bg-white border border-slate-200 shadow-2xl rounded-2xl">
+        <div class="gp-modal-header border-b border-slate-100">
+          <div class="gp-modal-title text-slate-900 flex items-center gap-2">
+            <FileText class="w-5 h-5 text-sky-600" />
+            <span>Expediente de Baja #EXP-{{ expedienteSeleccionado?.idMovimiento }}</span>
+          </div>
+          <button type="button" @click="mostrarModalDetalle = false" class="gp-modal-close text-slate-400 hover:text-slate-600">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <div class="gp-modal-body space-y-4">
+          <!-- Datos Generales -->
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div class="flex items-start justify-between">
+              <div>
+                <span class="text-xs font-mono font-bold text-sky-600">{{ expedienteSeleccionado?.codigoPatrimonial }}</span>
+                <h4 class="text-sm font-bold text-slate-900">{{ expedienteSeleccionado?.nombreBien }}</h4>
+              </div>
+              <span class="gp-badge" :class="obtenerBadgeTramite(expedienteSeleccionado?.estadoTramite || expedienteSeleccionado?.estadoMovimiento)">
+                {{ obtenerTextoTramite(expedienteSeleccionado?.estadoTramite || expedienteSeleccionado?.estadoMovimiento) }}
+              </span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 pt-2 text-xs border-t border-slate-200">
+              <div>
+                <span class="text-slate-500 block">Colegio Solicitante:</span>
+                <span class="text-slate-800 font-medium">{{ expedienteSeleccionado?.nombreColegio || 'U.E. Local' }}</span>
+              </div>
+              <div>
+                <span class="text-slate-500 block">N° Resolución UBM:</span>
+                <span class="text-amber-600 font-mono font-bold">{{ expedienteSeleccionado?.nroResolucionRespaldo || 'No asignada' }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Dictamen UBM -->
+          <div>
+            <label class="gp-label text-slate-700">Dictamen UBM y Justificación:</label>
+            <div class="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed">
+              {{ expedienteSeleccionado?.dictamenUbm || expedienteSeleccionado?.observaciones || 'Sin fundamentación archivada.' }}
+            </div>
+          </div>
+
+          <!-- Foto -->
+          <div v-if="expedienteSeleccionado?.evidenciaFoto">
+            <label class="gp-label text-slate-700">Fotografía de Respaldo:</label>
+            <div class="rounded-xl overflow-hidden border border-slate-200 bg-slate-50 max-h-60 flex items-center justify-center p-2">
+              <img
+                :src="expedienteSeleccionado.evidenciaFoto"
+                alt="Foto"
+                class="max-h-56 object-contain rounded"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="gp-modal-footer border-t border-slate-100">
+          <button type="button" @click="mostrarModalDetalle = false" class="gp-btn gp-btn-secondary">
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import {
+  Trash2,
+  FileCheck,
+  RefreshCw,
+  Clock,
+  AlertCircle,
+  Search,
+  FileText,
+  Camera,
+  ZoomIn,
+  Eye,
+  X,
+  Scale,
+  Ban,
+  Check,
+  AlertTriangle
+} from 'lucide-vue-next'
+import SearchableSelect from '@/components/common/SearchableSelect.vue'
+import { useAuthStore } from '@/store/authStore'
+import { trazabilidadService } from '@/services/trazabilidadService'
+import { infraestructuraService } from '@/services/infraestructuraService'
+
+const authStore = useAuthStore()
+
+// Estados
+const cargando = ref(false)
+const procesando = ref(false)
+
+// Datos
+const expedientes = ref([])
+const colegios = ref([])
+
+// Filtros
+const filtroTexto = ref('')
+const filtroColegio = ref(null)
+const filtroEstadoTramite = ref('TODOS')
+
+// Modales
+const mostrarModalResolucion = ref(false)
+const mostrarModalZoom = ref(false)
+const mostrarModalDetalle = ref(false)
+
+const expedienteSeleccionado = ref(null)
+const nroResolucion = ref('')
+const fundamentacionUbm = ref('')
+const fotoZoomUrl = ref('')
+const tituloZoom = ref('')
+
+// KPIs Computados
+const totalPendientesUbm = computed(() => {
+  return expedientes.value.filter(e => (e.estadoTramite || e.estadoMovimiento) === 3).length
+})
+
+const totalBajasAprobadas = computed(() => {
+  return expedientes.value.filter(e => (e.estadoTramite || e.estadoMovimiento) === 4).length
+})
+
+const totalObservados = computed(() => {
+  return expedientes.value.filter(e => (e.estadoTramite || e.estadoMovimiento) === 5).length
+})
+
+// Opciones de colegios para SearchableSelect
+const opcionesColegios = computed(() => {
+  return colegios.value.map(c => ({
+    value: c.idUe,
+    label: c.nombreUe || c.nombreColegio,
+    badge: c.codigoSie ? `SIE ${c.codigoSie}` : undefined
+  }))
+})
+
+// Expedientes Filtrados
+const expedientesFiltrados = computed(() => {
+  return expedientes.value.filter(exp => {
+    // Filtro por Estado
+    if (filtroEstadoTramite.value !== 'TODOS') {
+      const estado = exp.estadoTramite || exp.estadoMovimiento
+      if (String(estado) !== String(filtroEstadoTramite.value)) return false
+    }
+
+    // Filtro por Colegio
+    if (filtroColegio.value) {
+      if (exp.idUe !== filtroColegio.value) return false
+    }
+
+    // Filtro por Texto
+    if (filtroTexto.value.trim()) {
+      const t = filtroTexto.value.toLowerCase()
+      const codigo = (exp.codigoPatrimonial || '').toLowerCase()
+      const bien = (exp.nombreBien || '').toLowerCase()
+      const resolucion = (exp.nroResolucionRespaldo || '').toLowerCase()
+      const colegio = (exp.nombreColegio || '').toLowerCase()
+      if (!codigo.includes(t) && !bien.includes(t) && !resolucion.includes(t) && !colegio.includes(t)) {
+        return false
+      }
+    }
+
+    return true
+  })
+})
+
+// Cargar Datos
+async function cargarDatos() {
+  cargando.value = true
+  try {
+    // 1. Cargar Colegios
+    try {
+      colegios.value = await infraestructuraService.listarTodasUnidades()
+    } catch (errUes) {
+      console.warn('Fallback al cargar colegios:', errUes)
+      colegios.value = []
+    }
+
+    // 2. Cargar Trámites de Bajas
+    // Si es Director (rol 4), filtra por su propio idUe; si es UBM (rol 1), consulta global
+    const idUe = authStore.isAdmin ? null : (authStore.usuario?.idUe || 1)
+    expedientes.value = await trazabilidadService.listarBajas(idUe)
+  } catch (error) {
+    console.error('Error al cargar datos en BandejaBajasView:', error)
+  } finally {
+    cargando.value = false
+  }
+}
+
+// Modal Dictamen UBM
+function abrirModalResolucion(exp) {
+  expedienteSeleccionado.value = exp
+  nroResolucion.value = `RES-UBM-BAJA-2026-00${exp.idMovimiento || 1}`
+  fundamentacionUbm.value = ''
+  mostrarModalResolucion.value = true
+}
+
+function cerrarModalResolucion() {
+  mostrarModalResolucion.value = false
+  expedienteSeleccionado.value = null
+  nroResolucion.value = ''
+  fundamentacionUbm.value = ''
+}
+
+async function resolverExpedienteUbm(aprobado) {
+  if (!expedienteSeleccionado.value || fundamentacionUbm.value.trim().length < 10) return
+
+  procesando.value = true
+  try {
+    const dto = {
+      idUsuarioUbm: authStore.usuario?.idUsuario || 1,
+      aprobado,
+      nroResolucion: aprobado ? nroResolucion.value.trim() : null,
+      dictamenUbm: fundamentacionUbm.value.trim()
+    }
+
+    await trazabilidadService.resolverBajaUbm(expedienteSeleccionado.value.idMovimiento, dto)
+    cerrarModalResolucion()
+    await cargarDatos()
+    alert(aprobado ? 'Baja patrimonial admitida y ejecutada en el Padrón Municipal.' : 'Solicitud de baja observada/desestimada.')
+  } catch (error) {
+    console.error('Error al resolver baja UBM:', error)
+    alert('Error al procesar el dictamen UBM. Intente nuevamente.')
+  } finally {
+    procesando.value = false
+  }
+}
+
+// Modales Auxiliares
+function abrirZoomModal(url, titulo) {
+  fotoZoomUrl.value = url
+  tituloZoom.value = titulo || 'Evidencia Fotográfica'
+  mostrarModalZoom.value = true
+}
+
+function abrirModalDetalle(exp) {
+  expedienteSeleccionado.value = exp
+  mostrarModalDetalle.value = true
+}
+
+// Helpers
+function obtenerBadgeEstadoFisico(estado) {
+  switch (estado) {
+    case 1: return 'gp-badge-success'
+    case 2: return 'gp-badge-warning'
+    case 3: return 'gp-badge-danger'
+    case 4: return 'gp-badge-danger'
+    default: return 'gp-badge-neutral'
+  }
+}
+
+function obtenerTextoEstadoFisico(estado) {
+  switch (estado) {
+    case 1: return 'Bueno'
+    case 2: return 'Regular'
+    case 3: return 'Malo'
+    case 4: return 'Irreparable'
+    default: return 'Desconocido'
+  }
+}
+
+function obtenerBadgeTramite(estado) {
+  switch (estado) {
+    case 1: return 'gp-badge-warning'
+    case 2: return 'gp-badge-info'
+    case 3: return 'gp-badge-info'
+    case 4: return 'gp-badge-danger'
+    case 5: return 'gp-badge-warning'
+    default: return 'gp-badge-neutral'
+  }
+}
+
+function obtenerTextoTramite(estado) {
+  switch (estado) {
+    case 1: return 'En Revisión Director'
+    case 2: return 'En Trámite'
+    case 3: return 'Pendiente Dictamen UBM'
+    case 4: return 'Baja Aprobada UBM'
+    case 5: return 'Observado / En Reparación'
+    default: return 'Sin Definir'
+  }
+}
+
+function formatearFecha(fechaStr) {
+  if (!fechaStr) return 'N/A'
+  try {
+    const d = new Date(fechaStr)
+    return d.toLocaleString('es-BO', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  } catch {
+    return fechaStr
+  }
+}
+
+onMounted(() => {
+  cargarDatos()
+})
+</script>

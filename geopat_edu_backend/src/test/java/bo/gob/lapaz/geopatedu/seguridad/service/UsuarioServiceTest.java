@@ -1,0 +1,258 @@
+package bo.gob.lapaz.geopatedu.seguridad.service;
+
+import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
+import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import io.jsonwebtoken.Claims;
+import jakarta.persistence.EntityNotFoundException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class UsuarioServiceTest {
+
+    @Mock
+    private UsuarioRepository usuarioRepository;
+
+    @Mock
+    private UnidadEducativaRepository unidadEducativaRepository;
+
+    @Mock
+    private BitacoraAuditoriaService bitacoraAuditoriaService;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private JwtService jwtService;
+
+    @InjectMocks
+    private UsuarioServiceImpl usuarioService;
+
+    private Usuario usuario;
+    private UnidadEducativa unidadEducativa;
+
+    @BeforeEach
+    void setUp() {
+        unidadEducativa = new UnidadEducativa();
+        unidadEducativa.setIdUe(100);
+        unidadEducativa.setNombreColegio("Colegio Simón Bolívar");
+
+        usuario = new Usuario();
+        usuario.setIdUsuario(1);
+        usuario.setCarnetIdentidad("1234567");
+        usuario.setNombres("Juan");
+        usuario.setApellidos("Pérez");
+        usuario.setRol(4);
+        usuario.setContrasenaHash("$2a$10$hashedPassword");
+        usuario.setUnidadEducativa(unidadEducativa);
+        usuario.setMarcaBaja(false);
+        usuario.setFechaCreacion(LocalDateTime.now());
+        usuario.setUsuarioCreacion(1);
+    }
+
+    @Test
+    void testAutenticarExitoso() {
+        LoginRequestDTO dto = LoginRequestDTO.builder()
+                .carnetIdentidad("1234567")
+                .password("password123")
+                .ipOrigen("192.168.1.10")
+                .build();
+
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("1234567")).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("password123", "$2a$10$hashedPassword")).thenReturn(true);
+        when(jwtService.generarToken(usuario)).thenReturn("mocked.jwt.token");
+
+        AuthResponseDTO response = usuarioService.autenticar(dto);
+
+        assertNotNull(response);
+        assertEquals(1, response.getIdUsuario());
+        assertEquals("1234567", response.getCarnetIdentidad());
+        assertEquals("Colegio Simón Bolívar", response.getNombreColegio());
+        assertEquals("mocked.jwt.token", response.getToken());
+
+        verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
+    }
+
+    @Test
+    void testAutenticarPasswordInvalido() {
+        LoginRequestDTO dto = LoginRequestDTO.builder()
+                .carnetIdentidad("1234567")
+                .password("wrongpassword")
+                .build();
+
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("1234567")).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("wrongpassword", "$2a$10$hashedPassword")).thenReturn(false);
+
+        assertThrows(IllegalArgumentException.class, () -> usuarioService.autenticar(dto));
+    }
+
+    @Test
+    void testRegistrarUsuarioDirectorExitoso() {
+        UsuarioCreateDTO dto = UsuarioCreateDTO.builder()
+                .carnetIdentidad("7654321")
+                .nombres("Ana")
+                .apellidos("Gómez")
+                .password("secret123")
+                .rol(4)
+                .idUe(100)
+                .usuarioCreacion(1)
+                .build();
+
+        when(usuarioRepository.existsByCarnetIdentidad("7654321")).thenReturn(false);
+        when(unidadEducativaRepository.findById(100)).thenReturn(Optional.of(unidadEducativa));
+        when(passwordEncoder.encode("secret123")).thenReturn("$2a$10$encodedPassword");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> {
+            Usuario u = invocation.getArgument(0);
+            u.setIdUsuario(2);
+            return u;
+        });
+
+        UsuarioDTO result = usuarioService.registrarUsuario(dto);
+
+        assertNotNull(result);
+        assertEquals(2, result.getIdUsuario());
+        assertEquals("7654321", result.getCarnetIdentidad());
+        assertEquals(100, result.getIdUe());
+        assertEquals("Colegio Simón Bolívar", result.getNombreColegio());
+        assertFalse(result.getMarcaBaja());
+    }
+
+    @Test
+    void testRegistrarUsuarioDirectorSinUeFalla() {
+        UsuarioCreateDTO dto = UsuarioCreateDTO.builder()
+                .carnetIdentidad("7654321")
+                .nombres("Ana")
+                .apellidos("Gómez")
+                .password("secret123")
+                .rol(4)
+                .idUe(null)
+                .build();
+
+        when(usuarioRepository.existsByCarnetIdentidad("7654321")).thenReturn(false);
+
+        assertThrows(IllegalArgumentException.class, () -> usuarioService.registrarUsuario(dto));
+    }
+
+    @Test
+    void testRegistrarUsuarioCiDuplicado() {
+        UsuarioCreateDTO dto = UsuarioCreateDTO.builder()
+                .carnetIdentidad("1234567")
+                .build();
+
+        when(usuarioRepository.existsByCarnetIdentidad("1234567")).thenReturn(true);
+
+        assertThrows(IllegalArgumentException.class, () -> usuarioService.registrarUsuario(dto));
+    }
+
+    @Test
+    void testRegistrarSecretariaCupoLlenoFalla() {
+        UsuarioCreateDTO dto = UsuarioCreateDTO.builder()
+                .carnetIdentidad("5555555")
+                .nombres("Sonia")
+                .apellidos("Quispe")
+                .password("secret123")
+                .rol(5)
+                .idUe(100)
+                .build();
+
+        when(usuarioRepository.existsByCarnetIdentidad("5555555")).thenReturn(false);
+        when(usuarioRepository.existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(5, 100)).thenReturn(true);
+
+        assertThrows(IllegalArgumentException.class, () -> usuarioService.registrarUsuario(dto));
+    }
+
+    @Test
+    void testListarUsuariosActivos() {
+        when(usuarioRepository.findByMarcaBajaFalseOrderByApellidosAsc()).thenReturn(List.of(usuario));
+
+        List<UsuarioDTO> result = usuarioService.listarUsuariosActivos();
+
+        assertEquals(1, result.size());
+        assertEquals("Juan", result.get(0).getNombres());
+    }
+
+    @Test
+    void testDarBajaLogica() {
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuario));
+
+        usuarioService.darBajaLogica(1, 99);
+
+        assertTrue(usuario.getMarcaBaja());
+        assertEquals(99, usuario.getUsuarioModificacion());
+        assertNotNull(usuario.getFechaModificacion());
+        verify(usuarioRepository).save(usuario);
+        verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
+    }
+
+    @Test
+    void testValidarToken_Valido() {
+        Claims claims = mock(Claims.class);
+        when(claims.getSubject()).thenReturn("1234567");
+        when(claims.get("idUsuario", Integer.class)).thenReturn(1);
+        when(claims.get("rol", Integer.class)).thenReturn(4);
+        when(claims.get("nombres", String.class)).thenReturn("Juan");
+        when(claims.get("apellidos", String.class)).thenReturn("Perez");
+        when(claims.get("idUe", Integer.class)).thenReturn(100);
+
+        when(jwtService.validarToken("valid.token")).thenReturn(true);
+        when(jwtService.extraerClaims("valid.token")).thenReturn(claims);
+
+        TokenValidacionDTO result = usuarioService.validarToken("valid.token");
+
+        assertTrue(result.isValido());
+        assertEquals("1234567", result.getCarnetIdentidad());
+        assertEquals(1, result.getIdUsuario());
+        assertEquals(4, result.getRol());
+        assertEquals("Juan", result.getNombres());
+        assertEquals(100, result.getIdUe());
+        assertEquals("Token válido y activo", result.getMensaje());
+    }
+
+    @Test
+    void testValidarToken_Invalido() {
+        when(jwtService.validarToken("invalid.token")).thenReturn(false);
+
+        TokenValidacionDTO result = usuarioService.validarToken("invalid.token");
+
+        assertFalse(result.isValido());
+        assertNotNull(result.getMensaje());
+    }
+
+    @Test
+    void testGenerarHashPassword() {
+        when(passwordEncoder.encode("secret123")).thenReturn("$2a$10$hashedSecret");
+
+        String hash = usuarioService.generarHashPassword("secret123");
+
+        assertEquals("$2a$10$hashedSecret", hash);
+        verify(passwordEncoder).encode("secret123");
+    }
+}
+

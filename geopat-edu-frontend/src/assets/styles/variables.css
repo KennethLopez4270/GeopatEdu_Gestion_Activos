@@ -1,0 +1,49 @@
+/* ==========================================================================
+   GEOPAT-EDU - Sistema de Variables Globales (Tema Dark Obsidian)
+   ========================================================================== */
+
+:root {
+  /* Paleta Dark Obsidian para Sidebar y Shell */
+  --sb-bg-start: #0f172a;
+  --sb-bg-end: #1e293b;
+  --sb-accent: #38bdf8;
+  --sb-accent-hover: #0ea5e9;
+  --sb-accent-soft: rgba(56, 189, 248, 0.12);
+  --sb-accent-glow: rgba(56, 189, 248, 0.35);
+  --sb-text-primary: #f8fafc;
+  --sb-text-muted: #94a3b8;
+  --sb-border: rgba(255, 255, 255, 0.08);
+  --sb-divider: rgba(255, 255, 255, 0.06);
+
+  /* Dimensiones del Sidebar */
+  --sb-width-collapsed: 72px;
+  --sb-width-expanded: 280px;
+  --sb-transition: width 0.28s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Fondo principal y superficie */
+  --gp-bg-canvas: #f1f5f9;
+  --gp-bg-card: #ffffff;
+  --gp-border-card: #e2e8f0;
+  --gp-text-heading: #0f172a;
+  --gp-text-body: #334155;
+  --gp-text-muted: #64748b;
+
+  /* Colores funcionales e institucionales GAMLP */
+  --gp-primary: #0284c7;
+  --gp-primary-hover: #0369a1;
+  --gp-primary-soft: rgba(2, 132, 199, 0.1);
+  --gp-success: #10b981;
+  --gp-success-soft: rgba(16, 185, 129, 0.12);
+  --gp-warning: #f59e0b;
+  --gp-warning-soft: rgba(245, 158, 11, 0.12);
+  --gp-danger: #ef4444;
+  --gp-danger-soft: rgba(239, 68, 68, 0.12);
+  --gp-purple: #8b5cf6;
+  --gp-purple-soft: rgba(139, 92, 246, 0.12);
+
+  /* Sombras */
+  --gp-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --gp-shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+  --gp-shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
+}
+

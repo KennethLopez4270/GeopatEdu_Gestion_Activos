@@ -1,0 +1,24 @@
+package bo.gob.lapaz.geopatedu.seguridad.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Schema(description = "Credenciales para inicio de sesión en el sistema")
+public class LoginRequestDTO {
+
+    @Schema(description = "Carnet de identidad del usuario", example = "1234567LP")
+    private String carnetIdentidad;
+
+    @Schema(description = "Contraseña en texto plano para validación", example = "MiPasswordSeguro123")
+    private String password;
+
+    @Schema(description = "Dirección IP de origen de la solicitud", example = "192.168.1.100")
+    private String ipOrigen;
+}

@@ -1,0 +1,210 @@
+package bo.gob.lapaz.geopatedu.inventario.service;
+
+import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.inventario.dto.CatalogacionDetalleDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.DetalleIncorporacionCreateDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.EvaluacionIncorporacionDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudIncorporacionCreateDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudIncorporacionDTO;
+import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
+import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
+import bo.gob.lapaz.geopatedu.inventario.entity.DetalleActivoIncorporacion;
+import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudIncorporacion;
+import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
+import bo.gob.lapaz.geopatedu.inventario.repository.DetalleActivoIncorporacionRepository;
+import bo.gob.lapaz.geopatedu.inventario.repository.SolicitudIncorporacionRepository;
+import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
+import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
+import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class IncorporacionServiceTest {
+
+    @Mock
+    private SolicitudIncorporacionRepository solicitudIncorporacionRepository;
+
+    @Mock
+    private DetalleActivoIncorporacionRepository detalleActivoIncorporacionRepository;
+
+    @Mock
+    private UnidadEducativaRepository unidadEducativaRepository;
+
+    @Mock
+    private AmbienteRepository ambienteRepository;
+
+    @Mock
+    private CatalogoBienRepository catalogoBienRepository;
+
+    @Mock
+    private ActivoFijoRepository activoFijoRepository;
+
+    @Mock
+    private NotificacionService notificacionService;
+
+    @Mock
+    private BitacoraAuditoriaService bitacoraAuditoriaService;
+
+    @InjectMocks
+    private IncorporacionServiceImpl incorporacionService;
+
+    @Test
+    void testCrearSolicitudIncorporacion_Success() {
+        DetalleIncorporacionCreateDTO det = DetalleIncorporacionCreateDTO.builder()
+                .idAmbiente(1)
+                .nombreBien("Mesa de Madera")
+                .estadoFisico(701)
+                .descripcionCaracteristicas("Mesa rústica")
+                .costoAdquisicion(BigDecimal.valueOf(500))
+                .fotoEvidencia(new byte[]{1, 2, 3})
+                .build();
+
+        SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
+                .idUe(1)
+                .usuarioDirector(10)
+                .origenIncorporacion(602)
+                .documentoActa(new byte[]{4, 5, 6})
+                .detalles(List.of(det))
+                .build();
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(1);
+        ue.setNombreColegio("Colegio Bolivar");
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(1);
+        amb.setNombreAmbiente("Aula 101");
+
+        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
+        when(ambienteRepository.findById(1)).thenReturn(Optional.of(amb));
+        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> {
+            SolicitudIncorporacion s = i.getArgument(0);
+            s.setIdSolicitudInc(5);
+            return s;
+        });
+        when(detalleActivoIncorporacionRepository.save(any(DetalleActivoIncorporacion.class))).thenAnswer(i -> {
+            DetalleActivoIncorporacion d = i.getArgument(0);
+            d.setIdDetalleInc(50);
+            return d;
+        });
+
+        SolicitudIncorporacionDTO res = incorporacionService.crearSolicitudIncorporacion(dto);
+
+        assertNotNull(res);
+        assertEquals(5, res.getIdSolicitudInc());
+        assertEquals(1, res.getEstadoTramite()); // 1 = Pendiente UBM
+        assertEquals(1, res.getDetalles().size());
+        verify(solicitudIncorporacionRepository).save(any(SolicitudIncorporacion.class));
+    }
+
+    @Test
+    void testCrearSolicitudIncorporacion_MissingActa_ThrowsException() {
+        SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
+                .idUe(1)
+                .documentoActa(null)
+                .build();
+
+        assertThrows(IllegalArgumentException.class, () -> incorporacionService.crearSolicitudIncorporacion(dto));
+    }
+
+    @Test
+    void testCrearSolicitudIncorporacion_EmptyDetalles_ThrowsException() {
+        SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
+                .idUe(1)
+                .documentoActa(new byte[]{1})
+                .detalles(List.of())
+                .build();
+
+        assertThrows(IllegalArgumentException.class, () -> incorporacionService.crearSolicitudIncorporacion(dto));
+    }
+
+    @Test
+    void testEvaluarSolicitudUbm_Observado() {
+        SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
+        solicitud.setIdSolicitudInc(1);
+        solicitud.setUsuarioDirector(10);
+        solicitud.setEstadoTramite(1);
+
+        when(solicitudIncorporacionRepository.findById(1)).thenReturn(Optional.of(solicitud));
+        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> i.getArgument(0));
+
+        EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
+                .usuarioEvaluadorUbm(3)
+                .aprobado(false)
+                .observacion("Falta firma en acta notariada")
+                .build();
+
+        SolicitudIncorporacionDTO res = incorporacionService.evaluarSolicitudUbm(1, evaluacion);
+
+        assertNotNull(res);
+        assertEquals(3, res.getEstadoTramite()); // 3 = Observado
+        verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+    }
+
+    @Test
+    void testEvaluarSolicitudUbm_Aprobado() {
+        SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
+        solicitud.setIdSolicitudInc(1);
+        solicitud.setUsuarioDirector(10);
+        solicitud.setOrigenIncorporacion(602);
+        solicitud.setEstadoTramite(1);
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(2);
+
+        DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
+        det.setIdDetalleInc(50);
+        det.setAmbiente(amb);
+        det.setEstadoFisico(701);
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(8);
+
+        when(solicitudIncorporacionRepository.findById(1)).thenReturn(Optional.of(solicitud));
+        when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(1))
+                .thenReturn(List.of(det));
+        when(catalogoBienRepository.findById(8)).thenReturn(Optional.of(cat));
+        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> i.getArgument(0));
+
+        CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
+                .idDetalleInc(50)
+                .idCatalogo(8)
+                .build();
+
+        EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
+                .usuarioEvaluadorUbm(3)
+                .aprobado(true)
+                .observacion("Todo conforme")
+                .catalogaciones(List.of(catDto))
+                .build();
+
+        SolicitudIncorporacionDTO res = incorporacionService.evaluarSolicitudUbm(1, evaluacion);
+
+        assertNotNull(res);
+        assertEquals(2, res.getEstadoTramite()); // 2 = Procesado
+        verify(activoFijoRepository).save(any(ActivoFijo.class));
+        verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
+        verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+    }
+}
+

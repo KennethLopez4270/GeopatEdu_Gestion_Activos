@@ -1,0 +1,32 @@
+package bo.gob.lapaz.geopatedu.seguridad.repository;
+
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
+
+    Optional<Usuario> findByCarnetIdentidadAndMarcaBajaFalse(String carnetIdentidad);
+
+    Optional<Usuario> findByCarnetIdentidad(String carnetIdentidad);
+
+    boolean existsByCarnetIdentidad(String carnetIdentidad);
+
+    List<Usuario> findByMarcaBajaFalseOrderByApellidosAsc();
+
+    List<Usuario> findByUnidadEducativa_IdUeAndMarcaBajaFalse(Integer idUe);
+
+    boolean existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(Integer rol, Integer idUe);
+
+    List<Usuario> findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(Integer rol, Integer idUe);
+
+    List<Usuario> findByRolInAndMarcaBajaFalseOrderByApellidosAsc(List<Integer> roles);
+
+    List<Usuario> findByRolAndMarcaBajaFalseOrderByApellidosAsc(Integer rol);
+
+    List<Usuario> findByRolInAndUnidadEducativa_IdUeAndMarcaBajaFalseOrderByApellidosAsc(List<Integer> roles, Integer idUe);
+}

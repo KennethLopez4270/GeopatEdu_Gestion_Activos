@@ -1,0 +1,716 @@
+package bo.gob.lapaz.geopatedu.inventario.service;
+
+import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.DistritoMunicipal;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.SieInfraestructuraRepository;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoCreateDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.ActualizarEstadoActivoDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienCreateDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.DeficitMobiliarioDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.DenunciaPublicaCreateDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO;
+import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
+import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
+import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
+import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
+import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
+import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class CatalogoActivoServiceImpl implements CatalogoActivoService {
+
+    private final CatalogoBienRepository catalogoBienRepository;
+    private final ActivoFijoRepository activoFijoRepository;
+    private final AmbienteRepository ambienteRepository;
+    private final SieInfraestructuraRepository sieInfraestructuraRepository;
+    private final UnidadEducativaRepository unidadEducativaRepository;
+    private final NotificacionService notificacionService;
+    private final HistorialMovimientoRepository historialMovimientoRepository;
+    private final UsuarioRepository usuarioRepository;
+    private final BitacoraAuditoriaService bitacoraAuditoriaService;
+
+    @Override
+    @Transactional
+    public CatalogoBienDTO registrarItemCatalogo(CatalogoBienCreateDTO dto) {
+        log.info("Registrando ítem en catálogo con clasificador: '{}' y nombre: '{}'",
+                dto.getCodigoClasificador(), dto.getNombreBien());
+
+        CatalogoBien bien = new CatalogoBien();
+        bien.setCodigoClasificador(dto.getCodigoClasificador().trim());
+        bien.setNombreBien(dto.getNombreBien().trim());
+        bien.setCategoria(dto.getCategoria());
+        bien.setNivelRecomendado(dto.getNivelRecomendado());
+        bien.setDescripcion(dto.getDescripcion().trim());
+        bien.setUsuarioCreacion(dto.getUsuarioCreacion());
+        bien.setFechaCreacion(LocalDateTime.now());
+        bien.setMarcaBaja(false);
+
+        CatalogoBien guardado = catalogoBienRepository.save(bien);
+        log.info("Ítem de catálogo registrado con ID: {}", guardado.getIdCatalogo());
+
+        return mapToCatalogoDTO(guardado);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CatalogoBienDTO> listarCatalogoActivo() {
+        log.info("Listando todos los ítems activos del catálogo de bienes");
+        List<CatalogoBien> lista = catalogoBienRepository.findCatalogoActivo();
+        if (lista == null || lista.isEmpty()) {
+            lista = catalogoBienRepository.findByMarcaBajaFalseOrderByNombreBienAsc();
+        }
+        return lista.stream()
+                .map(this::mapToCatalogoDTO)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public ActivoFijoDTO registrarActivoIndividual(ActivoFijoCreateDTO dto) {
+        String codigoPat = (dto.getCodigoPatrimonial() != null && !dto.getCodigoPatrimonial().isBlank())
+                ? dto.getCodigoPatrimonial().trim()
+                : bo.gob.lapaz.geopatedu.inventario.util.CodigoPatrimonialGenerator.generarCodigo15Digitos(activoFijoRepository.count() + 1);
+
+        log.info("Registrando activo fijo individual con código patrimonial: {}", codigoPat);
+
+        if (activoFijoRepository.existsByCodigoPatrimonial(codigoPat)) {
+            log.warn("Código patrimonial duplicado: {}", codigoPat);
+            throw new IllegalArgumentException("Ya existe un activo fijo registrado con el código patrimonial: " + codigoPat);
+        }
+
+        Ambiente ambiente = ambienteRepository.findById(dto.getIdAmbiente())
+                .orElseThrow(() -> new IllegalArgumentException("Ambiente no encontrado con ID: " + dto.getIdAmbiente()));
+
+        CatalogoBien catalogo = catalogoBienRepository.findById(dto.getIdCatalogo())
+                .orElseThrow(() -> new IllegalArgumentException("Ítem de catálogo no encontrado con ID: " + dto.getIdCatalogo()));
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setCodigoPatrimonial(codigoPat);
+        activo.setOrigenAdquisicion(dto.getOrigenAdquisicion());
+        activo.setEstadoFisico(dto.getEstadoFisico());
+        boolean operativo = (dto.getEstadoFisico() != null && dto.getEstadoFisico() == 4) ? false : (dto.getEsOperativo() != null ? dto.getEsOperativo() : true);
+        activo.setEsOperativo(operativo);
+        activo.setUsuarioCustodio(dto.getUsuarioCustodio());
+        activo.setEstadoLegal(dto.getEstadoLegal());
+        activo.setAmbiente(ambiente);
+        activo.setCatalogoBien(catalogo);
+        activo.setUsuarioCreacion(dto.getUsuarioCreacion());
+        activo.setFechaCreacion(LocalDateTime.now());
+        activo.setMarcaBaja(false);
+
+        ActivoFijo guardado = activoFijoRepository.save(activo);
+        log.info("Activo fijo registrado exitosamente con ID: {}", guardado.getIdActivo());
+
+        return mapToActivoDTO(guardado);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ActivoFijoDTO> listarTodosActivos() {
+        log.info("Listando todos los activos fijos (activos y dados de baja)");
+        return activoFijoRepository.findAllByOrderByFechaCreacionDesc()
+                .stream()
+                .map(this::mapToActivoDTO)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ActivoFijoDTO> listarPorAmbiente(Integer idAmbiente) {
+        log.info("Listando activos fijos para ambiente ID: {}", idAmbiente);
+        return activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente)
+                .stream()
+                .map(this::mapToActivoDTO)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ActivoFijoDTO> listarPorInfraestructura(Integer idSieInfraestructura) {
+        log.info("Listando activos fijos para edificio de infraestructura ID: {}", idSieInfraestructura);
+        return activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructura(idSieInfraestructura)
+                .stream()
+                .map(this::mapToActivoDTO)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ActivoFijoDTO> listarPorUnidadEducativa(Integer idUe) {
+        log.info("Listando y discriminando activos fijos (activos y de baja) para Unidad Educativa ID: {}", idUe);
+        UnidadEducativa ue = unidadEducativaRepository.findById(idUe)
+                .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada con ID: " + idUe));
+
+        Integer idSie = ue.getSieInfraestructura() != null ? ue.getSieInfraestructura().getIdSieInfraestructura() : null;
+        if (idSie == null) {
+            return java.util.Collections.emptyList();
+        }
+
+        List<ActivoFijo> activos = activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructura(idSie);
+
+        // En predios compartidos, incluir activos en ambientes compartidos (tipoUso == 2)
+        // y en ambientes exclusivos asignados directamente a esta Unidad Educativa (ambiente.unidadEducativa.idUe == idUe)
+        return activos.stream()
+                .filter(a -> {
+                    Ambiente amb = a.getAmbiente();
+                    if (amb == null) return false;
+                    boolean esCompartido = amb.getTipoUso() != null && amb.getTipoUso() == 2;
+                    if (esCompartido) return true;
+                    return amb.getUnidadEducativa() != null && Objects.equals(amb.getUnidadEducativa().getIdUe(), idUe);
+                })
+                .map(this::mapToActivoDTO)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public ActivoFijoDTO actualizarEstadoFisico(Integer idActivo, Integer nuevoEstadoFisico, Integer usuarioModificacion) {
+        log.info("Actualizando estado físico del activo ID: {} a {} por usuario: {}", idActivo, nuevoEstadoFisico, usuarioModificacion);
+
+        ActivoFijo activo = activoFijoRepository.findById(idActivo)
+                .filter(a -> Boolean.FALSE.equals(a.getMarcaBaja()))
+                .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado o inactivo con ID: " + idActivo));
+
+        activo.setEstadoFisico(nuevoEstadoFisico);
+        if (nuevoEstadoFisico != null && nuevoEstadoFisico == 4) {
+            activo.setEsOperativo(false);
+        }
+        activo.setFechaModificacion(LocalDateTime.now());
+        activo.setUsuarioModificacion(usuarioModificacion);
+
+        ActivoFijo actualizado = activoFijoRepository.save(activo);
+        log.info("Estado físico actualizado para activo ID: {}", idActivo);
+
+        return mapToActivoDTO(actualizado);
+    }
+
+    @Override
+    @Transactional
+    public ActivoFijoDTO cambiarOperatividad(Integer idActivo, Boolean esOperativo, Integer usuarioModificacion) {
+        log.info("Cambiando operatividad del activo ID: {} a {} por usuario: {}", idActivo, esOperativo, usuarioModificacion);
+
+        ActivoFijo activo = activoFijoRepository.findById(idActivo)
+                .filter(a -> Boolean.FALSE.equals(a.getMarcaBaja()))
+                .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado o inactivo con ID: " + idActivo));
+
+        activo.setEsOperativo(esOperativo != null ? esOperativo : false);
+        activo.setFechaModificacion(LocalDateTime.now());
+        activo.setUsuarioModificacion(usuarioModificacion);
+
+        ActivoFijo actualizado = activoFijoRepository.save(activo);
+        log.info("Operatividad actualizada para activo ID: {} -> {}", idActivo, actualizado.getEsOperativo());
+
+        return mapToActivoDTO(actualizado);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ActivoFijoDTO consultarPublicoPorCodigo(String codigoPatrimonial) {
+        log.info("Consulta pública de transparencia para activo patrimonial: {}", codigoPatrimonial);
+
+        ActivoFijo activo = activoFijoRepository.findByCodigoPatrimonialAndMarcaBajaFalse(codigoPatrimonial.trim())
+                .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con código patrimonial: " + codigoPatrimonial));
+
+        return mapToActivoDTO(activo);
+    }
+
+    @Override
+    @Transactional
+    public void reportarAnomaliaPublica(DenunciaPublicaCreateDTO dto) {
+        log.info("Procesando denuncia ciudadana para activo: {} en ubicación: {}",
+                dto.getCodigoPatrimonial(), dto.getUbicacionAvistamiento());
+
+        NotificacionCreateDTO alerta = NotificacionCreateDTO.builder()
+                .rolDestino(1) // Admin UBM
+                .tipoNotificacion(6) // Denuncia Ciudadana
+                .tituloAlerta("Denuncia Ciudadana: " + dto.getCodigoPatrimonial().trim())
+                .mensajeAlerta("Ubicación: " + dto.getUbicacionAvistamiento().trim() + " - Detalle: " + dto.getDescripcionAnomalia().trim())
+                .build();
+
+        notificacionService.crearNotificacion(alerta);
+        log.info("Notificación de denuncia ciudadana enviada con éxito a UBM");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DeficitMobiliarioDTO calcularDeficitPorInfraestructura(Integer idSieInfraestructura) {
+        log.info("Calculando balance de déficit y superávit de mobiliario para edificio ID: {}", idSieInfraestructura);
+
+        SieInfraestructura infra = sieInfraestructuraRepository.findById(idSieInfraestructura)
+                .orElseThrow(() -> new IllegalArgumentException("Infraestructura no encontrada con ID: " + idSieInfraestructura));
+
+        List<UnidadEducativa> ues = unidadEducativaRepository
+                .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(idSieInfraestructura);
+
+        int matriculaMaximaTurno = ues.stream()
+                .map(UnidadEducativa::getCantidadEstudiantes)
+                .filter(Objects::nonNull)
+                .max(Integer::compareTo)
+                .orElse(0);
+
+        // Activos mobiliarios operativos y sin marca de baja
+        long totalMobiliarioOperativo = activoFijoRepository
+                .countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalse(idSieInfraestructura);
+
+        long diferencia = totalMobiliarioOperativo - matriculaMaximaTurno;
+
+        String semaforo;
+        if (diferencia < 0) {
+            semaforo = "DEFICIT_CRITICO";
+        } else if (diferencia <= 20) {
+            semaforo = "EQUILIBRADO";
+        } else {
+            semaforo = "SUPERAVIT";
+        }
+
+        log.info("Balance para edificio {}: Matrícula Max = {}, Mobiliario = {}, Diferencia = {}, Semáforo = {}",
+                infra.getCodigoSieInfraestructura(), matriculaMaximaTurno, totalMobiliarioOperativo, diferencia, semaforo);
+
+        return DeficitMobiliarioDTO.builder()
+                .idSieInfraestructura(infra.getIdSieInfraestructura())
+                .codigoSieInfraestructura(infra.getCodigoSieInfraestructura())
+                .nombreEdificio(infra.getNombreEdificio())
+                .matriculaMaximaTurno(matriculaMaximaTurno)
+                .totalMobiliarioOperativo(totalMobiliarioOperativo)
+                .diferenciaDeficitSuperavit(diferencia)
+                .estadoSemaforo(semaforo)
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DeficitMobiliarioDTO> listarDeficitTodosEdificios() {
+        log.info("Calculando semáforo de déficit para todas las infraestructuras escolares registradas");
+        return sieInfraestructuraRepository.findAll().stream()
+                .map(infra -> calcularDeficitPorInfraestructura(infra.getIdSieInfraestructura()))
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public ActivoFijoDTO gestionarActivoEnAula(Integer idActivo, GestionAulaDTO dto) {
+        log.info("Gestionando activo en aula ID: {} por usuario ID: {}", idActivo, dto.getIdUsuario());
+
+        ActivoFijo activo = activoFijoRepository.findById(idActivo)
+                .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + idActivo));
+
+        Ambiente ambienteAnterior = activo.getAmbiente();
+        Integer estadoFisicoAnterior = activo.getEstadoFisico();
+        Boolean operatividadAnterior = activo.getEsOperativo();
+
+        boolean huboCambioAmbiente = false;
+        Ambiente ambienteNuevo = ambienteAnterior;
+        if (dto.getIdAmbiente() != null && (ambienteAnterior == null || !dto.getIdAmbiente().equals(ambienteAnterior.getIdAmbiente()))) {
+            ambienteNuevo = ambienteRepository.findById(dto.getIdAmbiente())
+                    .orElseThrow(() -> new IllegalArgumentException("Ambiente destino no encontrado con ID: " + dto.getIdAmbiente()));
+            activo.setAmbiente(ambienteNuevo);
+            huboCambioAmbiente = true;
+        }
+
+        boolean huboCambioEstado = false;
+        if (dto.getEstadoFisico() != null && !dto.getEstadoFisico().equals(estadoFisicoAnterior)) {
+            activo.setEstadoFisico(dto.getEstadoFisico());
+            huboCambioEstado = true;
+        }
+
+        boolean huboCambioOperatividad = false;
+        if (dto.getEsOperativo() != null && !dto.getEsOperativo().equals(operatividadAnterior)) {
+            activo.setEsOperativo(dto.getEsOperativo());
+            huboCambioOperatividad = true;
+        }
+
+        Integer usuarioMod = dto.getIdUsuario() != null ? dto.getIdUsuario() : 1;
+        activo.setUsuarioModificacion(usuarioMod);
+        activo.setFechaModificacion(LocalDateTime.now());
+
+        ActivoFijo guardado = activoFijoRepository.save(activo);
+
+        // Si hubo cambio de ambiente, estado físico u operatividad, registrar en historial_movimientos
+        if (huboCambioAmbiente || huboCambioEstado || huboCambioOperatividad) {
+            HistorialMovimiento mov = new HistorialMovimiento();
+            mov.setActivoFijo(guardado);
+            mov.setTipoMovimiento(huboCambioAmbiente ? 2 : 7); // 2 = Traslado de Ambiente, 7 = Mantenimiento / Ajuste Físico
+            mov.setEstadoMovimiento(4); // 4 = APROBADO_UBM / Concluido
+            mov.setUsuarioEmisor(usuarioMod);
+            mov.setUsuarioAutorizador(usuarioMod);
+            mov.setAmbienteOrigen(ambienteAnterior);
+            mov.setAmbienteDestino(ambienteNuevo);
+            mov.setFechaHoraMovimiento(LocalDateTime.now());
+            mov.setFechaAutorizacion(LocalDateTime.now());
+            mov.setCodigoVerificacionUuid(UUID.randomUUID().toString());
+            mov.setEstaSellado(false);
+
+            String obs = dto.getObservacion() != null && !dto.getObservacion().isBlank()
+                    ? dto.getObservacion().trim()
+                    : (huboCambioAmbiente ? "Traslado interno a " + (ambienteNuevo != null ? ambienteNuevo.getNombreAmbiente() : "nuevo ambiente")
+                                          : "Ajuste de estado físico a " + formatearNombreEstadoFisico(guardado.getEstadoFisico()));
+            mov.setObservaciones(obs);
+
+            historialMovimientoRepository.save(mov);
+
+            // Si el aula nueva o anterior es compartida, alertar nominalmente a los directores de los turnos cohabitantes
+            if (ambienteNuevo != null && ambienteNuevo.getTipoUso() != null && ambienteNuevo.getTipoUso() == 2) {
+                try {
+                    Integer idSie = ambienteNuevo.getSieInfraestructura() != null
+                            ? ambienteNuevo.getSieInfraestructura().getIdSieInfraestructura() : null;
+                    if (idSie != null) {
+                        List<UnidadEducativa> ues = unidadEducativaRepository
+                                .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(idSie);
+                        for (UnidadEducativa ueItem : ues) {
+                            List<Usuario> directores = usuarioRepository
+                                    .findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, ueItem.getIdUe());
+                            for (Usuario dir : directores) {
+                                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                                        .usuarioDestino(dir.getIdUsuario())
+                                        .rolDestino(4)
+                                        .tipoNotificacion(2) // Movimiento en aula compartida
+                                        .tituloAlerta("Ajuste de Activo en Aula Compartida")
+                                        .mensajeAlerta("El activo " + guardado.getCodigoPatrimonial()
+                                                + " fue actualizado/trasladado en el ambiente compartido '"
+                                                + ambienteNuevo.getNombreAmbiente() + "'. Obs: " + obs)
+                                        .build());
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    log.warn("Aviso al notificar directores de aula compartida: {}", e.getMessage());
+                }
+            }
+        }
+
+        return mapToActivoDTO(guardado);
+    }
+
+    @Override
+    @Transactional
+    public ActivoFijoDTO actualizarEstadoActivo(Integer idActivo, ActualizarEstadoActivoDTO dto) {
+        log.info("Actualizando estado físico y condición del activo ID: {} por usuario ID: {}", idActivo, dto.getIdUsuario());
+
+        ActivoFijo activo = activoFijoRepository.findById(idActivo)
+                .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + idActivo));
+
+        if (dto.getEstadoFisico() != null) {
+            activo.setEstadoFisico(dto.getEstadoFisico());
+        }
+        if (dto.getEsOperativo() != null) {
+            activo.setEsOperativo(dto.getEsOperativo());
+        } else if (dto.getEstadoFisico() != null && (dto.getEstadoFisico() == 3 || dto.getEstadoFisico() == 4)) {
+            activo.setEsOperativo(false);
+        }
+
+        if (dto.getEvidenciaFoto() != null && !dto.getEvidenciaFoto().isBlank()) {
+            activo.setEvidenciaFoto(dto.getEvidenciaFoto().trim());
+        }
+
+        Integer usuarioMod = dto.getIdUsuario() != null ? dto.getIdUsuario() : 1;
+        activo.setUsuarioModificacion(usuarioMod);
+        activo.setFechaModificacion(LocalDateTime.now());
+
+        ActivoFijo guardado = activoFijoRepository.save(activo);
+
+        // 1. Registrar en historial_movimientos
+        String uuid = UUID.randomUUID().toString();
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setActivoFijo(guardado);
+        mov.setTipoMovimiento(8); // 8 = Inspección / Actualización Física
+        mov.setEstadoMovimiento(4); // 4 = Concluido / Aprobado
+        mov.setUsuarioEmisor(usuarioMod);
+        mov.setUsuarioAutorizador(usuarioMod);
+        mov.setAmbienteOrigen(guardado.getAmbiente());
+        mov.setAmbienteDestino(guardado.getAmbiente());
+        mov.setFechaHoraMovimiento(LocalDateTime.now());
+        mov.setFechaAutorizacion(LocalDateTime.now());
+        mov.setCodigoVerificacionUuid(uuid);
+        mov.setEstaSellado(false);
+
+        String estadoTexto = formatearNombreEstadoFisico(guardado.getEstadoFisico());
+        String obs = dto.getObservacion() != null && !dto.getObservacion().isBlank()
+                ? dto.getObservacion().trim()
+                : "Actualización de estado físico a " + estadoTexto + " (Operativo: " + (Boolean.TRUE.equals(guardado.getEsOperativo()) ? "Sí" : "No") + ")";
+        mov.setObservaciones(obs);
+        historialMovimientoRepository.save(mov);
+
+        // 2. Registrar en bitácora de auditoría
+        try {
+            bitacoraAuditoriaService.registrarEvento(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.builder()
+                    .idUsuario(usuarioMod)
+                    .accionRealizada("ACTUALIZAR_ESTADO_ACTIVO_" + guardado.getCodigoPatrimonial())
+                    .codigoUuidRespaldo(uuid)
+                    .build());
+        } catch (Exception e) {
+            log.warn("Aviso al registrar bitácora para activo {}: {}", idActivo, e.getMessage());
+        }
+
+        // 3. Regla: Si la actualización la registra la Secretaría (rol == 5),
+        // notificar automáticamente al Director de su Unidad Educativa (rol == 4)
+        if (usuarioMod != null) {
+            try {
+                usuarioRepository.findById(usuarioMod).ifPresent(u -> {
+                    if (u.getRol() != null && u.getRol() == 5) {
+                        Integer idUe = u.getUnidadEducativa() != null ? u.getUnidadEducativa().getIdUe() : null;
+                        Integer idDirector = null;
+                        if (idUe != null) {
+                            List<bo.gob.lapaz.geopatedu.seguridad.entity.Usuario> directores =
+                                    usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, idUe);
+                            if (!directores.isEmpty()) {
+                                idDirector = directores.get(0).getIdUsuario();
+                            }
+                        }
+                        String colegioNombre = u.getUnidadEducativa() != null ? u.getUnidadEducativa().getNombreColegio() : "la Unidad Educativa";
+                        boolean esDeterioro = dto.getEstadoFisico() != null && (dto.getEstadoFisico() == 3 || dto.getEstadoFisico() == 4);
+                        String titulo = esDeterioro ? "[ALERTA DETERIORO] " + guardado.getCodigoPatrimonial() : "[ACTUALIZACIÓN ESTADO] " + guardado.getCodigoPatrimonial();
+                        String msg = esDeterioro
+                                ? "La Secretaría de " + colegioNombre + " reportó el activo " + guardado.getCodigoPatrimonial() + " en estado " + estadoTexto + ". Motivo: " + obs
+                                : "La Secretaría de " + colegioNombre + " actualizó la condición física del activo " + guardado.getCodigoPatrimonial() + " a " + estadoTexto + ".";
+                        notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                                .rolDestino(idDirector == null ? 4 : null)
+                                .usuarioDestino(idDirector)
+                                .tipoNotificacion(1)
+                                .tituloAlerta(titulo)
+                                .mensajeAlerta(msg)
+                                .build());
+                        log.info("Notificación enviada al director de UE ID {} sobre actualización por secretaría", idUe);
+                    }
+                });
+            } catch (Exception e) {
+                log.warn("Aviso al emitir notificación al director: {}", e.getMessage());
+            }
+        }
+
+        return mapToActivoDTO(guardado);
+    }
+
+    public static String formatearNombreCategoria(Integer cat) {
+        if (cat == null) return "Mobiliario Escolar";
+        return switch (cat) {
+            case 1, 501 -> "Mobiliario Escolar";
+            case 2, 502 -> "Equipamiento Tecnológico y Computación";
+            case 3, 503 -> "Equipamiento de Laboratorio";
+            case 4, 504 -> "Maquinaria, Herramientas y Enseres";
+            default -> "Clasificador General";
+        };
+    }
+
+    public static String formatearNombreEstadoFisico(Integer est) {
+        if (est == null) return "BUENO";
+        return switch (est) {
+            case 1, 701 -> "BUENO";
+            case 2, 702 -> "REGULAR";
+            case 3, 703 -> "MALO";
+            case 4, 704 -> "IRREPARABLE / PARA BAJA";
+            default -> "BUENO";
+        };
+    }
+
+    public static String formatearNombreEstadoLegal(Integer est) {
+        if (est == null) return "Consolidado GAMLP";
+        return switch (est) {
+            case 1, 801 -> "Consolidado GAMLP";
+            case 2, 802 -> "En Trámite de Homologación";
+            case 3, 803 -> "Dado de Baja";
+            default -> "Consolidado GAMLP";
+        };
+    }
+
+    public static String formatearNombreOrigen(Integer orig) {
+        if (orig == null) return "Dotación Municipal GAMLP";
+        return switch (orig) {
+            case 1, 601 -> "Dotación Municipal GAMLP";
+            case 2, 602 -> "Donación (ONG / Junta Escolar / Externa)";
+            case 3, 603, 604 -> "Adquisición con Recursos Propios (Con Factura)";
+            default -> "Dotación Municipal GAMLP";
+        };
+    }
+
+    public static String formatearNombreNivelRecomendado(Integer nivel) {
+        if (nivel == null) return "General / Todos";
+        return switch (nivel) {
+            case 201, 1 -> "Inicial";
+            case 202, 2 -> "Primaria";
+            case 203, 3 -> "Secundaria";
+            case 4 -> "Educación Especial";
+            case 5 -> "Educación Alternativa / Adultos";
+            default -> "General / Todos";
+        };
+    }
+
+    private CatalogoBienDTO mapToCatalogoDTO(CatalogoBien bien) {
+        String cod = bien.getCodigoClasificador();
+        String desc = bien.getDescripcion();
+        Integer nivel = bien.getNivelRecomendado();
+        String nombreNivel = formatearNombreNivelRecomendado(nivel);
+
+        return CatalogoBienDTO.builder()
+                .idCatalogo(bien.getIdCatalogo())
+                .codigoClasificador(cod)
+                .codigoCatalogo(cod)
+                .nombreBien(bien.getNombreBien())
+                .categoria(bien.getCategoria())
+                .nombreCategoria(formatearNombreCategoria(bien.getCategoria()))
+                .nivelRecomendado(nivel)
+                .nivelEducativo(nivel)
+                .nombreNivelRecomendado(nombreNivel)
+                .descripcion(desc)
+                .descripcionEstandar(desc)
+                .marcaBaja(bien.getMarcaBaja())
+                .build();
+    }
+
+    public static String formatearTurno(Integer turno) {
+        if (turno == null) return "Sin Turno";
+        return switch (turno) {
+            case 1 -> "Mañana";
+            case 2 -> "Tarde";
+            case 3 -> "Noche";
+            case 4 -> "Continuo";
+            default -> "Turno " + turno;
+        };
+    }
+
+    private ActivoFijoDTO mapToActivoDTO(ActivoFijo activo) {
+        Ambiente amb = activo.getAmbiente();
+        SieInfraestructura infra = amb != null ? amb.getSieInfraestructura() : null;
+        CatalogoBien cat = activo.getCatalogoBien();
+        UnidadEducativa ue = amb != null ? amb.getUnidadEducativa() : null;
+
+        Integer tipoUso = amb != null ? amb.getTipoUso() : null;
+        boolean esCompartido = tipoUso != null && tipoUso == 2;
+        Integer catId = cat != null ? cat.getCategoria() : null;
+
+        String distMun = null;
+        if (infra != null && infra.getDistritoMunicipal() != null) {
+            DistritoMunicipal dm = infra.getDistritoMunicipal();
+            String sub = (dm.getSubalcaldia() != null) ? dm.getSubalcaldia().getNombreSubalcaldia() : "Municipio de La Paz";
+            distMun = sub + " • Distrito " + dm.getNumeroDistrito();
+        } else if (infra != null) {
+            distMun = "Distrito Municipal " + (infra.getIdSieInfraestructura() == 1 ? "14 (San Antonio)" : (infra.getIdSieInfraestructura() == 2 ? "1 (Centro)" : "11 (Periférica)"));
+        }
+
+        String nombreCustodio = null;
+        String ciCustodio = null;
+        String cargoCustodio = null;
+        String detalleCustodiaCompartida = null;
+        String nombreUeCalculado = ue != null ? ue.getNombreColegio() : null;
+
+        // 1. Resolver custodio legal desde el usuario registrado en activo
+        if (usuarioRepository != null && activo.getUsuarioCustodio() != null) {
+            Usuario uCust = usuarioRepository.findById(activo.getUsuarioCustodio()).orElse(null);
+            if (uCust != null) {
+                nombreCustodio = ((uCust.getNombres() != null ? uCust.getNombres() : "") + " " + (uCust.getApellidos() != null ? uCust.getApellidos() : "")).trim();
+                ciCustodio = uCust.getCarnetIdentidad();
+                cargoCustodio = switch (uCust.getRol()) {
+                    case 1 -> "Administrador UBM";
+                    case 2 -> "Técnico de Inventarios UBM";
+                    case 3 -> "Director Municipal de Educación";
+                    case 4 -> "Director de Unidad Educativa";
+                    case 5 -> "Secretaría de Colegio";
+                    case 6 -> "Personal de Apoyo / Conserje";
+                    default -> "Custodio Titular";
+                };
+            }
+        }
+
+        // 2. Si el ambiente es Exclusivo (tipoUso == 1) y tiene Unidad Educativa, verificar el Director titular actual
+        if (!esCompartido && ue != null && usuarioRepository != null) {
+            List<Usuario> directores = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, ue.getIdUe());
+            if (directores != null && !directores.isEmpty()) {
+                Usuario dirTitular = directores.get(0);
+                nombreCustodio = ((dirTitular.getNombres() != null ? dirTitular.getNombres() : "") + " " + (dirTitular.getApellidos() != null ? dirTitular.getApellidos() : "")).trim();
+                ciCustodio = dirTitular.getCarnetIdentidad();
+                cargoCustodio = "Director de Unidad Educativa";
+            }
+        }
+
+        // 3. Si el ambiente es Compartido (tipoUso == 2), resolver colegios co-habitantes y directores co-responsables
+        if (esCompartido && infra != null) {
+            if (unidadEducativaRepository != null) {
+                List<UnidadEducativa> uesCompartidas = unidadEducativaRepository
+                        .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(infra.getIdSieInfraestructura());
+                if (uesCompartidas != null && !uesCompartidas.isEmpty()) {
+                    List<String> nombresTurnos = uesCompartidas.stream()
+                            .map(u -> u.getNombreColegio() + (u.getTurno() != null ? " (" + formatearTurno(u.getTurno()) + ")" : ""))
+                            .toList();
+                    nombreUeCalculado = "Co-habitación: " + String.join(" / ", nombresTurnos);
+
+                    if (usuarioRepository != null) {
+                        List<String> coDirectores = new ArrayList<>();
+                        for (UnidadEducativa uComp : uesCompartidas) {
+                            List<Usuario> dirs = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, uComp.getIdUe());
+                            if (dirs != null && !dirs.isEmpty()) {
+                                Usuario d = dirs.get(0);
+                                String nom = ((d.getNombres() != null ? d.getNombres() : "") + " " + (d.getApellidos() != null ? d.getApellidos() : "")).trim();
+                                coDirectores.add(nom + " (" + uComp.getNombreColegio() + ", CI: " + d.getCarnetIdentidad() + ")");
+                            }
+                        }
+                        if (!coDirectores.isEmpty()) {
+                            detalleCustodiaCompartida = "Directores Co-responsables: " + String.join(" • ", coDirectores);
+                            if (nombreCustodio == null) {
+                                nombreCustodio = "Custodia Compartida Multiturno";
+                                cargoCustodio = "Dirección Colegiada";
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return ActivoFijoDTO.builder()
+                .idActivo(activo.getIdActivo())
+                .codigoPatrimonial(activo.getCodigoPatrimonial())
+                .origenAdquisicion(activo.getOrigenAdquisicion())
+                .nombreOrigen(formatearNombreOrigen(activo.getOrigenAdquisicion()))
+                .estadoFisico(activo.getEstadoFisico())
+                .nombreEstadoFisico(formatearNombreEstadoFisico(activo.getEstadoFisico()))
+                .esOperativo(activo.getEsOperativo())
+                .usuarioCustodio(activo.getUsuarioCustodio())
+                .nombreCustodio(nombreCustodio)
+                .ciCustodio(ciCustodio)
+                .cargoCustodio(cargoCustodio)
+                .detalleCustodiaCompartida(detalleCustodiaCompartida)
+                .estadoLegal(activo.getEstadoLegal())
+                .nombreEstadoLegal(formatearNombreEstadoLegal(activo.getEstadoLegal()))
+                .idAmbiente(amb != null ? amb.getIdAmbiente() : null)
+                .nombreAmbiente(amb != null ? amb.getNombreAmbiente() : null)
+                .idSieInfraestructura(infra != null ? infra.getIdSieInfraestructura() : null)
+                .codigoSieInfraestructura(infra != null ? infra.getCodigoSieInfraestructura() : null)
+                .nombreEdificio(infra != null ? infra.getNombreEdificio() : null)
+                .distritoMunicipal(distMun)
+                .idUe(ue != null ? ue.getIdUe() : null)
+                .nombreUnidadEducativa(nombreUeCalculado)
+                .idCatalogo(cat != null ? cat.getIdCatalogo() : null)
+                .codigoClasificador(cat != null ? cat.getCodigoClasificador() : null)
+                .nombreBien(cat != null ? cat.getNombreBien() : null)
+                .categoria(catId)
+                .nombreCategoria(formatearNombreCategoria(catId))
+                .nivelRecomendado(cat != null ? cat.getNivelRecomendado() : null)
+                .tipoUsoAmbiente(tipoUso)
+                .esAmbienteCompartido(esCompartido)
+                .evidenciaFoto(activo.getEvidenciaFoto())
+                .marcaBaja(activo.getMarcaBaja())
+                .build();
+    }
+}
+

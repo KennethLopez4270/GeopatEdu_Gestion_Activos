@@ -1,0 +1,306 @@
+package bo.gob.lapaz.geopatedu.seguridad.service;
+
+import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
+import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import io.jsonwebtoken.Claims;
+import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class UsuarioServiceImpl implements UsuarioService {
+
+    private final UsuarioRepository usuarioRepository;
+    private final UnidadEducativaRepository unidadEducativaRepository;
+    private final BitacoraAuditoriaService bitacoraAuditoriaService;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+
+    @Override
+    @Transactional
+    public AuthResponseDTO autenticar(LoginRequestDTO dto) {
+        log.info("Intento de inicio de sesión para CI: {} desde IP: {}", dto.getCarnetIdentidad(), dto.getIpOrigen());
+        Usuario usuario = usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse(dto.getCarnetIdentidad())
+                .orElseThrow(() -> {
+                    log.warn("Autenticación fallida: usuario no encontrado o inactivo para CI: {}", dto.getCarnetIdentidad());
+                    return new IllegalArgumentException("Credenciales inválidas");
+                });
+
+        if (!passwordEncoder.matches(dto.getPassword(), usuario.getContrasenaHash())) {
+            log.warn("Autenticación fallida: contraseña incorrecta para CI: {}", dto.getCarnetIdentidad());
+            throw new IllegalArgumentException("Credenciales inválidas");
+        }
+
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(usuario.getIdUsuario())
+                .accionRealizada("INICIO_SESION")
+                .ipOrigen(dto.getIpOrigen() != null ? dto.getIpOrigen() : "0.0.0.0")
+                .build());
+
+        String token = jwtService.generarToken(usuario);
+        log.info("Inicio de sesión exitoso para usuario ID: {} (rol: {}) con JWT generado", usuario.getIdUsuario(), usuario.getRol());
+
+        return AuthResponseDTO.builder()
+                .idUsuario(usuario.getIdUsuario())
+                .carnetIdentidad(usuario.getCarnetIdentidad())
+                .nombres(usuario.getNombres())
+                .apellidos(usuario.getApellidos())
+                .rol(usuario.getRol())
+                .idUe(usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getIdUe() : null)
+                .nombreColegio(usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getNombreColegio() : null)
+                .token(token)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public UsuarioDTO registrarUsuario(UsuarioCreateDTO dto) {
+        log.info("Registrando nuevo usuario con CI: {}, rol: {}", dto.getCarnetIdentidad(), dto.getRol());
+        if (usuarioRepository.existsByCarnetIdentidad(dto.getCarnetIdentidad())) {
+            log.warn("Registro rechazado: carnet de identidad ya existente: {}", dto.getCarnetIdentidad());
+            throw new IllegalArgumentException("Ya existe un usuario con el carnet de identidad: " + dto.getCarnetIdentidad());
+        }
+
+        // Validación estricta de jurisdicción según el rol del creador
+        if (dto.getUsuarioCreacion() != null) {
+            Usuario creador = usuarioRepository.findById(dto.getUsuarioCreacion()).orElse(null);
+            if (creador != null && creador.getRol() != null) {
+                Integer rolCreador = creador.getRol();
+                if (rolCreador == 1) { // Admin UBM: solo rol 1 y rol 4
+                    if (dto.getRol() != null && dto.getRol() != 1 && dto.getRol() != 4) {
+                        log.warn("Jurisdicción violada: Admin UBM intentó registrar usuario con rol {}", dto.getRol());
+                        throw new IllegalArgumentException("El Administrador UBM solo puede registrar Administradores UBM (Rol 1) y Directores de Unidad Educativa (Rol 4).");
+                    }
+                } else if (rolCreador == 3) { // DME: solo rol 3
+                    if (dto.getRol() != null && dto.getRol() != 3) {
+                        log.warn("Jurisdicción violada: DME intentó registrar usuario con rol {}", dto.getRol());
+                        throw new IllegalArgumentException("La Dirección Municipal de Educación (DME) solo puede registrar personal de su propia área (Rol 3).");
+                    }
+                } else if (rolCreador == 4) { // Director: solo rol 5 y rol 6 en su misma UE
+                    if (dto.getRol() != null && dto.getRol() != 5 && dto.getRol() != 6) {
+                        log.warn("Jurisdicción violada: Director intentó registrar usuario con rol {}", dto.getRol());
+                        throw new IllegalArgumentException("El Director solo puede registrar Secretaría (Rol 5) y Conserje (Rol 6) para su establecimiento.");
+                    }
+                    Integer ueCreador = creador.getUnidadEducativa() != null ? creador.getUnidadEducativa().getIdUe() : null;
+                    if (dto.getIdUe() != null && !Objects.equals(dto.getIdUe(), ueCreador)) {
+                        log.warn("Jurisdicción violada: Director intentó registrar personal en otra UE {}", dto.getIdUe());
+                        throw new IllegalArgumentException("El Director solo puede registrar personal para su propia Unidad Educativa.");
+                    }
+                }
+            }
+        }
+
+        UnidadEducativa ue = null;
+        if (dto.getRol() != null && (dto.getRol() == 4 || dto.getRol() == 5 || dto.getRol() == 6)) {
+            if (dto.getIdUe() == null) {
+                log.warn("Validación HU-02 fallida: rol escolar {} sin idUe", dto.getRol());
+                throw new IllegalArgumentException("El rol " + dto.getRol() + " requiere asociar una Unidad Educativa obligatoriamente.");
+            }
+            if (dto.getRol() == 4 && usuarioRepository.existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, dto.getIdUe())) {
+                log.warn("Validación de cupo fallida: Unidad Educativa {} ya cuenta con Director activo", dto.getIdUe());
+                throw new IllegalArgumentException("La Unidad Educativa ya cuenta con un Director titular activo. Primero debe aplicar la baja lógica o el Relevo de Custodia del director saliente.");
+            }
+            if ((dto.getRol() == 5 || dto.getRol() == 6) &&
+                    usuarioRepository.existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(dto.getRol(), dto.getIdUe())) {
+                log.warn("Validación de cupo fallida: rol {} ya cuenta con funcionario activo en U.E. {}", dto.getRol(), dto.getIdUe());
+                throw new IllegalArgumentException("La Unidad Educativa ya cuenta con un funcionario activo en este cargo. Primero debe dar de baja lógica al funcionario saliente");
+            }
+            ue = unidadEducativaRepository.findById(dto.getIdUe())
+                    .orElseThrow(() -> {
+                        log.warn("Unidad Educativa no encontrada con ID: {}", dto.getIdUe());
+                        return new EntityNotFoundException("Unidad Educativa no encontrada con ID: " + dto.getIdUe());
+                    });
+        } else if (dto.getIdUe() != null) {
+            ue = unidadEducativaRepository.findById(dto.getIdUe())
+                    .orElseThrow(() -> {
+                        log.warn("Unidad Educativa no encontrada con ID: {}", dto.getIdUe());
+                        return new EntityNotFoundException("Unidad Educativa no encontrada con ID: " + dto.getIdUe());
+                    });
+        }
+
+        Usuario usuario = new Usuario();
+        usuario.setCarnetIdentidad(dto.getCarnetIdentidad());
+        usuario.setNombres(dto.getNombres());
+        usuario.setApellidos(dto.getApellidos());
+        usuario.setContrasenaHash(passwordEncoder.encode(dto.getPassword()));
+        usuario.setRol(dto.getRol());
+        usuario.setUnidadEducativa(ue);
+        usuario.setMarcaBaja(false);
+        usuario.setFechaCreacion(LocalDateTime.now());
+        usuario.setUsuarioCreacion(dto.getUsuarioCreacion());
+
+        Usuario guardado = usuarioRepository.save(usuario);
+        log.info("Usuario registrado exitosamente con ID: {}", guardado.getIdUsuario());
+        return mapToDTO(guardado);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UsuarioDTO> listarUsuariosActivos() {
+        log.info("Listando todos los usuarios activos");
+        List<UsuarioDTO> usuarios = usuarioRepository.findByMarcaBajaFalseOrderByApellidosAsc()
+                .stream()
+                .map(this::mapToDTO)
+                .toList();
+        log.info("Se encontraron {} usuarios activos", usuarios.size());
+        return usuarios;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UsuarioDTO> listarUsuariosPorJurisdiccion(Integer idUsuarioSolicitante, Integer rolSolicitante, Integer idUeSolicitante) {
+        log.info("Listando usuarios por jurisdicción: solicitante={}, rol={}, idUe={}",
+                idUsuarioSolicitante, rolSolicitante, idUeSolicitante);
+
+        if (rolSolicitante == null) {
+            return listarUsuariosActivos();
+        }
+
+        List<Usuario> list;
+        switch (rolSolicitante) {
+            case 1 -> // Admin UBM: Solo ve Administradores UBM (rol 1) y Directores (rol 4)
+                    list = usuarioRepository.findByRolInAndMarcaBajaFalseOrderByApellidosAsc(List.of(1, 4));
+            case 3 -> // DME: Solo ve Personal DME (rol 3)
+                    list = usuarioRepository.findByRolAndMarcaBajaFalseOrderByApellidosAsc(3);
+            case 4 -> { // Director: Solo ve Secretaría (5) y Conserje (6) de su misma UE
+                if (idUeSolicitante != null && idUeSolicitante > 0) {
+                    list = usuarioRepository.findByRolInAndUnidadEducativa_IdUeAndMarcaBajaFalseOrderByApellidosAsc(List.of(5, 6), idUeSolicitante);
+                } else {
+                    list = Collections.emptyList();
+                }
+            }
+            default -> list = Collections.emptyList();
+        }
+
+        return list.stream().map(this::mapToDTO).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UsuarioDTO> listarPorUnidadEducativa(Integer idUe) {
+        log.info("Listando usuarios activos para la Unidad Educativa ID: {}", idUe);
+        List<UsuarioDTO> usuarios = usuarioRepository.findByUnidadEducativa_IdUeAndMarcaBajaFalse(idUe)
+                .stream()
+                .map(this::mapToDTO)
+                .toList();
+        log.info("Se encontraron {} usuarios para la Unidad Educativa ID: {}", usuarios.size(), idUe);
+        return usuarios;
+    }
+
+    @Override
+    @Transactional
+    public void darBajaLogica(Integer idUsuario, Integer usuarioModificacion) {
+        log.info("Ejecutando baja lógica para usuario ID: {} por usuarioModificacion: {}", idUsuario, usuarioModificacion);
+        Usuario usuario = usuarioRepository.findById(idUsuario)
+                .orElseThrow(() -> {
+                    log.warn("Baja lógica fallida: Usuario no encontrado con ID: {}", idUsuario);
+                    return new EntityNotFoundException("Usuario no encontrado con ID: " + idUsuario);
+                });
+
+        // Validación estricta de jurisdicción para baja lógica
+        if (usuarioModificacion != null) {
+            Usuario modificador = usuarioRepository.findById(usuarioModificacion).orElse(null);
+            if (modificador != null && modificador.getRol() != null) {
+                Integer rolMod = modificador.getRol();
+                Integer rolTarget = usuario.getRol();
+                if (rolMod == 1) { // Admin UBM solo puede dar baja a rol 1 y rol 4
+                    if (rolTarget != null && rolTarget != 1 && rolTarget != 4) {
+                        log.warn("Violación de jurisdicción: Admin UBM no puede dar de baja a rol {}", rolTarget);
+                        throw new IllegalArgumentException("El Administrador UBM solo puede gestionar la baja lógica de Administradores UBM (Rol 1) y Directores de Unidad Educativa (Rol 4).");
+                    }
+                } else if (rolMod == 3) { // DME solo puede dar baja a rol 3
+                    if (rolTarget != null && rolTarget != 3) {
+                        log.warn("Violación de jurisdicción: DME no puede dar de baja a rol {}", rolTarget);
+                        throw new IllegalArgumentException("La Dirección Municipal de Educación solo puede dar de baja lógica a personal de su propia área (Rol 3).");
+                    }
+                } else if (rolMod == 4) { // Director solo puede dar baja a rol 5 y 6 de su UE
+                    if (rolTarget != null && rolTarget != 5 && rolTarget != 6) {
+                        log.warn("Violación de jurisdicción: Director no puede dar de baja a rol {}", rolTarget);
+                        throw new IllegalArgumentException("El Director solo puede dar de baja a la Secretaría (Rol 5) y al Conserje (Rol 6) de su establecimiento.");
+                    }
+                    Integer ueMod = modificador.getUnidadEducativa() != null ? modificador.getUnidadEducativa().getIdUe() : null;
+                    Integer ueTarget = usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getIdUe() : null;
+                    if (ueMod != null && ueTarget != null && !Objects.equals(ueMod, ueTarget)) {
+                        log.warn("Violación de jurisdicción: Director intentó dar de baja a personal de otra UE");
+                        throw new IllegalArgumentException("El Director solo puede dar de baja a funcionarios de su propia Unidad Educativa.");
+                    }
+                }
+            }
+        }
+
+        usuario.setMarcaBaja(true);
+        usuario.setFechaModificacion(LocalDateTime.now());
+        usuario.setUsuarioModificacion(usuarioModificacion);
+        usuarioRepository.save(usuario);
+
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(usuarioModificacion)
+                .accionRealizada("BAJA_LOGICA_USUARIO_" + idUsuario)
+                .ipOrigen("INTERNAL")
+                .build());
+
+        log.info("Baja lógica aplicada con éxito para el usuario ID: {}", idUsuario);
+    }
+
+    @Override
+    public TokenValidacionDTO validarToken(String token) {
+        log.info("Validando token JWT recibido");
+        boolean valido = jwtService.validarToken(token);
+        if (!valido) {
+            log.warn("El token proporcionado no es válido o ha expirado");
+            return TokenValidacionDTO.builder()
+                    .valido(false)
+                    .mensaje("Token inválido, expirado o con firma corrupta")
+                    .build();
+        }
+
+        Claims claims = jwtService.extraerClaims(token);
+        return TokenValidacionDTO.builder()
+                .valido(true)
+                .carnetIdentidad(claims.getSubject())
+                .idUsuario(claims.get("idUsuario", Integer.class))
+                .rol(claims.get("rol", Integer.class))
+                .nombres(claims.get("nombres", String.class))
+                .apellidos(claims.get("apellidos", String.class))
+                .idUe(claims.get("idUe", Integer.class))
+                .mensaje("Token válido y activo")
+                .build();
+    }
+
+    @Override
+    public String generarHashPassword(String password) {
+        log.info("Generando hash BCrypt utilitario");
+        return passwordEncoder.encode(password);
+    }
+
+    private UsuarioDTO mapToDTO(Usuario entity) {
+        return UsuarioDTO.builder()
+                .idUsuario(entity.getIdUsuario())
+                .carnetIdentidad(entity.getCarnetIdentidad())
+                .nombres(entity.getNombres())
+                .apellidos(entity.getApellidos())
+                .rol(entity.getRol())
+                .idUe(entity.getUnidadEducativa() != null ? entity.getUnidadEducativa().getIdUe() : null)
+                .nombreColegio(entity.getUnidadEducativa() != null ? entity.getUnidadEducativa().getNombreColegio() : null)
+                .marcaBaja(entity.getMarcaBaja())
+                .build();
+    }
+}

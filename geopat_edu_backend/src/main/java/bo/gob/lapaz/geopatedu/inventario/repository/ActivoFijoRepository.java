@@ -1,0 +1,57 @@
+package bo.gob.lapaz.geopatedu.inventario.repository;
+
+import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer> {
+
+    Optional<ActivoFijo> findByCodigoPatrimonialAndMarcaBajaFalse(String codigoPatrimonial);
+
+    boolean existsByCodigoPatrimonial(String codigoPatrimonial);
+
+    List<ActivoFijo> findByMarcaBajaFalseOrderByFechaCreacionDesc();
+
+    List<ActivoFijo> findAllByOrderByFechaCreacionDesc();
+
+    List<ActivoFijo> findByAmbiente_IdAmbienteAndMarcaBajaFalse(Integer idAmbiente);
+
+    List<ActivoFijo> findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(Integer idSieInfraestructura);
+
+    List<ActivoFijo> findByAmbiente_SieInfraestructura_IdSieInfraestructura(Integer idSieInfraestructura);
+
+    List<ActivoFijo> findByUsuarioCustodioAndMarcaBajaFalse(Integer usuarioCustodio);
+
+    long countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEstadoFisicoNotAndMarcaBajaFalse(Integer idSieInfraestructura, Integer estadoFisicoIrreparable);
+
+    long countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalse(Integer idSieInfraestructura);
+
+    long countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaTrue(Integer idSieInfraestructura);
+
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT a FROM ActivoFijo a
+        LEFT JOIN FETCH a.catalogoBien
+        LEFT JOIN FETCH a.ambiente amb
+        LEFT JOIN FETCH amb.unidadEducativa
+        WHERE (amb.unidadEducativa.idUe = :idUe OR a.usuarioCustodio = :usuarioCustodio)
+          AND a.marcaBaja = false
+        ORDER BY a.codigoPatrimonial ASC
+    """)
+    List<ActivoFijo> findActivosPorUeOCustodio(@org.springframework.data.repository.query.Param("idUe") Integer idUe,
+                                              @org.springframework.data.repository.query.Param("usuarioCustodio") Integer usuarioCustodio);
+
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT a FROM ActivoFijo a
+        LEFT JOIN FETCH a.catalogoBien
+        LEFT JOIN FETCH a.ambiente amb
+        LEFT JOIN FETCH amb.unidadEducativa ue
+        LEFT JOIN FETCH amb.sieInfraestructura sie
+        WHERE (:idUe IS NULL OR amb.unidadEducativa.idUe = :idUe)
+        ORDER BY a.codigoPatrimonial ASC
+    """)
+    List<ActivoFijo> findActivosParaReporte(@org.springframework.data.repository.query.Param("idUe") Integer idUe);
+}

@@ -1,0 +1,15 @@
+target/
+**/target/
+node_modules/
+**/node_modules/
+.env
+.env.*
+!.env.example
+dist/
+dist-ssr/
+*.local
+.idea/
+.vscode/
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,17 @@
+package bo.gob.lapaz.geopatedu.migracion.repository;
+
+import bo.gob.lapaz.geopatedu.migracion.entity.CodigoAntiguoActivo;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+
+@Repository
+public interface CodigoAntiguoActivoRepository extends JpaRepository<CodigoAntiguoActivo, Integer> {
+
+    List<CodigoAntiguoActivo> findByRegistroHistoricoActivo_IdHistoricoActivo(Integer idHistoricoActivo);
+
+    List<CodigoAntiguoActivo> findByValorCodigoContainingIgnoreCase(String valorCodigo);
+
+    boolean existsByTipoCodigoAndValorCodigoIgnoreCase(Integer tipoCodigo, String valorCodigo);
+}

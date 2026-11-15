@@ -1,0 +1,18 @@
+package bo.gob.lapaz.geopatedu.infraestructura.repository;
+
+import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface UnidadEducativaRepository extends JpaRepository<UnidadEducativa, Integer> {
+
+    List<UnidadEducativa> findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(Integer idSieInfraestructura);
+
+    List<UnidadEducativa> findByMarcaBajaFalseOrderByNombreColegioAsc();
+
+    Optional<UnidadEducativa> findByCodigoSieAcademicoAndMarcaBajaFalse(String codigoSieAcademico);
+}

@@ -1,0 +1,86 @@
+import api from '@/services/api'
+import { triggerFileDownload } from '@/utils/downloadHelper'
+
+/**
+ * Servicio para el Cierre de Gestión Anual y Declaraciones Juradas en 3 Etapas (HU-13 / Pantalla 17)
+ */
+export const declaracionService = {
+  /**
+   * Lista todas las declaraciones anuales registradas (opcionalmente filtradas por UE)
+   * @param {number} [idUe]
+   */
+  async listarDeclaraciones(idUe) {
+    const params = idUe ? { idUe } : {}
+    const response = await api.get('/declaraciones', { params })
+    return response.data
+  },
+
+  /**
+   * Etapa 1: Genera el balance patrimonial y emite la Declaración Jurada preliminar con UUID
+   * @param {object} dto { idUe, idSieInfraestructura, usuarioDirector, gestion, observacion }
+   */
+  async generarCierreGestion(dto) {
+    const response = await api.post('/declaraciones/generar', dto)
+    return response.data
+  },
+
+  /**
+   * Etapa 2A: Descarga el PDF preliminar en tamaño Carta con membrete GAMLP y recuadros de firma
+   * @param {number} idDeclaracion
+   */
+  async descargarPdfCartaCierre(idDeclaracion) {
+    const response = await api.get(`/declaraciones/${idDeclaracion}/pdf-carta`, {
+      responseType: 'blob'
+    })
+    triggerFileDownload(response.data, `declaracion_cierre_${idDeclaracion}.pdf`, 'application/pdf')
+    return response.data
+  },
+
+  /**
+   * Etapa 2B: El Director sube el documento escaneado con firma y sello físico
+   * @param {number} idDeclaracion
+   * @param {File} archivoSellado
+   * @param {number} idUsuario
+   */
+  async subirPdfSelladoCierre(idDeclaracion, archivoSellado, idUsuario) {
+    const formData = new FormData()
+    formData.append('archivoSellado', archivoSellado)
+    if (idUsuario) {
+      formData.append('idUsuario', idUsuario)
+    }
+
+    const response = await api.patch(
+      `/declaraciones/${idDeclaracion}/subir-pdf-sellado`,
+      formData,
+      {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      }
+    )
+    return response.data
+  },
+
+  /**
+   * Etapa 3A: Descarga el documento escaneado firmado y sellado por el director
+   * @param {number} idDeclaracion
+   */
+  async descargarPdfSelladoCierre(idDeclaracion) {
+    const response = await api.get(`/declaraciones/${idDeclaracion}/documento-sellado`, {
+      responseType: 'blob'
+    })
+    triggerFileDownload(response.data, `declaracion_cierre_${idDeclaracion}_sellada.pdf`, 'application/pdf')
+    return response.data
+  },
+
+  /**
+   * Etapa 3B: Dictamen de evaluación y archivado por la UBM (Aprobar/Archivar o Devolver/Observar)
+   * @param {number} idDeclaracion
+   * @param {object} dto { idUsuarioUbm, aprobado, dictamenUbm, observaciones }
+   */
+  async validarCierreUbm(idDeclaracion, dto) {
+    const response = await api.patch(`/declaraciones/${idDeclaracion}/validar-ubm`, dto)
+    return response.data
+  }
+}
+
+export default declaracionService
+

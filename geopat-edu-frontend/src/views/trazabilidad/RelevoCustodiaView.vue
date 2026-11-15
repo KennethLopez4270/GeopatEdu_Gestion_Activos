@@ -1,0 +1,912 @@
+<template>
+  <div class="gp-page pt-4 pb-12 text-slate-800">
+    <!-- Encabezado Principal en Blanco Limpio -->
+    <div class="gp-header mb-6">
+      <div>
+        <div class="flex items-center gap-2 mb-2 flex-wrap">
+          <span class="gp-badge gp-badge-info">
+            <UserCheck class="w-3.5 h-3.5" />
+            Transición y Relevo Directivo Escolar
+          </span>
+          <span class="gp-badge gp-badge-success">
+            Custodia Legal GAMLP &bull; HU-11
+          </span>
+          <span class="gp-badge gp-badge-neutral">
+            Acta Oficial OpenPDF Carta
+          </span>
+        </div>
+        <h2 class="gp-header-title text-2xl font-black text-slate-900 tracking-tight">
+          Transferencia de Custodia Directiva Escolar
+        </h2>
+        <p class="gp-header-desc text-slate-600 text-sm mt-1">
+          Procedimiento institucional formal de entrega-recepción del padrón de bienes muebles escolares con acta oficial OpenPDF en tamaño Carta y aprobación administrativa de la UBM.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-2 mt-4 sm:mt-0">
+        <button
+          type="button"
+          @click="cargarDatos"
+          :disabled="cargando"
+          class="gp-btn gp-btn-secondary h-[46px] px-4 font-bold"
+          title="Actualizar datos"
+        >
+          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': cargando }" />
+          <span>Actualizar</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Stepper Visual Horizontal en 3 Espacios en Blanco Limpio -->
+    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm mb-6">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 relative">
+        <!-- Espacio 1 -->
+        <button
+          type="button"
+          @click="authStore.isDirector ? seccionActiva = 'iniciar' : null"
+          class="p-4 rounded-xl border text-left transition-all flex items-start gap-3 w-full"
+          :class="obtenerClaseStepper(1)"
+        >
+          <div
+            class="w-8 h-8 rounded-full flex items-center justify-center font-black text-sm shrink-0"
+            :class="obtenerClaseNumeroStepper(1)"
+          >
+            1
+          </div>
+          <div>
+            <h4 class="font-bold text-xs uppercase tracking-wider text-slate-900">Espacio 1: Generar Transferencia</h4>
+            <p class="text-[11px] text-slate-500 mt-1">
+              Director Saliente (Rol 4) genera el padrón total de activos, selecciona al Director Entrante y abre el expediente.
+            </p>
+          </div>
+        </button>
+
+        <!-- Espacio 2 -->
+        <button
+          type="button"
+          @click="authStore.isDirector ? seccionActiva = 'firmar' : null"
+          class="p-4 rounded-xl border text-left transition-all flex items-start gap-3 w-full"
+          :class="obtenerClaseStepper(2)"
+        >
+          <div
+            class="w-8 h-8 rounded-full flex items-center justify-center font-black text-sm shrink-0"
+            :class="obtenerClaseNumeroStepper(2)"
+          >
+            2
+          </div>
+          <div>
+            <h4 class="font-bold text-xs uppercase tracking-wider text-slate-900">Espacio 2: Recepción y Firmas</h4>
+            <p class="text-[11px] text-slate-500 mt-1">
+              Descarga del Acta PDF Carta con inventario completo, verificación física y carga del documento con ambas firmas.
+            </p>
+          </div>
+        </button>
+
+        <!-- Espacio 3 -->
+        <button
+          type="button"
+          @click="seccionActiva = 'bandeja'"
+          class="p-4 rounded-xl border text-left transition-all flex items-start gap-3 w-full"
+          :class="obtenerClaseStepper(3)"
+        >
+          <div
+            class="w-8 h-8 rounded-full flex items-center justify-center font-black text-sm shrink-0"
+            :class="obtenerClaseNumeroStepper(3)"
+          >
+            3
+          </div>
+          <div>
+            <h4 class="font-bold text-xs uppercase tracking-wider text-slate-900">Espacio 3: Aprobación Final UBM</h4>
+            <p class="text-[11px] text-slate-500 mt-1">
+              Administrador UBM (Rol 1) fiscaliza el acta suscrita y aprueba la transferencia formal de custodia en PostgreSQL.
+            </p>
+          </div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navegación por Pestañas / Secciones Operativas -->
+    <div class="border-b border-slate-200 mb-6 flex items-center gap-2 overflow-x-auto">
+      <!-- Pestaña 1: Generar Transferencia (Director Saliente) -->
+      <button
+        v-if="authStore.isDirector"
+        type="button"
+        @click="seccionActiva = 'iniciar'"
+        class="px-5 py-3 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition-all whitespace-nowrap"
+        :class="seccionActiva === 'iniciar'
+          ? 'border-sky-600 text-sky-700 bg-sky-50 rounded-t-xl'
+          : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'"
+      >
+        <Plus class="w-4 h-4" />
+        <span>1. Generar Transferencia (Director Saliente)</span>
+      </button>
+
+      <!-- Pestaña 2: Recepción y Firmas (Director Entrante y Saliente) -->
+      <button
+        v-if="authStore.isDirector"
+        type="button"
+        @click="seccionActiva = 'firmar'"
+        class="px-5 py-3 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition-all relative whitespace-nowrap"
+        :class="seccionActiva === 'firmar'
+          ? 'border-sky-600 text-sky-700 bg-sky-50 rounded-t-xl'
+          : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'"
+      >
+        <FileCheck class="w-4 h-4" />
+        <span>2. Recepcionar Inventario y Firmas</span>
+        <span
+          v-if="relevosPendientesFirma.length > 0"
+          class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-300"
+        >
+          {{ relevosPendientesFirma.length }}
+        </span>
+      </button>
+
+      <!-- Pestaña 3: Aprobación Final UBM e Historial -->
+      <button
+        type="button"
+        @click="seccionActiva = 'bandeja'"
+        class="px-5 py-3 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition-all relative whitespace-nowrap"
+        :class="seccionActiva === 'bandeja'
+          ? 'border-sky-600 text-sky-700 bg-sky-50 rounded-t-xl'
+          : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'"
+      >
+        <CheckCircle2 class="w-4 h-4" />
+        <span>3. Aprobación Final UBM e Historial</span>
+        <span
+          v-if="authStore.isAdmin && relevosPendientesUbm.length > 0"
+          class="px-2 py-0.5 rounded-full text-[10px] font-black bg-sky-100 text-sky-800 border border-sky-300 animate-pulse"
+        >
+          {{ relevosPendientesUbm.length }}
+        </span>
+      </button>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- ESPACIO 1: GENERAR TRANSFERENCIA DE CUSTODIA (DIRECTOR SALIENTE) -->
+    <!-- ============================================================== -->
+    <div v-if="seccionActiva === 'iniciar' && authStore.isDirector" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Resumen del Padrón a Transferir -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm lg:col-span-1 space-y-4">
+          <div class="pb-3 border-b border-slate-200">
+            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Building2 class="w-4 h-4 text-sky-600" />
+              <span>Inventario Escolar a Transferir</span>
+            </h3>
+            <p class="text-xs text-slate-500 mt-1">
+              Colegio: <strong class="text-slate-800">{{ authStore.usuario?.nombreColegio || 'Unidad Educativa' }}</strong>
+            </p>
+          </div>
+
+          <div class="space-y-3">
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+              <span class="text-xs text-slate-600">Total Bienes en Padrón:</span>
+              <span class="text-lg font-black text-slate-900">{{ activosUe.length }}</span>
+            </div>
+
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+              <span class="text-xs text-slate-600">Aulas y Ambientes Involucrados:</span>
+              <span class="text-lg font-black text-sky-700">{{ totalAmbientesUe }}</span>
+            </div>
+
+            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
+              <span class="text-[11px] text-slate-500 block mb-2 font-semibold uppercase tracking-wider">
+                Composición por Estado Físico:
+              </span>
+              <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                <div class="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">
+                  <span class="text-[10px] text-emerald-600 block font-bold">Bueno</span>
+                  <strong class="text-emerald-700">{{ totalBuenos }}</strong>
+                </div>
+                <div class="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800">
+                  <span class="text-[10px] text-amber-600 block font-bold">Regular</span>
+                  <strong class="text-amber-700">{{ totalRegulares }}</strong>
+                </div>
+                <div class="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800">
+                  <span class="text-[10px] text-rose-600 block font-bold">Malo</span>
+                  <strong class="text-rose-700">{{ totalMalos }}</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Formulario de Apertura de Trámite -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm lg:col-span-2 flex flex-col justify-between">
+          <div>
+            <div class="pb-3 border-b border-slate-200 mb-4">
+              <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <UserCheck class="w-4 h-4 text-emerald-600" />
+                <span>Datos de la Autoridad Escolar Entrante</span>
+              </h3>
+              <p class="text-xs text-slate-500 mt-1">
+                Seleccione al nuevo Director posesionado que recepcionará formalmente la custodia administrativa y patrimonial del colegio.
+              </p>
+            </div>
+
+            <!-- Opción Preseleccionada: Incluir Todo el Padrón de Activos de la Unidad Educativa -->
+            <div class="mb-4 p-3 bg-sky-50 border border-sky-200 rounded-xl flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <CheckSquare class="w-4 h-4 text-sky-700" />
+                <div>
+                  <span class="text-xs font-bold text-slate-800 block">Alcance de la Transferencia</span>
+                  <span class="text-[11px] text-slate-600">Incluir Todo el Padrón de Activos de la Unidad Educativa</span>
+                </div>
+              </div>
+              <label class="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  v-model="incluirTodoElPadron"
+                  class="rounded border-slate-300 text-sky-600 focus:ring-sky-500/20 w-4 h-4 cursor-pointer"
+                />
+                <span class="text-xs font-bold" :class="incluirTodoElPadron ? 'text-sky-700' : 'text-slate-400'">
+                  {{ incluirTodoElPadron ? 'Padrón Completo' : 'Parcial' }}
+                </span>
+              </label>
+            </div>
+
+            <!-- Selector de Director Entrante -->
+            <div class="mb-4">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                Director(a) Entrante Habilitado(a) *
+              </label>
+              <SearchableSelect
+                v-model="idUsuarioEntrante"
+                :options="opcionesDirectoresEntrantes"
+                placeholder="Seleccione al Director Entrante..."
+                search-placeholder="Buscar por nombre o carnet de identidad..."
+              />
+            </div>
+
+            <!-- Justificativo / Observaciones -->
+            <div class="mb-4">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                Observaciones / Motivo de la Transferencia de Custodia:
+              </label>
+              <textarea
+                v-model="observacionesInicio"
+                rows="3"
+                placeholder="Ej. Conclusión de mandato directivo de gestión escolar e inicio de transferencia formal de custodia conforme a normativa municipal GAMLP y D.S. 0181..."
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 resize-none"
+              ></textarea>
+            </div>
+          </div>
+
+          <!-- Botón Generar Transferencia de Custodia -->
+          <div class="pt-4 border-t border-slate-200">
+            <button
+              type="button"
+              @click="iniciarTramiteRelevo"
+              :disabled="iniciandoRelevo || !idUsuarioEntrante"
+              class="w-full gp-btn gp-btn-primary py-3 text-xs sm:text-sm justify-center font-bold shadow-sm flex items-center gap-2"
+            >
+              <RefreshCw v-if="iniciandoRelevo" class="w-4 h-4 animate-spin" />
+              <Send v-else class="w-4 h-4" />
+              <span>
+                {{ iniciandoRelevo ? 'Generando expediente de transferencia...' : 'Generar Transferencia de Custodia y Notificar' }}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- ESPACIO 2: BANDEJA DE RECEPCIÓN Y SUBIDA CON AMBAS FIRMAS       -->
+    <!-- ============================================================== -->
+    <div v-if="seccionActiva === 'firmar' && authStore.isDirector" class="space-y-6">
+      <div v-if="relevosPendientesFirma.length === 0" class="bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-sm">
+        <FileCheck class="w-10 h-10 text-slate-400 mx-auto mb-3" />
+        <h4 class="text-sm font-bold text-slate-900 mb-1">Sin transferencias pendientes de firma</h4>
+        <p class="text-xs text-slate-500">
+          No tiene trámites de transferencia en Espacio 2 pendientes de cotejo físico o carga de documento con ambas firmas.
+        </p>
+      </div>
+
+      <div
+        v-for="relevo in relevosPendientesFirma"
+        :key="relevo.idMovimiento"
+        class="bg-white border border-amber-300 rounded-2xl p-5 space-y-5 shadow-sm"
+      >
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="gp-badge gp-badge-warning text-[10px] font-bold">
+                ESPACIO 2 &bull; RECEPCIÓN PENDIENTE DE FIRMAS
+              </span>
+              <span class="font-mono text-xs font-bold text-slate-900">
+                Trámite #{{ relevo.idMovimiento }}
+              </span>
+            </div>
+            <h3 class="text-base font-bold text-slate-900 mt-1">{{ relevo.nombreColegio }}</h3>
+            <p class="text-xs text-slate-500">
+              Saliente: <strong class="text-slate-800">{{ relevo.nombreDirectorSaliente }}</strong> (CI: {{ relevo.carnetDirectorSaliente }})
+              &bull; Entrante: <strong class="text-slate-800">{{ relevo.nombreDirectorEntrante }}</strong>
+            </p>
+          </div>
+
+          <div class="text-right">
+            <span class="text-xs text-slate-500 block">Total Bienes en Padrón:</span>
+            <strong class="text-lg text-slate-900 font-black">{{ relevo.totalActivos }} activos</strong>
+          </div>
+        </div>
+
+        <!-- Dos Cajas Operativas Paso 1 y Paso 2 -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- CAJA A: Paso 1 Descarga de Acta Oficial con Inventario Completo -->
+          <div class="p-4 rounded-xl border border-sky-200 bg-sky-50/50 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center gap-2 mb-2 text-sky-700">
+                <Download class="w-5 h-5 shrink-0" />
+                <h4 class="font-bold text-xs uppercase tracking-wider text-slate-900">
+                  Paso 1: Descargar/Imprimir Acta con Inventario Completo (PDF Carta)
+                </h4>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Descargue el acta oficial generada en tiempo real. Contiene el membrete GAMLP, el inventario completo clasificado y los <strong>dos cuadros de firma formal</strong> para Director Saliente y Director Entrante.
+              </p>
+            </div>
+
+            <div class="pt-4 mt-3 border-t border-sky-200">
+              <button
+                type="button"
+                @click="descargarActaPreliminar(relevo)"
+                :disabled="descargandoPdf"
+                class="w-full gp-btn gp-btn-secondary py-2.5 text-xs font-bold justify-center flex items-center gap-1.5"
+              >
+                <RefreshCw v-if="descargandoPdf" class="w-4 h-4 animate-spin" />
+                <Download v-else class="w-4 h-4 text-sky-700" />
+                <span>Imprimir Acta Oficial de Inventario (PDF)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- CAJA B: Paso 2 Subida de Acta Escaneada con Ambas Firmas -->
+          <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center gap-2 mb-2 text-emerald-700">
+                <Upload class="w-5 h-5 shrink-0" />
+                <h4 class="font-bold text-xs uppercase tracking-wider text-slate-900">
+                  Paso 2: Subir Acta Escaneada con Ambas Firmas y Remitir a UBM
+                </h4>
+              </div>
+              <p class="text-xs text-slate-600 leading-relaxed mb-3">
+                Tras la verificación in situ y la firma/sello redondo de ambas autoridades escolares, adjunte el archivo PDF escaneado para derivarlo a la UBM.
+              </p>
+
+              <!-- Selector de archivo drag & drop -->
+              <div class="relative">
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  @change="onArchivoFirmadoSeleccionado($event, relevo.idMovimiento)"
+                  class="hidden"
+                  :id="'file-relevo-' + relevo.idMovimiento"
+                />
+                <label
+                  :for="'file-relevo-' + relevo.idMovimiento"
+                  class="p-3 rounded-xl border-2 border-dashed border-emerald-300 hover:border-emerald-500 bg-white cursor-pointer block text-center transition-colors"
+                >
+                  <span v-if="archivoSeleccionadoPorRelevo[relevo.idMovimiento]" class="text-xs font-bold text-emerald-700 truncate block">
+                    {{ archivoSeleccionadoPorRelevo[relevo.idMovimiento].name }}
+                    ({{ (archivoSeleccionadoPorRelevo[relevo.idMovimiento].size / 1024).toFixed(1) }} KB)
+                  </span>
+                  <span v-else class="text-xs text-slate-500 block">
+                    Haga clic aquí para seleccionar el archivo <strong>.PDF firmado por ambas partes</strong>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="pt-4 mt-3 border-t border-emerald-200">
+              <button
+                type="button"
+                @click="subirActaFirmada(relevo)"
+                :disabled="subiendoPdf || !archivoSeleccionadoPorRelevo[relevo.idMovimiento]"
+                class="w-full gp-btn gp-btn-success py-2.5 text-xs font-bold justify-center flex items-center gap-1.5"
+              >
+                <RefreshCw v-if="subiendoPdf" class="w-4 h-4 animate-spin" />
+                <Send v-else class="w-4 h-4" />
+                <span>Remitir Expediente Firmado a la UBM (Espacio 3)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- ESPACIO 3: APROBACIÓN FINAL UBM E HISTORIAL                     -->
+    <!-- ============================================================== -->
+    <div v-if="seccionActiva === 'bandeja'" class="space-y-4">
+      <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm text-slate-800">
+        <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div class="flex items-center gap-2">
+            <UserCheck class="w-4 h-4 text-sky-700" />
+            <h3 class="font-bold text-slate-900 text-sm">Historial General de Transferencias de Custodia Directiva</h3>
+          </div>
+          <span class="text-xs text-slate-500 font-mono">
+            Total expedientes: <strong>{{ relevos.length }}</strong>
+          </span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-100 text-slate-700 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
+              <tr>
+                <th class="p-3.5">ID / UUID</th>
+                <th class="p-3.5">Unidad Educativa</th>
+                <th class="p-3.5">Director Saliente</th>
+                <th class="p-3.5">Director Entrante</th>
+                <th class="p-3.5 text-center">Total Activos</th>
+                <th class="p-3.5 text-center">Estado Trámite</th>
+                <th class="p-3.5 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 text-slate-800">
+              <tr v-if="relevos.length === 0">
+                <td colspan="7" class="text-center py-8 text-xs text-slate-500">
+                  No se registran trámites de transferencia de custodia en la base de datos.
+                </td>
+              </tr>
+              <tr
+                v-for="r in relevos"
+                :key="r.idMovimiento"
+                class="hover:bg-slate-50/80 transition-colors"
+                :class="{ 'bg-sky-50/40': r.estadoTramite === 3 }"
+              >
+                <!-- ID & UUID -->
+                <td class="p-3.5">
+                  <div class="font-mono text-xs font-bold text-slate-900">#{{ r.idMovimiento }}</div>
+                  <div class="text-[10px] text-sky-700 font-mono truncate max-w-[120px]" :title="r.codigoVerificacionUuid">
+                    {{ r.codigoVerificacionUuid }}
+                  </div>
+                </td>
+
+                <!-- Unidad Educativa -->
+                <td class="p-3.5">
+                  <div class="text-xs font-bold text-slate-900">{{ r.nombreColegio }}</div>
+                  <div class="text-[11px] text-slate-500">SIE: {{ r.codigoSieAcademico }} &bull; {{ r.turnoDesc }}</div>
+                </td>
+
+                <!-- Director Saliente -->
+                <td class="p-3.5">
+                  <div class="text-xs text-slate-800">{{ r.nombreDirectorSaliente }}</div>
+                  <div class="text-[10px] text-slate-500">CI: {{ r.carnetDirectorSaliente }}</div>
+                </td>
+
+                <!-- Director Entrante -->
+                <td class="p-3.5">
+                  <div class="text-xs text-slate-800 font-semibold">{{ r.nombreDirectorEntrante }}</div>
+                  <div class="text-[10px] text-slate-500">CI: {{ r.carnetDirectorEntrante }}</div>
+                </td>
+
+                <!-- Total Activos -->
+                <td class="p-3.5 text-center">
+                  <span class="gp-badge gp-badge-info text-xs font-black">
+                    {{ r.totalActivos }} bienes
+                  </span>
+                </td>
+
+                <!-- Estado Trámite -->
+                <td class="p-3.5 text-center">
+                  <span
+                    class="gp-badge text-[10px] font-bold"
+                    :class="{
+                      'gp-badge-warning': r.estadoTramite === 2,
+                      'gp-badge-info animate-pulse': r.estadoTramite === 3,
+                      'gp-badge-success': r.estadoTramite === 4,
+                      'gp-badge-danger': r.estadoTramite === 5
+                    }"
+                  >
+                    {{ r.estadoTramiteDesc }}
+                  </span>
+                </td>
+
+                <!-- Acciones -->
+                <td class="p-3.5 text-right whitespace-nowrap">
+                  <div class="flex items-center justify-end gap-1.5">
+                    <!-- Ver PDF Firmado Sellado -->
+                    <button
+                      v-if="r.tienePdfFirmado"
+                      type="button"
+                      @click="descargarPdfSellado(r)"
+                      class="gp-btn gp-btn-secondary text-xs py-1 px-2.5 flex items-center gap-1 font-bold"
+                      title="Descargar documento firmado y sellado"
+                    >
+                      <Download class="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Acta Sellada</span>
+                    </button>
+
+                    <!-- Ver PDF Preliminar -->
+                    <button
+                      type="button"
+                      @click="descargarActaPreliminar(r)"
+                      class="gp-btn gp-btn-secondary text-xs py-1 px-2"
+                      title="Descargar acta borrador oficial"
+                    >
+                      <FileText class="w-3.5 h-3.5 text-sky-700" />
+                    </button>
+
+                    <!-- Acciones Admin UBM en Espacio 3 -->
+                    <template v-if="authStore.isAdmin && r.estadoTramite === 3">
+                      <button
+                        type="button"
+                        @click="abrirModalResolucion(r, true)"
+                        class="gp-btn gp-btn-success text-xs py-1 px-2.5 font-bold flex items-center gap-1"
+                        title="Aprobar transferencia de custodia en base de datos"
+                      >
+                        <Check class="w-3.5 h-3.5" />
+                        <span>Aprobar Transferencia</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        @click="abrirModalResolucion(r, false)"
+                        class="gp-btn gp-btn-danger text-xs py-1 px-2.5 font-bold flex items-center gap-1"
+                        title="Observar o devolver trámite"
+                      >
+                        <X class="w-3.5 h-3.5" />
+                        <span>Observar</span>
+                      </button>
+                    </template>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE DICTAMEN / APROBACIÓN FINAL UBM (ESPACIO 3) -->
+    <div
+      v-if="mostrarModalDictamen"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+    >
+      <div class="bg-white border border-slate-200 max-w-lg w-full shadow-2xl rounded-2xl p-6 space-y-4 text-slate-800 animate-in fade-in zoom-in-95 duration-150">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-200">
+          <div class="flex items-center gap-2">
+            <CheckCircle2 v-if="esAprobacionDictamen" class="w-5 h-5 text-emerald-600" />
+            <XCircle v-else class="w-5 h-5 text-rose-600" />
+            <h3 class="font-bold text-sm text-slate-900">
+              {{ esAprobacionDictamen ? 'Aprobar Transferencia de Custodia Directiva' : 'Observar y Devolver Trámite' }}
+            </h3>
+          </div>
+          <button
+            type="button"
+            @click="cerrarModalDictamen"
+            class="text-slate-400 hover:text-slate-700"
+          >
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <div class="space-y-3 text-xs">
+          <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+            <p class="text-slate-700">
+              Trámite: <strong class="font-mono text-slate-900">#{{ relevoParaDictamen?.idMovimiento }}</strong> &bull;
+              Colegio: <strong class="text-slate-900">{{ relevoParaDictamen?.nombreColegio }}</strong>
+            </p>
+            <p class="text-slate-500 text-[11px]">
+              Al aprobar, el sistema actualizará en PostgreSQL el campo <span class="font-mono font-bold">usuario_custodio</span> de todos los activos transferidos en favor del Director Entrante.
+            </p>
+          </div>
+
+          <div v-if="esAprobacionDictamen">
+            <label class="block text-slate-700 font-semibold mb-1">
+              Número de Resolución Administrativa de Respaldo UBM:
+            </label>
+            <input
+              v-model.trim="nroResolucionDictamen"
+              type="text"
+              placeholder="Ej. RES-UBM-2026-REL-015"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+            />
+          </div>
+
+          <div>
+            <label class="block text-slate-700 font-semibold mb-1">
+              Observaciones Técnicas o Fundamentación:
+            </label>
+            <textarea
+              v-model.trim="observacionesDictamen"
+              rows="3"
+              placeholder="Fundamentación legal o técnica de la resolución..."
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500/20 resize-none"
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+          <button
+            type="button"
+            @click="cerrarModalDictamen"
+            class="gp-btn gp-btn-secondary text-xs"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            @click="confirmarDictamenUbm"
+            :disabled="dictaminando || (esAprobacionDictamen && !nroResolucionDictamen)"
+            class="gp-btn text-xs font-bold"
+            :class="esAprobacionDictamen ? 'gp-btn-success' : 'gp-btn-danger'"
+          >
+            <RefreshCw v-if="dictaminando" class="w-3.5 h-3.5 animate-spin" />
+            <span>{{ esAprobacionDictamen ? 'Aprobar Transferencia de Custodia' : 'Confirmar Observación' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import {
+  UserCheck,
+  FileCheck,
+  CheckCircle2,
+  XCircle,
+  Send,
+  Download,
+  Upload,
+  FileText,
+  Building2,
+  RefreshCw,
+  Check,
+  CheckSquare,
+  Plus,
+  X
+} from 'lucide-vue-next'
+import SearchableSelect from '@/components/common/SearchableSelect.vue'
+import { useAuthStore } from '@/store/authStore'
+import { trazabilidadService } from '@/services/trazabilidadService'
+import { inventarioService } from '@/services/inventarioService'
+import { seguridadService } from '@/services/seguridadService'
+
+const authStore = useAuthStore()
+
+// Estado UI
+const seccionActiva = ref(authStore.isAdmin ? 'bandeja' : 'iniciar')
+const cargando = ref(false)
+const iniciandoRelevo = ref(false)
+const descargandoPdf = ref(false)
+const subiendoPdf = ref(false)
+const dictaminando = ref(false)
+
+// Datos
+const relevos = ref([])
+const activosUe = ref([])
+const usuariosDirectores = ref([])
+
+// Formulario Espacio 1
+const idUsuarioEntrante = ref(null)
+const observacionesInicio = ref('')
+const incluirTodoElPadron = ref(true)
+
+// Espacio 2
+const archivoSeleccionadoPorRelevo = ref({})
+
+// Modal Espacio 3
+const mostrarModalDictamen = ref(false)
+const esAprobacionDictamen = ref(true)
+const relevoParaDictamen = ref(null)
+const nroResolucionDictamen = ref('RES-UBM-2026-REL-015')
+const observacionesDictamen = ref('')
+
+// Cálculos
+const relevosPendientesFirma = computed(() => {
+  return relevos.value.filter(r => r.estadoTramite === 2)
+})
+
+const relevosPendientesUbm = computed(() => {
+  return relevos.value.filter(r => r.estadoTramite === 3)
+})
+
+const totalBuenos = computed(() => {
+  return activosUe.value.filter(a => a.estadoFisico === 1 || a.estadoFisico === 701).length
+})
+
+const totalRegulares = computed(() => {
+  return activosUe.value.filter(a => a.estadoFisico === 2 || a.estadoFisico === 702).length
+})
+
+const totalMalos = computed(() => {
+  return activosUe.value.filter(a => a.estadoFisico === 3 || a.estadoFisico === 703).length
+})
+
+const totalAmbientesUe = computed(() => {
+  const ids = new Set(activosUe.value.map(a => a.ambiente?.idAmbiente).filter(Boolean))
+  return ids.size || 1
+})
+
+const opcionesDirectoresEntrantes = computed(() => {
+  const miId = authStore.usuario?.idUsuario
+  return usuariosDirectores.value
+    .filter(u => u.rol === 4 && u.idUsuario !== miId)
+    .map(u => ({
+      value: u.idUsuario,
+      label: `Prof. ${u.nombres} ${u.apellidos}`,
+      sublabel: `CI: ${u.carnetIdentidad} • ${u.unidadEducativa?.nombreColegio || 'Director Escolar Habilitado'}`,
+      badge: 'DIRECTOR HABILITADO'
+    }))
+})
+
+// Clases de Stepper en Blanco Limpio
+function obtenerClaseStepper(etapa) {
+  if (etapa === 1) {
+    return seccionActiva.value === 'iniciar'
+      ? 'border-sky-400 bg-sky-50 shadow-sm'
+      : 'border-slate-200 bg-white hover:bg-slate-50'
+  } else if (etapa === 2) {
+    return relevosPendientesFirma.value.length > 0
+      ? 'border-amber-400 bg-amber-50 shadow-sm ring-1 ring-amber-400/40'
+      : (seccionActiva.value === 'firmar' ? 'border-sky-400 bg-sky-50' : 'border-slate-200 bg-white hover:bg-slate-50')
+  } else {
+    return relevosPendientesUbm.value.length > 0
+      ? 'border-sky-500 bg-sky-50 shadow-sm ring-1 ring-sky-400/40'
+      : (seccionActiva.value === 'bandeja' ? 'border-sky-400 bg-sky-50' : 'border-slate-200 bg-white hover:bg-slate-50')
+  }
+}
+
+function obtenerClaseNumeroStepper(etapa) {
+  if (etapa === 1) {
+    return seccionActiva.value === 'iniciar'
+      ? 'bg-sky-600 text-white'
+      : 'bg-slate-100 text-slate-700 border border-slate-200'
+  } else if (etapa === 2) {
+    return relevosPendientesFirma.value.length > 0
+      ? 'bg-amber-500 text-white animate-pulse'
+      : (seccionActiva.value === 'firmar' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700 border border-slate-200')
+  } else {
+    return relevosPendientesUbm.value.length > 0
+      ? 'bg-sky-600 text-white animate-pulse'
+      : (seccionActiva.value === 'bandeja' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700 border border-slate-200')
+  }
+}
+
+// Carga de datos
+async function cargarDatos() {
+  cargando.value = true
+  try {
+    const idUe = authStore.usuario?.idUe || 1
+
+    // 1. Cargar lista de relevos
+    relevos.value = await trazabilidadService.listarRelevosCustodia()
+
+    // 2. Cargar activos de la escuela (para resumen de inventario de Espacio 1)
+    if (authStore.isDirector) {
+      activosUe.value = await inventarioService.listarActivosPorUnidadEducativa(idUe)
+    }
+
+    // 3. Cargar usuarios para selector de director entrante
+    const todosUsuarios = await seguridadService.listarUsuarios()
+    usuariosDirectores.value = todosUsuarios || []
+  } catch (error) {
+    console.error('Error al cargar datos de relevos:', error)
+  } finally {
+    cargando.value = false
+  }
+}
+
+// Acciones Espacio 1: Generar Transferencia de Custodia
+async function iniciarTramiteRelevo() {
+  if (!idUsuarioEntrante.value) return
+
+  iniciandoRelevo.value = true
+  try {
+    const dto = {
+      idUe: authStore.usuario?.idUe || 1,
+      idUsuarioSaliente: authStore.usuario?.idUsuario || 4,
+      idUsuarioEntrante: idUsuarioEntrante.value,
+      observaciones: observacionesInicio.value.trim() || 'Corte de gestión y transferencia formal de inventario físico escolar'
+    }
+
+    await trazabilidadService.iniciarRelevoCustodia(dto)
+
+    idUsuarioEntrante.value = null
+    observacionesInicio.value = ''
+
+    await cargarDatos()
+    seccionActiva.value = 'firmar'
+  } catch (error) {
+    console.error('Error al iniciar relevo:', error)
+    alert(error.response?.data?.mensaje || 'Error al iniciar la transferencia de custodia.')
+  } finally {
+    iniciandoRelevo.value = false
+  }
+}
+
+// Acciones Espacio 2: Descargar PDF Carta
+async function descargarActaPreliminar(relevo) {
+  descargandoPdf.value = true
+  try {
+    await trazabilidadService.descargarActaConformidadPdf(relevo.idMovimiento)
+  } catch (error) {
+    console.error('Error al descargar acta preliminar:', error)
+    alert('No se pudo generar o descargar el acta preliminar en PDF.')
+  } finally {
+    descargandoPdf.value = false
+  }
+}
+
+// Acciones Espacio 2: Selección y Subida de PDF Firmado
+function onArchivoFirmadoSeleccionado(event, idMovimiento) {
+  const file = event.target.files?.[0]
+  if (file) {
+    archivoSeleccionadoPorRelevo.value[idMovimiento] = file
+  }
+}
+
+async function subirActaFirmada(relevo) {
+  const file = archivoSeleccionadoPorRelevo.value[relevo.idMovimiento]
+  if (!file) return
+
+  subiendoPdf.value = true
+  try {
+    await trazabilidadService.subirActaFirmadaRelevo(relevo.idMovimiento, file)
+    delete archivoSeleccionadoPorRelevo.value[relevo.idMovimiento]
+    await cargarDatos()
+    seccionActiva.value = 'bandeja'
+  } catch (error) {
+    console.error('Error al subir acta firmada:', error)
+    alert('Error al adjuntar el documento firmado.')
+  } finally {
+    subiendoPdf.value = false
+  }
+}
+
+// Acciones Espacio 3: Aprobación Final UBM
+function abrirModalResolucion(relevo, esAprobacion) {
+  relevoParaDictamen.value = relevo
+  esAprobacionDictamen.value = esAprobacion
+  nroResolucionDictamen.value = 'RES-UBM-2026-REL-015'
+  observacionesDictamen.value = esAprobacion
+    ? 'Expediente técnico revisado con acta oficial debidamente suscrita por ambas autoridades escolares.'
+    : 'Acta remitida presenta falta de sellos legibles o inconsistencia en conteo físico in situ.'
+  mostrarModalDictamen.value = true
+}
+
+function cerrarModalDictamen() {
+  mostrarModalDictamen.value = false
+  relevoParaDictamen.value = null
+}
+
+async function confirmarDictamenUbm() {
+  if (!relevoParaDictamen.value) return
+
+  dictaminando.value = true
+  try {
+    const dto = {
+      idUsuarioUbm: authStore.usuario?.idUsuario || 1,
+      aprobado: esAprobacionDictamen.value,
+      nroResolucion: nroResolucionDictamen.value,
+      observaciones: observacionesDictamen.value
+    }
+
+    await trazabilidadService.resolverRelevoUbm(relevoParaDictamen.value.idMovimiento, dto)
+    cerrarModalDictamen()
+    await cargarDatos()
+  } catch (error) {
+    console.error('Error al dictaminar resolución UBM:', error)
+    alert('Error al procesar la aprobación de la UBM.')
+  } finally {
+    dictaminando.value = false
+  }
+}
+
+async function descargarPdfSellado(relevo) {
+  try {
+    await trazabilidadService.descargarDocumentoSelladoRelevo(relevo.idMovimiento)
+  } catch (error) {
+    console.error('Error al descargar documento sellado:', error)
+    alert('No se pudo descargar el documento sellado.')
+  }
+}
+
+onMounted(() => {
+  cargarDatos()
+})
+</script>

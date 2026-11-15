@@ -1,0 +1,177 @@
+package bo.gob.lapaz.geopatedu.inventario.controller;
+
+import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoCreateDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienCreateDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.DeficitMobiliarioDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.DenunciaPublicaCreateDTO;
+import bo.gob.lapaz.geopatedu.inventario.service.CatalogoActivoService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+@Slf4j
+@RestController
+@RequestMapping("/api/inventario/activos")
+@Tag(name = "Inventario - Catálogo y Padrón de Activos Fijos", description = "Gestión del catálogo de bienes, registro de activos patrimoniales, semáforo de déficit y portal de transparencia ciudadana")
+@RequiredArgsConstructor
+public class CatalogoActivoController {
+
+    private final CatalogoActivoService catalogoActivoService;
+
+    @PostMapping("/catalogo")
+    @Operation(summary = "Registrar nuevo ítem en el Catálogo de Bienes", description = "Crea un ítem normalizado en el catálogo institucional para clasificación de activos")
+    public ResponseEntity<CatalogoBienDTO> registrarItemCatalogo(@RequestBody CatalogoBienCreateDTO dto) {
+        log.info("REST: Solicitud para registrar ítem en catálogo: {}", dto.getNombreBien());
+        CatalogoBienDTO creado = catalogoActivoService.registrarItemCatalogo(dto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(creado);
+    }
+
+    @GetMapping("/catalogo")
+    @Operation(summary = "Listar catálogo activo de bienes", description = "Retorna el catálogo oficial de bienes activos ordenados alfabéticamente")
+    public ResponseEntity<List<CatalogoBienDTO>> listarCatalogoActivo() {
+        log.info("REST: Solicitud para listar catálogo de bienes");
+        return ResponseEntity.ok(catalogoActivoService.listarCatalogoActivo());
+    }
+
+    @GetMapping
+    @Operation(summary = "Listar todos los activos fijos activos", description = "Retorna todos los activos patrimoniales no dados de baja para la vista global de UBM y DME")
+    public ResponseEntity<List<ActivoFijoDTO>> listarTodosActivos() {
+        log.info("REST: Solicitud para listar todos los activos fijos");
+        return ResponseEntity.ok(catalogoActivoService.listarTodosActivos());
+    }
+
+    @PostMapping
+    @Operation(summary = "Registrar activo fijo individual", description = "Registra un activo fijo con su código patrimonial, ambiente y custodio legal")
+    public ResponseEntity<ActivoFijoDTO> registrarActivoIndividual(@RequestBody ActivoFijoCreateDTO dto) {
+        log.info("REST: Solicitud para registrar activo fijo con código patrimonial: {}", dto.getCodigoPatrimonial());
+        ActivoFijoDTO creado = catalogoActivoService.registrarActivoIndividual(dto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(creado);
+    }
+
+    @GetMapping("/ambiente/{idAmbiente}")
+    @Operation(summary = "Listar activos fijos por ambiente", description = "Retorna los activos fijos ubicados físicamente en un aula o espacio pedagógico (HU-07)")
+    public ResponseEntity<List<ActivoFijoDTO>> listarPorAmbiente(
+            @Parameter(description = "ID del ambiente escolar", example = "1")
+            @PathVariable Integer idAmbiente) {
+        log.info("REST: Solicitud para listar activos de ambiente ID: {}", idAmbiente);
+        return ResponseEntity.ok(catalogoActivoService.listarPorAmbiente(idAmbiente));
+    }
+
+    @GetMapping("/edificio/{idSieInfraestructura}")
+    @Operation(summary = "Listar activos fijos por infraestructura física", description = "Retorna todos los activos asignados a cualquiera de las aulas del edificio escolar (HU-07)")
+    public ResponseEntity<List<ActivoFijoDTO>> listarPorInfraestructura(
+            @Parameter(description = "ID de la infraestructura", example = "1")
+            @PathVariable Integer idSieInfraestructura) {
+        log.info("REST: Solicitud para listar activos de edificio ID: {}", idSieInfraestructura);
+        return ResponseEntity.ok(catalogoActivoService.listarPorInfraestructura(idSieInfraestructura));
+    }
+
+    @GetMapping("/unidad-educativa/{idUe}")
+    @Operation(summary = "Listar activos discriminados por Unidad Educativa", description = "Filtra los activos correspondientes a una U.E. en predios compartidos distinguiendo ambientes exclusivos y compartidos")
+    public ResponseEntity<List<ActivoFijoDTO>> listarPorUnidadEducativa(
+            @Parameter(description = "ID de la Unidad Educativa", example = "1")
+            @PathVariable Integer idUe) {
+        log.info("REST: Solicitud para listar activos discriminados de Unidad Educativa ID: {}", idUe);
+        return ResponseEntity.ok(catalogoActivoService.listarPorUnidadEducativa(idUe));
+    }
+
+    @PatchMapping("/{idActivo}/estado-fisico")
+    @Operation(summary = "Actualizar estado físico del activo", description = "Modifica únicamente el estado físico del activo en toma de inventario sin alterar custodio ni estado legal (HU-07)")
+    public ResponseEntity<ActivoFijoDTO> actualizarEstadoFisico(
+            @Parameter(description = "ID del activo fijo", example = "1")
+            @PathVariable Integer idActivo,
+            @Parameter(description = "Código del nuevo estado físico según catálogo (Bueno, Regular, Malo, Irreparable)", example = "702")
+            @RequestParam Integer estadoFisico,
+            @Parameter(description = "ID del usuario que realiza la modificación", example = "1")
+            @RequestParam Integer usuarioModificacion) {
+        log.info("REST: Solicitud para actualizar estado físico de activo ID: {} a {}", idActivo, estadoFisico);
+        ActivoFijoDTO actualizado = catalogoActivoService.actualizarEstadoFisico(idActivo, estadoFisico, usuarioModificacion);
+        return ResponseEntity.ok(actualizado);
+    }
+
+    @PatchMapping("/{idActivo}/operatividad")
+    @Operation(summary = "Actualizar operatividad de un activo fijo", description = "Permite habilitar o deshabilitar la operatividad de un bien patrimonial para el cálculo de déficit y uso escolar")
+    public ResponseEntity<ActivoFijoDTO> cambiarOperatividad(
+            @Parameter(description = "ID del activo fijo", example = "1")
+            @PathVariable Integer idActivo,
+            @Parameter(description = "Indica si el activo está operativo o inoperativo", example = "true")
+            @RequestParam Boolean esOperativo,
+            @Parameter(description = "ID del usuario que realiza la modificación", example = "1")
+            @RequestParam Integer usuarioModificacion) {
+        log.info("REST: Solicitud para cambiar operatividad de activo ID: {} a {} por usuario {}", idActivo, esOperativo, usuarioModificacion);
+        ActivoFijoDTO actualizado = catalogoActivoService.cambiarOperatividad(idActivo, esOperativo, usuarioModificacion);
+        return ResponseEntity.ok(actualizado);
+    }
+
+    @PatchMapping("/{idActivo}/estado")
+    @Operation(summary = "Actualizar estado físico y condición del activo con evidencia fotográfica", description = "Actualiza estado físico, operatividad, fotografía y genera trazabilidad y notificación al director si es reportado por secretaría")
+    public ResponseEntity<ActivoFijoDTO> actualizarEstadoActivo(
+            @Parameter(description = "ID del activo fijo", example = "1")
+            @PathVariable Integer idActivo,
+            @RequestBody bo.gob.lapaz.geopatedu.inventario.dto.ActualizarEstadoActivoDTO dto) {
+        log.info("REST: Solicitud para actualizar estado físico de activo ID: {}", idActivo);
+        ActivoFijoDTO actualizado = catalogoActivoService.actualizarEstadoActivo(idActivo, dto);
+        return ResponseEntity.ok(actualizado);
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/{idActivo}/gestion-aula")
+    @Operation(summary = "Gestionar activo en aula por director o secretaría", description = "Permite cambiar estado físico, operatividad y ambiente escolar registrando el evento en trazabilidad")
+    public ResponseEntity<ActivoFijoDTO> gestionarActivoEnAula(
+            @Parameter(description = "ID del activo fijo", example = "1")
+            @PathVariable Integer idActivo,
+            @RequestBody bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto) {
+        log.info("REST: Solicitud para gestionar activo en aula ID: {}", idActivo);
+        ActivoFijoDTO actualizado = catalogoActivoService.gestionarActivoEnAula(idActivo, dto);
+        return ResponseEntity.ok(actualizado);
+    }
+
+    @GetMapping("/edificio/{idSieInfraestructura}/deficit")
+    @Operation(summary = "Calcular semáforo de déficit de mobiliario escolar", description = "Calcula la diferencia neta entre la matrícula máxima por turno y el mobiliario operativo en la infraestructura (HU-14)")
+    public ResponseEntity<DeficitMobiliarioDTO> calcularDeficitPorInfraestructura(
+            @Parameter(description = "ID de la infraestructura física", example = "1")
+            @PathVariable Integer idSieInfraestructura) {
+        log.info("REST: Solicitud de semáforo de déficit para edificio ID: {}", idSieInfraestructura);
+        return ResponseEntity.ok(catalogoActivoService.calcularDeficitPorInfraestructura(idSieInfraestructura));
+    }
+
+    @GetMapping("/edificios/deficit")
+    @Operation(summary = "Calcular semáforo de déficit para todas las infraestructuras", description = "Retorna el diagnóstico global consolidado de todas las infraestructuras escolares para DME y UBM")
+    public ResponseEntity<List<DeficitMobiliarioDTO>> listarDeficitTodosEdificios() {
+        log.info("REST: Solicitud de balance de déficit para todos los edificios escolares");
+        return ResponseEntity.ok(catalogoActivoService.listarDeficitTodosEdificios());
+    }
+
+    @GetMapping("/publico/{codigoPatrimonial}")
+    @Operation(summary = "Consulta pública de transparencia ciudadana", description = "Permite a cualquier ciudadano o padre de familia consultar los datos de un activo mediante su código o QR patrimonial (HU-15)")
+    public ResponseEntity<ActivoFijoDTO> consultarPublicoPorCodigo(
+            @Parameter(description = "Código patrimonial del activo", example = "PAT-2026-00001")
+            @PathVariable String codigoPatrimonial) {
+        log.info("REST: Solicitud de consulta pública para código patrimonial: {}", codigoPatrimonial);
+        return ResponseEntity.ok(catalogoActivoService.consultarPublicoPorCodigo(codigoPatrimonial));
+    }
+
+    @PostMapping("/publico/denuncia")
+    @Operation(summary = "Reportar anomalía o denuncia ciudadana", description = "Dispara una alerta prioritaria a UBM ante el avistamiento de bienes públicos fuera de recintos autorizados (HU-15)")
+    public ResponseEntity<Void> reportarAnomaliaPublica(@RequestBody DenunciaPublicaCreateDTO dto) {
+        log.info("REST: Solicitud de denuncia ciudadana para activo: {}", dto.getCodigoPatrimonial());
+        catalogoActivoService.reportarAnomaliaPublica(dto);
+        return ResponseEntity.status(HttpStatus.CREATED).build();
+    }
+}
+

@@ -1,0 +1,25 @@
+package bo.gob.lapaz.geopatedu.trazabilidad.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Schema(description = "Dictamen del Director Escolar sobre el reporte de daño (Paso 2)")
+public class VistoBuenoDirectorDTO {
+
+    @Schema(description = "ID del usuario Director que evalúa el daño", example = "4", requiredMode = Schema.RequiredMode.REQUIRED)
+    private Integer idUsuarioDirector;
+
+    @Schema(description = "Acción tomada por el Director: 'REPARAR_EN_COLEGIO' o 'SOLICITAR_BAJA_UBM'", example = "SOLICITAR_BAJA_UBM", requiredMode = Schema.RequiredMode.REQUIRED)
+    private String accion;
+
+    @Schema(description = "Observaciones o justificativo técnico del Director", example = "Verificado in situ; daño estructural irreversible no reparable con recursos escolares.")
+    private String observacionesDirectivas;
+}
+

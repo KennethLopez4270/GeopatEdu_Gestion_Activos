@@ -1,0 +1,1718 @@
+package bo.gob.lapaz.geopatedu.trazabilidad.service;
+
+import bo.gob.lapaz.geopatedu.infraestructura.dto.ValidacionGpsRequestDTO;
+import bo.gob.lapaz.geopatedu.infraestructura.dto.ValidacionGpsResponseDTO;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.infraestructura.service.SieInfraestructuraService;
+import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
+import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
+import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
+import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
+import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
+import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.HistorialMovimientoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.InspeccionAulaRequestDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.InspeccionGpsCreateDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ItemActivoInspeccionDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ReasignacionMasivaUbmDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ReporteDanoCreateDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionBajaUbmDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionMovimientoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.SolicitudBajaCreateDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.TrasladoAmbienteCreateDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.TraspasoCustodiaCreateDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.UuidRecienteDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.VerificacionUuidDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.VistoBuenoDirectorDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.DeclaracionJurada;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.EvidenciaDigital;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.DeclaracionJuradaRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.EvidenciaDigitalRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidadService {
+
+    private final HistorialMovimientoRepository historialMovimientoRepository;
+    private final EvidenciaDigitalRepository evidenciaDigitalRepository;
+    private final ActivoFijoRepository activoFijoRepository;
+    private final AmbienteRepository ambienteRepository;
+    private final SieInfraestructuraService sieInfraestructuraService;
+    private final NotificacionService notificacionService;
+    private final BitacoraAuditoriaService bitacoraAuditoriaService;
+    private final UnidadEducativaRepository unidadEducativaRepository;
+    private final UsuarioRepository usuarioRepository;
+    private final GeneradorPdfService generadorPdfService;
+    private final DeclaracionJuradaRepository declaracionJuradaRepository;
+
+    private void notificarDirectoresCohabitantesAmbienteCompartido(Ambiente ambiente, ActivoFijo activo, Integer usuarioOrigen) {
+        if (ambiente == null || ambiente.getSieInfraestructura() == null) return;
+        Integer idSie = ambiente.getSieInfraestructura().getIdSieInfraestructura();
+        List<UnidadEducativa> ues = unidadEducativaRepository
+                .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(idSie);
+
+        String descBien = (activo != null)
+                ? activo.getCodigoPatrimonial() + (activo.getCatalogoBien() != null ? " - " + activo.getCatalogoBien().getNombreBien() : "")
+                : "";
+        String nomAmbiente = ambiente.getNombreAmbiente();
+
+        for (UnidadEducativa ue : ues) {
+            List<Usuario> directores = usuarioRepository
+                    .findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, ue.getIdUe());
+            for (Usuario d : directores) {
+                if (usuarioOrigen != null && Objects.equals(d.getIdUsuario(), usuarioOrigen)) {
+                    continue;
+                }
+                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                        .usuarioDestino(d.getIdUsuario())
+                        .tipoNotificacion(2)
+                        .tituloAlerta("Aviso de Traslado en Aula Compartida")
+                        .mensajeAlerta("[ALERTA CO-HABITACIÓN] Se trasladó el bien " + descBien +
+                                " en el ambiente compartido '" + nomAmbiente + "' de su predio compartido.")
+                        .build());
+            }
+        }
+    }
+
+    @Override
+    @Transactional
+    public HistorialMovimientoDTO registrarInspeccionInSitu(InspeccionGpsCreateDTO dto) {
+        log.info("Registrando inspección in situ para activo ID: {} por inspector ID: {}",
+                dto.getIdActivo(), dto.getUsuarioInspector());
+
+        ActivoFijo activo = activoFijoRepository.findById(dto.getIdActivo())
+                .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + dto.getIdActivo()));
+
+        Ambiente ambienteActual = activo.getAmbiente();
+        SieInfraestructura infra = ambienteActual != null ? ambienteActual.getSieInfraestructura() : null;
+
+        if (infra == null) {
+            log.warn("El activo ID: {} no tiene edificio de infraestructura asociado", activo.getIdActivo());
+            throw new IllegalStateException("El activo no tiene un edificio de infraestructura asignado");
+        }
+
+        // Validación Geofencing perimetral (HU-08)
+        ValidacionGpsRequestDTO gpsReq = ValidacionGpsRequestDTO.builder()
+                .idSieInfraestructura(infra.getIdSieInfraestructura())
+                .latitud(dto.getLatitud())
+                .longitud(dto.getLongitud())
+                .build();
+
+        ValidacionGpsResponseDTO gpsResp = sieInfraestructuraService.validarPerimetroGps(gpsReq);
+        if (!Boolean.TRUE.equals(gpsResp.getDentroDelPerimetro())) {
+            log.warn("Discrepancia Geofencing: Inspector reportó coordenadas fuera del perímetro escolar ({}, {}) para activo {}",
+                    dto.getLatitud(), dto.getLongitud(), activo.getCodigoPatrimonial());
+
+            // Alerta transversal
+            notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                    .rolDestino(1) // Admin UBM
+                    .tipoNotificacion(5) // Discrepancia Geofencing
+                    .tituloAlerta("Discrepancia Geofencing en Inspección")
+                    .mensajeAlerta("El activo " + activo.getCodigoPatrimonial() + " reportó coordenadas fuera del perímetro escolar (" + dto.getLatitud() + ", " + dto.getLongitud() + ")")
+                    .build());
+
+            throw new IllegalStateException("Coordenadas fuera del perímetro escolar autorizado");
+        }
+
+        // Regla: si el nuevo estado es 4 (Irreparable), fotografía obligatoria
+        if (dto.getNuevoEstadoFisico() != null && dto.getNuevoEstadoFisico() == 4) {
+            if (dto.getArchivoFotografia() == null || dto.getArchivoFotografia().length == 0) {
+                log.warn("Inspección rechazada: se dictamina estado irreparable sin fotografía de respaldo");
+                throw new IllegalArgumentException("La fotografía de respaldo es obligatoria cuando se dictamina estado físico irreparable");
+            }
+        }
+
+        activo.setEstadoFisico(dto.getNuevoEstadoFisico());
+        if (dto.getNuevoEstadoFisico() != null && dto.getNuevoEstadoFisico() == 4) {
+            activo.setEsOperativo(false);
+        } else if (dto.getEsOperativo() != null) {
+            activo.setEsOperativo(dto.getEsOperativo());
+        }
+        activo.setFechaModificacion(LocalDateTime.now());
+        activo.setUsuarioModificacion(dto.getUsuarioInspector());
+        activoFijoRepository.save(activo);
+
+        String uuid = UUID.randomUUID().toString();
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setActivoFijo(activo);
+        mov.setTipoMovimiento(8); // 8 = Inspección Física In Situ
+        mov.setEstadoMovimiento(4); // 4 = Aprobado / Concluido
+        mov.setUsuarioEmisor(dto.getUsuarioInspector());
+        mov.setUsuarioAutorizador(dto.getUsuarioInspector());
+        mov.setFechaAutorizacion(LocalDateTime.now());
+        mov.setAmbienteOrigen(ambienteActual);
+        mov.setAmbienteDestino(ambienteActual);
+        mov.setCoordenadasGps(dto.getLatitud() + "," + dto.getLongitud());
+        mov.setObservaciones(dto.getObservaciones());
+        mov.setCodigoVerificacionUuid(uuid);
+        mov.setFechaHoraMovimiento(LocalDateTime.now());
+
+        HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
+
+        boolean tieneFoto = false;
+        if (dto.getArchivoFotografia() != null && dto.getArchivoFotografia().length > 0) {
+            EvidenciaDigital evidencia = new EvidenciaDigital();
+            evidencia.setHistorialMovimiento(guardado);
+            evidencia.setArchivoFotografia(dto.getArchivoFotografia());
+            evidencia.setCodigoVerificacionUuid(UUID.randomUUID().toString());
+            evidencia.setFechaSubida(LocalDateTime.now());
+            evidenciaDigitalRepository.save(evidencia);
+            tieneFoto = true;
+        }
+
+        // Bitácora inmutable
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(dto.getUsuarioInspector())
+                .accionRealizada("INSPECCION_GPS_ACTIVO_" + activo.getIdActivo())
+                .codigoUuidRespaldo(uuid)
+                .coordenadasGps(dto.getLatitud() + "," + dto.getLongitud())
+                .build());
+
+        log.info("Inspección in situ registrada exitosamente con UUID: {}", uuid);
+        return mapToDTO(guardado, tieneFoto);
+    }
+
+    @Override
+    @Transactional
+    public HistorialMovimientoDTO solicitarTrasladoAmbiente(TrasladoAmbienteCreateDTO dto) {
+        log.info("Solicitando traslado de ambiente hacia ambiente ID: {}", dto.getIdAmbienteDestino());
+
+        Ambiente destino = ambienteRepository.findById(dto.getIdAmbienteDestino())
+                .orElseThrow(() -> new IllegalArgumentException("Ambiente de destino no encontrado con ID: " + dto.getIdAmbienteDestino()));
+
+        List<Integer> ids = new ArrayList<>();
+        if (dto.getIdsActivos() != null && !dto.getIdsActivos().isEmpty()) {
+            ids.addAll(dto.getIdsActivos());
+        } else if (dto.getIdActivo() != null) {
+            ids.add(dto.getIdActivo());
+        } else {
+            throw new IllegalArgumentException("Debe especificar al menos un activo para el traslado");
+        }
+
+        Usuario solicitante = dto.getUsuarioSolicitante() != null
+                ? usuarioRepository.findById(dto.getUsuarioSolicitante()).orElse(null)
+                : null;
+        boolean esSecretaria = (solicitante != null && solicitante.getRol() == 5);
+        boolean esDirector = (solicitante != null && solicitante.getRol() == 4) || dto.isEsDirectorCustodio();
+
+        HistorialMovimientoDTO ultimoDto = null;
+
+        for (Integer idAct : ids) {
+            ActivoFijo activo = activoFijoRepository.findById(idAct)
+                    .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + idAct));
+
+            // Regla HU-10: Congelamiento por baja
+            if ((activo.getEstadoLegal() != null && activo.getEstadoLegal() == 3) || Boolean.TRUE.equals(activo.getMarcaBaja())) {
+                log.warn("Traslado denegado: El activo {} se encuentra congelado por trámite de baja", activo.getCodigoPatrimonial());
+                throw new IllegalStateException("El activo " + activo.getCodigoPatrimonial() + " se encuentra congelado por trámite de baja");
+            }
+
+            // Regla HU-10: Compatibilidad de nivel pedagógico (Inicial a Secundario)
+            CatalogoBien cat = activo.getCatalogoBien();
+            if (cat != null && Objects.equals(cat.getNivelRecomendado(), 1) && Objects.equals(destino.getNivelEscolar(), 3)) {
+                log.warn("Incompatibilidad pedagógica detectada en traslado de activo {}", activo.getCodigoPatrimonial());
+                throw new IllegalArgumentException("Incompatibilidad de nivel: No se permite trasladar mobiliario de Nivel Inicial a Nivel Secundario");
+            }
+
+            String uuid = UUID.randomUUID().toString();
+            Ambiente origen = activo.getAmbiente();
+
+            HistorialMovimiento mov = new HistorialMovimiento();
+            mov.setActivoFijo(activo);
+            mov.setTipoMovimiento(2); // 2 = Traslado de Ambiente
+            mov.setAmbienteOrigen(origen);
+            mov.setAmbienteDestino(destino);
+            mov.setUsuarioEmisor(dto.getUsuarioSolicitante());
+            mov.setCoordenadasGps(dto.getCoordenadasGps());
+            mov.setObservaciones(dto.getObservaciones());
+            mov.setCodigoVerificacionUuid(uuid);
+            mov.setFechaHoraMovimiento(LocalDateTime.now());
+
+            if (esDirector && !esSecretaria) {
+                // Aprobación y ejecución digital inmediata
+                activo.setAmbiente(destino);
+                activo.setFechaModificacion(LocalDateTime.now());
+                activo.setUsuarioModificacion(dto.getUsuarioSolicitante());
+                activoFijoRepository.save(activo);
+
+                mov.setEstadoMovimiento(4); // 4 = APROBADO_EJECUTADO
+                mov.setUsuarioAutorizador(dto.getUsuarioSolicitante());
+                mov.setFechaAutorizacion(LocalDateTime.now());
+                log.info("Traslado de ambiente ejecutado inmediatamente por director custodio");
+
+                // Si es ambiente compartido (tipoUso == 2), notificar a directores co-habitantes del predio escolar
+                if ((destino.getTipoUso() != null && destino.getTipoUso() == 2) ||
+                        (origen != null && origen.getTipoUso() != null && origen.getTipoUso() == 2)) {
+                    Ambiente ambNotif = (destino.getTipoUso() != null && destino.getTipoUso() == 2) ? destino : origen;
+                    notificarDirectoresCohabitantesAmbienteCompartido(ambNotif, activo, dto.getUsuarioSolicitante());
+                }
+            } else {
+                // Pendiente VoBo Directivo (solicitado por Secretaría u otro usuario no director)
+                mov.setEstadoMovimiento(1); // 1 = PENDIENTE_REVISION_DIRECTOR
+                log.info("Traslado de ambiente registrado como pendiente de visto bueno directivo");
+
+                // Notificar al director custodio
+                Integer dirId = activo.getUsuarioCustodio();
+                if (dirId != null) {
+                    notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                            .usuarioDestino(dirId)
+                            .tipoNotificacion(2)
+                            .tituloAlerta("Solicitud de Traslado de Aula")
+                            .mensajeAlerta("[SOLICITUD DE TRASLADO] Secretaría solicita mover el activo " + activo.getCodigoPatrimonial() + " hacia " + destino.getNombreAmbiente())
+                            .build());
+                }
+            }
+
+            HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
+            ultimoDto = mapToDTO(guardado, false);
+        }
+
+        return ultimoDto;
+    }
+
+    @Override
+    @Transactional
+    public List<HistorialMovimientoDTO> iniciarTraspasoCustodia(TraspasoCustodiaCreateDTO dto) {
+        log.info("Iniciando traspaso de custodia para {} activos de usuario {} a usuario {}",
+                dto.getIdsActivos() != null ? dto.getIdsActivos().size() : 0, dto.getUsuarioEmisor(), dto.getUsuarioReceptor());
+
+        if (dto.getIdsActivos() == null || dto.getIdsActivos().isEmpty()) {
+            throw new IllegalArgumentException("Debe seleccionar al menos un activo para el traspaso");
+        }
+
+        List<HistorialMovimientoDTO> movimientosGenerados = new ArrayList<>();
+
+        for (Integer idActivo : dto.getIdsActivos()) {
+            ActivoFijo activo = activoFijoRepository.findById(idActivo)
+                    .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + idActivo));
+
+            activo.setEstadoLegal(2); // 2 = Custodia Pendiente
+            activo.setFechaModificacion(LocalDateTime.now());
+            activo.setUsuarioModificacion(dto.getUsuarioEmisor());
+            activoFijoRepository.save(activo);
+
+            HistorialMovimiento mov = new HistorialMovimiento();
+            mov.setActivoFijo(activo);
+            mov.setTipoMovimiento(3); // 3 = Traspaso de Custodia
+            mov.setEstadoMovimiento(1); // 1 = Pendiente de Aceptación
+            mov.setUsuarioEmisor(dto.getUsuarioEmisor());
+            mov.setUsuarioReceptor(dto.getUsuarioReceptor());
+            mov.setAmbienteOrigen(activo.getAmbiente());
+            mov.setCoordenadasGps(dto.getCoordenadasGps());
+            mov.setObservaciones(dto.getObservaciones());
+            mov.setCodigoVerificacionUuid(UUID.randomUUID().toString());
+            mov.setFechaHoraMovimiento(LocalDateTime.now());
+
+            HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
+            movimientosGenerados.add(mapToDTO(guardado, false));
+        }
+
+        // Notificar al receptor
+        notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                .usuarioDestino(dto.getUsuarioReceptor())
+                .tipoNotificacion(2)
+                .tituloAlerta("Solicitud de Traspaso de Custodia")
+                .mensajeAlerta("Ha recibido una solicitud de traspaso para " + dto.getIdsActivos().size() + " bienes de inventario.")
+                .build());
+
+        log.info("Se generaron {} solicitudes de traspaso de custodia", movimientosGenerados.size());
+        return movimientosGenerados;
+    }
+
+    @Override
+    @Transactional
+    public int ejecutarReasignacionMasivaUbm(ReasignacionMasivaUbmDTO dto) {
+        log.info("Ejecutando reasignación masiva UBM en edificio ID: {} del usuario {} al usuario {}",
+                dto.getIdSieInfraestructura(), dto.getUsuarioAnterior(), dto.getNuevoUsuarioCustodio());
+
+        if (dto.getNroResolucionRespaldo() == null || dto.getNroResolucionRespaldo().isBlank()) {
+            log.warn("Reasignación masiva denegada: falta número de resolución");
+            throw new IllegalArgumentException("El número de resolución de respaldo es obligatorio para la reasignación masiva");
+        }
+
+        List<ActivoFijo> activosEdificio = activoFijoRepository
+                .findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(dto.getIdSieInfraestructura());
+
+        int reasignados = 0;
+        for (ActivoFijo activo : activosEdificio) {
+            if (Objects.equals(activo.getUsuarioCustodio(), dto.getUsuarioAnterior())) {
+                activo.setUsuarioCustodio(dto.getNuevoUsuarioCustodio());
+                activo.setEstadoLegal(1); // 1 = Activo
+                activo.setFechaModificacion(LocalDateTime.now());
+                activo.setUsuarioModificacion(dto.getUsuarioAutorizadorUbm());
+                activoFijoRepository.save(activo);
+
+                HistorialMovimiento mov = new HistorialMovimiento();
+                mov.setActivoFijo(activo);
+                mov.setTipoMovimiento(5); // 5 = Reasignación Masiva UBM
+                mov.setEstadoMovimiento(4); // 4 = Aprobado / Ejecutado
+                mov.setUsuarioEmisor(dto.getUsuarioAnterior());
+                mov.setUsuarioReceptor(dto.getNuevoUsuarioCustodio());
+                mov.setUsuarioAutorizador(dto.getUsuarioAutorizadorUbm());
+                mov.setNroResolucionRespaldo(dto.getNroResolucionRespaldo().trim());
+                mov.setObservaciones(dto.getObservaciones());
+                mov.setAmbienteOrigen(activo.getAmbiente());
+                mov.setAmbienteDestino(activo.getAmbiente());
+                mov.setCodigoVerificacionUuid(UUID.randomUUID().toString());
+                mov.setFechaHoraMovimiento(LocalDateTime.now());
+                mov.setFechaAutorizacion(LocalDateTime.now());
+                if (dto.getDocumentoRespaldoSellado() != null && dto.getDocumentoRespaldoSellado().length > 0) {
+                    mov.setDocumentoRespaldoSellado(dto.getDocumentoRespaldoSellado());
+                    mov.setEstaSellado(true);
+                } else {
+                    mov.setEstaSellado(false);
+                }
+                historialMovimientoRepository.save(mov);
+
+                reasignados++;
+            }
+        }
+
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(dto.getUsuarioAutorizadorUbm())
+                .accionRealizada("REASIGNACION_MASIVA_SIE_" + dto.getIdSieInfraestructura())
+                .codigoUuidRespaldo(UUID.randomUUID().toString())
+                .build());
+
+        log.info("Reasignación masiva concluida. Total de bienes reasignados: {}", reasignados);
+        return reasignados;
+    }
+
+    @Override
+    @Transactional
+    public HistorialMovimientoDTO solicitarBajaActivo(SolicitudBajaCreateDTO dto) {
+        log.info("Solicitando trámite de baja para activo ID: {} por usuario ID: {}",
+                dto.getIdActivo(), dto.getUsuarioEmisor());
+
+        if (dto.getArchivoFotografia() == null || dto.getArchivoFotografia().length == 0) {
+            log.warn("Solicitud de baja rechazada: falta fotografía de respaldo técnico");
+            throw new IllegalArgumentException("La fotografía de respaldo técnico es obligatoria para tramitar la baja del activo");
+        }
+
+        ActivoFijo activo = activoFijoRepository.findById(dto.getIdActivo())
+                .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + dto.getIdActivo()));
+
+        activo.setEstadoFisico(4); // 4 = Daño Grave / Irreparable
+        activo.setEsOperativo(false);
+        activo.setEstadoLegal(3); // 3 = Congelado por Pendiente Baja
+        activo.setFechaModificacion(LocalDateTime.now());
+        activo.setUsuarioModificacion(dto.getUsuarioEmisor());
+        activoFijoRepository.save(activo);
+
+        int estadoMov = dto.isEsDirectorCustodio() ? 2 : 1; // 2 = VoBo Director, 1 = Pendiente
+        String uuid = UUID.randomUUID().toString();
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setActivoFijo(activo);
+        mov.setTipoMovimiento(6); // 6 = Solicitud de Baja
+        mov.setEstadoMovimiento(estadoMov);
+        mov.setUsuarioEmisor(dto.getUsuarioEmisor());
+        mov.setAmbienteOrigen(activo.getAmbiente());
+        mov.setCoordenadasGps(dto.getCoordenadasGps());
+        mov.setObservaciones(dto.getObservaciones());
+        mov.setCodigoVerificacionUuid(uuid);
+        mov.setFechaHoraMovimiento(LocalDateTime.now());
+
+        HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
+
+        EvidenciaDigital evidencia = new EvidenciaDigital();
+        evidencia.setHistorialMovimiento(guardado);
+        evidencia.setArchivoFotografia(dto.getArchivoFotografia());
+        evidencia.setCodigoVerificacionUuid(UUID.randomUUID().toString());
+        evidencia.setFechaSubida(LocalDateTime.now());
+        evidenciaDigitalRepository.save(evidencia);
+
+        notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                .rolDestino(1) // Admin UBM
+                .tipoNotificacion(1) // Alerta de Baja / Daño
+                .tituloAlerta("Solicitud de Baja por Daño Grave")
+                .mensajeAlerta("Activo " + activo.getCodigoPatrimonial() + " reportado como irreparable.")
+                .build());
+
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(dto.getUsuarioEmisor())
+                .accionRealizada("SOLICITUD_BAJA_ACTIVO_" + activo.getIdActivo())
+                .codigoUuidRespaldo(uuid)
+                .build());
+
+        log.info("Solicitud de baja registrada con UUID: {}", uuid);
+        return mapToDTO(guardado, true);
+    }
+
+    @Override
+    @Transactional
+    public HistorialMovimientoDTO procesarAutorizacionMovimiento(Integer idMovimiento, ResolucionMovimientoDTO dto) {
+        log.info("Procesando resolución para movimiento ID: {} por usuario ID: {}, aprobado: {}",
+                idMovimiento, dto.getUsuarioAutorizador(), dto.isAprobado());
+
+        HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
+                .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
+
+        ActivoFijo activo = mov.getActivoFijo();
+        mov.setUsuarioAutorizador(dto.getUsuarioAutorizador());
+        mov.setFechaAutorizacion(LocalDateTime.now());
+        mov.setNroResolucionRespaldo(dto.getNroResolucionRespaldo());
+        mov.setObservaciones(dto.getObservaciones());
+
+        if (dto.getDocumentoRespaldoSellado() != null && dto.getDocumentoRespaldoSellado().length > 0) {
+            mov.setDocumentoRespaldoSellado(dto.getDocumentoRespaldoSellado());
+            mov.setEstaSellado(true);
+        }
+
+        if (!dto.isAprobado()) {
+            mov.setEstadoMovimiento(5); // 5 = Rechazado
+
+            // Si estaba congelado o con custodia pendiente, restaurar a estado legal activo (1)
+            if (activo != null && (Objects.equals(activo.getEstadoLegal(), 2) || Objects.equals(activo.getEstadoLegal(), 3))) {
+                activo.setEstadoLegal(1);
+                activo.setFechaModificacion(LocalDateTime.now());
+                activo.setUsuarioModificacion(dto.getUsuarioAutorizador());
+                activoFijoRepository.save(activo);
+            }
+        } else {
+            // APROBADO
+            if (mov.getTipoMovimiento() == 2) {
+                // Traslado de Ambiente
+                if (activo != null) {
+                    activo.setAmbiente(mov.getAmbienteDestino());
+                    activo.setFechaModificacion(LocalDateTime.now());
+                    activo.setUsuarioModificacion(dto.getUsuarioAutorizador());
+                    activoFijoRepository.save(activo);
+                }
+                mov.setEstadoMovimiento(4); // 4 = Aprobado / Ejecutado
+
+                // Si es ambiente compartido (tipoUso == 2), notificar a directores co-habitantes del predio escolar
+                Ambiente dest = mov.getAmbienteDestino();
+                Ambiente orig = mov.getAmbienteOrigen();
+                if ((dest != null && dest.getTipoUso() != null && dest.getTipoUso() == 2) ||
+                        (orig != null && orig.getTipoUso() != null && orig.getTipoUso() == 2)) {
+                    Ambiente ambNotif = (dest != null && dest.getTipoUso() != null && dest.getTipoUso() == 2) ? dest : orig;
+                    notificarDirectoresCohabitantesAmbienteCompartido(ambNotif, activo, dto.getUsuarioAutorizador());
+                }
+            } else if (mov.getTipoMovimiento() == 3 || mov.getTipoMovimiento() == 4) {
+                // Traspaso de Custodia
+                if (activo != null) {
+                    activo.setUsuarioCustodio(mov.getUsuarioReceptor());
+                    activo.setEstadoLegal(1); // 1 = Activo
+                    activo.setFechaModificacion(LocalDateTime.now());
+                    activo.setUsuarioModificacion(dto.getUsuarioAutorizador());
+                    activoFijoRepository.save(activo);
+                }
+                mov.setEstadoMovimiento(4);
+            } else if (mov.getTipoMovimiento() == 6) {
+                // Baja
+                if (dto.getNuevoEstadoMovimiento() != null && dto.getNuevoEstadoMovimiento() == 4) {
+                    // Aprobación definitiva UBM
+                    if (dto.getNroResolucionRespaldo() == null || dto.getNroResolucionRespaldo().isBlank()) {
+                        log.warn("Resolución de baja denegada: falta número de resolución");
+                        throw new IllegalArgumentException("El número de resolución de respaldo es obligatorio para dictaminar la baja definitiva");
+                    }
+                    if (activo != null) {
+                        activo.setEstadoLegal(4); // 4 = Baja Definitiva
+                        activo.setMarcaBaja(true);
+                        activo.setFechaModificacion(LocalDateTime.now());
+                        activo.setUsuarioModificacion(dto.getUsuarioAutorizador());
+                        activoFijoRepository.save(activo);
+                    }
+                    mov.setEstadoMovimiento(4);
+                } else if (dto.getNuevoEstadoMovimiento() != null) {
+                    mov.setEstadoMovimiento(dto.getNuevoEstadoMovimiento());
+                }
+            } else {
+                mov.setEstadoMovimiento(dto.getNuevoEstadoMovimiento() != null ? dto.getNuevoEstadoMovimiento() : 4);
+            }
+        }
+
+        HistorialMovimiento actualizado = historialMovimientoRepository.save(mov);
+        boolean tieneFoto = evidenciaDigitalRepository.existsByHistorialMovimiento_IdMovimiento(idMovimiento);
+        log.info("Movimiento ID {} actualizado con nuevo estado: {}", idMovimiento, actualizado.getEstadoMovimiento());
+
+        // Notificación automática al Director solicitante sobre la resolución de la UBM
+        if (mov.getTipoMovimiento() != null && (mov.getTipoMovimiento() == 6 || mov.getTipoMovimiento() == 3 || mov.getTipoMovimiento() == 4)) {
+            Integer solicitante = mov.getUsuarioEmisor();
+            if (solicitante != null) {
+                String tipoStr = mov.getTipoMovimiento() == 6 ? "baja definitiva" : "traspaso de custodia";
+                String estadoStr = dto.isAprobado() ? "aprobada" : "observada/rechazada";
+                String obs = (dto.getObservaciones() != null && !dto.getObservaciones().isBlank()) ? " Obs: " + dto.getObservaciones() : "";
+                try {
+                    notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                            .usuarioDestino(solicitante)
+                            .tipoNotificacion(dto.isAprobado() ? 3 : 1)
+                            .tituloAlerta("Resolución UBM: Solicitud " + estadoStr)
+                            .mensajeAlerta("Su solicitud de " + tipoStr + " para el activo " +
+                                    (activo != null ? activo.getCodigoPatrimonial() : "") + " fue " + estadoStr + " por la UBM." + obs)
+                            .build());
+                } catch (Exception ex) {
+                    log.warn("No se pudo enviar notificación de resolución UBM: {}", ex.getMessage());
+                }
+            }
+        }
+
+        return mapToDTO(actualizado, tieneFoto);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] obtenerDocumentoSelladoMovimiento(Integer idMovimiento) {
+        log.info("Descargando documento de respaldo sellado para movimiento ID: {}", idMovimiento);
+        HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
+                .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
+
+        if (!Boolean.TRUE.equals(mov.getEstaSellado()) || mov.getDocumentoRespaldoSellado() == null) {
+            log.warn("Movimiento ID {} no tiene documento de respaldo sellado", idMovimiento);
+            throw new IllegalArgumentException("El movimiento no cuenta con documento de respaldo sellado");
+        }
+
+        return mov.getDocumentoRespaldoSellado();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<HistorialMovimientoDTO> obtenerLineaTiempoActivo(Integer idActivo) {
+        log.info("Consultando cronología de trazabilidad para activo ID: {}", idActivo);
+        return historialMovimientoRepository.findByActivoFijo_IdActivoOrderByFechaHoraMovimientoDesc(idActivo)
+                .stream()
+                .map(m -> {
+                    boolean tieneFoto = evidenciaDigitalRepository.existsByHistorialMovimiento_IdMovimiento(m.getIdMovimiento());
+                    return mapToDTO(m, tieneFoto);
+                })
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<HistorialMovimientoDTO> listarMovimientosPorUnidadEducativa(Integer idUe) {
+        log.info("Consultando historial de traslados de ambiente para UE ID: {}", idUe);
+        List<HistorialMovimiento> movimientos;
+        if (idUe != null && idUe > 0) {
+            movimientos = historialMovimientoRepository.findTrasladosPorUnidadEducativa(idUe);
+        } else {
+            movimientos = historialMovimientoRepository.findByTipoMovimientoOrderByFechaHoraMovimientoDesc(2);
+        }
+
+        return movimientos.stream()
+                .map(m -> {
+                    boolean tieneFoto = evidenciaDigitalRepository.existsByHistorialMovimiento_IdMovimiento(m.getIdMovimiento());
+                    return mapToDTO(m, tieneFoto);
+                })
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<RelevoCustodiaDTO> listarRelevosCustodia() {
+        log.info("Listando trámites de relevo de custodia directiva escolar");
+        List<HistorialMovimiento> relevos = historialMovimientoRepository.findByTipoMovimientoOrderByFechaHoraMovimientoDesc(3);
+
+        Map<String, List<HistorialMovimiento>> grupos = new LinkedHashMap<>();
+        for (HistorialMovimiento m : relevos) {
+            String uuid = m.getCodigoVerificacionUuid() != null ? m.getCodigoVerificacionUuid() : ("ID_" + m.getIdMovimiento());
+            grupos.computeIfAbsent(uuid, k -> new ArrayList<>()).add(m);
+        }
+
+        List<RelevoCustodiaDTO> resultado = new ArrayList<>();
+        for (Map.Entry<String, List<HistorialMovimiento>> entry : grupos.entrySet()) {
+            List<HistorialMovimiento> items = entry.getValue();
+            HistorialMovimiento cabecera = items.get(0);
+
+            Usuario saliente = cabecera.getUsuarioEmisor() != null
+                    ? usuarioRepository.findById(cabecera.getUsuarioEmisor()).orElse(null)
+                    : null;
+            Usuario entrante = cabecera.getUsuarioReceptor() != null
+                    ? usuarioRepository.findById(cabecera.getUsuarioReceptor()).orElse(null)
+                    : null;
+
+            UnidadEducativa ue = null;
+            if (saliente != null && saliente.getUnidadEducativa() != null) {
+                ue = saliente.getUnidadEducativa();
+            } else if (entrante != null && entrante.getUnidadEducativa() != null) {
+                ue = entrante.getUnidadEducativa();
+            } else if (cabecera.getActivoFijo() != null && cabecera.getActivoFijo().getAmbiente() != null) {
+                ue = cabecera.getActivoFijo().getAmbiente().getUnidadEducativa();
+            }
+
+            Integer estadoTramite = cabecera.getEstadoMovimiento();
+            String estadoDesc = switch (estadoTramite) {
+                case 1 -> "1. Padrón Generado";
+                case 2 -> "2. Pendiente Firma Director Entrante";
+                case 3 -> "3. Pendiente Aprobación UBM";
+                case 4 -> "4. Homologado / Aprobado UBM";
+                case 5 -> "5. Observado / Rechazado";
+                default -> "Estado #" + estadoTramite;
+            };
+
+            boolean tienePdf = cabecera.getDocumentoRespaldoSellado() != null && cabecera.getDocumentoRespaldoSellado().length > 0;
+            List<Integer> idsActivos = items.stream()
+                    .map(m -> m.getActivoFijo() != null ? m.getActivoFijo().getIdActivo() : null)
+                    .filter(Objects::nonNull)
+                    .toList();
+
+            resultado.add(RelevoCustodiaDTO.builder()
+                    .idMovimiento(cabecera.getIdMovimiento())
+                    .idUe(ue != null ? ue.getIdUe() : null)
+                    .nombreColegio(ue != null ? ue.getNombreColegio() : "Unidad Educativa Copacabana")
+                    .codigoSieAcademico(ue != null ? ue.getCodigoSieAcademico() : "80730001")
+                    .turnoDesc(ue != null ? formatearTurnoUe(ue.getTurno()) : "Turno Mañana")
+                    .idUsuarioSaliente(saliente != null ? saliente.getIdUsuario() : cabecera.getUsuarioEmisor())
+                    .nombreDirectorSaliente(saliente != null ? saliente.getNombres() + " " + saliente.getApellidos() : "Director Saliente")
+                    .carnetDirectorSaliente(saliente != null ? saliente.getCarnetIdentidad() : "N/A")
+                    .idUsuarioEntrante(entrante != null ? entrante.getIdUsuario() : cabecera.getUsuarioReceptor())
+                    .nombreDirectorEntrante(entrante != null ? entrante.getNombres() + " " + entrante.getApellidos() : "Director Entrante")
+                    .carnetDirectorEntrante(entrante != null ? entrante.getCarnetIdentidad() : "N/A")
+                    .totalActivos(items.size())
+                    .idsActivos(idsActivos)
+                    .fechaRegistro(cabecera.getFechaHoraMovimiento())
+                    .fechaAutorizacion(cabecera.getFechaAutorizacion())
+                    .estadoTramite(estadoTramite)
+                    .estadoTramiteDesc(estadoDesc)
+                    .codigoVerificacionUuid(cabecera.getCodigoVerificacionUuid())
+                    .observaciones(cabecera.getObservaciones())
+                    .nroResolucionRespaldo(cabecera.getNroResolucionRespaldo())
+                    .tienePdfFirmado(tienePdf)
+                    .build());
+        }
+
+        return resultado;
+    }
+
+    @Override
+    @Transactional
+    public RelevoCustodiaDTO iniciarRelevoCustodia(IniciarRelevoDTO dto) {
+        log.info("Iniciando relevo de custodia para UE ID: {}, Saliente ID: {}, Entrante ID: {}",
+                dto.getIdUe(), dto.getUsuarioSaliente(), dto.getIdUsuarioEntrante());
+
+        UnidadEducativa ue = unidadEducativaRepository.findById(dto.getIdUe())
+                .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada con ID: " + dto.getIdUe()));
+
+        Usuario saliente = usuarioRepository.findById(dto.getUsuarioSaliente())
+                .orElseThrow(() -> new IllegalArgumentException("Usuario Director Saliente no encontrado con ID: " + dto.getUsuarioSaliente()));
+
+        Usuario entrante = usuarioRepository.findById(dto.getIdUsuarioEntrante())
+                .orElseThrow(() -> new IllegalArgumentException("Usuario Director Entrante no encontrado con ID: " + dto.getIdUsuarioEntrante()));
+
+        List<ActivoFijo> activos = activoFijoRepository.findActivosPorUeOCustodio(ue.getIdUe(), saliente.getIdUsuario());
+        if (activos.isEmpty() && ue.getSieInfraestructura() != null) {
+            activos = activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(
+                    ue.getSieInfraestructura().getIdSieInfraestructura()
+            );
+        }
+
+        if (activos.isEmpty()) {
+            throw new IllegalStateException("No se encontraron activos registrados para la Unidad Educativa " + ue.getNombreColegio());
+        }
+
+        String uuidRelevo = UUID.randomUUID().toString();
+        List<HistorialMovimiento> movimientosGuardados = new ArrayList<>();
+
+        for (ActivoFijo a : activos) {
+            a.setEstadoLegal(2); // 2 = Custodia Pendiente
+            a.setFechaModificacion(LocalDateTime.now());
+            a.setUsuarioModificacion(saliente.getIdUsuario());
+            activoFijoRepository.save(a);
+
+            HistorialMovimiento mov = new HistorialMovimiento();
+            mov.setActivoFijo(a);
+            mov.setTipoMovimiento(3); // 3 = Traspaso de Custodia Personal / Relevo Directivo
+            mov.setEstadoMovimiento(2); // 2 = PENDIENTE_FIRMA_ENTRANTE
+            mov.setUsuarioEmisor(saliente.getIdUsuario());
+            mov.setUsuarioReceptor(entrante.getIdUsuario());
+            mov.setAmbienteOrigen(a.getAmbiente());
+            mov.setAmbienteDestino(a.getAmbiente());
+            mov.setCodigoVerificacionUuid(uuidRelevo);
+            mov.setObservaciones(dto.getObservaciones());
+            mov.setFechaHoraMovimiento(LocalDateTime.now());
+
+            movimientosGuardados.add(historialMovimientoRepository.save(mov));
+        }
+
+        // Notificar al Director Entrante
+        notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                .usuarioDestino(entrante.getIdUsuario())
+                .tipoNotificacion(2)
+                .tituloAlerta("Acta de Relevo de Custodia Pendiente")
+                .mensajeAlerta("[RELEVO DE CUSTODIA] El Director Saliente " + saliente.getNombres() + " " + saliente.getApellidos() +
+                        " ha iniciado el relevo para la U.E. " + ue.getNombreColegio() + ". Descargue el acta preliminar y cargue el documento firmado.")
+                .build());
+
+        // Bitácora
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(saliente.getIdUsuario())
+                .accionRealizada("INICIO_RELEVO_CUSTODIA_UE_" + ue.getIdUe())
+                .codigoUuidRespaldo(uuidRelevo)
+                .build());
+
+        HistorialMovimiento cabecera = movimientosGuardados.get(0);
+        return RelevoCustodiaDTO.builder()
+                .idMovimiento(cabecera.getIdMovimiento())
+                .idUe(ue.getIdUe())
+                .nombreColegio(ue.getNombreColegio())
+                .codigoSieAcademico(ue.getCodigoSieAcademico())
+                .turnoDesc(formatearTurnoUe(ue.getTurno()))
+                .idUsuarioSaliente(saliente.getIdUsuario())
+                .nombreDirectorSaliente(saliente.getNombres() + " " + saliente.getApellidos())
+                .carnetDirectorSaliente(saliente.getCarnetIdentidad())
+                .idUsuarioEntrante(entrante.getIdUsuario())
+                .nombreDirectorEntrante(entrante.getNombres() + " " + entrante.getApellidos())
+                .carnetDirectorEntrante(entrante.getCarnetIdentidad())
+                .totalActivos(movimientosGuardados.size())
+                .fechaRegistro(cabecera.getFechaHoraMovimiento())
+                .estadoTramite(2)
+                .estadoTramiteDesc("2. Pendiente Firma Director Entrante")
+                .codigoVerificacionUuid(uuidRelevo)
+                .observaciones(dto.getObservaciones())
+                .tienePdfFirmado(false)
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] generarActaConformidadPdfRelevo(Integer idMovimiento) {
+        log.info("Generando PDF de acta preliminar para relevo de movimiento ID: {}", idMovimiento);
+        HistorialMovimiento cabecera = historialMovimientoRepository.findById(idMovimiento)
+                .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
+
+        List<HistorialMovimiento> grupo = historialMovimientoRepository.findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc(
+                cabecera.getCodigoVerificacionUuid()
+        );
+
+        List<ActivoFijo> activos = (grupo != null && !grupo.isEmpty())
+                ? grupo.stream().map(HistorialMovimiento::getActivoFijo).filter(Objects::nonNull).toList()
+                : List.of(cabecera.getActivoFijo());
+
+        Usuario saliente = cabecera.getUsuarioEmisor() != null
+                ? usuarioRepository.findById(cabecera.getUsuarioEmisor()).orElse(null)
+                : null;
+        Usuario entrante = cabecera.getUsuarioReceptor() != null
+                ? usuarioRepository.findById(cabecera.getUsuarioReceptor()).orElse(null)
+                : null;
+
+        UnidadEducativa ue = null;
+        if (saliente != null && saliente.getUnidadEducativa() != null) {
+            ue = saliente.getUnidadEducativa();
+        } else if (entrante != null && entrante.getUnidadEducativa() != null) {
+            ue = entrante.getUnidadEducativa();
+        } else if (cabecera.getActivoFijo() != null && cabecera.getActivoFijo().getAmbiente() != null) {
+            ue = cabecera.getActivoFijo().getAmbiente().getUnidadEducativa();
+        }
+
+        return generadorPdfService.generarPdfActaRelevo(cabecera, ue, saliente, entrante, activos);
+    }
+
+    @Override
+    @Transactional
+    public RelevoCustodiaDTO subirActaFirmadaRelevo(Integer idMovimiento, byte[] bytesFirmados) {
+        log.info("Subiendo acta firmada para relevo con movimiento ID: {} (tamaño: {} bytes)",
+                idMovimiento, bytesFirmados != null ? bytesFirmados.length : 0);
+
+        if (bytesFirmados == null || bytesFirmados.length == 0) {
+            throw new IllegalArgumentException("El archivo PDF firmado y sellado es obligatorio");
+        }
+
+        HistorialMovimiento cabecera = historialMovimientoRepository.findById(idMovimiento)
+                .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
+
+        List<HistorialMovimiento> grupo = historialMovimientoRepository.findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc(
+                cabecera.getCodigoVerificacionUuid()
+        );
+        if (grupo == null || grupo.isEmpty()) {
+            grupo = List.of(cabecera);
+        }
+
+        for (HistorialMovimiento m : grupo) {
+            m.setDocumentoRespaldoSellado(bytesFirmados);
+            m.setEstaSellado(true);
+            m.setEstadoMovimiento(3); // 3 = PENDIENTE_APROBACION_UBM
+            historialMovimientoRepository.save(m);
+        }
+
+        // Notificar a Admin UBM (rol = 1)
+        notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                .rolDestino(1)
+                .tipoNotificacion(3)
+                .tituloAlerta("Acta de Relevo Firmada por Director Entrante")
+                .mensajeAlerta("[RELEVO DE CUSTODIA] El Director Entrante ha firmado y adjuntado el acta de relevo. Trámite listo para dictamen UBM.")
+                .build());
+
+        // Bitácora
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(cabecera.getUsuarioReceptor() != null ? cabecera.getUsuarioReceptor() : 1)
+                .accionRealizada("SUBIDA_ACTA_FIRMADA_RELEVO_" + idMovimiento)
+                .codigoUuidRespaldo(cabecera.getCodigoVerificacionUuid())
+                .build());
+
+        return listarRelevosCustodia().stream()
+                .filter(r -> Objects.equals(r.getCodigoVerificacionUuid(), cabecera.getCodigoVerificacionUuid()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    @Override
+    @Transactional
+    public RelevoCustodiaDTO resolverRelevoUbm(Integer idMovimiento, ResolucionRelevoDTO dto) {
+        log.info("Resolviendo dictamen UBM para relevo ID: {}, aprobado: {}", idMovimiento, dto.isAprobado());
+
+        HistorialMovimiento cabecera = historialMovimientoRepository.findById(idMovimiento)
+                .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
+
+        List<HistorialMovimiento> grupo = historialMovimientoRepository.findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc(
+                cabecera.getCodigoVerificacionUuid()
+        );
+        if (grupo == null || grupo.isEmpty()) {
+            grupo = List.of(cabecera);
+        }
+
+        int nuevoEstado = dto.isAprobado() ? 4 : 5; // 4 = APROBADO_UBM, 5 = OBSERVADO
+
+        for (HistorialMovimiento m : grupo) {
+            m.setEstadoMovimiento(nuevoEstado);
+            m.setUsuarioAutorizador(dto.getUsuarioAutorizador());
+            m.setFechaAutorizacion(LocalDateTime.now());
+            m.setNroResolucionRespaldo(dto.getNroResolucionRespaldo());
+            m.setObservaciones(dto.getObservaciones());
+            historialMovimientoRepository.save(m);
+
+            ActivoFijo activo = m.getActivoFijo();
+            if (activo != null) {
+                if (dto.isAprobado()) {
+                    // Traspaso formal de custodia al Director Entrante
+                    activo.setUsuarioCustodio(m.getUsuarioReceptor());
+                    activo.setEstadoLegal(1); // 1 = Activo
+                } else {
+                    // Restaurar estado legal
+                    activo.setEstadoLegal(1);
+                }
+                activo.setFechaModificacion(LocalDateTime.now());
+                activo.setUsuarioModificacion(dto.getUsuarioAutorizador());
+                activoFijoRepository.save(activo);
+            }
+        }
+
+        // Notificar a directores
+        String msg = dto.isAprobado()
+                ? "[RELEVO APROBADO] La UBM aprobó la entrega-recepción de custodia patrimonial mediante Resolución " + dto.getNroResolucionRespaldo()
+                : "[RELEVO OBSERVADO] La UBM observó el trámite de relevo. Motivo: " + dto.getObservaciones();
+
+        if (cabecera.getUsuarioEmisor() != null) {
+            notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                    .usuarioDestino(cabecera.getUsuarioEmisor())
+                    .tipoNotificacion(dto.isAprobado() ? 3 : 1)
+                    .tituloAlerta(dto.isAprobado() ? "Relevo Aprobado UBM" : "Relevo Observado UBM")
+                    .mensajeAlerta(msg)
+                    .build());
+        }
+        if (cabecera.getUsuarioReceptor() != null) {
+            notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                    .usuarioDestino(cabecera.getUsuarioReceptor())
+                    .tipoNotificacion(dto.isAprobado() ? 3 : 1)
+                    .tituloAlerta(dto.isAprobado() ? "Relevo Aprobado UBM" : "Relevo Observado UBM")
+                    .mensajeAlerta(msg)
+                    .build());
+        }
+
+        // Bitácora
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(dto.getUsuarioAutorizador())
+                .accionRealizada((dto.isAprobado() ? "APROBACION" : "RECHAZO") + "_RELEVO_UBM_" + idMovimiento)
+                .codigoUuidRespaldo(cabecera.getCodigoVerificacionUuid())
+                .build());
+
+        return listarRelevosCustodia().stream()
+                .filter(r -> Objects.equals(r.getCodigoVerificacionUuid(), cabecera.getCodigoVerificacionUuid()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private String formatearTurnoUe(Integer turno) {
+        if (turno == null) return "Turno Mañana";
+        return switch (turno) {
+            case 1, 301 -> "Turno Mañana";
+            case 2, 302 -> "Turno Tarde";
+            case 3, 303 -> "Turno Noche";
+            case 4, 304 -> "Turno Continuo";
+            default -> "Turno #" + turno;
+        };
+    }
+
+    private HistorialMovimientoDTO mapToDTO(HistorialMovimiento m, boolean tieneFoto) {
+        ActivoFijo act = m.getActivoFijo();
+        CatalogoBien cat = act != null ? act.getCatalogoBien() : null;
+        Ambiente orig = m.getAmbienteOrigen();
+        Ambiente dest = m.getAmbienteDestino();
+
+        String nombreEmisor = null;
+        Integer rolEmisor = null;
+        if (m.getUsuarioEmisor() != null) {
+            Usuario uEmisor = usuarioRepository.findById(m.getUsuarioEmisor()).orElse(null);
+            if (uEmisor != null) {
+                nombreEmisor = uEmisor.getNombres() + " " + uEmisor.getApellidos();
+                rolEmisor = uEmisor.getRol();
+            }
+        }
+
+        String nombreReceptor = null;
+        if (m.getUsuarioReceptor() != null) {
+            Usuario uReceptor = usuarioRepository.findById(m.getUsuarioReceptor()).orElse(null);
+            if (uReceptor != null) {
+                nombreReceptor = uReceptor.getNombres() + " " + uReceptor.getApellidos();
+            }
+        }
+
+        String nombreAutorizador = null;
+        if (m.getUsuarioAutorizador() != null) {
+            Usuario uAutorizador = usuarioRepository.findById(m.getUsuarioAutorizador()).orElse(null);
+            if (uAutorizador != null) {
+                nombreAutorizador = uAutorizador.getNombres() + " " + uAutorizador.getApellidos();
+            }
+        }
+
+        Integer idUe = null;
+        String nombreColegio = null;
+        if (dest != null && dest.getUnidadEducativa() != null) {
+            idUe = dest.getUnidadEducativa().getIdUe();
+            nombreColegio = dest.getUnidadEducativa().getNombreColegio();
+        } else if (orig != null && orig.getUnidadEducativa() != null) {
+            idUe = orig.getUnidadEducativa().getIdUe();
+            nombreColegio = orig.getUnidadEducativa().getNombreColegio();
+        } else if (act != null && act.getAmbiente() != null && act.getAmbiente().getUnidadEducativa() != null) {
+            idUe = act.getAmbiente().getUnidadEducativa().getIdUe();
+            nombreColegio = act.getAmbiente().getUnidadEducativa().getNombreColegio();
+        }
+
+        return HistorialMovimientoDTO.builder()
+                .idMovimiento(m.getIdMovimiento())
+                .idActivo(act != null ? act.getIdActivo() : null)
+                .codigoPatrimonial(act != null ? act.getCodigoPatrimonial() : null)
+                .nombreBien(cat != null ? cat.getNombreBien() : null)
+                .tipoMovimiento(m.getTipoMovimiento())
+                .estadoMovimiento(m.getEstadoMovimiento())
+                .estadoTramite(m.getEstadoMovimiento())
+                .usuarioEmisor(m.getUsuarioEmisor())
+                .nombreUsuarioEmisor(nombreEmisor)
+                .rolUsuarioEmisor(rolEmisor)
+                .usuarioReceptor(m.getUsuarioReceptor())
+                .nombreUsuarioReceptor(nombreReceptor)
+                .usuarioAutorizador(m.getUsuarioAutorizador())
+                .nombreUsuarioAutorizador(nombreAutorizador)
+                .idAmbienteOrigen(orig != null ? orig.getIdAmbiente() : null)
+                .nombreAmbienteOrigen(orig != null ? orig.getNombreAmbiente() : null)
+                .tipoUsoAmbienteOrigen(orig != null ? orig.getTipoUso() : null)
+                .idAmbienteDestino(dest != null ? dest.getIdAmbiente() : null)
+                .nombreAmbienteDestino(dest != null ? dest.getNombreAmbiente() : null)
+                .tipoUsoAmbienteDestino(dest != null ? dest.getTipoUso() : null)
+                .idUe(idUe)
+                .nombreColegio(nombreColegio)
+                .coordenadasGps(m.getCoordenadasGps())
+                .observaciones(m.getObservaciones())
+                .nroResolucionRespaldo(m.getNroResolucionRespaldo())
+                .codigoVerificacionUuid(m.getCodigoVerificacionUuid())
+                .fechaHoraMovimiento(m.getFechaHoraMovimiento())
+                .fechaAutorizacion(m.getFechaAutorizacion())
+                .tieneEvidenciaFotografica(tieneFoto)
+                .estaSellado(m.getEstaSellado())
+                .tieneDocumentoSellado(m.getDocumentoRespaldoSellado() != null && m.getDocumentoRespaldoSellado().length > 0)
+                .evidenciaFoto(m.getEvidenciaFoto() != null ? m.getEvidenciaFoto() : (act != null ? act.getEvidenciaFoto() : null))
+                .dictamenUbm(m.getDictamenUbm())
+                .estadoFisico(act != null ? act.getEstadoFisico() : null)
+                .esOperativo(act != null ? act.getEsOperativo() : null)
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<HistorialMovimientoDTO> listarTramitesBajas(Integer idUe) {
+        log.info("Listando trámites de daño y bajas para UE ID: {}", idUe);
+        List<HistorialMovimiento> movimientos;
+        if (idUe != null && idUe > 0) {
+            movimientos = historialMovimientoRepository.findBajasPorUnidadEducativa(idUe);
+        } else {
+            movimientos = historialMovimientoRepository.findBajasYReportesDano();
+        }
+
+        return movimientos.stream()
+                .map(m -> {
+                    boolean tieneFoto = (m.getEvidenciaFoto() != null && !m.getEvidenciaFoto().isBlank())
+                            || evidenciaDigitalRepository.existsByHistorialMovimiento_IdMovimiento(m.getIdMovimiento());
+                    return mapToDTO(m, tieneFoto);
+                })
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public HistorialMovimientoDTO reportarDanoActivo(ReporteDanoCreateDTO dto) {
+        log.info("Reportando daño de activo ID: {} por usuario ID: {}", dto.getIdActivo(), dto.getUsuarioReporto());
+
+        if (dto.getEvidenciaFoto() == null || dto.getEvidenciaFoto().isBlank()) {
+            throw new IllegalArgumentException("La evidencia fotográfica del daño o deterioro es obligatoria");
+        }
+
+        ActivoFijo activo = activoFijoRepository.findById(dto.getIdActivo())
+                .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + dto.getIdActivo()));
+
+        activo.setEstadoFisico(dto.getNuevoEstadoFisico());
+        activo.setEsOperativo(dto.getEsOperativo() != null ? dto.getEsOperativo() : false);
+        activo.setEvidenciaFoto(dto.getEvidenciaFoto());
+        activo.setFechaModificacion(LocalDateTime.now());
+        activo.setUsuarioModificacion(dto.getUsuarioReporto());
+
+        if (dto.getNuevoEstadoFisico() != null && dto.getNuevoEstadoFisico() == 4) {
+            activo.setEsOperativo(false);
+            activo.setEstadoLegal(3); // 3 = Congelado por trámite de baja
+        }
+        activoFijoRepository.save(activo);
+
+        Usuario informante = usuarioRepository.findById(dto.getUsuarioReporto()).orElse(null);
+        int rolInformante = informante != null ? informante.getRol() : 6;
+
+        String uuid = UUID.randomUUID().toString();
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setActivoFijo(activo);
+        mov.setTipoMovimiento(6); // 6 = Solicitud de Baja / Reporte de Daño
+        mov.setEstadoMovimiento(1); // 1 = EN_REVISION_DIRECTOR
+        mov.setUsuarioEmisor(dto.getUsuarioReporto());
+        mov.setAmbienteOrigen(activo.getAmbiente());
+        mov.setAmbienteDestino(activo.getAmbiente());
+        mov.setObservaciones(dto.getObservacion());
+        mov.setEvidenciaFoto(dto.getEvidenciaFoto());
+        mov.setCodigoVerificacionUuid(uuid);
+        mov.setFechaHoraMovimiento(LocalDateTime.now());
+
+        HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
+
+        // Notificación inteligente al Director (Exclusivo vs Compartido)
+        Ambiente amb = activo.getAmbiente();
+        String rolTexto = (rolInformante == 6) ? "Conserjería" : (rolInformante == 5 ? "Secretaría" : "Personal escolar");
+        String nombreBien = (activo.getCatalogoBien() != null) ? activo.getCatalogoBien().getNombreBien() : "Activo escolar";
+        String codPatrimonial = activo.getCodigoPatrimonial() != null ? activo.getCodigoPatrimonial() : "";
+        String nombreAmbiente = amb != null ? amb.getNombreAmbiente() : "Aula";
+
+        if (amb != null && amb.getTipoUso() != null && amb.getTipoUso() == 2) {
+            // CASO B — Ambiente de Uso Compartido (tipo_uso = 2)
+            // Notificar nominalmente a TODOS los directores de las UEs que cohabitan esa infraestructura
+            Integer idSie = amb.getSieInfraestructura() != null ? amb.getSieInfraestructura().getIdSieInfraestructura() : null;
+            if (idSie != null) {
+                List<UnidadEducativa> uesCompartidas = unidadEducativaRepository
+                        .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(idSie);
+                for (UnidadEducativa ueItem : uesCompartidas) {
+                    List<Usuario> directores = usuarioRepository
+                            .findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, ueItem.getIdUe());
+                    for (Usuario dir : directores) {
+                        try {
+                            notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                                    .usuarioDestino(dir.getIdUsuario())
+                                    .rolDestino(4)
+                                    .tipoNotificacion(1) // Alerta de daño
+                                    .tituloAlerta("Daño Reportado en Ambiente Compartido: " + nombreAmbiente)
+                                    .mensajeAlerta("[REPORTE DE DAÑO EN ESPACIO COMPARTIDO] " + rolTexto + " reportó deterioro en el activo " +
+                                            codPatrimonial + " (" + nombreBien + ") ubicado en " + nombreAmbiente +
+                                            " (Edificio " + (amb.getSieInfraestructura() != null ? amb.getSieInfraestructura().getNombreEdificio() : "") +
+                                            "). Requiere evaluación y visto bueno directivo.")
+                                    .build());
+                        } catch (Exception ex) {
+                            log.warn("Aviso al notificar director de predio compartido: {}", ex.getMessage());
+                        }
+                    }
+                }
+            }
+        } else {
+            // CASO A — Ambiente de Uso Exclusivo (tipo_uso = 1 o nulo)
+            Integer idUe = (amb != null && amb.getUnidadEducativa() != null)
+                    ? amb.getUnidadEducativa().getIdUe()
+                    : (informante != null && informante.getUnidadEducativa() != null ? informante.getUnidadEducativa().getIdUe() : null);
+
+            List<Usuario> directores = (idUe != null)
+                    ? usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, idUe)
+                    : List.of();
+
+            if (!directores.isEmpty()) {
+                for (Usuario dir : directores) {
+                    try {
+                        notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                                .usuarioDestino(dir.getIdUsuario())
+                                .rolDestino(4)
+                                .tipoNotificacion(1) // Alerta de daño
+                                .tituloAlerta("Nuevo Reporte de Daño en Aula: " + nombreAmbiente)
+                                .mensajeAlerta("[REPORTE DE DAÑO] " + rolTexto + " reportó deterioro en el activo " +
+                                        codPatrimonial + " (" + nombreBien + ") en " + nombreAmbiente + ". Requiere su visto bueno directivo.")
+                                .build());
+                    } catch (Exception ex) {
+                        log.warn("Aviso al notificar director de ambiente exclusivo: {}", ex.getMessage());
+                    }
+                }
+            } else if (activo.getUsuarioCustodio() != null) {
+                try {
+                    notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                            .usuarioDestino(activo.getUsuarioCustodio())
+                            .tipoNotificacion(1)
+                            .tituloAlerta("Nuevo Reporte de Daño en Aula: " + nombreAmbiente)
+                            .mensajeAlerta("[REPORTE DE DAÑO] " + rolTexto + " reportó deterioro en el activo " +
+                                    codPatrimonial + " (" + nombreBien + "). Requiere su visto bueno.")
+                            .build());
+                } catch (Exception ex) {
+                    log.warn("Aviso al notificar custodio: {}", ex.getMessage());
+                }
+            }
+        }
+
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(dto.getUsuarioReporto())
+                .accionRealizada("REPORTE_DANO_ACTIVO_" + activo.getIdActivo())
+                .codigoUuidRespaldo(uuid)
+                .build());
+
+        log.info("Reporte de daño registrado con éxito con UUID: {}", uuid);
+        return mapToDTO(guardado, true);
+    }
+
+    @Override
+    @Transactional
+    public HistorialMovimientoDTO procesarVistoBuenoDirector(Integer idMovimiento, VistoBuenoDirectorDTO dto) {
+        log.info("Procesando visto bueno directivo para movimiento ID: {}, acción: {}", idMovimiento, dto.getAccion());
+
+        HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
+                .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
+
+        ActivoFijo activo = mov.getActivoFijo();
+        mov.setUsuarioAutorizador(dto.getIdUsuarioDirector());
+        mov.setFechaAutorizacion(LocalDateTime.now());
+
+        String obsExistente = mov.getObservaciones() != null ? mov.getObservaciones() : "";
+        String obsDirectiva = (dto.getObservacionesDirectivas() != null && !dto.getObservacionesDirectivas().isBlank())
+                ? " | [VoBo Director]: " + dto.getObservacionesDirectivas().trim()
+                : "";
+        mov.setObservaciones(obsExistente + obsDirectiva);
+
+        String nombreBien = (activo != null && activo.getCatalogoBien() != null) ? activo.getCatalogoBien().getNombreBien() : "Activo escolar";
+        String codPatrimonial = (activo != null) ? activo.getCodigoPatrimonial() : "";
+
+        if ("REPARAR_EN_COLEGIO".equalsIgnoreCase(dto.getAccion())) {
+            mov.setEstadoMovimiento(5); // 5 = REPARACION_INTERNA / OBSERVADO
+            if (activo != null) {
+                activo.setEstadoLegal(1); // Restaura a activo para reparación interna
+                activo.setFechaModificacion(LocalDateTime.now());
+                activo.setUsuarioModificacion(dto.getIdUsuarioDirector());
+                activoFijoRepository.save(activo);
+            }
+
+            // Notifica al usuario que reportó el daño (Conserje o Secretaría)
+            if (mov.getUsuarioEmisor() != null) {
+                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                        .usuarioDestino(mov.getUsuarioEmisor())
+                        .tipoNotificacion(3)
+                        .tituloAlerta("Disposición Directiva: Reparación en Colegio")
+                        .mensajeAlerta("[DISPOSICIÓN DIRECTIVA] El Director determinó reparación interna en colegio para el activo " +
+                                codPatrimonial + ". Instrucción: " + (dto.getObservacionesDirectivas() != null ? dto.getObservacionesDirectivas() : "Coordinar arreglo interno."))
+                        .build());
+            }
+        } else if ("SOLICITAR_BAJA_UBM".equalsIgnoreCase(dto.getAccion())) {
+            mov.setEstadoMovimiento(3); // 3 = PENDIENTE_APROBACION_UBM
+            if (activo != null) {
+                activo.setEstadoLegal(3); // Congelado por trámite de baja
+                activo.setFechaModificacion(LocalDateTime.now());
+                activo.setUsuarioModificacion(dto.getIdUsuarioDirector());
+                activoFijoRepository.save(activo);
+            }
+
+            // Notificación directa a Administrador UBM (rol = 1) - SIN DME
+            String nombreColegio = "Unidad Educativa";
+            if (activo != null && activo.getAmbiente() != null && activo.getAmbiente().getUnidadEducativa() != null) {
+                nombreColegio = activo.getAmbiente().getUnidadEducativa().getNombreColegio();
+            }
+
+            notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                    .rolDestino(1) // Admin UBM
+                    .tipoNotificacion(1) // Alerta de baja
+                    .tituloAlerta("Solicitud de Baja Directa UBM")
+                    .mensajeAlerta("[SOLICITUD DE BAJA] El Director de la " + nombreColegio + " solicita dictamen de baja definitiva para el activo " +
+                            codPatrimonial + " (" + nombreBien + "). Justificativo: " + (dto.getObservacionesDirectivas() != null ? dto.getObservacionesDirectivas() : "Inoperable e irreparable."))
+                    .build());
+        } else {
+            throw new IllegalArgumentException("Acción directiva no reconocida: " + dto.getAccion());
+        }
+
+        HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(dto.getIdUsuarioDirector())
+                .accionRealizada("VOBO_DIRECTOR_BAJA_" + idMovimiento + "_" + dto.getAccion())
+                .codigoUuidRespaldo(mov.getCodigoVerificacionUuid())
+                .build());
+
+        return mapToDTO(guardado, guardado.getEvidenciaFoto() != null);
+    }
+
+    @Override
+    @Transactional
+    public HistorialMovimientoDTO resolverBajaUbm(Integer idMovimiento, ResolucionBajaUbmDTO dto) {
+        log.info("Resolviendo solicitud de baja ID: {} por UBM, aprobado: {}", idMovimiento, dto.isAprobado());
+
+        HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
+                .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
+
+        ActivoFijo activo = mov.getActivoFijo();
+        mov.setUsuarioAutorizador(dto.getIdUsuarioUbm());
+        mov.setFechaAutorizacion(LocalDateTime.now());
+        mov.setNroResolucionRespaldo(dto.getNroResolucion());
+        mov.setDictamenUbm(dto.getDictamenUbm());
+
+        String codPatrimonial = (activo != null) ? activo.getCodigoPatrimonial() : "";
+        Integer directorNotificar = (activo != null) ? activo.getUsuarioCustodio() : mov.getUsuarioEmisor();
+
+        if (dto.isAprobado()) {
+            mov.setEstadoMovimiento(4); // 4 = BAJA_APROBADA_UBM
+            if (activo != null) {
+                activo.setMarcaBaja(true);
+                activo.setEstadoLegal(3); // 3 = DADO DE BAJA (Rojo en inventario)
+                activo.setEstadoFisico(4); // 4 = Irreparable
+                activo.setEsOperativo(false);
+                activo.setFechaModificacion(LocalDateTime.now());
+                activo.setUsuarioModificacion(dto.getIdUsuarioUbm());
+                activoFijoRepository.save(activo);
+            }
+
+            // Notificación directa al Director solicitante
+            if (directorNotificar != null) {
+                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                        .usuarioDestino(directorNotificar)
+                        .tipoNotificacion(3)
+                        .tituloAlerta("Resolución UBM: Baja Definitiva Admitida")
+                        .mensajeAlerta("[RESOLUCIÓN UBM - BAJA ADMITIDA] Se aprobó la baja definitiva del activo " +
+                                codPatrimonial + " mediante Resolución " + dto.getNroResolucion() + ". Dictamen: " + dto.getDictamenUbm())
+                        .build());
+            }
+        } else {
+            mov.setEstadoMovimiento(5); // 5 = OBSERVADO_POR_UBM
+            if (activo != null) {
+                activo.setEstadoLegal(1); // Restaura estado legal activo
+                activo.setFechaModificacion(LocalDateTime.now());
+                activo.setUsuarioModificacion(dto.getIdUsuarioUbm());
+                activoFijoRepository.save(activo);
+            }
+
+            // Notificación directa al Director solicitante con observación
+            if (directorNotificar != null) {
+                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                        .usuarioDestino(directorNotificar)
+                        .tipoNotificacion(1)
+                        .tituloAlerta("Resolución UBM: Solicitud de Baja Observada")
+                        .mensajeAlerta("[RESOLUCIÓN UBM - SOLICITUD OBSERVADA] La UBM observó la solicitud de baja para el activo " +
+                                codPatrimonial + ". Motivo: " + dto.getDictamenUbm())
+                        .build());
+            }
+        }
+
+        HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(dto.getIdUsuarioUbm())
+                .accionRealizada((dto.isAprobado() ? "APROBACION" : "RECHAZO") + "_BAJA_UBM_" + idMovimiento)
+                .codigoUuidRespaldo(mov.getCodigoVerificacionUuid())
+                .build());
+
+        return mapToDTO(guardado, guardado.getEvidenciaFoto() != null);
+    }
+
+    @Override
+    @Transactional
+    public HistorialMovimientoDTO registrarInspeccionAula(InspeccionAulaRequestDTO dto) {
+        log.info("Registrando inspección física de aula ID: {} por usuario ID: {} en ({}, {})",
+                dto.getIdAmbiente(), dto.getIdUsuario(), dto.getLatitud(), dto.getLongitud());
+
+        Ambiente ambiente = ambienteRepository.findById(dto.getIdAmbiente())
+                .orElseThrow(() -> new IllegalArgumentException("Ambiente no encontrado con ID: " + dto.getIdAmbiente()));
+
+        SieInfraestructura infra = ambiente.getSieInfraestructura();
+        if (infra == null) {
+            throw new IllegalStateException("El ambiente no tiene un predio escolar asociado");
+        }
+
+        // 1. Validación de Geocerca Perimetral (Ray-Casting PostGIS)
+        ValidacionGpsRequestDTO gpsReq = ValidacionGpsRequestDTO.builder()
+                .idSieInfraestructura(infra.getIdSieInfraestructura())
+                .latitud(dto.getLatitud())
+                .longitud(dto.getLongitud())
+                .build();
+
+        ValidacionGpsResponseDTO gpsResp = sieInfraestructuraService.validarPerimetroGps(gpsReq);
+        if (!Boolean.TRUE.equals(gpsResp.getDentroDelPerimetro())) {
+            log.warn("Discrepancia Geofencing: Inspector fuera de predio escolar ({}, {}) para ambiente {}",
+                    dto.getLatitud(), dto.getLongitud(), ambiente.getNombreAmbiente());
+            throw new IllegalStateException("Discrepancia de Geocerca GPS: Las coordenadas reportadas (" +
+                    dto.getLatitud() + ", " + dto.getLongitud() + ") se encuentran fuera del perímetro del edificio escolar.");
+        }
+
+        // 2. Procesar activos verificados
+        int totalVerificados = 0;
+        int totalDeteriorados = 0;
+        ActivoFijo activoReferencia = null;
+
+        if (dto.getActivos() != null && !dto.getActivos().isEmpty()) {
+            for (ItemActivoInspeccionDTO item : dto.getActivos()) {
+                if (item.getIdActivo() == null) continue;
+                ActivoFijo act = activoFijoRepository.findById(item.getIdActivo()).orElse(null);
+                if (act != null) {
+                    if (activoReferencia == null) activoReferencia = act;
+                    totalVerificados++;
+
+                    boolean modificado = false;
+                    if (item.getEstadoFisico() != null) {
+                        act.setEstadoFisico(item.getEstadoFisico());
+                        modificado = true;
+                        if (item.getEstadoFisico() >= 2) {
+                            totalDeteriorados++;
+                        }
+                    }
+                    if (item.getEsOperativo() != null) {
+                        act.setEsOperativo(item.getEsOperativo());
+                        modificado = true;
+                    }
+                    if (modificado) {
+                        act.setFechaModificacion(LocalDateTime.now());
+                        act.setUsuarioModificacion(dto.getIdUsuario());
+                        activoFijoRepository.save(act);
+                    }
+                }
+            }
+        }
+
+        if (activoReferencia == null) {
+            List<ActivoFijo> activosAula = activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(dto.getIdAmbiente());
+            if (!activosAula.isEmpty()) {
+                activoReferencia = activosAula.get(0);
+                totalVerificados = activosAula.size();
+            } else {
+                activoReferencia = activoFijoRepository.findAll().stream().findFirst().orElse(null);
+            }
+        }
+
+        String uuid = UUID.randomUUID().toString();
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setActivoFijo(activoReferencia);
+        mov.setTipoMovimiento(4); // 4 = Inspección GPS in situ
+        mov.setEstadoMovimiento(4); // 4 = Ejecutada / Concluida
+        mov.setUsuarioEmisor(dto.getIdUsuario());
+        mov.setUsuarioAutorizador(dto.getIdUsuario());
+        mov.setFechaAutorizacion(LocalDateTime.now());
+        mov.setAmbienteOrigen(ambiente);
+        mov.setAmbienteDestino(ambiente);
+        mov.setCoordenadasGps(dto.getLatitud() + "," + dto.getLongitud());
+        String obsFinal = "Inspección física in situ en " + ambiente.getNombreAmbiente() +
+                ". Activos verificados: " + totalVerificados + (totalDeteriorados > 0 ? " (Con novedades: " + totalDeteriorados + ")" : "") +
+                ". " + (dto.getObservaciones() != null ? dto.getObservaciones() : "Verificación ordinaria");
+        mov.setObservaciones(obsFinal);
+        mov.setCodigoVerificacionUuid(uuid);
+        mov.setFechaHoraMovimiento(LocalDateTime.now());
+
+        HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
+
+        // Notificación nominal al Director si fue realizada por Secretaría (rol 5) o Conserje (rol 6) o si hay novedades
+        Usuario inspector = usuarioRepository.findById(dto.getIdUsuario()).orElse(null);
+        if (inspector != null && (inspector.getRol() == 5 || inspector.getRol() == 6 || totalDeteriorados > 0)) {
+            try {
+                UnidadEducativa ue = ambiente.getUnidadEducativa();
+                if (ue != null) {
+                    List<Usuario> directores = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, ue.getIdUe());
+                    for (Usuario dir : directores) {
+                        notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                                .usuarioDestino(dir.getIdUsuario())
+                                .rolDestino(4) // Director titular
+                                .tipoNotificacion(4)
+                                .tituloAlerta("Inspección Física In Situ - " + ambiente.getNombreAmbiente())
+                                .mensajeAlerta("El funcionario " + inspector.getNombres() + " " + inspector.getApellidos() +
+                                        " completó la inspección física en " + ambiente.getNombreAmbiente() +
+                                        " dentro del perímetro escolar con " + totalVerificados + " activos constatados.")
+                                .build());
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Aviso al notificar Director sobre inspección: {}", e.getMessage());
+            }
+        }
+
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(dto.getIdUsuario())
+                .accionRealizada("INSPECCION_AULA_GPS_" + dto.getIdAmbiente())
+                .codigoUuidRespaldo(uuid)
+                .build());
+
+        return mapToDTO(guardado, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<HistorialMovimientoDTO> listarInspecciones(Integer idUe) {
+        log.info("Listando inspecciones físicas georreferenciadas para UE ID: {}", idUe);
+        List<HistorialMovimiento> lista = historialMovimientoRepository.findByTipoMovimientoInOrderByFechaHoraMovimientoDesc(List.of(4, 8));
+        return lista.stream()
+                .filter(m -> {
+                    if (idUe == null || idUe <= 0) return true;
+                    Ambiente amb = m.getAmbienteDestino() != null ? m.getAmbienteDestino() : m.getAmbienteOrigen();
+                    if (amb != null && amb.getUnidadEducativa() != null) {
+                        return Objects.equals(amb.getUnidadEducativa().getIdUe(), idUe);
+                    }
+                    if (m.getActivoFijo() != null && m.getActivoFijo().getAmbiente() != null && m.getActivoFijo().getAmbiente().getUnidadEducativa() != null) {
+                        return Objects.equals(m.getActivoFijo().getAmbiente().getUnidadEducativa().getIdUe(), idUe);
+                    }
+                    return true;
+                })
+                .map(m -> mapToDTO(m, false))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public VerificacionUuidDTO verificarUuidCriptografico(String uuid) {
+        log.info("Verificando autenticidad criptográfica para UUID: {}", uuid);
+        if (uuid == null || uuid.trim().isEmpty()) {
+            return VerificacionUuidDTO.builder()
+                    .valido(false)
+                    .uuid(uuid)
+                    .tipoDocumento("DESCONOCIDO")
+                    .mensaje("El código UUID proporcionado es nulo o vacío.")
+                    .build();
+        }
+
+        String uuidLimpio = uuid.trim();
+
+        // 1. Buscar en Declaración Jurada
+        Optional<DeclaracionJurada> decOpt = declaracionJuradaRepository.findByCodigoVerificacionUuid(uuidLimpio);
+        if (decOpt.isPresent()) {
+            DeclaracionJurada dec = decOpt.get();
+            String nombreColegio = dec.getUnidadEducativa() != null ? dec.getUnidadEducativa().getNombreColegio() : "Unidad Educativa";
+            String codigoSie = dec.getSieInfraestructura() != null ? dec.getSieInfraestructura().getCodigoSieInfraestructura() :
+                    (dec.getUnidadEducativa() != null ? dec.getUnidadEducativa().getCodigoSieAcademico() : "80730000");
+
+            String nombreFirmante = "Director(a) de Unidad Educativa";
+            if (dec.getUsuarioDirector() != null) {
+                Usuario dir = usuarioRepository.findById(dec.getUsuarioDirector()).orElse(null);
+                if (dir != null) {
+                    nombreFirmante = dir.getNombres() + " " + dir.getApellidos();
+                }
+            }
+
+            String estado = Boolean.TRUE.equals(dec.getEstaSellado()) ? "Consolidada y Archivada (UBM)" : "Emitida Digitalmente (Pendiente Carga Física)";
+            String resumen = "Gestión " + (dec.getGestion() != null ? dec.getGestion() : 2026) + " - " +
+                    (dec.getTotalActivosValidados() != null ? dec.getTotalActivosValidados() : 0) + " activos validados (" +
+                    (dec.getTotalOperativos() != null ? dec.getTotalOperativos() : 0) + " operativos, " +
+                    (dec.getTotalNoOperativos() != null ? dec.getTotalNoOperativos() : 0) + " no operativos, " +
+                    (dec.getTotalBajas() != null ? dec.getTotalBajas() : 0) + " bajas).";
+
+            String hash = calcularSha256(uuidLimpio + "|" + codigoSie + "|" + dec.getFechaFirmaDigital());
+
+            return VerificacionUuidDTO.builder()
+                    .valido(true)
+                    .uuid(uuidLimpio)
+                    .tipoDocumento("DECLARACIÓN JURADA ANUAL DE INVENTARIO")
+                    .unidadEducativa(nombreColegio)
+                    .codigoSie(codigoSie)
+                    .responsableFirmante(nombreFirmante)
+                    .rolFirmante("Director Unidad Educativa")
+                    .fechaHoraEmision(dec.getFechaFirmaDigital() != null ? dec.getFechaFirmaDigital() : LocalDateTime.now())
+                    .estadoOficial(estado)
+                    .resumenContenido(resumen)
+                    .hashIntegridad(hash)
+                    .mensaje("Certificado digital válido registrado en el Padrón Oficial GAMLP")
+                    .build();
+        }
+
+        // 2. Buscar en Historial de Movimientos
+        Optional<HistorialMovimiento> movOpt = historialMovimientoRepository.findByCodigoVerificacionUuid(uuidLimpio);
+        if (movOpt.isPresent()) {
+            HistorialMovimiento mov = movOpt.get();
+
+            String tipoDoc;
+            int tipoMov = mov.getTipoMovimiento() != null ? mov.getTipoMovimiento() : 0;
+            switch (tipoMov) {
+                case 1 -> tipoDoc = "ACTA DE TRASPASO DE CUSTODIA INDIVIDUAL";
+                case 2 -> tipoDoc = "ACTA DE TRASLADO DE AMBIENTE / AULA";
+                case 3 -> tipoDoc = "ACTA OFICIAL DE RELEVO DE CUSTODIA DIRECTIVA";
+                case 4 -> tipoDoc = "INSPECCIÓN FÍSICA IN SITU GEORREFERENCIADA";
+                case 6 -> tipoDoc = "INFORME TÉCNICO DE BAJA PATRIMONIAL";
+                case 8 -> tipoDoc = "ACTA DE INSPECCIÓN FÍSICA DE AULA (GPS)";
+                default -> tipoDoc = "MOVIMIENTO PATRIMONIAL OFICIAL GAMLP";
+            }
+
+            Ambiente amb = mov.getAmbienteDestino() != null ? mov.getAmbienteDestino() : mov.getAmbienteOrigen();
+            if (amb == null && mov.getActivoFijo() != null) {
+                amb = mov.getActivoFijo().getAmbiente();
+            }
+
+            String colegio = "Dirección Municipal de Educación / UBM";
+            String sie = "80730000";
+            if (amb != null) {
+                if (amb.getUnidadEducativa() != null) {
+                    colegio = amb.getUnidadEducativa().getNombreColegio();
+                    sie = amb.getUnidadEducativa().getCodigoSieAcademico() != null ? amb.getUnidadEducativa().getCodigoSieAcademico() : sie;
+                }
+                if (amb.getSieInfraestructura() != null && sie.equals("80730000")) {
+                    sie = amb.getSieInfraestructura().getCodigoSieInfraestructura();
+                }
+            }
+
+            Integer idFirmante = mov.getUsuarioAutorizador() != null ? mov.getUsuarioAutorizador() : mov.getUsuarioEmisor();
+            String nombreFirmante = "Autoridad Municipal / Funcionario";
+            String rolFirmante = "Servidor Público GAMLP";
+            if (idFirmante != null) {
+                Usuario f = usuarioRepository.findById(idFirmante).orElse(null);
+                if (f != null) {
+                    nombreFirmante = f.getNombres() + " " + f.getApellidos();
+                    rolFirmante = switch (f.getRol()) {
+                        case 1 -> "Administrador UBM";
+                        case 2 -> "Técnico de Inventarios UBM";
+                        case 3 -> "Director Municipal de Educación (DME)";
+                        case 4 -> "Director de Unidad Educativa";
+                        case 5 -> "Secretaría de Colegio";
+                        case 6 -> "Personal de Apoyo / Conserje";
+                        default -> "Funcionario GAMLP";
+                    };
+                }
+            }
+
+            String estado;
+            int estMov = mov.getEstadoMovimiento() != null ? mov.getEstadoMovimiento() : 0;
+            switch (estMov) {
+                case 1 -> estado = "Pendiente de Autorización";
+                case 2 -> estado = "Aprobado por Director (En Trámite)";
+                case 3 -> estado = "En Proceso de Firma / Inspección";
+                case 4 -> estado = "Autorizado / Concluido Oficialmente";
+                case 5 -> estado = "Observado / Rechazado";
+                default -> estado = "Registrado en Sistema de Trazabilidad";
+            }
+
+            String activoStr = (mov.getActivoFijo() != null) ? "Activo: " + mov.getActivoFijo().getCodigoPatrimonial() : "Bienes varios";
+            String obs = mov.getObservaciones() != null ? mov.getObservaciones() : "Sin observaciones";
+            String resumen = activoStr + ". " + obs;
+
+            String hash = calcularSha256(uuidLimpio + "|" + sie + "|" + mov.getFechaHoraMovimiento());
+
+            return VerificacionUuidDTO.builder()
+                    .valido(true)
+                    .uuid(uuidLimpio)
+                    .tipoDocumento(tipoDoc)
+                    .unidadEducativa(colegio)
+                    .codigoSie(sie)
+                    .responsableFirmante(nombreFirmante)
+                    .rolFirmante(rolFirmante)
+                    .fechaHoraEmision(mov.getFechaHoraMovimiento() != null ? mov.getFechaHoraMovimiento() : LocalDateTime.now())
+                    .estadoOficial(estado)
+                    .resumenContenido(resumen)
+                    .hashIntegridad(hash)
+                    .mensaje("Documento oficial autenticado en el Sistema de Trazabilidad Geopat-Edu GAMLP")
+                    .build();
+        }
+
+        // 3. No encontrado
+        return VerificacionUuidDTO.builder()
+                .valido(false)
+                .uuid(uuidLimpio)
+                .tipoDocumento("DOCUMENTO NO LOCALIZADO")
+                .mensaje("El código UUID '" + uuidLimpio + "' no corresponde a ningún acta, informe o declaración jurada oficial registrada en la base de datos municipal.")
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UuidRecienteDTO> listarUuidsRecientes() {
+        log.info("Obteniendo lista de UUIDs recientes para pruebas rápidas del verificador");
+        List<UuidRecienteDTO> resultado = new ArrayList<>();
+
+        // 1. Declaraciones Juradas recientes
+        List<DeclaracionJurada> decs = declaracionJuradaRepository.findAllByOrderByFechaFirmaDigitalDesc();
+        for (DeclaracionJurada d : decs) {
+            if (d.getCodigoVerificacionUuid() != null && !d.getCodigoVerificacionUuid().trim().isEmpty()) {
+                String colegio = d.getUnidadEducativa() != null ? d.getUnidadEducativa().getNombreColegio() : "Unidad Educativa";
+                String sie = d.getSieInfraestructura() != null ? d.getSieInfraestructura().getCodigoSieInfraestructura() :
+                        (d.getUnidadEducativa() != null ? d.getUnidadEducativa().getCodigoSieAcademico() : "80730000");
+                String estado = Boolean.TRUE.equals(d.getEstaSellado()) ? "Consolidada y Archivada" : "Emitida Digitalmente";
+
+                resultado.add(UuidRecienteDTO.builder()
+                        .uuid(d.getCodigoVerificacionUuid())
+                        .tipoDocumento("DECLARACIÓN JURADA ANUAL (" + (d.getGestion() != null ? d.getGestion() : 2026) + ")")
+                        .unidadEducativa(colegio)
+                        .codigoSie(sie)
+                        .fechaHora(d.getFechaFirmaDigital())
+                        .estadoOficial(estado)
+                        .build());
+                if (resultado.size() >= 3) break;
+            }
+        }
+
+        // 2. Movimientos recientes con UUID
+        List<HistorialMovimiento> movs = historialMovimientoRepository.findByTipoMovimientoInOrderByFechaHoraMovimientoDesc(List.of(1, 2, 3, 4, 6, 8));
+        for (HistorialMovimiento m : movs) {
+            if (m.getCodigoVerificacionUuid() != null && !m.getCodigoVerificacionUuid().trim().isEmpty()) {
+                Ambiente amb = m.getAmbienteDestino() != null ? m.getAmbienteDestino() : m.getAmbienteOrigen();
+                if (amb == null && m.getActivoFijo() != null) {
+                    amb = m.getActivoFijo().getAmbiente();
+                }
+                String colegio = (amb != null && amb.getUnidadEducativa() != null) ? amb.getUnidadEducativa().getNombreColegio() : "La Paz - Central";
+                String sie = (amb != null && amb.getUnidadEducativa() != null && amb.getUnidadEducativa().getCodigoSieAcademico() != null)
+                        ? amb.getUnidadEducativa().getCodigoSieAcademico() : "80730000";
+
+                String tipo;
+                switch (m.getTipoMovimiento() != null ? m.getTipoMovimiento() : 0) {
+                    case 1 -> tipo = "ACTA TRASPASO CUSTODIA";
+                    case 2 -> tipo = "ACTA TRASLADO AMBIENTE";
+                    case 3 -> tipo = "ACTA RELEVO DIRECTIVO";
+                    case 4, 8 -> tipo = "INSPECCIÓN FÍSICA GPS";
+                    case 6 -> tipo = "INFORME TÉCNICO DE BAJA";
+                    default -> tipo = "ACTA MOVIMIENTO OFICIAL";
+                }
+
+                resultado.add(UuidRecienteDTO.builder()
+                        .uuid(m.getCodigoVerificacionUuid())
+                        .tipoDocumento(tipo)
+                        .unidadEducativa(colegio)
+                        .codigoSie(sie)
+                        .fechaHora(m.getFechaHoraMovimiento())
+                        .estadoOficial(m.getEstadoMovimiento() != null && m.getEstadoMovimiento() == 4 ? "Concluido / Autorizado" : "En Trámite")
+                        .build());
+                if (resultado.size() >= 6) break;
+            }
+        }
+
+        return resultado;
+    }
+
+    private String calcularSha256(String input) {
+        if (input == null) return "SHA256:0000000000000000";
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] hash = md.digest(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hexString = new StringBuilder();
+            for (byte b : hash) {
+                String hex = Integer.toHexString(0xff & b);
+                if (hex.length() == 1) hexString.append('0');
+                hexString.append(hex);
+            }
+            return "SHA256:" + hexString.toString();
+        } catch (Exception e) {
+            return "SHA256:" + Integer.toHexString(input.hashCode());
+        }
+    }
+}
+

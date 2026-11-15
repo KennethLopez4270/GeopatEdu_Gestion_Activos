@@ -1,0 +1,65 @@
+package bo.gob.lapaz.geopatedu.trazabilidad.service;
+
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.HistorialMovimientoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.InspeccionGpsCreateDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ReasignacionMasivaUbmDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ReporteDanoCreateDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionBajaUbmDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionMovimientoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.SolicitudBajaCreateDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.TrasladoAmbienteCreateDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.TraspasoCustodiaCreateDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.VistoBuenoDirectorDTO;
+
+import java.util.List;
+
+public interface MovimientoTrazabilidadService {
+
+    HistorialMovimientoDTO registrarInspeccionInSitu(InspeccionGpsCreateDTO dto);
+
+    HistorialMovimientoDTO solicitarTrasladoAmbiente(TrasladoAmbienteCreateDTO dto);
+
+    List<HistorialMovimientoDTO> iniciarTraspasoCustodia(TraspasoCustodiaCreateDTO dto);
+
+    int ejecutarReasignacionMasivaUbm(ReasignacionMasivaUbmDTO dto);
+
+    HistorialMovimientoDTO solicitarBajaActivo(SolicitudBajaCreateDTO dto);
+
+    HistorialMovimientoDTO procesarAutorizacionMovimiento(Integer idMovimiento, ResolucionMovimientoDTO dto);
+
+    byte[] obtenerDocumentoSelladoMovimiento(Integer idMovimiento);
+
+    List<HistorialMovimientoDTO> obtenerLineaTiempoActivo(Integer idActivo);
+
+    List<HistorialMovimientoDTO> listarMovimientosPorUnidadEducativa(Integer idUe);
+
+    List<RelevoCustodiaDTO> listarRelevosCustodia();
+
+    RelevoCustodiaDTO iniciarRelevoCustodia(IniciarRelevoDTO dto);
+
+    byte[] generarActaConformidadPdfRelevo(Integer idMovimiento);
+
+    RelevoCustodiaDTO subirActaFirmadaRelevo(Integer idMovimiento, byte[] bytesFirmados);
+
+    RelevoCustodiaDTO resolverRelevoUbm(Integer idMovimiento, ResolucionRelevoDTO dto);
+
+    List<HistorialMovimientoDTO> listarTramitesBajas(Integer idUe);
+
+    HistorialMovimientoDTO reportarDanoActivo(ReporteDanoCreateDTO dto);
+
+    HistorialMovimientoDTO procesarVistoBuenoDirector(Integer idMovimiento, VistoBuenoDirectorDTO dto);
+
+    HistorialMovimientoDTO resolverBajaUbm(Integer idMovimiento, ResolucionBajaUbmDTO dto);
+
+    HistorialMovimientoDTO registrarInspeccionAula(bo.gob.lapaz.geopatedu.trazabilidad.dto.InspeccionAulaRequestDTO dto);
+
+    List<HistorialMovimientoDTO> listarInspecciones(Integer idUe);
+
+    bo.gob.lapaz.geopatedu.trazabilidad.dto.VerificacionUuidDTO verificarUuidCriptografico(String uuid);
+
+    List<bo.gob.lapaz.geopatedu.trazabilidad.dto.UuidRecienteDTO> listarUuidsRecientes();
+}
+

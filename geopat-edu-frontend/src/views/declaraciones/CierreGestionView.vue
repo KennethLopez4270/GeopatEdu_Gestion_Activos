@@ -1,0 +1,1277 @@
+<template>
+  <div class="gp-page pt-4 pb-12 text-slate-800">
+    <!-- Encabezado Principal en Blanco Limpio -->
+    <div class="gp-header mb-6">
+      <div>
+        <div class="flex items-center gap-2 mb-2 flex-wrap">
+          <span class="gp-badge gp-badge-info">
+            <ScrollText class="w-3.5 h-3.5" />
+            Cierre Fiscal y Patrimonial GAMLP
+          </span>
+          <span class="gp-badge gp-badge-success">
+            Declaración Jurada Inmutable &bull; HU-13
+          </span>
+          <span class="gp-badge gp-badge-neutral">
+            OpenPDF Carta &bull; D.S. 0181
+          </span>
+        </div>
+        <h2 class="gp-header-title text-2xl font-black text-slate-900 tracking-tight">
+          Cierre de Gestión Anual y Declaración Jurada Patrimonial
+        </h2>
+        <p class="gp-header-desc text-slate-600 text-sm mt-1">
+          Procedimiento institucional en 3 etapas: consolidación del balance de bienes en aula, emisión del acta oficial en PDF Carta, remisión con firma/sello físico y aprobación definitiva de la UBM.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-2 mt-4 sm:mt-0 flex-wrap">
+        <!-- Botón Destacado para Director Escolar -->
+        <button
+          v-if="!esAdminUbm"
+          type="button"
+          @click="imprimirInventarioAnualDirecto"
+          :disabled="descargandoPdf || activosDeLaUe.length === 0"
+          class="gp-btn gp-btn-primary h-[46px] px-4 font-bold flex items-center gap-2 shadow-sm"
+          title="Descargar el inventario anual oficial en formato PDF"
+        >
+          <Loader2 v-if="descargandoPdf" class="w-4 h-4 animate-spin" />
+          <Printer v-else class="w-4 h-4" />
+          <span>Imprimir Inventario Anual de Cierre de Gestión (PDF)</span>
+        </button>
+
+        <button
+          type="button"
+          @click="recargarTodo"
+          :disabled="cargando"
+          class="gp-btn gp-btn-secondary h-[46px] px-4 font-bold"
+          title="Actualizar datos"
+        >
+          <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': cargando }" />
+          <span>Actualizar</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Stepper Visual Horizontal en 3 Etapas en Blanco Limpio -->
+    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm mb-6">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 relative">
+        <!-- Etapa 1 -->
+        <button
+          type="button"
+          @click="etapaActiva = 1"
+          class="p-4 rounded-xl border text-left transition-all flex items-start gap-3 w-full"
+          :class="obtenerClasePaso(1)"
+        >
+          <div
+            class="w-8 h-8 rounded-full flex items-center justify-center font-black text-sm shrink-0"
+            :class="obtenerClaseNumeroPaso(1)"
+          >
+            1
+          </div>
+          <div>
+            <h4 class="font-bold text-xs uppercase tracking-wider text-slate-900">Etapa 1: Balance y Generación</h4>
+            <p class="text-[11px] text-slate-500 mt-1">
+              Consolidación del inventario por régimen de uso, balance de condición y emisión del código UUID.
+            </p>
+          </div>
+        </button>
+
+        <!-- Etapa 2 -->
+        <button
+          type="button"
+          @click="etapaActiva = 2"
+          class="p-4 rounded-xl border text-left transition-all flex items-start gap-3 w-full"
+          :class="obtenerClasePaso(2)"
+        >
+          <div
+            class="w-8 h-8 rounded-full flex items-center justify-center font-black text-sm shrink-0"
+            :class="obtenerClaseNumeroPaso(2)"
+          >
+            2
+          </div>
+          <div>
+            <h4 class="font-bold text-xs uppercase tracking-wider text-slate-900">Etapa 2: Descarga y Remisión</h4>
+            <p class="text-[11px] text-slate-500 mt-1">
+              Descarga del PDF Carta con membrete GAMLP, recabo de firmas físicas y remisión del acta escaneada.
+            </p>
+          </div>
+        </button>
+
+        <!-- Etapa 3 -->
+        <button
+          type="button"
+          @click="etapaActiva = 3"
+          class="p-4 rounded-xl border text-left transition-all flex items-start gap-3 w-full"
+          :class="obtenerClasePaso(3)"
+        >
+          <div
+            class="w-8 h-8 rounded-full flex items-center justify-center font-black text-sm shrink-0"
+            :class="obtenerClaseNumeroPaso(3)"
+          >
+            3
+          </div>
+          <div>
+            <h4 class="font-bold text-xs uppercase tracking-wider text-slate-900">Etapa 3: Dictamen UBM</h4>
+            <p class="text-[11px] text-slate-500 mt-1">
+              Bandeja de fiscalización, evaluación y archivado definitivo por la Unidad de Bienes Municipales.
+            </p>
+          </div>
+        </button>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- ETAPA 1: BALANCE DE INVENTARIO Y GENERACIÓN DE DECLARACIÓN JURADA     -->
+    <!-- ===================================================================== -->
+    <div v-if="etapaActiva === 1" class="space-y-6">
+      <!-- Selector Obligatorio de Unidad Educativa y Director Custodio (Admin UBM / Director) -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm text-slate-800">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3 mb-4">
+          <div class="flex items-center gap-2">
+            <Building class="w-4 h-4 text-sky-600" />
+            <h3 class="font-bold text-slate-900 text-sm">Parámetros de Cierre y Custodia Responsable</h3>
+          </div>
+          <span v-if="esAdminUbm" class="gp-badge gp-badge-info text-[10px]">Supervisor UBM Municipal</span>
+          <span v-else class="gp-badge gp-badge-success text-[10px]">Unidad Educativa Asignada</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Selector de Unidad Educativa y Director Custodio -->
+          <div>
+            <label class="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1.5">
+              Seleccionar Unidad Educativa y Director Custodio *
+            </label>
+            <SearchableSelect
+              v-model="idUeSeleccionada"
+              :options="opcionesUesConDirector"
+              placeholder="Seleccione Unidad Educativa y Director Custodio..."
+              :disabled="!esAdminUbm && opcionesUesConDirector.length <= 1"
+              @update:modelValue="alCambiarUe"
+            />
+          </div>
+
+          <!-- Selector de Gestión Escolar -->
+          <div>
+            <label class="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1.5">
+              Gestión Fiscal
+            </label>
+            <SearchableSelect
+              v-model="gestionSeleccionada"
+              :options="opcionesGestiones"
+              placeholder="Seleccione Gestión..."
+              @update:modelValue="alCambiarGestion"
+            />
+          </div>
+        </div>
+
+        <!-- Ficha Resumen de Custodia del Director -->
+        <div v-if="directorActual" class="mt-3.5 p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-2">
+          <div>
+            <span class="text-slate-500 font-bold uppercase text-[10px] block">Director Custodio Responsable:</span>
+            <span class="font-bold text-slate-900 text-sm">
+              Prof. {{ directorActual.nombres }} {{ directorActual.apellidos }}
+            </span>
+            <span class="text-slate-600 text-xs ml-1 font-mono">
+              (CI: {{ directorActual.carnetIdentidad || 'S/N' }})
+            </span>
+          </div>
+          <div class="text-left sm:text-right">
+            <span class="text-slate-500 font-bold uppercase text-[10px] block">Unidad Educativa:</span>
+            <span class="font-bold text-sky-800">{{ ueActualNombre }}</span>
+            <span class="text-slate-500 block text-[11px]">SIE: {{ ueActualSie }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 Tarjetas de Balance en Vivo con Régimen de Uso -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Total Activos en Padrón -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Total Bienes en Padrón</p>
+              <h3 class="text-2xl font-black text-slate-900 mt-1">{{ balanceUe.total }}</h3>
+              <p class="text-xs text-slate-500 mt-1">Activos asignados al colegio</p>
+            </div>
+            <div class="w-12 h-12 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-600">
+              <Package class="w-6 h-6" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Uso Exclusivo vs Compartido -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Régimen de Uso</p>
+              <div class="flex items-baseline gap-2 mt-1">
+                <span class="text-2xl font-black text-sky-700">{{ balanceUe.exclusivos }}</span>
+                <span class="text-xs text-slate-500 font-medium">Exclusivos</span>
+              </div>
+              <p class="text-xs text-amber-600 mt-1 font-bold">
+                {{ balanceUe.compartidos }} de Uso Compartido
+              </p>
+            </div>
+            <div class="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600">
+              <Building class="w-6 h-6" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Operativos en Aula -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Bienes Operativos</p>
+              <h3 class="text-2xl font-black text-emerald-700 mt-1">{{ balanceUe.operativos }}</h3>
+              <p class="text-xs text-slate-500 mt-1">Disponibles en aulas</p>
+            </div>
+            <div class="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+              <CheckCircle2 class="w-6 h-6" />
+            </div>
+          </div>
+        </div>
+
+        <!-- En Mantenimiento / Bajas -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-slate-500">En Reparación / Malos</p>
+              <h3 class="text-2xl font-black text-rose-700 mt-1">{{ balanceUe.noOperativos }}</h3>
+              <p class="text-xs text-slate-500 mt-1">{{ balanceUe.bajas }} dados de baja</p>
+            </div>
+            <div class="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
+              <Wrench class="w-6 h-6" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabla Previa de Bienes a Consolidar con Columna Régimen de Uso -->
+      <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm text-slate-800">
+        <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div class="flex items-center gap-2">
+            <ClipboardCheck class="w-4 h-4 text-emerald-600" />
+            <h4 class="font-bold text-slate-900 text-sm">Padrón de Bienes que Conformarán la Declaración Jurada</h4>
+          </div>
+          <span class="gp-badge gp-badge-info text-[10px]">{{ activosDeLaUe.length }} bienes inventariados</span>
+        </div>
+
+        <div class="overflow-x-auto max-h-[380px] overflow-y-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="sticky top-0 bg-slate-100 text-slate-700 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold z-10">
+              <tr>
+                <th class="p-3">Código Patrimonial</th>
+                <th class="p-3">Descripción del Bien</th>
+                <th class="p-3">Ambiente / Ubicación</th>
+                <th class="p-3 text-center">Régimen de Uso</th>
+                <th class="p-3 text-center">Estado Físico</th>
+                <th class="p-3 text-center">Condición Operativa</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 text-slate-800">
+              <tr v-if="activosDeLaUe.length === 0">
+                <td colspan="6" class="text-center py-8 text-slate-500 text-xs">
+                  No se registran bienes activos para la Unidad Educativa seleccionada.
+                </td>
+              </tr>
+              <tr v-for="act in activosDeLaUe" :key="act.idActivo" class="hover:bg-slate-50/80 transition-colors">
+                <td class="p-3 font-mono font-bold text-sky-700 whitespace-nowrap">{{ act.codigoPatrimonial }}</td>
+                <td class="p-3 font-semibold text-slate-900">{{ act.nombreCatalogo || act.descripcionBien || 'Bien Escolar' }}</td>
+                <td class="p-3 text-slate-700">{{ act.nombreAmbiente || 'Aula General' }}</td>
+                <td class="p-3 text-center">
+                  <span
+                    class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border"
+                    :class="esActivoCompartido(act) ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-sky-50 border-sky-300 text-sky-800'"
+                  >
+                    {{ esActivoCompartido(act) ? 'USO COMPARTIDO' : 'USO EXCLUSIVO' }}
+                  </span>
+                </td>
+                <td class="p-3 text-center">
+                  <span
+                    class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border"
+                    :class="obtenerClaseEstadoFisico(act.estadoFisico)"
+                  >
+                    {{ obtenerDescEstadoFisico(act.estadoFisico) }}
+                  </span>
+                </td>
+                <td class="p-3 text-center">
+                  <span
+                    class="inline-flex items-center gap-1 text-[11px] font-semibold"
+                    :class="act.esOperativo !== false ? 'text-emerald-700' : 'text-rose-700'"
+                  >
+                    <CheckCircle2 v-if="act.esOperativo !== false" class="w-3.5 h-3.5" />
+                    <XCircle v-else class="w-3.5 h-3.5" />
+                    <span>{{ act.esOperativo !== false ? 'Operativo' : 'Inoperativo' }}</span>
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Glosa de Conformidad y Botón de Emisión -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4 text-slate-800">
+        <div>
+          <label class="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1">
+            Glosa Institucional o Declaración de Conformidad
+          </label>
+          <textarea
+            v-model="observacionCierre"
+            rows="2"
+            class="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 resize-none"
+            placeholder="En calidad de autoridad directiva o custodio, doy fe de la veracidad del balance patrimonial escolar auditado in situ..."
+          ></textarea>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-200">
+          <div class="text-[11px] text-slate-500 flex items-center gap-1.5">
+            <Lock class="w-4 h-4 text-amber-600 shrink-0" />
+            <span>Al generar el cierre anual, el padrón de bienes se congelará administrativamente para la gestión fiscal indicada.</span>
+          </div>
+
+          <button
+            type="button"
+            @click="ejecutarGeneracionCierre"
+            :disabled="generandoCierre || activosDeLaUe.length === 0"
+            class="gp-btn gp-btn-primary shrink-0 font-bold flex items-center gap-2"
+          >
+            <Loader2 v-if="generandoCierre" class="w-4 h-4 animate-spin" />
+            <ScrollText v-else class="w-4 h-4" />
+            <span>1. Generar Declaración Jurada Anual (Gestión {{ gestionSeleccionada }})</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- ETAPA 2: DESCARGA DE PDF CARTA Y REMISIÓN DE ACTA FIRMADA             -->
+    <!-- ===================================================================== -->
+    <div v-if="etapaActiva === 2" class="space-y-6">
+      <!-- Selector de Declaración Activa en Trámite -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm text-slate-800">
+        <label class="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1.5">
+          Seleccionar Declaración Jurada en Trámite
+        </label>
+        <SearchableSelect
+          v-model="idDeclaracionSeleccionada"
+          :options="opcionesDeclaracionesTramite"
+          placeholder="Seleccione declaración jurada emitida..."
+          @update:modelValue="alCambiarDeclaracionTramite"
+        />
+      </div>
+
+      <div v-if="!declaracionActual" class="p-12 text-center border border-dashed border-slate-200 rounded-2xl bg-slate-50 text-slate-500 text-xs">
+        <ScrollText class="w-10 h-10 text-slate-400 mx-auto mb-2" />
+        <p>No ha seleccionado ninguna Declaración Jurada o aún no se ha generado un cierre anual para esta Unidad Educativa.</p>
+        <button
+          type="button"
+          @click="etapaActiva = 1"
+          class="gp-btn gp-btn-secondary !text-xs mt-3 mx-auto font-bold"
+        >
+          <span>Ir a Etapa 1: Generar Cierre Anual</span>
+        </button>
+      </div>
+
+      <div v-else class="space-y-6">
+        <!-- Ficha de la Declaración Jurada -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm text-slate-800">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 pb-3">
+            <div>
+              <span class="gp-badge gp-badge-info text-[10px] mb-1">
+                Gestión Escolar {{ declaracionActual.gestion || 2026 }}
+              </span>
+              <h3 class="text-base font-bold text-slate-900">
+                Declaración Jurada Anual: {{ declaracionActual.nombreColegio || 'Unidad Educativa' }}
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Director Responsable: <strong class="text-slate-800">{{ declaracionActual.nombreDirector || authStore.usuario?.nombres }}</strong>
+              </p>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <span
+                class="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border"
+                :class="obtenerClaseBadgeEstado(declaracionActual.estadoDeclaracion)"
+              >
+                {{ obtenerTextoEstado(declaracionActual.estadoDeclaracion) }}
+              </span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 text-xs">
+            <div>
+              <span class="text-[10px] uppercase text-slate-500 font-bold block">Código UUID de Verificación:</span>
+              <span class="font-mono font-bold text-sky-700 break-all">{{ declaracionActual.codigoVerificacionUuid }}</span>
+            </div>
+            <div>
+              <span class="text-[10px] uppercase text-slate-500 font-bold block">Total Bienes Certificados:</span>
+              <span class="font-black text-slate-900 text-sm">{{ declaracionActual.totalActivosVigentes || declaracionActual.totalActivosValidados || 0 }} activos</span>
+            </div>
+            <div>
+              <span class="text-[10px] uppercase text-slate-500 font-bold block">Fecha de Emisión Digital:</span>
+              <span class="text-slate-700 font-medium">{{ formatearFecha(declaracionActual.fechaFirmaDigital || declaracionActual.fechaEmision) }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2 Pasos Paralelos: 2A (Descargar) y 2B (Subir Sellado) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Paso 2A: Descarga de Documento OpenPDF en Tamaño Carta -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between text-slate-800">
+            <div>
+              <div class="w-10 h-10 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700 mb-3">
+                <Download class="w-5 h-5" />
+              </div>
+              <h4 class="text-sm font-bold text-slate-900">Paso 2A: Descargar Declaración Jurada Oficial (PDF Carta)</h4>
+              <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+                El sistema genera el documento institucional oficial con membrete del GAMLP, código UUID criptográfico, balance de bienes desglosado por régimen de uso y recuadros formales de firma.
+              </p>
+              <div class="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-1">
+                <p>&bull; Formato estandarizado: <strong>PageSize.LETTER (Carta)</strong></p>
+                <p>&bull; Generador de documentos: <strong>OpenPDF nativo</strong></p>
+                <p>&bull; Validez legal: <strong>Sello de tiempo y hash criptográfico</strong></p>
+              </div>
+            </div>
+
+            <div class="pt-6">
+              <button
+                type="button"
+                @click="descargarPdfCarta"
+                :disabled="descargandoPdf"
+                class="gp-btn gp-btn-secondary !text-xs w-full justify-center font-bold flex items-center gap-1.5"
+              >
+                <Loader2 v-if="descargandoPdf" class="w-4 h-4 animate-spin" />
+                <Download v-else class="w-4 h-4 text-sky-700" />
+                <span>Descargar PDF Carta Preliminar</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Paso 2B: Subir Acta Firmada y Sellada Físicamente -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between text-slate-800">
+            <div>
+              <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 mb-3">
+                <UploadCloud class="w-5 h-5" />
+              </div>
+              <h4 class="text-sm font-bold text-slate-900">Paso 2B: Cargar Acta Firmada y Remitir a la UBM</h4>
+              <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+                Una vez impreso el documento en tamaño Carta y recabadas las firmas y sellos institucionales, escanee el archivo en formato PDF y cárguelo para remitir el expediente formal a la UBM.
+              </p>
+
+              <!-- Zona de Carga de Archivo -->
+              <div class="mt-4">
+                <label
+                  class="border-2 border-dashed border-slate-300 hover:border-sky-500 rounded-xl p-4 text-center cursor-pointer block transition-colors bg-white"
+                >
+                  <FileText class="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                  <span v-if="!archivoPdfSeleccionado" class="text-xs text-slate-700 font-semibold block">
+                    Haga clic para seleccionar el PDF escaneado con sellos
+                  </span>
+                  <span v-else class="text-xs font-mono font-bold text-emerald-700 block truncate">
+                    {{ archivoPdfSeleccionado.name }} ({{ (archivoPdfSeleccionado.size / 1024).toFixed(1) }} KB)
+                  </span>
+                  <span class="text-[10px] text-slate-400 block mt-1">Solo formato PDF (máximo 15 MB)</span>
+                  <input
+                    type="file"
+                    accept="application/pdf"
+                    class="hidden"
+                    @change="alSeleccionarArchivoPdf"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div class="pt-6">
+              <button
+                type="button"
+                @click="subirActaFirmada"
+                :disabled="subiendoPdf || !archivoPdfSeleccionado"
+                class="gp-btn gp-btn-primary !text-xs w-full justify-center font-bold flex items-center gap-1.5"
+              >
+                <Loader2 v-if="subiendoPdf" class="w-4 h-4 animate-spin" />
+                <Send v-else class="w-4 h-4" />
+                <span>Remitir a la UBM para Aprobación Final (Etapa 3)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- ETAPA 3: BANDEJA DE EVALUACIÓN Y APROBACIÓN DEFINITIVA UBM            -->
+    <!-- ===================================================================== -->
+    <div v-if="etapaActiva === 3" class="space-y-6">
+      <!-- Filtros de Bandeja UBM -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm text-slate-800">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              @click="filtroEstadoBandeja = null"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold transition-colors"
+              :class="filtroEstadoBandeja === null ? 'bg-sky-700 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+            >
+              Todas ({{ declaracionesHistoricas.length }})
+            </button>
+            <button
+              type="button"
+              @click="filtroEstadoBandeja = 3"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold transition-colors"
+              :class="filtroEstadoBandeja === 3 ? 'bg-amber-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+            >
+              Pendientes UBM ({{ contarPorEstado(3) }})
+            </button>
+            <button
+              type="button"
+              @click="filtroEstadoBandeja = 4"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold transition-colors"
+              :class="filtroEstadoBandeja === 4 ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+            >
+              Aprobadas y Archivadas ({{ contarPorEstado(4) }})
+            </button>
+            <button
+              type="button"
+              @click="filtroEstadoBandeja = 5"
+              class="px-3 py-1.5 rounded-xl text-xs font-bold transition-colors"
+              :class="filtroEstadoBandeja === 5 ? 'bg-rose-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+            >
+              Devueltas / Observadas ({{ contarPorEstado(5) }})
+            </button>
+          </div>
+
+          <span class="text-xs text-slate-500 font-mono">
+            Mostrando <strong>{{ declaracionesFiltradasBandeja.length }}</strong> expediente(s)
+          </span>
+        </div>
+      </div>
+
+      <!-- Tabla de Bandeja de Cierres Anuales -->
+      <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm text-slate-800">
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-100 text-slate-700 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
+              <tr>
+                <th class="p-3.5">Gestión</th>
+                <th class="p-3.5">Unidad Educativa / Edificio</th>
+                <th class="p-3.5">Director Declarante</th>
+                <th class="p-3.5">Fecha de Remisión</th>
+                <th class="p-3.5">Balance de Activos</th>
+                <th class="p-3.5 text-center">Estado del Trámite</th>
+                <th class="p-3.5 text-center">Acciones Normativas</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 text-slate-800">
+              <tr v-if="declaracionesFiltradasBandeja.length === 0">
+                <td colspan="7" class="text-center py-8 text-slate-500 text-xs">
+                  No se encontraron declaraciones juradas para el filtro seleccionado.
+                </td>
+              </tr>
+              <tr v-for="dec in declaracionesFiltradasBandeja" :key="dec.idDeclaracion" class="hover:bg-slate-50/80 transition-colors">
+                <!-- Gestión -->
+                <td class="p-3.5 font-bold text-slate-900 text-sm font-mono">
+                  {{ dec.gestion || 2026 }}
+                </td>
+
+                <!-- Unidad Educativa -->
+                <td class="p-3.5">
+                  <span class="font-bold text-slate-900 block">{{ dec.nombreColegio || 'Unidad Educativa' }}</span>
+                  <span class="text-[11px] text-slate-500 font-mono">{{ dec.codigoSieUe || 'SIE: 80730099' }}</span>
+                </td>
+
+                <!-- Director -->
+                <td class="p-3.5">
+                  <span class="font-semibold text-slate-800 block">{{ dec.nombreDirector || 'Víctor Hugo Morales' }}</span>
+                  <span class="text-[10px] text-slate-500 uppercase tracking-wider">Dirección Escolar</span>
+                </td>
+
+                <!-- Fecha -->
+                <td class="p-3.5 font-mono text-xs text-slate-600">
+                  {{ formatearFecha(dec.fechaFirmaDigital || dec.fechaEmision) }}
+                </td>
+
+                <!-- Balance de Activos -->
+                <td class="p-3.5">
+                  <div class="text-xs space-y-0.5">
+                    <span class="font-mono font-bold text-slate-900 block">
+                      {{ dec.totalActivosVigentes || dec.totalActivosValidados || 0 }} bienes en total
+                    </span>
+                    <span class="text-[10px] text-emerald-700 font-semibold block">
+                      {{ dec.totalOperativos || 0 }} operativos &bull; {{ dec.totalNoOperativos || 0 }} en reparación
+                    </span>
+                  </div>
+                </td>
+
+                <!-- Estado -->
+                <td class="p-3.5 text-center">
+                  <span
+                    class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border inline-block"
+                    :class="obtenerClaseBadgeEstado(dec.estadoDeclaracion)"
+                  >
+                    {{ obtenerTextoEstado(dec.estadoDeclaracion) }}
+                  </span>
+                  <span v-if="dec.dictamenUbm" class="text-[10px] text-slate-500 block mt-1 line-clamp-1 italic">
+                    {{ dec.dictamenUbm }}
+                  </span>
+                </td>
+
+                <!-- Acciones -->
+                <td class="p-3.5 text-center whitespace-nowrap">
+                  <div class="flex items-center justify-center gap-2">
+                    <!-- Ver PDF Sellado -->
+                    <button
+                      v-if="dec.tienePdfSellado || dec.estaSellado"
+                      type="button"
+                      @click="descargarDocumentoSellado(dec.idDeclaracion)"
+                      class="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors"
+                      title="Descargar documento PDF sellado y firmado"
+                    >
+                      <FileCheck class="w-4 h-4" />
+                    </button>
+
+                    <!-- Ver PDF Borrador Carta -->
+                    <button
+                      type="button"
+                      @click="descargarPdfBorrador(dec.idDeclaracion)"
+                      class="p-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition-colors"
+                      title="Descargar PDF Carta oficial con membrete GAMLP"
+                    >
+                      <Download class="w-4 h-4" />
+                    </button>
+
+                    <!-- Evaluar Cierre (Solo Admin UBM y en estado 3) -->
+                    <button
+                      v-if="esAdminUbm && dec.estadoDeclaracion === 3"
+                      type="button"
+                      @click="abrirModalEvaluacionUbm(dec)"
+                      class="gp-btn gp-btn-primary !py-1 !px-2.5 !text-xs font-bold flex items-center gap-1"
+                      title="Evaluar y aprobar cierre de gestión anual"
+                    >
+                      <Award class="w-3.5 h-3.5" />
+                      <span>Aprobar Cierre</span>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL DE DICTAMEN Y APROBACIÓN DEFINITIVA UBM                         -->
+    <!-- ===================================================================== -->
+    <div
+      v-if="modalEvaluacionVisible"
+      class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-slate-800 animate-in fade-in zoom-in-95 duration-150">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div class="flex items-center gap-2">
+            <Award class="w-5 h-5 text-amber-600" />
+            <h3 class="font-bold text-slate-900 text-sm">Dictamen y Aprobación de Cierre Anual</h3>
+          </div>
+          <button
+            type="button"
+            @click="modalEvaluacionVisible = false"
+            class="text-slate-400 hover:text-slate-700"
+          >
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <div v-if="declaracionAValidar" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+          <div class="flex justify-between">
+            <span class="text-slate-500 font-bold uppercase text-[10px]">Unidad Educativa:</span>
+            <strong class="text-slate-900">{{ declaracionAValidar.nombreColegio }}</strong>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500 font-bold uppercase text-[10px]">Gestión Escolar:</span>
+            <strong class="font-mono text-sky-700">{{ declaracionAValidar.gestion }}</strong>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500 font-bold uppercase text-[10px]">Bienes Consolidados:</span>
+            <strong class="text-emerald-700">{{ declaracionAValidar.totalActivosVigentes || declaracionAValidar.totalActivosValidados }} activos</strong>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500 font-bold uppercase text-[10px]">Director Declarante:</span>
+            <strong class="text-slate-800">{{ declaracionAValidar.nombreDirector }}</strong>
+          </div>
+        </div>
+
+        <!-- Opciones de Resolución -->
+        <div class="space-y-2">
+          <label class="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+            Sentido de la Resolución UBM
+          </label>
+          <div class="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              @click="decisionUbmAprobada = true"
+              class="p-3 rounded-xl border text-left transition-all flex items-center gap-2.5"
+              :class="decisionUbmAprobada ? 'bg-emerald-50 border-emerald-400 text-emerald-800 shadow-sm' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
+            >
+              <CheckCircle2 class="w-4 h-4 shrink-0 text-emerald-600" />
+              <div class="text-xs">
+                <p class="font-bold">Aprobar y Archivar</p>
+                <p class="text-[10px] text-slate-500">Cierre consolidado</p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              @click="decisionUbmAprobada = false"
+              class="p-3 rounded-xl border text-left transition-all flex items-center gap-2.5"
+              :class="!decisionUbmAprobada ? 'bg-rose-50 border-rose-400 text-rose-800 shadow-sm' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
+            >
+              <XCircle class="w-4 h-4 shrink-0 text-rose-600" />
+              <div class="text-xs">
+                <p class="font-bold">Devolver / Observar</p>
+                <p class="text-[10px] text-slate-500">Requiere subsanación</p>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Dictamen Técnico UBM -->
+        <div>
+          <label class="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1">
+            Fundamentación o Dictamen Técnico UBM
+          </label>
+          <textarea
+            v-model="dictamenUbmTexto"
+            rows="3"
+            class="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 resize-none"
+            placeholder="Fundamente el dictamen conforme al padrón municipal de bienes..."
+          ></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+          <button
+            type="button"
+            @click="modalEvaluacionVisible = false"
+            class="gp-btn gp-btn-secondary !text-xs font-bold"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            @click="ejecutarResolucionUbm"
+            :disabled="enviandoDictamenUbm || (!decisionUbmAprobada && !dictamenUbmTexto.trim())"
+            class="gp-btn !text-xs font-bold flex items-center gap-1.5"
+            :class="decisionUbmAprobada ? 'gp-btn-primary' : 'bg-rose-600 hover:bg-rose-700 text-white'"
+          >
+            <Loader2 v-if="enviandoDictamenUbm" class="w-4 h-4 animate-spin" />
+            <CheckCircle2 v-else class="w-4 h-4" />
+            <span>{{ decisionUbmAprobada ? 'Aprobar y Archivar Cierre' : 'Devolver con Observación' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import {
+  ScrollText,
+  Building,
+  Package,
+  CheckCircle2,
+  XCircle,
+  Wrench,
+  Trash2,
+  ClipboardCheck,
+  Lock,
+  Download,
+  UploadCloud,
+  FileText,
+  Send,
+  FileCheck,
+  Award,
+  RefreshCw,
+  X,
+  Loader2,
+  Printer
+} from 'lucide-vue-next'
+import SearchableSelect from '@/components/common/SearchableSelect.vue'
+import { useAuthStore } from '@/store/authStore'
+import infraestructuraService from '@/services/infraestructuraService'
+import inventarioService from '@/services/inventarioService'
+import declaracionService from '@/services/declaracionService'
+import { seguridadService } from '@/services/seguridadService'
+
+const authStore = useAuthStore()
+
+// Control de Etapa Activa
+const etapaActiva = ref(1)
+const cargando = ref(false)
+
+// Datos Maestros
+const ues = ref([])
+const usuarios = ref([])
+const declaracionesHistoricas = ref([])
+const activosDeLaUe = ref([])
+
+// Selecciones en Etapa 1
+const idUeSeleccionada = ref(1)
+const gestionSeleccionada = ref(2026)
+const observacionCierre = ref('Declaración Jurada y balance anual de bienes muebles de la gestión escolar correspondiente.')
+const generandoCierre = ref(false)
+
+// Selecciones en Etapa 2
+const idDeclaracionSeleccionada = ref(null)
+const archivoPdfSeleccionado = ref(null)
+const descargandoPdf = ref(false)
+const subiendoPdf = ref(false)
+
+// Bandeja y Modal en Etapa 3
+const filtroEstadoBandeja = ref(null)
+const modalEvaluacionVisible = ref(false)
+const declaracionAValidar = ref(null)
+const decisionUbmAprobada = ref(true)
+const dictamenUbmTexto = ref('Cierre anual validado y aprobado conforme al padrón municipal de bienes de la UBM.')
+const enviandoDictamenUbm = ref(false)
+
+// Roles
+const esAdminUbm = computed(() => authStore.usuario?.rol === 1)
+
+// Opciones de Gestiones
+const opcionesGestiones = [
+  { value: 2026, label: 'Gestión 2026 (En Curso)' },
+  { value: 2025, label: 'Gestión 2025 (Concluida)' },
+  { value: 2024, label: 'Gestión 2024 (Histórica)' }
+]
+
+// Identificación del Director Custodio actual según la UE seleccionada
+const directorActual = computed(() => {
+  if (!idUeSeleccionada.value) return null
+  const d = usuarios.value.find(u => u.rol === 4 && (u.idUe === idUeSeleccionada.value || u.unidadEducativa?.idUe === idUeSeleccionada.value))
+  if (d) return d
+  if (!esAdminUbm.value && authStore.usuario?.rol === 4) return authStore.usuario
+  return null
+})
+
+const ueActual = computed(() => {
+  return ues.value.find(u => u.idUe === idUeSeleccionada.value) || null
+})
+
+const ueActualNombre = computed(() => ueActual.value?.nombreColegio || 'Unidad Educativa')
+const ueActualSie = computed(() => ueActual.value?.codigoSieAcademico || ueActual.value?.codigoSie || 'S/N')
+
+// Opciones de UEs para SearchableSelect con Director Custodio
+const opcionesUesConDirector = computed(() => {
+  return ues.value.map(u => {
+    const dir = usuarios.value.find(usr => usr.rol === 4 && (usr.idUe === u.idUe || usr.unidadEducativa?.idUe === u.idUe))
+    const directorTexto = dir ? `Prof. ${dir.nombres} ${dir.apellidos} (CI: ${dir.carnetIdentidad || 'S/N'})` : 'Director Escolar'
+    return {
+      value: u.idUe,
+      label: `${u.nombreColegio} — ${directorTexto}`,
+      sublabel: `Código SIE: ${u.codigoSieAcademico || u.codigoSie || 'N/A'} • Turno: ${u.turnoDesc || (u.turno === 1 ? 'Mañana' : 'Tarde')}`,
+      badge: u.turnoDesc || 'Escolar'
+    }
+  })
+})
+
+// Opciones de Declaraciones en Trámite (Etapa 2)
+const opcionesDeclaracionesTramite = computed(() => {
+  return declaracionesHistoricas.value.map(d => ({
+    value: d.idDeclaracion,
+    label: `Gestión ${d.gestion || 2026} - ${d.nombreColegio || 'UE'} (UUID: ${d.codigoVerificacionUuid ? d.codigoVerificacionUuid.substring(0, 8) + '...' : 'ID ' + d.idDeclaracion})`,
+    badge: obtenerTextoEstado(d.estadoDeclaracion)
+  }))
+})
+
+// Declaración actualmente seleccionada en Etapa 2
+const declaracionActual = computed(() => {
+  return declaracionesHistoricas.value.find(d => d.idDeclaracion === idDeclaracionSeleccionada.value) || null
+})
+
+// Helper: Determina si un activo es de uso compartido
+function esActivoCompartido(act) {
+  if (act.esCompartido === true) return true
+  if (act.tipoUso === 2 || act.tipoUsoAmbiente === 2) return true
+  if (act.ambiente && (act.ambiente.tipoUso === 2 || act.ambiente.idUe == null)) return true
+  return false
+}
+
+// Balance de la UE en tiempo real desglosando Régimen de Uso
+const balanceUe = computed(() => {
+  const lista = activosDeLaUe.value
+  const total = lista.length
+  const exclusivos = lista.filter(a => !esActivoCompartido(a)).length
+  const compartidos = lista.filter(a => esActivoCompartido(a)).length
+  const operativos = lista.filter(a => a.esOperativo !== false).length
+  const noOperativos = lista.filter(a => a.esOperativo === false || a.estadoFisico === 3).length
+  const bajas = lista.filter(a => a.marcaBaja || a.estadoFisico === 4).length
+  return { total, exclusivos, compartidos, operativos, noOperativos, bajas }
+})
+
+// Declaraciones filtradas en la Bandeja UBM (Etapa 3)
+const declaracionesFiltradasBandeja = computed(() => {
+  if (filtroEstadoBandeja.value === null) return declaracionesHistoricas.value
+  return declaracionesHistoricas.value.filter(d => d.estadoDeclaracion === filtroEstadoBandeja.value)
+})
+
+function contarPorEstado(estado) {
+  return declaracionesHistoricas.value.filter(d => d.estadoDeclaracion === estado).length
+}
+
+// ==========================================
+// ESTILOS DEL STEPPER EN BLANCO LIMPIO
+// ==========================================
+function obtenerClasePaso(paso) {
+  if (etapaActiva.value === paso) {
+    return 'bg-sky-50 border-sky-400 shadow-sm ring-1 ring-sky-400/30'
+  }
+  return 'bg-white border-slate-200 hover:bg-slate-50'
+}
+
+function obtenerClaseNumeroPaso(paso) {
+  if (etapaActiva.value === paso) {
+    return 'bg-sky-600 text-white shadow-sm'
+  }
+  return 'bg-slate-100 text-slate-700 border border-slate-200'
+}
+
+function obtenerClaseEstadoFisico(est) {
+  switch (est) {
+    case 1:
+    case 701:
+      return 'bg-emerald-50 border-emerald-300 text-emerald-800 font-bold'
+    case 2:
+    case 702:
+      return 'bg-amber-50 border-amber-300 text-amber-800 font-bold'
+    case 3:
+    case 703:
+      return 'bg-rose-50 border-rose-300 text-rose-800 font-bold'
+    case 4:
+    case 704:
+      return 'bg-rose-100 border-rose-400 text-rose-900 font-bold'
+    default:
+      return 'bg-slate-100 border-slate-200 text-slate-700'
+  }
+}
+
+function obtenerDescEstadoFisico(est) {
+  switch (est) {
+    case 1:
+    case 701:
+      return 'Bueno'
+    case 2:
+    case 702:
+      return 'Regular'
+    case 3:
+    case 703:
+      return 'Malo'
+    case 4:
+    case 704:
+      return 'Irreparable'
+    default:
+      return 'Bueno'
+  }
+}
+
+function obtenerClaseBadgeEstado(estado) {
+  switch (estado) {
+    case 1:
+      return 'bg-sky-50 border-sky-300 text-sky-800'
+    case 2:
+      return 'bg-indigo-50 border-indigo-300 text-indigo-800'
+    case 3:
+      return 'bg-amber-50 border-amber-300 text-amber-800'
+    case 4:
+      return 'bg-emerald-50 border-emerald-300 text-emerald-800'
+    case 5:
+      return 'bg-rose-50 border-rose-300 text-rose-800'
+    default:
+      return 'bg-slate-100 border-slate-200 text-slate-700'
+  }
+}
+
+function obtenerTextoEstado(estado) {
+  switch (estado) {
+    case 1:
+      return 'Generada (Pendiente Firma)'
+    case 2:
+      return 'Borrador Remitido'
+    case 3:
+      return 'Enviada (Pendiente UBM)'
+    case 4:
+      return 'Aprobada y Archivada'
+    case 5:
+      return 'Devuelta / Observada'
+    default:
+      return 'Generada'
+  }
+}
+
+function formatearFecha(f) {
+  if (!f) return 'Reciente'
+  const d = new Date(f)
+  return isNaN(d.getTime()) ? f : d.toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })
+}
+
+// ==========================================
+// CARGA DE DATOS DE API
+// ==========================================
+async function cargarDatosIniciales() {
+  cargando.value = true
+  try {
+    // 1. Usuarios para asociar director a cada colegio
+    const respUsuarios = await seguridadService.listarUsuarios()
+    usuarios.value = Array.isArray(respUsuarios) ? respUsuarios : []
+
+    // 2. Unidades Educativas
+    const respUes = await infraestructuraService.listarTodasUnidades()
+    ues.value = Array.isArray(respUes) ? respUes : []
+
+    // Preseleccionar UE
+    if (ues.value.length > 0) {
+      if (!esAdminUbm.value && authStore.usuario?.idUe) {
+        idUeSeleccionada.value = authStore.usuario.idUe
+      } else {
+        idUeSeleccionada.value = ues.value[0].idUe
+      }
+    }
+
+    // 3. Activos de la UE seleccionada
+    if (idUeSeleccionada.value) {
+      await cargarActivosUe(idUeSeleccionada.value)
+    }
+
+    // 4. Declaraciones Históricas
+    await cargarDeclaraciones()
+
+    // Si hay declaraciones, preseleccionar la más reciente en Etapa 2
+    if (declaracionesHistoricas.value.length > 0) {
+      idDeclaracionSeleccionada.value = declaracionesHistoricas.value[0].idDeclaracion
+    }
+  } catch (err) {
+    console.error('Error cargando datos de cierre de gestión:', err)
+  } finally {
+    cargando.value = false
+  }
+}
+
+async function cargarActivosUe(idUe) {
+  try {
+    const resp = await inventarioService.listarActivosPorUnidadEducativa(idUe)
+    activosDeLaUe.value = Array.isArray(resp) ? resp : []
+  } catch (e) {
+    console.warn('Aviso al cargar activos de la UE:', e)
+    activosDeLaUe.value = []
+  }
+}
+
+async function cargarDeclaraciones() {
+  try {
+    const idUeFiltro = esAdminUbm.value ? null : idUeSeleccionada.value
+    const resp = await declaracionService.listarDeclaraciones(idUeFiltro)
+    declaracionesHistoricas.value = Array.isArray(resp) ? resp : []
+  } catch (e) {
+    console.warn('Aviso al cargar declaraciones:', e)
+    declaracionesHistoricas.value = []
+  }
+}
+
+async function alCambiarUe(idUe) {
+  if (!idUe) return
+  await cargarActivosUe(idUe)
+  await cargarDeclaraciones()
+}
+
+function alCambiarGestion() {
+  // reactivo en template
+}
+
+function alCambiarDeclaracionTramite() {
+  archivoPdfSeleccionado.value = null
+}
+
+// Impresión Directa para Director Escolar
+async function imprimirInventarioAnualDirecto() {
+  if (declaracionesHistoricas.value.length > 0) {
+    const dec = declaracionesHistoricas.value[0]
+    await descargarPdfBorrador(dec.idDeclaracion)
+    return
+  }
+
+  // Si aún no se generó el cierre, generar y descargar
+  await ejecutarGeneracionCierre()
+  if (declaracionActual.value) {
+    await descargarPdfCarta()
+  }
+}
+
+// ==========================================
+// ETAPA 1: GENERACIÓN DE DECLARACIÓN JURADA
+// ==========================================
+async function ejecutarGeneracionCierre() {
+  if (!idUeSeleccionada.value) {
+    alert('Seleccione una Unidad Educativa.')
+    return
+  }
+
+  generandoCierre.value = true
+  try {
+    const payload = {
+      idUe: idUeSeleccionada.value,
+      usuarioDirector: authStore.usuario?.idUsuario || 4,
+      gestion: gestionSeleccionada.value,
+      observacion: observacionCierre.value
+    }
+
+    const res = await declaracionService.generarCierreGestion(payload)
+
+    // Agregar a la lista de declaraciones y seleccionar
+    declaracionesHistoricas.value.unshift(res)
+    idDeclaracionSeleccionada.value = res.idDeclaracion
+
+    alert(`Declaración Jurada Anual de Cierre de Gestión ${gestionSeleccionada.value} generada exitosamente.\nCódigo UUID asignado: ${res.codigoVerificacionUuid}`)
+
+    // Pasar automáticamente a Etapa 2
+    etapaActiva.value = 2
+  } catch (err) {
+    console.error('Error al generar cierre anual:', err)
+    alert(err.response?.data?.mensaje || 'Error al generar la Declaración Jurada Anual.')
+  } finally {
+    generandoCierre.value = false
+  }
+}
+
+// ==========================================
+// ETAPA 2: DESCARGA Y REMISIÓN
+// ==========================================
+async function descargarPdfCarta() {
+  if (!declaracionActual.value?.idDeclaracion) return
+  descargandoPdf.value = true
+  try {
+    await declaracionService.descargarPdfCartaCierre(declaracionActual.value.idDeclaracion)
+  } catch (e) {
+    console.error('Error al descargar PDF Carta:', e)
+    alert('Error al descargar el PDF Carta oficial.')
+  } finally {
+    descargandoPdf.value = false
+  }
+}
+
+function alSeleccionarArchivoPdf(e) {
+  const file = e.target.files[0]
+  if (file) {
+    if (file.type !== 'application/pdf') {
+      alert('Solo se permiten documentos en formato PDF.')
+      return
+    }
+    archivoPdfSeleccionado.value = file
+  }
+}
+
+async function subirActaFirmada() {
+  if (!declaracionActual.value?.idDeclaracion || !archivoPdfSeleccionado.value) {
+    alert('Seleccione el archivo PDF con firmas y sellos.')
+    return
+  }
+
+  subiendoPdf.value = true
+  try {
+    const res = await declaracionService.subirPdfSelladoCierre(
+      declaracionActual.value.idDeclaracion,
+      archivoPdfSeleccionado.value,
+      authStore.usuario?.idUsuario || 4
+    )
+
+    // Actualizar registro en lista
+    const idx = declaracionesHistoricas.value.findIndex(d => d.idDeclaracion === res.idDeclaracion)
+    if (idx !== -1) {
+      declaracionesHistoricas.value[idx] = res
+    }
+
+    alert('Acta firmada y sellada remitida exitosamente a la Unidad de Bienes Municipales (UBM) para su validación final.')
+    archivoPdfSeleccionado.value = null
+
+    // Pasar a Etapa 3 si es UBM o quedarse en Etapa 2
+    if (esAdminUbm.value) {
+      etapaActiva.value = 3
+    }
+  } catch (err) {
+    console.error('Error al subir acta firmada:', err)
+    alert(err.response?.data?.mensaje || 'Error al remitir el documento firmado.')
+  } finally {
+    subiendoPdf.value = false
+  }
+}
+
+// ==========================================
+// ETAPA 3: EVALUACIÓN Y APROBACIÓN UBM
+// ==========================================
+function abrirModalEvaluacionUbm(dec) {
+  declaracionAValidar.value = dec
+  decisionUbmAprobada.value = true
+  dictamenUbmTexto.value = 'APROBADO Y ARCHIVADO. El inventario físico coincide plenamente con el padrón municipal de bienes de la UBM.'
+  modalEvaluacionVisible.value = true
+}
+
+async function ejecutarResolucionUbm() {
+  if (!declaracionAValidar.value) return
+
+  enviandoDictamenUbm.value = true
+  try {
+    const payload = {
+      idUsuarioUbm: authStore.usuario?.idUsuario || 1,
+      aprobado: decisionUbmAprobada.value,
+      dictamenUbm: dictamenUbmTexto.value
+    }
+
+    const res = await declaracionService.validarCierreUbm(
+      declaracionAValidar.value.idDeclaracion,
+      payload
+    )
+
+    // Actualizar registro local
+    const idx = declaracionesHistoricas.value.findIndex(d => d.idDeclaracion === res.idDeclaracion)
+    if (idx !== -1) {
+      declaracionesHistoricas.value[idx] = res
+    }
+
+    alert(decisionUbmAprobada.value
+      ? 'Cierre de Gestión Anual aprobado y archivado oficialmente. La Dirección Escolar ha sido notificada.'
+      : 'Cierre devuelto con observaciones a la Dirección Escolar.')
+
+    modalEvaluacionVisible.value = false
+  } catch (err) {
+    console.error('Error al emitir resolución UBM:', err)
+    alert(err.response?.data?.mensaje || 'Error al emitir resolución UBM.')
+  } finally {
+    enviandoDictamenUbm.value = false
+  }
+}
+
+async function descargarDocumentoSellado(idDeclaracion) {
+  try {
+    await declaracionService.descargarPdfSelladoCierre(idDeclaracion)
+  } catch (e) {
+    console.error('Error descargando documento sellado:', e)
+    alert('No se pudo descargar el documento sellado.')
+  }
+}
+
+async function descargarPdfBorrador(idDeclaracion) {
+  try {
+    await declaracionService.descargarPdfCartaCierre(idDeclaracion)
+  } catch (e) {
+    console.error('Error descargando PDF borrador:', e)
+    alert('No se pudo descargar el PDF borrador.')
+  }
+}
+
+function recargarTodo() {
+  cargarDatosIniciales()
+}
+
+onMounted(() => {
+  cargarDatosIniciales()
+})
+</script>

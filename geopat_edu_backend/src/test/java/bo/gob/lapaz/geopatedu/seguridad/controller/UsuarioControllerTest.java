@@ -1,0 +1,183 @@
+package bo.gob.lapaz.geopatedu.seguridad.controller;
+
+import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
+import bo.gob.lapaz.geopatedu.seguridad.service.UsuarioService;
+import tools.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(UsuarioController.class)
+class UsuarioControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @MockitoBean
+    private UsuarioService usuarioService;
+
+    @Test
+    void testLogin() throws Exception {
+        LoginRequestDTO req = LoginRequestDTO.builder()
+                .carnetIdentidad("1234567")
+                .password("password123")
+                .ipOrigen("192.168.1.1")
+                .build();
+
+        AuthResponseDTO resp = AuthResponseDTO.builder()
+                .idUsuario(1)
+                .carnetIdentidad("1234567")
+                .nombres("Juan")
+                .apellidos("Pérez")
+                .rol(4)
+                .idUe(10)
+                .nombreColegio("Colegio Test")
+                .token("test-token-uuid")
+                .build();
+
+        when(usuarioService.autenticar(any(LoginRequestDTO.class))).thenReturn(resp);
+
+        mockMvc.perform(post("/api/seguridad/usuarios/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idUsuario").value(1))
+                .andExpect(jsonPath("$.carnetIdentidad").value("1234567"))
+                .andExpect(jsonPath("$.token").value("test-token-uuid"));
+    }
+
+    @Test
+    void testRegistrar() throws Exception {
+        UsuarioCreateDTO req = UsuarioCreateDTO.builder()
+                .carnetIdentidad("7654321")
+                .nombres("Carlos")
+                .apellidos("Ramos")
+                .password("pass123")
+                .rol(4)
+                .idUe(10)
+                .usuarioCreacion(1)
+                .build();
+
+        UsuarioDTO resp = UsuarioDTO.builder()
+                .idUsuario(2)
+                .carnetIdentidad("7654321")
+                .nombres("Carlos")
+                .apellidos("Ramos")
+                .rol(4)
+                .idUe(10)
+                .nombreColegio("Colegio Test")
+                .marcaBaja(false)
+                .build();
+
+        when(usuarioService.registrarUsuario(any(UsuarioCreateDTO.class))).thenReturn(resp);
+
+        mockMvc.perform(post("/api/seguridad/usuarios")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.idUsuario").value(2))
+                .andExpect(jsonPath("$.carnetIdentidad").value("7654321"));
+    }
+
+    @Test
+    void testListarActivos() throws Exception {
+        UsuarioDTO user = UsuarioDTO.builder()
+                .idUsuario(1)
+                .carnetIdentidad("1234567")
+                .nombres("Juan")
+                .apellidos("Pérez")
+                .rol(1)
+                .marcaBaja(false)
+                .build();
+
+        when(usuarioService.listarUsuariosActivos()).thenReturn(List.of(user));
+
+        mockMvc.perform(get("/api/seguridad/usuarios"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idUsuario").value(1))
+                .andExpect(jsonPath("$[0].nombres").value("Juan"));
+    }
+
+    @Test
+    void testListarPorUnidadEducativa() throws Exception {
+        UsuarioDTO user = UsuarioDTO.builder()
+                .idUsuario(1)
+                .idUe(10)
+                .carnetIdentidad("1234567")
+                .nombres("Juan")
+                .apellidos("Pérez")
+                .build();
+
+        when(usuarioService.listarPorUnidadEducativa(10)).thenReturn(List.of(user));
+
+        mockMvc.perform(get("/api/seguridad/usuarios/unidad-educativa/10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idUsuario").value(1))
+                .andExpect(jsonPath("$[0].idUe").value(10));
+    }
+
+    @Test
+    void testDarBajaLogica() throws Exception {
+        mockMvc.perform(patch("/api/seguridad/usuarios/1/baja")
+                        .param("usuarioModificacion", "99"))
+                .andExpect(status().isOk());
+
+        verify(usuarioService).darBajaLogica(eq(1), eq(99));
+    }
+
+    @Test
+    void testValidarToken() throws Exception {
+        TokenValidacionDTO resp = TokenValidacionDTO.builder()
+                .valido(true)
+                .carnetIdentidad("1234567")
+                .idUsuario(1)
+                .rol(1)
+                .nombres("Juan")
+                .apellidos("Pérez")
+                .mensaje("Token válido y activo")
+                .build();
+
+        when(usuarioService.validarToken(eq("jwt.token.test"))).thenReturn(resp);
+
+        mockMvc.perform(get("/api/seguridad/usuarios/validar-token")
+                        .param("token", "jwt.token.test"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valido").value(true))
+                .andExpect(jsonPath("$.carnetIdentidad").value("1234567"))
+                .andExpect(jsonPath("$.idUsuario").value(1));
+    }
+
+    @Test
+    void testGenerarHash() throws Exception {
+        when(usuarioService.generarHashPassword(eq("admin123"))).thenReturn("$2a$10$hashedAdmin");
+
+        mockMvc.perform(get("/api/seguridad/usuarios/generar-hash")
+                        .param("password", "admin123"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.password").value("admin123"))
+                .andExpect(jsonPath("$.hash").value("$2a$10$hashedAdmin"));
+    }
+}
+

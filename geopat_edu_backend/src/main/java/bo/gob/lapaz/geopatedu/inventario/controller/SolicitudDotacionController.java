@@ -1,0 +1,146 @@
+package bo.gob.lapaz.geopatedu.inventario.controller;
+
+import bo.gob.lapaz.geopatedu.inventario.dto.DotacionAprobarRegistrarDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudDotacionCreateDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudDotacionDTO;
+import bo.gob.lapaz.geopatedu.inventario.service.SolicitudDotacionService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+@Slf4j
+@RestController
+@RequestMapping("/api/inventario/dotaciones")
+@Tag(name = "Inventario - Solicitudes de Dotación", description = "Flujo de solicitudes y provisión de dotación de mobiliario escolar (HU-14)")
+@RequiredArgsConstructor
+public class SolicitudDotacionController {
+
+    private final SolicitudDotacionService solicitudDotacionService;
+
+    @PostMapping
+    @Operation(summary = "Crear solicitud de dotación de mobiliario", description = "Registra una nueva petición de dotación de mobiliario escolar emitida por el director (HU-14)")
+    public ResponseEntity<SolicitudDotacionDTO> crearSolicitudDotacion(@RequestBody SolicitudDotacionCreateDTO dto) {
+        log.info("REST: Solicitud para registrar petición de dotación para UE ID: {}", dto.getIdUe());
+        SolicitudDotacionDTO creada = solicitudDotacionService.crearSolicitudDotacion(dto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(creada);
+    }
+
+    @PatchMapping("/{idSolicitudDotacion}/derivar-ubm")
+    @Operation(summary = "Derivar solicitud a UBM", description = "La Dirección de Educación evalúa la pertinencia y deriva la solicitud a la Unidad de Bienes Municipales")
+    public ResponseEntity<SolicitudDotacionDTO> derivarAUbm(
+            @Parameter(description = "ID de la solicitud de dotación", example = "1")
+            @PathVariable Integer idSolicitudDotacion,
+            @Parameter(description = "ID del funcionario de la Dirección de Educación que deriva el trámite", example = "3")
+            @RequestParam Integer usuarioDirEducacion) {
+        log.info("REST: Solicitud para derivar dotación ID: {} a UBM", idSolicitudDotacion);
+        SolicitudDotacionDTO derivada = solicitudDotacionService.derivarAUbm(idSolicitudDotacion, usuarioDirEducacion);
+        return ResponseEntity.ok(derivada);
+    }
+
+    @PatchMapping("/{idSolicitudDotacion}/dictaminar")
+    @Operation(summary = "Dictaminar solicitud por UBM", description = "UBM aprueba o rechaza la solicitud de dotación y notifica automáticamente al director solicitante")
+    public ResponseEntity<SolicitudDotacionDTO> dictaminarPorUbm(
+            @Parameter(description = "ID de la solicitud de dotación", example = "1")
+            @PathVariable Integer idSolicitudDotacion,
+            @Parameter(description = "ID del funcionario UBM", example = "5")
+            @RequestParam Integer usuarioUbm,
+            @Parameter(description = "Indica si se aprueba (true) o rechaza (false)", example = "true")
+            @RequestParam boolean aprobado) {
+        log.info("REST: Solicitud para dictaminar dotación ID: {} (aprobado: {})", idSolicitudDotacion, aprobado);
+        SolicitudDotacionDTO dictaminada = solicitudDotacionService.dictaminarPorUbm(idSolicitudDotacion, usuarioUbm, aprobado);
+        return ResponseEntity.ok(dictaminada);
+    }
+
+    @PatchMapping("/{idSolicitudDotacion}/rechazar")
+    @Operation(summary = "Rechazar solicitud de dotación con motivo obligatorio", description = "Permite a la UBM rechazar la solicitud registrando formalmente el justificativo técnico en PostgreSQL")
+    public ResponseEntity<SolicitudDotacionDTO> rechazarSolicitudDotacion(
+            @PathVariable Integer idSolicitudDotacion,
+            @RequestBody DotacionRechazoDTO dto) {
+        log.info("REST: Solicitud para rechazar dotación ID: {}", idSolicitudDotacion);
+        SolicitudDotacionDTO rechazada = solicitudDotacionService.rechazarSolicitudDotacion(idSolicitudDotacion, dto);
+        return ResponseEntity.ok(rechazada);
+    }
+
+    @PostMapping("/{idSolicitudDotacion}/aprobar-y-registrar")
+    @Operation(summary = "Aprobar dotación y registrar activos", description = "UBM aprueba la dotación, genera los códigos de 15 dígitos en activos_fijos y emite el Acta de Asignación")
+    public ResponseEntity<SolicitudDotacionDTO> aprobarYRegistrarDotacion(
+            @PathVariable Integer idSolicitudDotacion,
+            @RequestBody DotacionAprobarRegistrarDTO dto) {
+        log.info("REST: Solicitud para aprobar dotación ID: {} y registrar activos dotados", idSolicitudDotacion);
+        SolicitudDotacionDTO aprobada = solicitudDotacionService.aprobarYRegistrarDotacion(idSolicitudDotacion, dto);
+        return ResponseEntity.ok(aprobada);
+    }
+
+    @PatchMapping("/{idSolicitudDotacion}/confirmar-recepcion-director")
+    @Operation(summary = "Confirmar recepción física y subir acta firmada", description = "El Director escolar sube la copia firmada del acta y confirma los bienes recibidos en su colegio")
+    public ResponseEntity<SolicitudDotacionDTO> confirmarRecepcionDirector(
+            @PathVariable Integer idSolicitudDotacion,
+            @RequestBody DotacionConfirmarRecepcionDTO dto) {
+        log.info("REST: Director confirmando recepción de dotación ID: {}", idSolicitudDotacion);
+        SolicitudDotacionDTO confirmada = solicitudDotacionService.confirmarRecepcionDirector(idSolicitudDotacion, dto);
+        return ResponseEntity.ok(confirmada);
+    }
+
+    @GetMapping("/{idSolicitudDotacion}/acta-pdf")
+    @Operation(summary = "Descargar Acta de Asignación de Dotación en PDF", description = "Genera el documento oficial en formato Carta con los códigos de 15 dígitos y bloques de firma")
+    public ResponseEntity<byte[]> descargarActaDotacionPdf(@PathVariable Integer idSolicitudDotacion) {
+        log.info("REST: Descargando PDF del Acta de Dotación ID: {}", idSolicitudDotacion);
+        byte[] pdfBytes = solicitudDotacionService.generarPdfActaDotacion(idSolicitudDotacion);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"acta_dotacion_" + idSolicitudDotacion + ".pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdfBytes);
+    }
+
+    @GetMapping
+    @Operation(summary = "Listar todas las solicitudes de dotación", description = "Retorna el historial completo de solicitudes de dotación escolar para DME y UBM")
+    public ResponseEntity<List<SolicitudDotacionDTO>> listarTodas() {
+        log.info("REST: Solicitud para listar todas las dotaciones");
+        return ResponseEntity.ok(solicitudDotacionService.listarTodas());
+    }
+
+    @PostMapping("/oficio")
+    @Operation(summary = "Crear dotación de oficio por DME", description = "Permite a la Dirección Municipal de Educación asignar mobiliario directamente sin pedido previo del Director, derivándolo de inmediato a UBM")
+    public ResponseEntity<SolicitudDotacionDTO> crearDotacionOficio(@RequestBody SolicitudDotacionCreateDTO dto) {
+        log.info("REST: Solicitud de dotación de oficio por DME para UE ID: {}", dto.getIdUe());
+        SolicitudDotacionDTO creada = solicitudDotacionService.crearDotacionOficio(dto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(creada);
+    }
+
+    @GetMapping("/unidad-educativa/{idUe}")
+    @Operation(summary = "Listar solicitudes de dotación por unidad educativa", description = "Retorna las solicitudes de dotación efectuadas por un colegio específico")
+    public ResponseEntity<List<SolicitudDotacionDTO>> listarPorUnidadEducativa(
+            @Parameter(description = "ID de la Unidad Educativa", example = "1")
+            @PathVariable Integer idUe) {
+        log.info("REST: Solicitud para listar dotaciones de UE ID: {}", idUe);
+        return ResponseEntity.ok(solicitudDotacionService.listarPorUnidadEducativa(idUe));
+    }
+
+    @GetMapping("/estado/{estadoFlujo}")
+    @Operation(summary = "Listar solicitudes de dotación por estado de flujo", description = "Retorna solicitudes filtradas por su estado (1: Solicitado, 2: Derivado UBM, 3: Aprobado, 4: Rechazado)")
+    public ResponseEntity<List<SolicitudDotacionDTO>> listarPorEstado(
+            @Parameter(description = "Código del estado del flujo", example = "1")
+            @PathVariable Integer estadoFlujo) {
+        log.info("REST: Solicitud para listar dotaciones por estado de flujo: {}", estadoFlujo);
+        return ResponseEntity.ok(solicitudDotacionService.listarPorEstado(estadoFlujo));
+    }
+}
+
