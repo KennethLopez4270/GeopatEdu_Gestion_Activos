@@ -312,12 +312,21 @@ const actionCards = computed(() => {
           badgeClass: 'gp-badge-info'
         },
         {
-          title: 'Traslados y Relevo de Custodia',
-          description: 'Ejecutar traslados inmediatos entre aulas o tramitar el acta de relevo directivo con PDF sellado.',
+          title: 'Traslados entre Aulas',
+          description: 'Autorizar y supervisar el traslado inmediato de mobiliario y activos entre ambientes del colegio.',
           route: '/movimiento-interno',
           icon: ArrowLeftRight,
           iconBgClass: 'bg-indigo-100 text-indigo-700',
           badgeText: 'Custodia Activa',
+          badgeClass: 'gp-badge-info'
+        },
+        {
+          title: 'Relevo de Custodia',
+          description: 'Generar y homologar actas de traspaso de inventario general ante cambio de directores.',
+          route: '/relevo-custodia',
+          icon: UserCheck,
+          iconBgClass: 'bg-sky-100 text-sky-700',
+          badgeText: 'Relevo Directivo',
           badgeClass: 'gp-badge-info'
         },
         {
@@ -415,4 +424,6 @@ const actionCards = computed(() => {
       return []
   }
 })
+
+defineExpose({ actionCards })
 </script>
