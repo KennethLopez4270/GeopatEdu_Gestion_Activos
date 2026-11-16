@@ -673,8 +673,9 @@
       v-if="mostrarEscanerModal"
       @cerrar="mostrarEscanerModal = false"
       @close="mostrarEscanerModal = false"
-      @detectado="alEscanearCodigo"
       @scan="alEscanearCodigo"
+      @detected="alEscanearCodigo"
+      @detectado="alEscanearCodigo"
     />
   </div>
 </template>
@@ -835,13 +836,18 @@ function alEscanearCodigo(codigoEscaneado) {
   mostrarEscanerModal.value = false
   if (!codigoEscaneado) return
 
-  const limpio = String(codigoEscaneado).trim().toUpperCase()
+  const rawStr = String(codigoEscaneado)
+  const soloDigitos = rawStr.replace(/\D/g, '')
+  const limpio = (soloDigitos.length === 15 ? soloDigitos : (soloDigitos || rawStr.replace(/[\r\n\t\s]/g, '').trim())).toUpperCase()
+
   const encontrado = activos.value.find(a =>
-    a.codigoPatrimonial === limpio ||
-    String(a.codigoPatrimonial).endsWith(limpio) ||
-    limpio.includes(String(a.codigoPatrimonial)) ||
-    (a.codigoSecundario && a.codigoSecundario.toUpperCase().includes(limpio)) ||
-    (a.codigoAnterior && a.codigoAnterior.toUpperCase().includes(limpio))
+    a && (
+      a.codigoPatrimonial === limpio ||
+      String(a.codigoPatrimonial).endsWith(limpio) ||
+      limpio.includes(String(a.codigoPatrimonial)) ||
+      (a.codigoSecundario && a.codigoSecundario.toUpperCase().includes(limpio)) ||
+      (a.codigoAnterior && a.codigoAnterior.toUpperCase().includes(limpio))
+    )
   )
 
   if (encontrado) {
@@ -850,7 +856,7 @@ function alEscanearCodigo(codigoEscaneado) {
     }
     idActivoSeleccionado.value = encontrado.idActivo
   } else {
-    notifyAdvertencia(`Código patrimonial "${codigoEscaneado}" no registrado en esta Unidad Educativa.`, 'Activo No Encontrado')
+    notifyAdvertencia(`Código patrimonial "${limpio}" no registrado en esta Unidad Educativa.`, 'Activo No Encontrado')
   }
 }
 

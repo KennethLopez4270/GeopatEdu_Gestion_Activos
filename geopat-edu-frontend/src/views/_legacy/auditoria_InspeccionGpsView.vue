@@ -569,8 +569,9 @@
       v-if="mostrarEscanerModal"
       @cerrar="mostrarEscanerModal = false"
       @close="mostrarEscanerModal = false"
-      @detectado="alEscanearCodigoEnAula"
       @scan="alEscanearCodigoEnAula"
+      @detected="alEscanearCodigoEnAula"
+      @detectado="alEscanearCodigoEnAula"
     />
   </div>
 </template>
@@ -942,7 +943,9 @@ async function alEscanearCodigoEnAula(codigoEscaneado) {
   mostrarEscanerModal.value = false
   if (!codigoEscaneado) return
 
-  const limpio = String(codigoEscaneado).trim().toUpperCase()
+  const rawStr = String(codigoEscaneado)
+  const soloDigitos = rawStr.replace(/\D/g, '')
+  const limpio = (soloDigitos.length === 15 ? soloDigitos : (soloDigitos || rawStr.replace(/[\r\n\t\s]/g, '').trim())).toUpperCase()
   let encontrado = checklistActivos.value.find(item =>
     item.codigoPatrimonial === limpio ||
     String(item.codigoPatrimonial).endsWith(limpio) ||

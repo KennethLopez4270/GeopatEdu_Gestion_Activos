@@ -180,7 +180,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import {
   Scan,
   X,
@@ -194,10 +194,29 @@ import {
 import Quagga from '@ericblade/quagga2'
 import { notifyAdvertencia, notifyError } from '@/utils/notify'
 
-// Emisión compatible para todas las vistas padre
-const emit = defineEmits(['scan', 'detected', 'detectado', 'close', 'cerrar'])
+const props = defineProps({
+  modelValue: {
+    type: Boolean,
+    default: true
+  }
+})
 
-const modalVisible = ref(true)
+// Emisión compatible para todas las vistas padre
+const emit = defineEmits([
+  'update:modelValue',
+  'scan',
+  'detected',
+  'detectado',
+  'confirm',
+  'close',
+  'cerrar'
+])
+
+const modalVisible = ref(props.modelValue)
+watch(() => props.modelValue, (val) => {
+  modalVisible.value = val
+})
+
 const scannerContainerRef = ref(null)
 const inputManualRef = ref(null)
 const estadoCamara = ref('cargando') // 'cargando' | 'activo' | 'error'
@@ -205,10 +224,12 @@ const mensajeErrorCamara = ref('')
 const codigoManual = ref('')
 const dispositivosCamara = ref([])
 const idDispositivoSeleccionado = ref(null)
-const yaEscaneado = ref(false)
 
+// Candado único atómico de lectura y estados de ejecución
+let lecturaBloqueada = false
+let escaneando = false
+let rafId = null
 let nativeBarcodeDetector = null
-let nativeScanInterval = null
 
 const codigoManualValido = computed(() => {
   return codigoManual.value.trim().length >= 1
@@ -262,36 +283,46 @@ async function inicializarNativeDetector() {
   }
 }
 
-// Bucle ultra rápido de detección nativa sobre el elemento <video>
+// Bucle nativo ultra rápido y ligero con requestAnimationFrame cancelable
+function scanFrame() {
+  if (!escaneando || lecturaBloqueada) return
+  const videoEl = scannerContainerRef.value?.querySelector('video')
+  if (videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0 && nativeBarcodeDetector) {
+    nativeBarcodeDetector.detect(videoEl)
+      .then(barcodes => {
+        if (!escaneando || lecturaBloqueada) return
+        if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+          onBarcodeScanned(barcodes[0].rawValue)
+          return
+        }
+        if (escaneando && !lecturaBloqueada) {
+          rafId = requestAnimationFrame(scanFrame)
+        }
+      })
+      .catch(() => {
+        if (escaneando && !lecturaBloqueada) {
+          rafId = requestAnimationFrame(scanFrame)
+        }
+      })
+  } else {
+    if (escaneando && !lecturaBloqueada) {
+      rafId = requestAnimationFrame(scanFrame)
+    }
+  }
+}
+
 function iniciarLoopNativo(videoEl) {
   if (!nativeBarcodeDetector || !videoEl) return
-
   detenerLoopNativo()
-  nativeScanInterval = setInterval(async () => {
-    if (yaEscaneado.value) {
-      detenerLoopNativo()
-      return
-    }
-    if (!videoEl || videoEl.readyState < 2 || videoEl.videoWidth === 0) return
-
-    try {
-      const barcodes = await nativeBarcodeDetector.detect(videoEl)
-      if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-        const code = String(barcodes[0].rawValue).trim()
-        if (code.length >= 4) {
-          onBarcodeScanned(code)
-        }
-      }
-    } catch (e) {
-      // Ignorar fallos de cuadros intermedios sin barras legibles
-    }
-  }, 80) // 80ms de escaneo ultra veloz
+  escaneando = true
+  rafId = requestAnimationFrame(scanFrame)
 }
 
 function detenerLoopNativo() {
-  if (nativeScanInterval) {
-    clearInterval(nativeScanInterval)
-    nativeScanInterval = null
+  escaneando = false
+  if (rafId) {
+    cancelAnimationFrame(rafId)
+    rafId = null
   }
 }
 
@@ -323,7 +354,7 @@ async function iniciarScanner() {
   estadoCamara.value = 'cargando'
   mensajeErrorCamara.value = ''
   codigoManual.value = ''
-  yaEscaneado.value = false
+  lecturaBloqueada = false
   detenerScanner()
 
   await nextTick()
@@ -351,6 +382,7 @@ async function iniciarScanner() {
       type: 'LiveStream',
       target: scannerContainerRef.value || '#quagga-reader',
       constraints: constraints,
+      size: 800,
       area: {
         top: '10%',
         right: '10%',
@@ -362,12 +394,12 @@ async function iniciarScanner() {
       patchSize: 'medium',
       halfSample: true
     },
+    locate: false,
     numOfWorkers: 0,
     frequency: 20, // 20 cuadros por segundo
     decoder: {
       readers: ['code_128_reader', 'code_39_reader', 'ean_reader']
-    },
-    locate: true
+    }
   }
 
   Quagga.init(quaggaConfig, (err) => {
@@ -384,9 +416,15 @@ async function iniciarScanner() {
       return
     }
 
+    if (lecturaBloqueada) {
+      try { Quagga.stop() } catch (e) {}
+      return
+    }
+
     try {
       Quagga.start()
       estadoCamara.value = 'activo'
+      escaneando = true
 
       // Registrar callback de detección de Quagga
       Quagga.onDetected(handleQuaggaDetected)
@@ -412,7 +450,7 @@ async function iniciarScanner() {
 }
 
 function handleQuaggaDetected(result) {
-  if (yaEscaneado.value) return
+  if (lecturaBloqueada || !escaneando) return
   if (!result || !result.codeResult || !result.codeResult.code) return
   const code = String(result.codeResult.code).trim()
   if (code.length < 4) return // Descartar ruidos ópticos espurios (< 4 caracteres)
@@ -435,40 +473,53 @@ async function cambiarCamara() {
 
 // Acción al detectar código con éxito: Beep, Autocompletado y Auto-cierre garantizado
 function onBarcodeScanned(codigoDetectado) {
-  if (yaEscaneado.value) return
-  yaEscaneado.value = true
+  if (lecturaBloqueada) return
+  lecturaBloqueada = true
+  escaneando = false
 
-  // 1. Detener INMEDIATAMENTE el intervalo de escaneo nativo
+  // 1. Detener INMEDIATAMENTE el bucle nativo
   detenerLoopNativo()
 
   // 2. Desactivar listeners de Quagga de inmediato
   try {
     Quagga.offDetected(handleQuaggaDetected)
   } catch (e) {}
+  try {
+    Quagga.offProcessed()
+  } catch (e) {}
 
   // 3. Emitir Beep de confirmación y vibración
   reproducirBeep()
   vibrar()
 
-  const limpio = String(codigoDetectado || '').trim()
-
-  // 4. Detener hardware de cámara de forma limpia
-  detenerScanner()
+  // 4. Limpieza y sanitización de código: extraer dígitos numéricos puros UBM
+  const rawStr = String(codigoDetectado || '')
+  const soloDigitos = rawStr.replace(/\D/g, '')
+  const codigoLimpio = soloDigitos.length === 15 ? soloDigitos : (soloDigitos || rawStr.replace(/[\r\n\t\s]/g, '').trim())
 
   // 5. Ocultar modal localmente
   modalVisible.value = false
 
-  // 6. Emitir resultado y cierre al padre
-  emit('scan', limpio)
-  emit('detectado', limpio)
+  // 6. Emitir eventos compatibles al componente padre
+  emit('update:modelValue', false)
+  emit('scan', codigoLimpio)
+  emit('detected', codigoLimpio)
+  emit('detectado', codigoLimpio)
+  emit('confirm', codigoLimpio)
   emit('close')
   emit('cerrar')
+
+  // 7. Detener sensores de forma asíncrona segura sin congelar el hilo principal
+  setTimeout(() => {
+    detenerScanner()
+  }, 0)
 }
 
 // Entrada manual instantánea al completar 15 dígitos
 function alEscribirManual() {
   const digits = codigoManual.value.replace(/\D/g, '')
   if (digits.length === 15) {
+    lecturaBloqueada = false
     onBarcodeScanned(digits)
   }
 }
@@ -476,7 +527,7 @@ function alEscribirManual() {
 function confirmarCodigoManual() {
   const code = codigoManual.value.trim()
   if (!code) return
-  yaEscaneado.value = false // Permitir confirmación manual incondicional
+  lecturaBloqueada = false
   onBarcodeScanned(code)
 }
 
@@ -495,6 +546,7 @@ async function procesarFotoArchivo(event) {
         const barcodes = await nativeBarcodeDetector.detect(bitmap)
         if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
           URL.revokeObjectURL(objectUrl)
+          lecturaBloqueada = false
           onBarcodeScanned(barcodes[0].rawValue)
           return
         }
@@ -513,10 +565,11 @@ async function procesarFotoArchivo(event) {
       decoder: {
         readers: ['code_128_reader', 'code_39_reader', 'ean_reader']
       },
-      locate: true
+      locate: false
     }, (result) => {
       URL.revokeObjectURL(objectUrl)
       if (result && result.codeResult && result.codeResult.code) {
+        lecturaBloqueada = false
         onBarcodeScanned(result.codeResult.code)
       } else {
         notifyAdvertencia('No se pudo decodificar el código de barras en la imagen. Por favor ingrese los 15 dígitos numéricos manualmente.')
@@ -529,10 +582,16 @@ async function procesarFotoArchivo(event) {
 }
 
 function detenerScanner() {
+  escaneando = false
   detenerLoopNativo()
 
   try {
     Quagga.offDetected(handleQuaggaDetected)
+  } catch (e) {
+    // ignorar
+  }
+  try {
+    Quagga.offProcessed()
   } catch (e) {
     // ignorar
   }
@@ -543,16 +602,16 @@ function detenerScanner() {
     // ignorar si no estaba iniciado
   }
 
-  // Detener pistas del MediaStream en el video si existen
+  // Detener pistas del MediaStream en el video y limpiar srcObject
   try {
     const videoEl = scannerContainerRef.value?.querySelector('video')
-    if (videoEl && videoEl.srcObject) {
-      const stream = videoEl.srcObject
-      if (stream && stream.getTracks) {
-        stream.getTracks().forEach(track => {
+    if (videoEl) {
+      if (videoEl.srcObject && videoEl.srcObject.getTracks) {
+        videoEl.srcObject.getTracks().forEach(track => {
           try { track.stop() } catch (err) {}
         })
       }
+      videoEl.srcObject = null
     }
   } catch (e) {
     // ignorar
@@ -561,10 +620,28 @@ function detenerScanner() {
 
 // Cierre garantizado e incondicional (nunca queda atrapado)
 function cerrar() {
+  if (lecturaBloqueada) return
+  lecturaBloqueada = true
+  escaneando = false
+
+  detenerLoopNativo()
+
+  try {
+    Quagga.offDetected(handleQuaggaDetected)
+  } catch (e) {}
+  try {
+    Quagga.offProcessed()
+  } catch (e) {}
+
   modalVisible.value = false
+
+  emit('update:modelValue', false)
   emit('close')
   emit('cerrar')
-  detenerScanner()
+
+  setTimeout(() => {
+    detenerScanner()
+  }, 0)
 }
 
 // Atajo global con tecla Escape

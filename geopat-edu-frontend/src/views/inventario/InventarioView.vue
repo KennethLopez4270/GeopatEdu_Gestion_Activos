@@ -1485,6 +1485,7 @@
       @cerrar="mostrarEscanerModal = false"
       @close="mostrarEscanerModal = false"
       @scan="manejarCodigoEscaneado"
+      @detected="manejarCodigoEscaneado"
       @detectado="manejarCodigoEscaneado"
     />
   </div>
@@ -1653,9 +1654,14 @@ async function ejecutarBusquedaInventario() {
 }
 
 async function manejarCodigoEscaneado(codigo) {
+  // 1. Cierre inmediato incondicional del modal para evitar overlays bloqueantes
   mostrarEscanerModal.value = false
+
   if (!codigo) return
-  const limpio = String(codigo).trim()
+  const rawStr = String(codigo)
+  const soloDigitos = rawStr.replace(/\D/g, '')
+  const limpio = soloDigitos.length === 15 ? soloDigitos : (soloDigitos || rawStr.replace(/[\r\n\t\s]/g, '').trim())
+
   filtroBusqueda.value = limpio
   await ejecutarBusquedaInventario()
 }
