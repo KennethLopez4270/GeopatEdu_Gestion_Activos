@@ -12,9 +12,9 @@
             {{ rolNombre }}
           </span>
         </div>
-        <h2 class="gp-header-title">Migración y Homologación de Inventarios Heredados</h2>
+        <h2 class="gp-header-title">Migración e Incorporación de Inventarios Heredados</h2>
         <p class="gp-header-desc">
-          Flujo oficial en tres etapas: captura y homologación en planilla staging por Secretaría, Visto Bueno legal y corrección por Dirección, y homologación definitiva con código puro de 15 dígitos por UBM.
+          Flujo oficial en tres etapas: captura e incorporación en planilla staging por Secretaría, Visto Bueno legal y corrección por Dirección, e incorporación definitiva con código puro de 15 dígitos por UBM.
         </p>
       </div>
 
@@ -76,7 +76,7 @@
         @click="etapaActiva = 3"
       >
         <Layers class="w-4 h-4" />
-        <span>Etapa 3: Homologación Oficial UBM</span>
+        <span>Etapa 3: Incorporación Oficial UBM</span>
         <span class="gp-tab-badge">{{ lotesPendientesUbm.length }}</span>
       </button>
     </div>
@@ -550,7 +550,7 @@
         <div class="p-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
           <div class="flex items-center gap-2">
             <Layers class="w-4 h-4 text-sky-600" />
-            <h3 class="font-bold text-slate-800 text-sm">Lotes con Visto Bueno de Dirección para Homologación UBM</h3>
+            <h3 class="font-bold text-slate-800 text-sm">Lotes con Visto Bueno de Dirección para Incorporación UBM</h3>
           </div>
           <span class="text-xs text-slate-500 font-medium">{{ lotesPendientesUbm.length }} lotes listos</span>
         </div>
@@ -571,7 +571,7 @@
               <tr v-if="lotesPendientesUbm.length === 0">
                 <td colspan="6" class="text-center py-10 text-slate-400">
                   <CheckCircle2 class="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                  <span>No hay lotes pendientes de homologación UBM en este momento.</span>
+                  <span>No hay lotes en trámite de incorporación UBM en este momento.</span>
                 </td>
               </tr>
               <tr v-for="l in lotesPendientesUbm" :key="l.idHistoricoCustodio" class="hover:bg-slate-50/70">
@@ -752,7 +752,7 @@
                       class="gp-badge text-[10px]"
                       :class="item.idActivoOficial ? 'gp-badge-success' : 'gp-badge-warning'"
                     >
-                      {{ item.codigoPatrimonialOficial || (item.idActivoOficial ? `PAT: ${item.idActivoOficial}` : 'Pendiente Homologación') }}
+                      {{ item.codigoPatrimonialOficial || (item.idActivoOficial ? `PAT: ${item.idActivoOficial}` : 'En trámite de incorporación') }}
                     </span>
                   </td>
                 </tr>
@@ -1369,7 +1369,7 @@ async function darVistoBuenoUbmLoteCompleto(lote) {
     await migracionService.darVistoBuenoUbmLote(lote.idHistoricoCustodio, idUbm)
     lote.estadoLote = 4
     mostrarModalDetalle.value = false
-    await notifyExito(`Lote #${lote.idHistoricoCustodio} aprobado por UBM. Todos los activos fueron dados de alta exitosamente en el Padrón Oficial con códigos de 15 dígitos (Luhn Módulo 10).`, 'Homologación Exitosa')
+    await notifyExito(`Lote #${lote.idHistoricoCustodio} aprobado por UBM. Todos los activos fueron dados de alta exitosamente en el Padrón Oficial con códigos de 15 dígitos (Luhn Módulo 10).`, 'Incorporación Exitosa')
     await cargarDatos()
   } catch (err) {
     console.error('Error al homologar lote UBM:', err)

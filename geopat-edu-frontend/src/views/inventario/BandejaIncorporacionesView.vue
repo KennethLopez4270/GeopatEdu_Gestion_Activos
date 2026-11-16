@@ -14,7 +14,7 @@
         </div>
         <h2 class="gp-header-title">Bandeja de Codificación e Incorporación Oficial</h2>
         <p class="gp-header-desc">
-          Auditoría de actas notariadas de donación, homologación a catálogo municipal, asignación de código patrimonial y alta en el padrón maestro.
+          Auditoría de actas notariadas de donación, trámite de incorporación a catálogo municipal, asignación de código patrimonial y alta en el padrón maestro.
         </p>
       </div>
 
@@ -52,7 +52,7 @@
             <Clock class="w-5 h-5" />
           </div>
         </div>
-        <p class="text-[11px] text-amber-700 mt-2">Requieren homologación y dictamen UBM</p>
+        <p class="text-[11px] text-amber-700 mt-2">Requieren trámite de incorporación y dictamen UBM</p>
       </div>
 
       <div class="gp-card">
@@ -305,7 +305,7 @@
           <div>
             <div class="flex items-center justify-between mb-2">
               <label class="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                Homologación al Catálogo Municipal y Asignación de Código Patrimonial
+                Trámite de Incorporación al Catálogo Municipal y Asignación de Código Patrimonial
               </label>
               <span class="text-xs text-slate-500 font-medium">{{ formEval.catalogaciones.length }} bienes en el expediente</span>
             </div>

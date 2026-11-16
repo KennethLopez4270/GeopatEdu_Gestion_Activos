@@ -14,7 +14,7 @@
         </div>
         <h2 class="gp-header-title">Gestión de Dotaciones Escolares</h2>
         <p class="gp-header-desc">
-          Bandeja institucional de solicitudes, homologación técnica territorial y despacho oficial de mobiliario escolar conforme a la normativa municipal.
+          Bandeja institucional de solicitudes, trámite de incorporación técnica territorial y despacho oficial de mobiliario escolar conforme a la normativa municipal.
         </p>
       </div>
 
@@ -161,7 +161,7 @@
             <h3 class="font-bold text-slate-800 text-sm">
               <span v-if="isDirector">Mis Solicitudes de Dotación Institucional</span>
               <span v-else-if="isDme">Bandeja de Supervisión DME y Derivación a UBM</span>
-              <span v-else>Bandeja de Despacho y Homologación UBM</span>
+              <span v-else>Bandeja de Despacho e Incorporación UBM</span>
             </h3>
           </div>
           <span class="text-xs text-slate-500 font-medium">{{ dotacionesFiltradas.length }} de {{ dotaciones.length }} trámites</span>

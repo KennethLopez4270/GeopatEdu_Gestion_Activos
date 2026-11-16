@@ -356,7 +356,9 @@
                 :class="[
                   esDadoDeBaja(item)
                     ? 'border-l-4 border-l-rose-500 bg-rose-50/20 hover:bg-rose-50/40'
-                    : 'border-l-4 border-l-emerald-500 hover:bg-slate-50/70'
+                    : esBajaEnTramite(item)
+                      ? 'border-l-4 border-l-amber-500 bg-amber-50/20 hover:bg-amber-50/40'
+                      : 'border-l-4 border-l-emerald-500 hover:bg-slate-50/70'
                 ]"
               >
                 <!-- Código Patrimonial -->
@@ -378,15 +380,28 @@
                   </div>
                 </td>
 
-                <!-- Estado Patrimonial (Alta / Baja) -->
+                <!-- Estado Patrimonial (Alta / Baja / En Trámite) -->
                 <td>
                   <span
-                    class="gp-badge"
-                    :class="esDadoDeBaja(item) ? 'gp-badge-danger' : 'gp-badge-success'"
+                    v-if="esDadoDeBaja(item)"
+                    class="gp-badge gp-badge-danger"
                   >
-                    <AlertOctagon v-if="esDadoDeBaja(item)" class="w-3 h-3" />
-                    <CheckCircle2 v-else class="w-3 h-3" />
-                    <span>{{ esDadoDeBaja(item) ? 'DADO DE BAJA' : 'DADO DE ALTA (VIGENTE)' }}</span>
+                    <AlertOctagon class="w-3 h-3" />
+                    <span>Dado de baja</span>
+                  </span>
+                  <span
+                    v-else-if="esBajaEnTramite(item)"
+                    class="gp-badge gp-badge-warning"
+                  >
+                    <Clock class="w-3 h-3" />
+                    <span>En trámite de baja</span>
+                  </span>
+                  <span
+                    v-else
+                    class="gp-badge gp-badge-success"
+                  >
+                    <CheckCircle2 class="w-3 h-3" />
+                    <span>Dado de alta (vigente)</span>
                   </span>
                 </td>
 
@@ -1268,6 +1283,27 @@
                   {{ activoSeleccionado.esOperativo ? 'Operativo en Aula' : 'Fuera de Servicio' }}
                 </span>
               </div>
+              <div>
+                <span class="text-slate-400 font-medium block">Estado Patrimonial:</span>
+                <span
+                  v-if="esDadoDeBaja(activoSeleccionado)"
+                  class="gp-badge gp-badge-danger inline-block mt-0.5"
+                >
+                  Dado de baja
+                </span>
+                <span
+                  v-else-if="esBajaEnTramite(activoSeleccionado)"
+                  class="gp-badge gp-badge-warning inline-block mt-0.5"
+                >
+                  En trámite de baja
+                </span>
+                <span
+                  v-else
+                  class="gp-badge gp-badge-success inline-block mt-0.5"
+                >
+                  Dado de alta (vigente)
+                </span>
+              </div>
             </div>
           </div>
 
@@ -1499,7 +1535,7 @@ import trazabilidadService from '@/services/trazabilidadService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import Code128Barcode from '@/components/common/Code128Barcode.vue'
 import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
-import { filtrarActivos, esDadoDeBaja } from '@/utils/filtrosInventario'
+import { filtrarActivos, esDadoDeBaja, esBajaEnTramite } from '@/utils/filtrosInventario'
 import { notifyExito, notifyAdvertencia, toast } from '@/utils/notify'
 import {
   Package,

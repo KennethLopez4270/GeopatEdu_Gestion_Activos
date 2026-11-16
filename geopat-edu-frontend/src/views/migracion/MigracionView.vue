@@ -8,7 +8,7 @@
         </div>
         <h2 class="text-2xl font-bold text-slate-800">Carga Masiva de Planillas Excel</h2>
         <p class="text-xs sm:text-sm text-slate-500 mt-1">
-          Importación depurada de inventarios legados con Apache POI, homologación de códigos SISPAM / Berthin y trazabilidad de rezago (HU-04).
+          Importación depurada de inventarios legados con Apache POI, incorporación de códigos SISPAM / Berthin y trazabilidad de rezago (HU-04).
         </p>
       </div>
 
