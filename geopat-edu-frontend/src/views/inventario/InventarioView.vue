@@ -177,6 +177,7 @@
                 />
               </div>
               <button
+                ref="botonBuscarRef"
                 type="button"
                 @click="ejecutarBusquedaInventario"
                 class="gp-btn gp-btn-primary !py-2 !px-3 shrink-0 flex items-center gap-1.5"
@@ -1592,6 +1593,18 @@ const activoSeleccionado = ref(null)
 const guardandoGestion = ref(false)
 const guardandoCatalogo = ref(false)
 const inputBusquedaRef = ref(null)
+const botonBuscarRef = ref(null)
+
+function limpiarFiltrosExcluyentes() {
+  if (filtroEdificio.value !== null) filtroEdificio.value = null
+  if (filtroUe.value !== null) filtroUe.value = null
+  if (filtroAmbiente.value !== null) filtroAmbiente.value = null
+  if (filtroCategoria.value !== null) filtroCategoria.value = null
+  if (filtroRegimen.value !== null) filtroRegimen.value = null
+  if (filtroEstadoFisico.value !== null) filtroEstadoFisico.value = null
+  if (filtroOperatividad.value !== null) filtroOperatividad.value = null
+  if (filtroEstadoPatrimonial.value !== null) filtroEstadoPatrimonial.value = null
+}
 
 async function ejecutarBusquedaInventario() {
   if (!filtroBusqueda.value || !filtroBusqueda.value.trim()) {
@@ -1601,22 +1614,14 @@ async function ejecutarBusquedaInventario() {
 
   const termino = filtroBusqueda.value.trim()
   const limpio = termino.toUpperCase()
-  pestanaActiva.value = 'padron'
+  if (pestanaActiva.value !== 'padron') {
+    pestanaActiva.value = 'padron'
+  }
 
-  // Limpiar filtros excluyentes primero para que no restrinjan la búsqueda
-  filtroEdificio.value = null
-  filtroUe.value = null
-  filtroAmbiente.value = null
-  filtroCategoria.value = null
-  filtroEstadoFisico.value = null
-  filtroOperatividad.value = null
-  filtroRegimen.value = null
-  filtroEstadoPatrimonial.value = null
-
-  // Inmediatamente después asegurar filtroBusqueda
+  limpiarFiltrosExcluyentes()
   filtroBusqueda.value = limpio
 
-  // 1. Buscar coincidencia en la lista de activos en memoria
+  // 1. Buscar coincidencia en la lista de activos en memoria (síncrono inmediato)
   let encontrado = activos.value.find(a =>
     a && (
       (a.codigoPatrimonial && a.codigoPatrimonial.toUpperCase() === limpio) ||
@@ -1643,14 +1648,11 @@ async function ejecutarBusquedaInventario() {
     }
   }
 
-  // 3. Resultado de la búsqueda
+  // 3. Resultado de la búsqueda (sin mutar activoSeleccionado para no activar modales)
   if (encontrado) {
     filtroBusqueda.value = encontrado.codigoPatrimonial || limpio
-    activoSeleccionado.value = encontrado
-
     toast(`Activo ${encontrado.codigoPatrimonial} localizado: ${encontrado.nombreBien || 'Bien Mueble'}.`, 'success')
   } else {
-    // Si no se encuentra (mismo comportamiento que en Reporte de Daños)
     notifyAdvertencia(`Código patrimonial "${termino}" no registrado en el inventario.`, 'Activo No Encontrado')
   }
 
@@ -1659,39 +1661,32 @@ async function ejecutarBusquedaInventario() {
   }
 }
 
-async function manejarCodigoEscaneado(codigo) {
-  // 1. PRIMERO: Cerrar y desmontar el modal del escáner sin tocar ningún otro estado
+function manejarCodigoEscaneado(codigo) {
+  // 1. PRIMERO: Cerrar y desmontar el modal del escáner en el acto
   mostrarEscanerModal.value = false
   if (!codigo) return
 
   const rawStr = String(codigo)
   const soloDigitos = rawStr.replace(/\D/g, '')
-  const limpio = soloDigitos.length === 15 ? soloDigitos : (soloDigitos || rawStr.replace(/[\r\n\t\s]/g, '').trim())
+  const limpio = (soloDigitos.length === 15 ? soloDigitos : (soloDigitos || rawStr.replace(/[\r\n\t\s]/g, '').trim())).toUpperCase()
 
-  // 2. Esperar a que Vue desmonte completamente el modal
-  await nextTick()
-
-  // 3. Ahora sí, en un tick limpio con el modal ya fuera del DOM, actualizar filtros y buscador
-  setTimeout(async () => {
+  // 2. Asegurar pestaña de padrón
+  if (pestanaActiva.value !== 'padron') {
     pestanaActiva.value = 'padron'
-    filtroEdificio.value = null
-    filtroUe.value = null
-    filtroAmbiente.value = null
-    filtroCategoria.value = null
-    filtroEstadoFisico.value = null
-    filtroOperatividad.value = null
-    filtroRegimen.value = null
-    filtroEstadoPatrimonial.value = null
-    filtroBusqueda.value = limpio
+  }
 
-    await nextTick()
-    if (inputBusquedaRef.value) {
-      inputBusquedaRef.value.value = limpio
-      inputBusquedaRef.value.dispatchEvent(new Event('input', { bubbles: true }))
-      inputBusquedaRef.value.focus()
-    }
-    await ejecutarBusquedaInventario()
-  }, 60)
+  // 3. Limpiar filtros solo si tienen valor distinto a null
+  limpiarFiltrosExcluyentes()
+
+  // 4. Asignar inmediatamente de forma síncrona el valor de búsqueda
+  filtroBusqueda.value = limpio
+
+  if (inputBusquedaRef.value) {
+    inputBusquedaRef.value.value = limpio
+  }
+
+  // 5. Ejecutar la búsqueda de inmediato
+  ejecutarBusquedaInventario()
 }
 
 // Trazabilidad
