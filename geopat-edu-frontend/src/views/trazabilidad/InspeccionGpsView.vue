@@ -177,7 +177,7 @@
           </div>
 
           <!-- Div del Mapa Leaflet -->
-          <div id="mapa-inspeccion" class="w-full h-[320px] relative z-0 bg-slate-100"></div>
+          <div id="mapa-inspeccion" ref="mapaContainerRef" class="w-full h-[320px] relative z-0 bg-slate-100"></div>
 
           <!-- Barra de Control de Zoom / Centrado -->
           <div class="p-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs">
@@ -710,7 +710,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
@@ -780,7 +780,8 @@ const dentroDelPerimetro = ref(true)
 const distanciaMetros = ref(0.0)
 const mensajeValidacionGps = ref('Ubicación validada dentro del perímetro escolar.')
 
-// Instancias de Leaflet
+// Instancias de Leaflet y Contenedor
+const mapaContainerRef = ref(null)
 let mapa = null
 let capaPoligono = null
 let marcadorInspector = null
@@ -888,38 +889,63 @@ function calcularCentroide(coords) {
 // INICIALIZACIÓN Y GESTIÓN DE MAPA LEAFLET
 // ==========================================
 function inicializarMapa() {
-  const container = document.getElementById('mapa-inspeccion')
-  if (!container || mapa) return
+  const container = mapaContainerRef.value || document.getElementById('mapa-inspeccion')
+  if (!container) return
 
-  mapa = L.map('mapa-inspeccion', {
-    zoomControl: false,
-    attributionControl: false
-  }).setView([latitudActual.value, longitudActual.value], 17)
-
-  L.control.zoom({ position: 'topright' }).addTo(mapa)
-
-  // Capa Cartográfica en Color OpenStreetMap
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; OpenStreetMap'
-  }).addTo(mapa)
-
-  actualizarCapaPoligono()
-  actualizarMarcadorInspector()
-
-  // Forzar redibujado de tamaño para evitar cuadro gris
-  setTimeout(() => {
-    if (mapa) {
-      mapa.invalidateSize()
+  // Destruir instancia previa de forma segura para evitar 'Map container is already initialized'
+  if (mapa) {
+    try {
+      mapa.remove()
+    } catch (e) {
+      console.warn('Aviso al desmontar mapa previo:', e)
     }
-  }, 300)
+    mapa = null
+  }
+
+  // Limpiar identificador interno huérfano de Leaflet en el contenedor
+  if (container._leaflet_id) {
+    delete container._leaflet_id
+  }
+
+  try {
+    mapa = L.map(container, {
+      zoomControl: false,
+      attributionControl: false
+    }).setView([latitudActual.value, longitudActual.value], 17)
+
+    L.control.zoom({ position: 'topright' }).addTo(mapa)
+
+    // Capa Cartográfica en Color OpenStreetMap
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(mapa)
+
+    actualizarCapaPoligono()
+    actualizarMarcadorInspector()
+
+    // Forzar redibujado de tamaño en múltiples ticks para evitar cuadro gris
+    nextTick(() => {
+      if (mapa) mapa.invalidateSize()
+    })
+    setTimeout(() => {
+      if (mapa) mapa.invalidateSize()
+    }, 200)
+    setTimeout(() => {
+      if (mapa) mapa.invalidateSize()
+    }, 500)
+  } catch (err) {
+    console.error('Error al inicializar mapa Leaflet:', err)
+  }
 }
 
 function actualizarCapaPoligono() {
   if (!mapa) return
 
   if (capaPoligono) {
-    mapa.removeLayer(capaPoligono)
+    try {
+      mapa.removeLayer(capaPoligono)
+    } catch (e) {}
     capaPoligono = null
   }
 
@@ -936,6 +962,8 @@ function actualizarCapaPoligono() {
     }).addTo(mapa)
 
     mapa.fitBounds(capaPoligono.getBounds(), { padding: [30, 30] })
+  } else {
+    mapa.setView([latitudActual.value, longitudActual.value], 17)
   }
 }
 
@@ -967,12 +995,16 @@ function actualizarMarcadorInspector() {
 }
 
 function centrarEnPoligono() {
+  if (!mapa) {
+    inicializarMapa()
+  }
   if (!mapa) return
   if (capaPoligono) {
     mapa.fitBounds(capaPoligono.getBounds(), { padding: [30, 30] })
   } else {
     mapa.setView([latitudActual.value, longitudActual.value], 17)
   }
+  mapa.invalidateSize()
 }
 
 // ==========================================
@@ -1221,14 +1253,25 @@ async function cargarDatosMaestros() {
     // Seleccionar por defecto
     if (edificios.value.length > 0) {
       if (!esSupervisorMunicipal.value && authStore.usuario?.idUe) {
-        // Encontrar edificio asignado a la UE
-        const ues = await infraestructuraService.listarTodasUnidades()
-        const miUe = ues.find(u => u.idUe === authStore.usuario.idUe)
-        idEdificioSeleccionado.value = miUe?.idSieInfraestructura || edificios.value[0].idSieInfraestructura
+        try {
+          const ues = await infraestructuraService.listarTodasUnidades()
+          const miUe = ues.find(u => u.idUe === authStore.usuario.idUe)
+          idEdificioSeleccionado.value = miUe?.idSieInfraestructura || edificios.value[0].idSieInfraestructura
+        } catch (eUe) {
+          console.warn('Aviso al asociar UE asignada a edificio:', eUe)
+          idEdificioSeleccionado.value = edificios.value[0].idSieInfraestructura
+        }
       } else {
         idEdificioSeleccionado.value = edificios.value[0].idSieInfraestructura
       }
     }
+
+    // Asegurar que el mapa esté montado y actualizar polígono
+    if (!mapa) {
+      inicializarMapa()
+    }
+    actualizarCapaPoligono()
+    await simularUbicacionDentro()
 
     // 2. Ambientes del edificio
     if (idEdificioSeleccionado.value) {
@@ -1236,14 +1279,18 @@ async function cargarDatosMaestros() {
     }
 
     // 3. Histórico de Inspecciones
-    const idUeFiltro = esSupervisorMunicipal.value ? null : authStore.usuario?.idUe
-    const respInspecciones = await trazabilidadService.listarInspecciones(idUeFiltro)
-    historialInspecciones.value = Array.isArray(respInspecciones) ? respInspecciones : []
+    try {
+      const idUeFiltro = esSupervisorMunicipal.value ? null : authStore.usuario?.idUe
+      const respInspecciones = await trazabilidadService.listarInspecciones(idUeFiltro)
+      historialInspecciones.value = Array.isArray(respInspecciones) ? respInspecciones : []
+    } catch (eHist) {
+      console.warn('Aviso al listar inspecciones previas:', eHist)
+      historialInspecciones.value = []
+    }
 
-    // Inicializar mapa y simular dentro
-    await nextTick()
-    inicializarMapa()
-    await simularUbicacionDentro()
+    if (mapa) {
+      mapa.invalidateSize()
+    }
   } catch (err) {
     console.error('Error cargando datos de inspección GPS:', err)
   } finally {
@@ -1359,8 +1406,27 @@ function formatearFecha(f) {
   return isNaN(d.getTime()) ? f : d.toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })
 }
 
-onMounted(() => {
-  cargarDatosMaestros()
+watch(idEdificioSeleccionado, (nuevoId) => {
+  if (nuevoId) {
+    actualizarCapaPoligono()
+  }
+})
+
+onMounted(async () => {
+  await nextTick()
+  inicializarMapa()
+  await cargarDatosMaestros()
+})
+
+onBeforeUnmount(() => {
+  if (mapa) {
+    try {
+      mapa.remove()
+    } catch (e) {
+      console.warn('Aviso al desmontar mapa en onBeforeUnmount:', e)
+    }
+    mapa = null
+  }
 })
 </script>
 

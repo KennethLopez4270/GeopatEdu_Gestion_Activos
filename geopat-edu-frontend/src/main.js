@@ -6,6 +6,7 @@ import router from './router'
 
 // Estilos globales de Tailwind CSS
 import './assets/main.css'
+import 'leaflet/dist/leaflet.css'
 
 const app = createApp(App)
 
