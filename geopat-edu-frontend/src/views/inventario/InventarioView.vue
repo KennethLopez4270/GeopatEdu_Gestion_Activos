@@ -168,6 +168,7 @@
               <div class="relative flex-1">
                 <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  ref="inputBusquedaRef"
                   v-model="filtroBusqueda"
                   type="text"
                   placeholder="Ej. 100000000000017 (15 dígitos) o código SISPAM/Berthin..."
@@ -1590,6 +1591,7 @@ const fotoZoomUrl = ref(null)
 const activoSeleccionado = ref(null)
 const guardandoGestion = ref(false)
 const guardandoCatalogo = ref(false)
+const inputBusquedaRef = ref(null)
 
 async function ejecutarBusquedaInventario() {
   if (!filtroBusqueda.value || !filtroBusqueda.value.trim()) {
@@ -1600,6 +1602,19 @@ async function ejecutarBusquedaInventario() {
   const termino = filtroBusqueda.value.trim()
   const limpio = termino.toUpperCase()
   pestanaActiva.value = 'padron'
+
+  // Limpiar filtros excluyentes primero para que no restrinjan la búsqueda
+  filtroEdificio.value = null
+  filtroUe.value = null
+  filtroAmbiente.value = null
+  filtroCategoria.value = null
+  filtroEstadoFisico.value = null
+  filtroOperatividad.value = null
+  filtroRegimen.value = null
+  filtroEstadoPatrimonial.value = null
+
+  // Inmediatamente después asegurar filtroBusqueda
+  filtroBusqueda.value = limpio
 
   // 1. Buscar coincidencia en la lista de activos en memoria
   let encontrado = activos.value.find(a =>
@@ -1633,38 +1648,50 @@ async function ejecutarBusquedaInventario() {
     filtroBusqueda.value = encontrado.codigoPatrimonial || limpio
     activoSeleccionado.value = encontrado
 
-    // Limpiar filtros excluyentes para garantizar visibilidad inmediata en la tabla
-    filtroEdificio.value = null
-    filtroUe.value = null
-    filtroAmbiente.value = null
-    filtroCategoria.value = null
-    filtroEstadoFisico.value = null
-    filtroOperatividad.value = null
-    filtroRegimen.value = null
-    filtroEstadoPatrimonial.value = null
-
     toast(`Activo ${encontrado.codigoPatrimonial} localizado: ${encontrado.nombreBien || 'Bien Mueble'}.`, 'success')
   } else {
     // Si no se encuentra (mismo comportamiento que en Reporte de Daños)
     notifyAdvertencia(`Código patrimonial "${termino}" no registrado en el inventario.`, 'Activo No Encontrado')
   }
+
+  if (inputBusquedaRef.value) {
+    inputBusquedaRef.value.value = filtroBusqueda.value
+  }
 }
 
 async function manejarCodigoEscaneado(codigo) {
-  // 1. Desmontar primero el modal del escáner
-  mostrarEscanerModal.value = false
   if (!codigo) return
 
   const rawStr = String(codigo)
   const soloDigitos = rawStr.replace(/\D/g, '')
   const limpio = soloDigitos.length === 15 ? soloDigitos : (soloDigitos || rawStr.replace(/[\r\n\t\s]/g, '').trim())
 
-  // 2. Esperar a que Vue termine de desmontar por completo el modal del DOM antes de filtrar la tabla
+  // 1. Primero limpiar filtros excluyentes y asegurar pestaña del padrón
+  pestanaActiva.value = 'padron'
+  filtroEdificio.value = null
+  filtroUe.value = null
+  filtroAmbiente.value = null
+  filtroCategoria.value = null
+  filtroEstadoFisico.value = null
+  filtroOperatividad.value = null
+  filtroRegimen.value = null
+  filtroEstadoPatrimonial.value = null
+
+  // 2. Inmediatamente después asignar el término en filtroBusqueda
+  filtroBusqueda.value = limpio
+
+  // 3. Cerrar el modal del escáner
+  mostrarEscanerModal.value = false
+
+  // 4. Esperar el ciclo de renderizado de Vue y ejecutar la búsqueda en inventario
   await nextTick()
-  setTimeout(async () => {
-    filtroBusqueda.value = limpio
-    await ejecutarBusquedaInventario()
-  }, 80)
+  await ejecutarBusquedaInventario()
+
+  // 5. Reasegurar el valor en el input y forzar actualización visual
+  filtroBusqueda.value = limpio
+  if (inputBusquedaRef.value) {
+    inputBusquedaRef.value.value = limpio
+  }
 }
 
 // Trazabilidad

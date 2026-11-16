@@ -218,6 +218,7 @@ const idDispositivoSeleccionado = ref(null)
 // Candado único atómico de lectura y estados de ejecución
 let lecturaBloqueada = false
 let escaneando = false
+let camaraActiva = false
 let rafId = null
 let nativeBarcodeDetector = null
 let activeStream = null
@@ -413,6 +414,7 @@ async function iniciarScanner() {
 
     try {
       Quagga.start()
+      camaraActiva = true
       estadoCamara.value = 'activo'
       escaneando = true
 
@@ -563,6 +565,8 @@ async function procesarFotoArchivo(event) {
 }
 
 function detenerScanner() {
+  if (!camaraActiva) return
+  camaraActiva = false
   escaneando = false
   detenerLoopNativo()
 
