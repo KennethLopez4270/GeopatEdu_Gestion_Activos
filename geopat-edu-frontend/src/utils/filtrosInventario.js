@@ -4,15 +4,28 @@
  */
 
 /**
- * Determina si un activo fijo se encuentra dado de baja definitiva.
+ * Determina si un activo fijo se encuentra con baja definitiva aprobada (marcaBaja === true).
  * @param {object} item Objeto activo (plano o DTO)
  * @returns {boolean}
  */
 export function esDadoDeBaja(item) {
   if (!item) return false
+  return item.marcaBaja === true
+}
+
+/**
+ * Determina si un activo fijo se encuentra en proceso o trámite de baja (congelado por solicitud/reporte de daño).
+ * En el backend (MovimientoTrazabilidadServiceImpl), mientras no se aprueba la resolución UBM,
+ * marcaBaja permanece en false y estadoLegal se establece en 3.
+ * Trámites de incorporación (códigos 2 y 802) no cuentan como baja.
+ * @param {object} item Objeto activo (plano o DTO)
+ * @returns {boolean}
+ */
+export function esBajaEnTramite(item) {
+  if (!item) return false
+  if (item.marcaBaja === true) return false
   const leg = Number(item.estadoLegal)
-  const nomLeg = String(item.nombreEstadoLegal || '').toUpperCase()
-  return item.marcaBaja === true || leg === 3 || leg === 803 || nomLeg.includes('BAJA')
+  return leg === 3 || leg === 803
 }
 
 /**
@@ -181,12 +194,10 @@ export function filtrarActivos(activos = [], filtros = {}, todasUnidades = []) {
     // 9. Filtro por Estado Patrimonial (Alta / Baja / En Trámite)
     if (filtroEstadoPatrimonial !== null && filtroEstadoPatrimonial !== '' && filtroEstadoPatrimonial !== undefined) {
       const deBaja = esDadoDeBaja(item)
-      const legNum = Number(item.estadoLegal)
-      const legNom = String(item.nombreEstadoLegal || '').toUpperCase()
-      const enTramiteBaja = legNum === 802 || legNum === 2 || legNom.includes('TRAMITE') || legNom.includes('TRÁMITE')
+      const enTramite = esBajaEnTramite(item)
 
-      if (filtroEstadoPatrimonial === 'ALTA' && (deBaja || enTramiteBaja)) return false
-      if (filtroEstadoPatrimonial === 'TRAMITE_BAJA' && !enTramiteBaja) return false
+      if (filtroEstadoPatrimonial === 'ALTA' && (deBaja || enTramite)) return false
+      if (filtroEstadoPatrimonial === 'TRAMITE_BAJA' && !enTramite) return false
       if (filtroEstadoPatrimonial === 'BAJA' && !deBaja) return false
     }
 
