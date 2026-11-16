@@ -402,9 +402,9 @@
                   <td class="text-center">
                     <span
                       class="font-mono font-bold text-xs px-2 py-0.5 rounded"
-                      :class="Number(ed.balance) < 0 ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'"
+                      :class="obtenerClaseBalance(ed)"
                     >
-                      {{ Number(ed.balance) > 0 ? `+${ed.balance}` : ed.balance }} uds.
+                      {{ formatearBalance(ed) }} uds.
                     </span>
                   </td>
 
@@ -412,11 +412,12 @@
                   <td class="text-center">
                     <span
                       class="gp-badge"
-                      :class="Number(ed.balance) < 0 ? 'gp-badge-danger' : Number(ed.balance) === 0 ? 'gp-badge-warning' : 'gp-badge-success'"
+                      :class="obtenerClaseBadgeSemaforo(ed)"
                     >
-                      <AlertTriangle v-if="Number(ed.balance) < 0" class="w-3 h-3" />
-                      <CheckCircle2 v-else class="w-3 h-3" />
-                      {{ Number(ed.balance) < 0 ? 'Déficit Crítico' : Number(ed.balance) === 0 ? 'Equilibrado' : 'Superávit' }}
+                      <AlertTriangle v-if="calcularEstadoSemaforo(ed) === 'DEFICIT_CRITICO'" class="w-3 h-3" />
+                      <CheckCircle2 v-else-if="calcularEstadoSemaforo(ed) === 'SUPERAVIT'" class="w-3 h-3" />
+                      <Info v-else class="w-3 h-3" />
+                      {{ obtenerEtiquetaSemaforo(ed) }}
                     </span>
                   </td>
 
@@ -955,6 +956,14 @@ import infraestructuraService from '@/services/infraestructuraService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { notifyExito, notifyError, notifyAdvertencia } from '@/utils/notify'
 import {
+  calcularBalance,
+  calcularEstadoSemaforo,
+  formatearBalance,
+  obtenerEtiquetaSemaforo,
+  obtenerClaseBadgeSemaforo,
+  obtenerClaseBalance
+} from '@/utils/deficitMobiliario'
+import {
   BarChart3,
   AlertTriangle,
   CheckCircle2,
@@ -973,7 +982,8 @@ import {
   CheckSquare,
   FileDown,
   UploadCloud,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Info
 } from 'lucide-vue-next'
 
 const authStore = useAuthStore()
@@ -1144,21 +1154,26 @@ function limpiarFiltros() {
 // Balance de Semáforo para Director
 const balanceCalculado = computed(() => {
   if (!deficitData.value) return 0
+  if (deficitData.value.diferenciaDeficitSuperavit !== undefined && deficitData.value.diferenciaDeficitSuperavit !== null) {
+    const dif = Number(deficitData.value.diferenciaDeficitSuperavit)
+    if (!isNaN(dif)) return -dif
+  }
   const matricula = Number(deficitData.value.matriculaMaximaTurno) || 0
   const mobiliario = Number(deficitData.value.totalMobiliarioOperativo) || 0
-  if (deficitData.value.deficitNeto !== undefined && deficitData.value.deficitNeto !== null) {
-    const raw = Number(deficitData.value.deficitNeto)
-    return isNaN(raw) ? matricula - mobiliario : raw
-  }
   return matricula - mobiliario
 })
 
-const esDeficit = computed(() => balanceCalculado.value > 0)
+const esDeficit = computed(() => {
+  if (!deficitData.value) return false
+  if (deficitData.value.estadoSemaforo) {
+    return deficitData.value.estadoSemaforo === 'DEFICIT_CRITICO'
+  }
+  return balanceCalculado.value > 0
+})
 
 const valorBalanceFormateado = computed(() => {
-  const val = balanceCalculado.value
-  if (val > 0) return `-${val}`
-  return `+${Math.abs(val)}`
+  if (!deficitData.value) return '0'
+  return formatearBalance(deficitData.value)
 })
 
 // Carga principal de datos
@@ -1202,7 +1217,11 @@ async function cargarDeficitTodosEdificios() {
   cargandoDeficitConsolidado.value = true
   try {
     const lista = await inventarioService.calcularDeficitTodosEdificios()
-    edificiosDeficit.value = lista || []
+    edificiosDeficit.value = (lista || []).map(item => ({
+      ...item,
+      balance: calcularBalance(item),
+      estadoSemaforo: calcularEstadoSemaforo(item)
+    }))
   } catch (err) {
     console.warn('Error al consultar déficit consolidado de todos los edificios:', err)
   } finally {
@@ -1222,10 +1241,11 @@ function abrirModalOficioDme() {
 
 function abrirModalOficioParaEdificio(ed) {
   const matchUe = todasUnidades.value.find(u => u.idSieInfraestructura === ed.idSieInfraestructura)
+  const balanceNeto = Math.abs(calcularBalance(ed))
   formOficio.value = {
     idUe: matchUe ? matchUe.idUe : (todasUnidades.value[0]?.idUe || null),
     idCatalogo: catalogo.value[0]?.idCatalogo || null,
-    cantidadSolicitada: Math.abs(Number(ed.balance) || 30),
+    cantidadSolicitada: balanceNeto > 0 ? balanceNeto : 30,
     justificativo: `Dotación planificada por DME para cobertura de déficit en el predio ${ed.nombreEdificio}.`
   }
   mostrarModalOficio.value = true
