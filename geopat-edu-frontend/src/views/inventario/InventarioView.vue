@@ -1,5 +1,12 @@
 <template>
   <div class="gp-page">
+    <!-- Modal Escáner de Código de Barras con Cámara Móvil -->
+    <BarcodeCameraScannerModal
+      v-if="mostrarEscanerModal"
+      @close="mostrarEscanerModal = false"
+      @scan="manejarCodigoEscaneado"
+    />
+
     <!-- Encabezado Principal del Módulo -->
     <div class="gp-header">
       <div>
@@ -1480,13 +1487,6 @@
         </form>
       </div>
     </div>
-
-    <!-- Modal Escáner de Código de Barras con Cámara Móvil -->
-    <BarcodeCameraScannerModal
-      v-if="mostrarEscanerModal"
-      @close="mostrarEscanerModal = false"
-      @scan="manejarCodigoEscaneado"
-    />
   </div>
 </template>
 

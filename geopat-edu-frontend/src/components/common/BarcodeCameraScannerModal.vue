@@ -1,5 +1,7 @@
 <template>
   <div
+    ref="backdropRef"
+    v-if="modalVisible"
     class="gp-modal-backdrop fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
     @click.self="cerrar"
   >
@@ -208,6 +210,8 @@ const emit = defineEmits([
 ])
 
 const scannerContainerRef = ref(null)
+const backdropRef = ref(null)
+const modalVisible = ref(true)
 const inputManualRef = ref(null)
 const estadoCamara = ref('cargando') // 'cargando' | 'activo' | 'error'
 const mensajeErrorCamara = ref('')
@@ -342,6 +346,10 @@ async function listarCamaras() {
 
 // Iniciar decodificador Quagga2 + loop BarcodeDetector nativo
 async function iniciarScanner() {
+  modalVisible.value = true
+  if (backdropRef.value) {
+    backdropRef.value.style.display = ''
+  }
   estadoCamara.value = 'cargando'
   mensajeErrorCamara.value = ''
   codigoManual.value = ''
@@ -486,15 +494,21 @@ function onBarcodeScanned(codigoDetectado) {
   reproducirBeep()
   vibrar()
 
-  // 3. Limpiar código
+  // 3. Limpiar código de 15 dígitos
   const rawStr = String(codigoDetectado || '')
   const soloDigitos = rawStr.replace(/\D/g, '')
   const codigoLimpio = soloDigitos.length === 15 ? soloDigitos : (soloDigitos || rawStr.replace(/[\r\n\t\s]/g, '').trim())
 
-  // 4. Emitir un único evento 'scan' al padre tras liberar el video
-  setTimeout(() => {
-    emit('scan', codigoLimpio)
-  }, 40)
+  // 4. Ocultar el modal de inmediato en el DOM y en el estado local
+  if (backdropRef.value) {
+    backdropRef.value.style.display = 'none'
+  }
+  modalVisible.value = false
+
+  // 5. Emitir síncronamente al padre para que actualice el buscador y desmonte el componente en el mismo tick
+  emit('scan', codigoLimpio)
+  emit('update:modelValue', false)
+  emit('close')
 }
 
 // Entrada manual instantánea al completar 15 dígitos
@@ -596,10 +610,12 @@ function cerrar() {
   lecturaBloqueada = true
   cerrandoModal = true
   detenerScanner()
-  setTimeout(() => {
-    emit('update:modelValue', false)
-    emit('close')
-  }, 30)
+  if (backdropRef.value) {
+    backdropRef.value.style.display = 'none'
+  }
+  modalVisible.value = false
+  emit('update:modelValue', false)
+  emit('close')
 }
 
 // Atajo global con tecla Escape
