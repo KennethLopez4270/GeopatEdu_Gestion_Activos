@@ -217,8 +217,8 @@ const idDispositivoSeleccionado = ref(null)
 
 // Candado único atómico de lectura y estados de ejecución
 let lecturaBloqueada = false
+let cerrandoModal = false
 let escaneando = false
-let camaraActiva = false
 let rafId = null
 let nativeBarcodeDetector = null
 let activeStream = null
@@ -346,6 +346,7 @@ async function iniciarScanner() {
   mensajeErrorCamara.value = ''
   codigoManual.value = ''
   lecturaBloqueada = false
+  cerrandoModal = false
   detenerScanner()
 
   await nextTick()
@@ -414,7 +415,6 @@ async function iniciarScanner() {
 
     try {
       Quagga.start()
-      camaraActiva = true
       estadoCamara.value = 'activo'
       escaneando = true
 
@@ -474,28 +474,27 @@ async function cambiarCamara() {
 
 // Acción al detectar código con éxito: Beep, Autocompletado y Auto-cierre garantizado
 function onBarcodeScanned(codigoDetectado) {
-  if (lecturaBloqueada) return
+  if (lecturaBloqueada || cerrandoModal) return
   lecturaBloqueada = true
+  cerrandoModal = true
   escaneando = false
 
-  // 1. PRIMERO: Detener cámara y Quagga MIENTRAS el <video> sigue en el DOM
+  // 1. Detener cámara y Quagga INMEDIATAMENTE mientras el <video> sigue en el DOM
   detenerScanner()
 
-  // 2. Sonido de confirmación
+  // 2. Feedback sonoro
   reproducirBeep()
   vibrar()
 
-  // 3. Limpiar código de 15 dígitos
+  // 3. Limpiar código
   const rawStr = String(codigoDetectado || '')
   const soloDigitos = rawStr.replace(/\D/g, '')
   const codigoLimpio = soloDigitos.length === 15 ? soloDigitos : (soloDigitos || rawStr.replace(/[\r\n\t\s]/g, '').trim())
 
-  // 4. DESPUÉS (en el siguiente tick una vez apagada la cámara): emitir al padre para desmontar el modal
+  // 4. Emitir un único evento 'scan' al padre tras liberar el video
   setTimeout(() => {
     emit('scan', codigoLimpio)
-    emit('update:modelValue', false)
-    emit('close')
-  }, 50)
+  }, 40)
 }
 
 // Entrada manual instantánea al completar 15 dígitos
@@ -565,8 +564,6 @@ async function procesarFotoArchivo(event) {
 }
 
 function detenerScanner() {
-  if (!camaraActiva) return
-  camaraActiva = false
   escaneando = false
   detenerLoopNativo()
 
@@ -595,7 +592,9 @@ function detenerScanner() {
 
 // Cierre garantizado e incondicional (nunca queda atrapado)
 function cerrar() {
+  if (cerrandoModal) return
   lecturaBloqueada = true
+  cerrandoModal = true
   detenerScanner()
   setTimeout(() => {
     emit('update:modelValue', false)
@@ -620,7 +619,9 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', manejarTeclaEscape)
-  detenerScanner()
+  if (!cerrandoModal) {
+    detenerScanner()
+  }
 })
 </script>
 

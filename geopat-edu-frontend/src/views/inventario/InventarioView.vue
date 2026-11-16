@@ -1660,38 +1660,38 @@ async function ejecutarBusquedaInventario() {
 }
 
 async function manejarCodigoEscaneado(codigo) {
+  // 1. PRIMERO: Cerrar y desmontar el modal del escáner sin tocar ningún otro estado
+  mostrarEscanerModal.value = false
   if (!codigo) return
 
   const rawStr = String(codigo)
   const soloDigitos = rawStr.replace(/\D/g, '')
   const limpio = soloDigitos.length === 15 ? soloDigitos : (soloDigitos || rawStr.replace(/[\r\n\t\s]/g, '').trim())
 
-  // 1. Primero limpiar filtros excluyentes y asegurar pestaña del padrón
-  pestanaActiva.value = 'padron'
-  filtroEdificio.value = null
-  filtroUe.value = null
-  filtroAmbiente.value = null
-  filtroCategoria.value = null
-  filtroEstadoFisico.value = null
-  filtroOperatividad.value = null
-  filtroRegimen.value = null
-  filtroEstadoPatrimonial.value = null
-
-  // 2. Inmediatamente después asignar el término en filtroBusqueda
-  filtroBusqueda.value = limpio
-
-  // 3. Cerrar el modal del escáner
-  mostrarEscanerModal.value = false
-
-  // 4. Esperar el ciclo de renderizado de Vue y ejecutar la búsqueda en inventario
+  // 2. Esperar a que Vue desmonte completamente el modal
   await nextTick()
-  await ejecutarBusquedaInventario()
 
-  // 5. Reasegurar el valor en el input y forzar actualización visual
-  filtroBusqueda.value = limpio
-  if (inputBusquedaRef.value) {
-    inputBusquedaRef.value.value = limpio
-  }
+  // 3. Ahora sí, en un tick limpio con el modal ya fuera del DOM, actualizar filtros y buscador
+  setTimeout(async () => {
+    pestanaActiva.value = 'padron'
+    filtroEdificio.value = null
+    filtroUe.value = null
+    filtroAmbiente.value = null
+    filtroCategoria.value = null
+    filtroEstadoFisico.value = null
+    filtroOperatividad.value = null
+    filtroRegimen.value = null
+    filtroEstadoPatrimonial.value = null
+    filtroBusqueda.value = limpio
+
+    await nextTick()
+    if (inputBusquedaRef.value) {
+      inputBusquedaRef.value.value = limpio
+      inputBusquedaRef.value.dispatchEvent(new Event('input', { bubbles: true }))
+      inputBusquedaRef.value.focus()
+    }
+    await ejecutarBusquedaInventario()
+  }, 60)
 }
 
 // Trazabilidad
