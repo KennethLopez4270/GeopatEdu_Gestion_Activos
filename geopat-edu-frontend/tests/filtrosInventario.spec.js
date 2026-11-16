@@ -1,0 +1,206 @@
+import { describe, it, expect } from 'vitest'
+import { filtrarActivos, esDadoDeBaja } from '@/utils/filtrosInventario'
+
+describe('filtrosInventario.js - Pruebas Unitarias de Lógica Pura de Filtrado', () => {
+  // Test 1: Buscador por código de 15 dígitos y por código antiguo
+  describe('Buscador rápido (filtroBusqueda)', () => {
+    const mockActivos = [
+      {
+        idActivo: 1,
+        codigoPatrimonial: '100000000000017',
+        codigoAnterior: 'SISPAM-2015-099',
+        nombreBien: 'Pupitre Escolar Unipersonal'
+      },
+      {
+        idActivo: 2,
+        codigoPatrimonial: '100000000000028',
+        codigoAnterior: 'BERTHIN-8841',
+        nombreBien: 'Pizarra Acrílica'
+      },
+      {
+        idActivo: 3,
+        codigoPatrimonial: 'PAT-100000000000099',
+        codigoAnterior: 'SPAM-1044',
+        nombreBien: 'Escritorio Metálico'
+      }
+    ]
+
+    it('debe localizar un activo por su código numérico exacto de 15 dígitos', () => {
+      const res = filtrarActivos(mockActivos, { filtroBusqueda: '100000000000017' })
+      expect(res).toHaveLength(1)
+      expect(res[0].idActivo).toBe(1)
+    })
+
+    it('debe localizar un activo por código antiguo histórico (SISPAM, Berthin, SPAM)', () => {
+      const resSispam = filtrarActivos(mockActivos, { filtroBusqueda: 'SISPAM-2015-099' })
+      expect(resSispam).toHaveLength(1)
+      expect(resSispam[0].idActivo).toBe(1)
+
+      const resBerthin = filtrarActivos(mockActivos, { filtroBusqueda: 'BERTHIN-8841' })
+      expect(resBerthin).toHaveLength(1)
+      expect(resBerthin[0].idActivo).toBe(2)
+
+      const resSpam = filtrarActivos(mockActivos, { filtroBusqueda: 'SPAM-1044' })
+      expect(resSpam).toHaveLength(1)
+      expect(resSpam[0].idActivo).toBe(3)
+    })
+  })
+
+  // Test 2: Categoría 2 equivale a 502
+  describe('Categoría y Clasificadores presupuestarios', () => {
+    const mockActivos = [
+      { idActivo: 1, categoria: 501, nombreCategoria: 'Mobiliario Escolar' },
+      { idActivo: 2, categoria: 502, nombreCategoria: 'Equipamiento Tecnológico y Computación' },
+      { idActivo: 3, categoria: 503, nombreCategoria: 'Equipamiento de Laboratorio' },
+      { idActivo: 4, categoria: 504, nombreCategoria: 'Maquinaria y Herramientas' }
+    ]
+
+    it('debe homologar categoría 2 seleccionada en el UI con código 502 del backend GAMLP', () => {
+      const res = filtrarActivos(mockActivos, { filtroCategoria: 2 })
+      expect(res).toHaveLength(1)
+      expect(res[0].idActivo).toBe(2)
+      expect(res[0].categoria).toBe(502)
+    })
+  })
+
+  // Test 3: Un activo en aula compartida (idUe nulo) aparece al filtrar por una unidad educativa del mismo edificio
+  describe('Aulas Compartidas e Infraestructura (filtroUe)', () => {
+    const mockUes = [
+      { idUe: 10, idSieInfraestructura: 100, nombreColegio: 'Colegio Copacabana Mañana' },
+      { idUe: 20, idSieInfraestructura: 100, nombreColegio: 'Colegio Copacabana Tarde' },
+      { idUe: 30, idSieInfraestructura: 200, nombreColegio: 'Colegio Brasil' }
+    ]
+
+    const mockActivos = [
+      {
+        idActivo: 1,
+        idSieInfraestructura: 100,
+        idUe: 10,
+        tipoUsoAmbiente: 1,
+        esAmbienteCompartido: false,
+        nombreAmbiente: 'Aula 101 - Mañana'
+      },
+      {
+        idActivo: 2,
+        idSieInfraestructura: 100,
+        idUe: null, // Aula compartida multiturno
+        tipoUsoAmbiente: 2,
+        esAmbienteCompartido: true,
+        nombreAmbiente: 'Laboratorio de Computación Compartido'
+      },
+      {
+        idActivo: 3,
+        idSieInfraestructura: 200,
+        idUe: 30,
+        tipoUsoAmbiente: 1,
+        esAmbienteCompartido: false,
+        nombreAmbiente: 'Aula Primaria Brasil'
+      },
+      {
+        idActivo: 4,
+        idSieInfraestructura: 200,
+        idUe: null,
+        tipoUsoAmbiente: 2,
+        esAmbienteCompartido: true,
+        nombreAmbiente: 'Gimnasio Compartido Brasil'
+      }
+    ]
+
+    it('debe incluir activo en aula compartida con idUe nulo al filtrar por una UE del mismo edificio escolar', () => {
+      const resUe10 = filtrarActivos(mockActivos, { filtroUe: 10 }, mockUes)
+      // Debe incluir activo 1 (exclusivo de UE 10) y activo 2 (compartido del edificio 100)
+      expect(resUe10.map(a => a.idActivo)).toEqual([1, 2])
+    })
+
+    it('no debe incluir activos compartidos de otro edificio escolar', () => {
+      const resUe10 = filtrarActivos(mockActivos, { filtroUe: 10 }, mockUes)
+      expect(resUe10.some(a => a.idActivo === 4)).toBe(false)
+    })
+  })
+
+  // Test 4: Filtros combinados (estado físico + operatividad)
+  describe('Filtros combinados (Estado Físico + Operatividad)', () => {
+    const mockActivos = [
+      { idActivo: 1, estadoFisico: 701, esOperativo: true, nombreBien: 'Laptop 1' },
+      { idActivo: 2, estadoFisico: 701, esOperativo: false, nombreBien: 'Laptop 2' },
+      { idActivo: 3, estadoFisico: 702, esOperativo: true, nombreBien: 'Laptop 3' },
+      { idActivo: 4, estadoFisico: 702, esOperativo: false, nombreBien: 'Laptop 4' }
+    ]
+
+    it('debe aplicar la conjunción de filtros sin omitir operatividad cuando coincide estado físico', () => {
+      const res = filtrarActivos(mockActivos, {
+        filtroEstadoFisico: 1, // Bueno (701)
+        filtroOperatividad: true // Operativo
+      })
+      expect(res).toHaveLength(1)
+      expect(res[0].idActivo).toBe(1)
+    })
+  })
+
+  // Test 5: Operatividad con 1/0 y true/false
+  describe('Coerción de tipos en Operatividad (1/0 vs true/false)', () => {
+    const mockActivos = [
+      { idActivo: 1, esOperativo: 1, nombreBien: 'Bien con 1' },
+      { idActivo: 2, esOperativo: 0, nombreBien: 'Bien con 0' },
+      { idActivo: 3, esOperativo: true, nombreBien: 'Bien con true' },
+      { idActivo: 4, esOperativo: false, nombreBien: 'Bien con false' }
+    ]
+
+    it('debe filtrar correctamente bienes operativos tanto con valor booleano true como numérico 1', () => {
+      const res = filtrarActivos(mockActivos, { filtroOperatividad: true })
+      expect(res.map(a => a.idActivo)).toEqual([1, 3])
+    })
+
+    it('debe filtrar correctamente bienes inoperativos tanto con valor booleano false como numérico 0', () => {
+      const res = filtrarActivos(mockActivos, { filtroOperatividad: false })
+      expect(res.map(a => a.idActivo)).toEqual([2, 4])
+    })
+  })
+
+  // Test 6: Estado Patrimonial ALTA, TRAMITE_BAJA y BAJA
+  describe('Estado Patrimonial (ALTA, TRAMITE_BAJA, BAJA)', () => {
+    const mockActivos = [
+      {
+        idActivo: 1,
+        estadoLegal: 1,
+        marcaBaja: false,
+        nombreEstadoLegal: 'Consolidado GAMLP'
+      },
+      {
+        idActivo: 2,
+        estadoLegal: 802,
+        marcaBaja: false,
+        nombreEstadoLegal: 'En Trámite de Homologación'
+      },
+      {
+        idActivo: 3,
+        estadoLegal: 3,
+        marcaBaja: true,
+        nombreEstadoLegal: 'Dado de Baja'
+      }
+    ]
+
+    it('debe filtrar bienes con estado patrimonial ALTA (vigentes)', () => {
+      const res = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'ALTA' })
+      expect(res).toHaveLength(1)
+      expect(res[0].idActivo).toBe(1)
+    })
+
+    it('debe filtrar bienes con estado patrimonial TRAMITE_BAJA que cumplen la regla actual del filtro', () => {
+      const res = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'TRAMITE_BAJA' })
+      expect(res).toHaveLength(1)
+      expect(res[0].idActivo).toBe(2)
+    })
+
+    it('debe filtrar bienes con estado patrimonial BAJA', () => {
+      const res = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'BAJA' })
+      expect(res).toHaveLength(1)
+      expect(res[0].idActivo).toBe(3)
+    })
+
+    it('esDadoDeBaja helper reconoce marcaBaja o estadoLegal 3 / 803', () => {
+      expect(esDadoDeBaja(mockActivos[0])).toBe(false)
+      expect(esDadoDeBaja(mockActivos[2])).toBe(true)
+    })
+  })
+})

@@ -1499,6 +1499,7 @@ import trazabilidadService from '@/services/trazabilidadService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import Code128Barcode from '@/components/common/Code128Barcode.vue'
 import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
+import { filtrarActivos, esDadoDeBaja } from '@/utils/filtrosInventario'
 import { notifyExito, notifyAdvertencia, toast } from '@/utils/notify'
 import {
   Package,
@@ -1765,13 +1766,6 @@ const opcionesEstadoPatrimonial = [
   { value: 'BAJA', label: 'Dado de Baja', badge: 'Baja' }
 ]
 
-function esDadoDeBaja(item) {
-  if (!item) return false
-  const leg = Number(item.estadoLegal)
-  const nomLeg = String(item.nombreEstadoLegal || '').toUpperCase()
-  return item.marcaBaja === true || leg === 3 || leg === 803 || nomLeg.includes('BAJA')
-}
-
 const opcionesOperatividadEdicion = [
   { value: true, label: 'En Uso (Operativo en aula)' },
   { value: false, label: 'Fuera de Uso (Inactivo / Depósito)' }
@@ -1965,158 +1959,23 @@ const colegioTitulo = computed(() => {
   return 'Todas las Unidades Educativas (Nivel Central)'
 })
 
-// Filtrado reactivo del padrón oficial
+// Filtrado reactivo del padrón oficial utilizando función pura desacoplada
 const activosFiltrados = computed(() => {
-  return activos.value.filter(item => {
-    // 0. Normalización de atributos del activo (propiedades planas o anidadas)
-    const aIdSie = Number(item.idSieInfraestructura ?? item.ambiente?.idSieInfraestructura ?? item.ambiente?.sieInfraestructura?.idSieInfraestructura)
-    const aIdUe = Number(item.idUe ?? item.ambiente?.idUe ?? item.ambiente?.unidadEducativa?.idUe ?? item.unidadEducativa?.idUe)
-    const aIdAmbiente = Number(item.idAmbiente ?? item.ambiente?.idAmbiente)
-    const aTipoUso = Number(item.tipoUsoAmbiente ?? item.tipoUso ?? item.ambiente?.tipoUso ?? (item.esAmbienteCompartido ? 2 : 1))
-    const esCompartido = aTipoUso === 2 || item.esAmbienteCompartido === true
-
-    // 1. Filtro por texto libre (Buscador instantáneo en tiempo real)
-    if (filtroBusqueda.value && filtroBusqueda.value.trim()) {
-      const q = filtroBusqueda.value.toLowerCase().trim()
-      const qDigits = q.replace(/\D/g, '')
-      const codPat = String(item.codigoPatrimonial || '').toLowerCase()
-      const codPatDigits = codPat.replace(/\D/g, '')
-      const nomBien = String(item.nombreBien || '').toLowerCase()
-      const desc = String(item.descripcion || '').toLowerCase()
-      const codClas = String(item.codigoClasificador || '').toLowerCase()
-      const codSec = String(item.codigoSecundario || '').toLowerCase()
-      const codAnt = String(item.codigoAnterior || '').toLowerCase()
-      const custodio = String(item.usuarioCustodio || item.nombreCustodio || '').toLowerCase()
-      const ciCustodio = String(item.ciCustodio || '').toLowerCase()
-      const cargoCustodio = String(item.cargoCustodio || '').toLowerCase()
-      const detalleCustodia = String(item.detalleCustodiaCompartida || '').toLowerCase()
-      const ambiente = String(item.nombreAmbiente || '').toLowerCase()
-
-      const coincideCodigo = codPat.includes(q) ||
-        (qDigits.length >= 4 && codPatDigits.includes(qDigits)) ||
-        codSec.includes(q) ||
-        codAnt.includes(q) ||
-        codClas.includes(q)
-
-      const coincideTexto = nomBien.includes(q) ||
-        desc.includes(q) ||
-        custodio.includes(q) ||
-        ciCustodio.includes(q) ||
-        cargoCustodio.includes(q) ||
-        detalleCustodia.includes(q) ||
-        ambiente.includes(q)
-
-      if (!coincideCodigo && !coincideTexto) {
-        return false
-      }
-    }
-
-    // 2. Filtro por edificio escolar
-    if (filtroEdificio.value !== null && filtroEdificio.value !== '' && filtroEdificio.value !== undefined) {
-      if (aIdSie !== Number(filtroEdificio.value)) return false
-    }
-
-    // 3. Filtro por unidad educativa (Regla de uso exclusivo y uso compartido en edificio)
-    if (filtroUe.value !== null && filtroUe.value !== '' && filtroUe.value !== undefined) {
-      const idUeSel = Number(filtroUe.value)
-      const ueObj = todasUnidades.value.find(u => Number(u.idUe ?? u.id_ue) === idUeSel)
-      const idSieDeLaUe = ueObj ? (Number(ueObj.idSieInfraestructura ?? ueObj.id_sie_infraestructura) || Number(ueObj.sieInfraestructura?.idSieInfraestructura)) : null
-
-      // Activos en aulas exclusivas asignadas a esta UE
-      const esExclusivoDeEstaUe = !esCompartido && aIdUe === idUeSel
-
-      // Activos en aulas compartidas del mismo edificio escolar
-      const esCompartidoDelMismoEdificio = esCompartido && (
-        (idSieDeLaUe && aIdSie && aIdSie === idSieDeLaUe) ||
-        (aIdSie && filtroEdificio.value && aIdSie === Number(filtroEdificio.value)) ||
-        (aIdUe === idUeSel)
-      )
-
-      if (!esExclusivoDeEstaUe && !esCompartidoDelMismoEdificio) {
-        return false
-      }
-    }
-
-    // 4. Filtro por ambiente
-    if (filtroAmbiente.value !== null && filtroAmbiente.value !== '' && filtroAmbiente.value !== undefined) {
-      if (aIdAmbiente !== Number(filtroAmbiente.value)) return false
-    }
-
-    // 5. Filtro por categoría (1..4 homologado con clasificadores 501..504 y texto)
-    if (filtroCategoria.value !== null && filtroCategoria.value !== undefined && filtroCategoria.value !== '' && filtroCategoria.value !== 0) {
-      const catVal = Number(filtroCategoria.value)
-      const catItem = Number(item.categoria)
-      let coincideCat = false
-
-      if (!isNaN(catItem) && catItem > 0) {
-        if (catItem === catVal) {
-          coincideCat = true
-        } else if (catVal === 1 && catItem === 501) {
-          coincideCat = true
-        } else if (catVal === 2 && catItem === 502) {
-          coincideCat = true
-        } else if (catVal === 3 && catItem === 503) {
-          coincideCat = true
-        } else if (catVal === 4 && catItem === 504) {
-          coincideCat = true
-        }
-      }
-
-      if (!coincideCat) {
-        const mapping = { 1: 'mobiliario', 2: 'tecnol', 3: 'laboratorio', 4: 'maquinaria' }
-        const esperado = mapping[catVal]
-        const nomCat = String(item.nombreCategoria || '').toLowerCase()
-        if (esperado && nomCat.includes(esperado)) {
-          coincideCat = true
-        }
-      }
-
-      if (!coincideCat) return false
-    }
-
-    // 6. Filtro por régimen
-    if (filtroRegimen.value !== null && filtroRegimen.value !== '') {
-      if (filtroRegimen.value === 'compartido' && !esCompartido) return false
-      if (filtroRegimen.value === 'exclusivo' && esCompartido) return false
-    }
-
-    // 7. Filtro por estado físico (1=Bueno, 2=Regular, 3=Malo, 4=Irreparable)
-    if (filtroEstadoFisico.value !== null && filtroEstadoFisico.value !== undefined && filtroEstadoFisico.value !== '') {
-      const efVal = Number(filtroEstadoFisico.value)
-      const efItem = Number(item.estadoFisico)
-      const nomEf = String(item.nombreEstadoFisico || '').toUpperCase()
-      let coincideEf = false
-
-      if (efVal === 1 && (efItem === 1 || efItem === 701 || nomEf.includes('BUENO') || nomEf.includes('ÓPTIMO'))) coincideEf = true
-      else if (efVal === 2 && (efItem === 2 || efItem === 702 || nomEf.includes('REGULAR'))) coincideEf = true
-      else if (efVal === 3 && (efItem === 3 || efItem === 703 || nomEf.includes('MALO') || nomEf.includes('REPARABLE'))) coincideEf = true
-      else if (efVal === 4 && (efItem === 4 || efItem === 704 || nomEf.includes('IRREPARABLE') || nomEf.includes('BAJA'))) coincideEf = true
-      else if (efItem === efVal) coincideEf = true
-
-      if (!coincideEf) return false
-    }
-
-    // 8. Filtro por operatividad
-    if (filtroOperatividad.value !== null && filtroOperatividad.value !== undefined && filtroOperatividad.value !== '') {
-      const opEsperada = Boolean(filtroOperatividad.value)
-      const opActual = Boolean(item.esOperativo)
-      if (opActual !== opEsperada) return false
-    }
-
-    // 9. Filtro por Estado Patrimonial (Alta / Baja / En Trámite)
-    if (filtroEstadoPatrimonial.value !== null && filtroEstadoPatrimonial.value !== '' && filtroEstadoPatrimonial.value !== undefined) {
-      const deBaja = esDadoDeBaja(item)
-      const legNum = Number(item.estadoLegal)
-      const legNom = String(item.nombreEstadoLegal || '').toUpperCase()
-      const enTramiteBaja = legNum === 802 || legNum === 2 || legNom.includes('TRAMITE') || legNom.includes('TRÁMITE')
-
-      if (filtroEstadoPatrimonial.value === 'ALTA' && (deBaja || enTramiteBaja)) return false
-      if (filtroEstadoPatrimonial.value === 'TRAMITE_BAJA' && !enTramiteBaja) return false
-      if (filtroEstadoPatrimonial.value === 'BAJA' && !deBaja) return false
-    }
-
-    return true
-  })
+  return filtrarActivos(
+    activos.value,
+    {
+      filtroBusqueda: filtroBusqueda.value,
+      filtroEdificio: filtroEdificio.value,
+      filtroUe: filtroUe.value,
+      filtroAmbiente: filtroAmbiente.value,
+      filtroCategoria: filtroCategoria.value,
+      filtroRegimen: filtroRegimen.value,
+      filtroEstadoFisico: filtroEstadoFisico.value,
+      filtroOperatividad: filtroOperatividad.value,
+      filtroEstadoPatrimonial: filtroEstadoPatrimonial.value
+    },
+    todasUnidades.value
+  )
 })
 
 // Filtrado reactivo del catálogo municipal de bienes (Corrección de 0 de 0 ítems)
