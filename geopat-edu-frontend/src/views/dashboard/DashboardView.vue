@@ -393,7 +393,7 @@ const actionCards = computed(() => {
         },
         {
           title: 'Inspección Física con GPS',
-          description: 'Validar la presencia física de activos dentro del predio escolar Copacabana con geolocalización.',
+          description: `Validar la presencia física de activos dentro del predio escolar ${authStore.usuario?.nombreColegio || 'asignado'} con geolocalización.`,
           route: '/auditoria',
           icon: MapPin,
           iconBgClass: 'bg-sky-100 text-sky-700',
