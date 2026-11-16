@@ -172,8 +172,18 @@
                   type="text"
                   placeholder="Ej. 100000000000017 (15 dígitos) o código SISPAM/Berthin..."
                   class="gp-input pl-9"
+                  @keyup.enter="ejecutarBusquedaInventario"
                 />
               </div>
+              <button
+                type="button"
+                @click="ejecutarBusquedaInventario"
+                class="gp-btn gp-btn-primary !py-2 !px-3 shrink-0 flex items-center gap-1.5"
+                title="Buscar activo en inventario"
+              >
+                <Search class="w-4 h-4" />
+                <span class="font-semibold text-xs">Buscar</span>
+              </button>
               <button
                 type="button"
                 @click="mostrarEscanerModal = true"
@@ -1583,26 +1593,71 @@ const activoSeleccionado = ref(null)
 const guardandoGestion = ref(false)
 const guardandoCatalogo = ref(false)
 
-function manejarCodigoEscaneado(codigo) {
+async function ejecutarBusquedaInventario() {
+  if (!filtroBusqueda.value || !filtroBusqueda.value.trim()) {
+    notifyAdvertencia('Ingrese un código patrimonial o término para buscar.', 'Búsqueda en Inventario')
+    return
+  }
+
+  const termino = filtroBusqueda.value.trim()
+  const limpio = termino.toUpperCase()
+  pestanaActiva.value = 'padron'
+
+  // 1. Buscar coincidencia en la lista de activos en memoria
+  let encontrado = activos.value.find(a =>
+    a && (
+      (a.codigoPatrimonial && a.codigoPatrimonial.toUpperCase() === limpio) ||
+      (a.codigoPatrimonial && String(a.codigoPatrimonial).endsWith(limpio)) ||
+      (a.codigoPatrimonial && a.codigoPatrimonial.toUpperCase().includes(limpio)) ||
+      (a.codigoSecundario && a.codigoSecundario.toUpperCase().includes(limpio)) ||
+      (a.codigoAnterior && a.codigoAnterior.toUpperCase().includes(limpio)) ||
+      (a.nombreBien && a.nombreBien.toUpperCase().includes(limpio))
+    )
+  )
+
+  // 2. Si no se encuentra en memoria local, consultar al backend por código patrimonial
+  if (!encontrado) {
+    try {
+      const activoApi = await inventarioService.consultarPublicoPorCodigo(limpio)
+      if (activoApi && (activoApi.codigoPatrimonial || activoApi.idActivo)) {
+        encontrado = activoApi
+        if (!activos.value.some(a => a.idActivo === activoApi.idActivo)) {
+          activos.value.unshift(activoApi)
+        }
+      }
+    } catch {
+      // Ignorar si no existe en la base de datos
+    }
+  }
+
+  // 3. Resultado de la búsqueda
+  if (encontrado) {
+    filtroBusqueda.value = encontrado.codigoPatrimonial || limpio
+    activoSeleccionado.value = encontrado
+
+    // Limpiar filtros excluyentes para garantizar visibilidad inmediata en la tabla
+    filtroEdificio.value = null
+    filtroUe.value = null
+    filtroAmbiente.value = null
+    filtroCategoria.value = null
+    filtroEstadoFisico.value = null
+    filtroOperatividad.value = null
+    filtroRegimen.value = null
+    filtroEstadoPatrimonial.value = null
+
+    notifyExito(`Activo ${encontrado.codigoPatrimonial} localizado: ${encontrado.nombreBien || 'Bien Mueble'}.`, 'Activo Localizado')
+  } else {
+    // Si no se encuentra (mismo comportamiento que en Reporte de Daños)
+    notifyAdvertencia(`Código patrimonial "${termino}" no registrado en el inventario.`, 'Activo No Encontrado')
+  }
+}
+
+async function manejarCodigoEscaneado(codigo) {
   mostrarEscanerModal.value = false
   if (!codigo) return
   const limpio = String(codigo).trim()
-
-  // 1. Asignar directamente el código al buscador principal del padrón
   filtroBusqueda.value = limpio
-
-  // 2. Asegurar que estamos en la pestaña del padrón
-  pestanaActiva.value = 'padron'
-
-  // 3. Limpiar filtros excluyentes para que el activo aparezca de inmediato en la tabla
-  filtroEdificio.value = null
-  filtroUe.value = null
-  filtroAmbiente.value = null
-  filtroCategoria.value = null
-  filtroEstadoFisico.value = null
-  filtroOperatividad.value = null
-  filtroRegimen.value = null
-  filtroEstadoPatrimonial.value = null
+  await ejecutarBusquedaInventario()
 }
 
 // Trazabilidad
@@ -1885,12 +1940,14 @@ const activosFiltrados = computed(() => {
       const codPat = (item.codigoPatrimonial || '').toLowerCase()
       const nomBien = (item.nombreBien || '').toLowerCase()
       const codClas = (item.codigoClasificador || '').toLowerCase()
+      const codSec = (item.codigoSecundario || '').toLowerCase()
+      const codAnt = (item.codigoAnterior || '').toLowerCase()
       const custodio = (item.usuarioCustodio || item.nombreCustodio || '').toLowerCase()
       const ciCustodio = (item.ciCustodio || '').toLowerCase()
       const detalleCustodia = (item.detalleCustodiaCompartida || '').toLowerCase()
       const cargoCustodio = (item.cargoCustodio || '').toLowerCase()
       const ambiente = (item.nombreAmbiente || '').toLowerCase()
-      if (!codPat.includes(q) && !nomBien.includes(q) && !codClas.includes(q) && !custodio.includes(q) && !ciCustodio.includes(q) && !detalleCustodia.includes(q) && !cargoCustodio.includes(q) && !ambiente.includes(q)) {
+      if (!codPat.includes(q) && !nomBien.includes(q) && !codClas.includes(q) && !codSec.includes(q) && !codAnt.includes(q) && !custodio.includes(q) && !ciCustodio.includes(q) && !detalleCustodia.includes(q) && !cargoCustodio.includes(q) && !ambiente.includes(q)) {
         return false
       }
     }

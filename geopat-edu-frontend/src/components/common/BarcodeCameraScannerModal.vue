@@ -272,7 +272,7 @@ function iniciarLoopNativo(videoEl) {
       detenerLoopNativo()
       return
     }
-    if (!videoEl || videoEl.readyState < 2) return
+    if (!videoEl || videoEl.readyState < 2 || videoEl.videoWidth === 0) return
 
     try {
       const barcodes = await nativeBarcodeDetector.detect(videoEl)
@@ -438,23 +438,31 @@ function onBarcodeScanned(codigoDetectado) {
   if (yaEscaneado.value) return
   yaEscaneado.value = true
 
-  // 1. Ocultar el modal de inmediato de forma local
-  modalVisible.value = false
+  // 1. Detener INMEDIATAMENTE el intervalo de escaneo nativo
+  detenerLoopNativo()
 
-  // 2. Emitir Beep de confirmación y vibración
+  // 2. Desactivar listeners de Quagga de inmediato
+  try {
+    Quagga.offDetected(handleQuaggaDetected)
+  } catch (e) {}
+
+  // 3. Emitir Beep de confirmación y vibración
   reproducirBeep()
   vibrar()
 
   const limpio = String(codigoDetectado || '').trim()
 
-  // 3. Emitir el código y el evento de cierre al componente padre
+  // 4. Detener hardware de cámara de forma limpia
+  detenerScanner()
+
+  // 5. Ocultar modal localmente
+  modalVisible.value = false
+
+  // 6. Emitir resultado y cierre al padre
   emit('scan', limpio)
   emit('detectado', limpio)
   emit('close')
   emit('cerrar')
-
-  // 4. Detener sensores de cámara de forma limpia
-  detenerScanner()
 }
 
 // Entrada manual instantánea al completar 15 dígitos
@@ -541,9 +549,10 @@ function detenerScanner() {
     if (videoEl && videoEl.srcObject) {
       const stream = videoEl.srcObject
       if (stream && stream.getTracks) {
-        stream.getTracks().forEach(track => track.stop())
+        stream.getTracks().forEach(track => {
+          try { track.stop() } catch (err) {}
+        })
       }
-      videoEl.srcObject = null
     }
   } catch (e) {
     // ignorar
