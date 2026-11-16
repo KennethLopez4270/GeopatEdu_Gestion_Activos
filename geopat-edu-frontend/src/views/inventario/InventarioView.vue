@@ -1482,11 +1482,8 @@
     <!-- Modal Escáner de Código de Barras con Cámara Móvil -->
     <BarcodeCameraScannerModal
       v-if="mostrarEscanerModal"
-      @cerrar="mostrarEscanerModal = false"
       @close="mostrarEscanerModal = false"
       @scan="manejarCodigoEscaneado"
-      @detected="manejarCodigoEscaneado"
-      @detectado="manejarCodigoEscaneado"
     />
   </div>
 </template>
@@ -1500,7 +1497,7 @@ import trazabilidadService from '@/services/trazabilidadService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import Code128Barcode from '@/components/common/Code128Barcode.vue'
 import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
-import { notifyExito, notifyAdvertencia } from '@/utils/notify'
+import { notifyExito, notifyAdvertencia, toast } from '@/utils/notify'
 import {
   Package,
   Search,
@@ -1646,7 +1643,7 @@ async function ejecutarBusquedaInventario() {
     filtroRegimen.value = null
     filtroEstadoPatrimonial.value = null
 
-    notifyExito(`Activo ${encontrado.codigoPatrimonial} localizado: ${encontrado.nombreBien || 'Bien Mueble'}.`, 'Activo Localizado')
+    toast(`Activo ${encontrado.codigoPatrimonial} localizado: ${encontrado.nombreBien || 'Bien Mueble'}.`, 'success')
   } else {
     // Si no se encuentra (mismo comportamiento que en Reporte de Daños)
     notifyAdvertencia(`Código patrimonial "${termino}" no registrado en el inventario.`, 'Activo No Encontrado')

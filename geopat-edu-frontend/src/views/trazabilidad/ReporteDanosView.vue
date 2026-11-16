@@ -671,11 +671,8 @@
     <!-- Modal de Escáner de Código de Barras Instantáneo -->
     <BarcodeCameraScannerModal
       v-if="mostrarEscanerModal"
-      @cerrar="mostrarEscanerModal = false"
       @close="mostrarEscanerModal = false"
       @scan="alEscanearCodigo"
-      @detected="alEscanearCodigo"
-      @detectado="alEscanearCodigo"
     />
   </div>
 </template>

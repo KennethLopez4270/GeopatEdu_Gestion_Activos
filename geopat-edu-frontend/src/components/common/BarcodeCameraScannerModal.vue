@@ -201,15 +201,11 @@ const props = defineProps({
   }
 })
 
-// Emisión compatible para todas las vistas padre
+// Emisión canónica unificada para vistas consumidoras
 const emit = defineEmits([
   'update:modelValue',
   'scan',
-  'detected',
-  'detectado',
-  'confirm',
-  'close',
-  'cerrar'
+  'close'
 ])
 
 const modalVisible = ref(props.modelValue)
@@ -228,6 +224,7 @@ const idDispositivoSeleccionado = ref(null)
 // Candado único atómico de lectura y estados de ejecución
 let lecturaBloqueada = false
 let escaneando = false
+let scannerDetenido = false
 let rafId = null
 let nativeBarcodeDetector = null
 
@@ -355,6 +352,7 @@ async function iniciarScanner() {
   mensajeErrorCamara.value = ''
   codigoManual.value = ''
   lecturaBloqueada = false
+  scannerDetenido = false
   detenerScanner()
 
   await nextTick()
@@ -500,14 +498,10 @@ function onBarcodeScanned(codigoDetectado) {
   // 5. Ocultar modal localmente
   modalVisible.value = false
 
-  // 6. Emitir eventos compatibles al componente padre
+  // 6. Emitir eventos canónicos al componente padre
   emit('update:modelValue', false)
   emit('scan', codigoLimpio)
-  emit('detected', codigoLimpio)
-  emit('detectado', codigoLimpio)
-  emit('confirm', codigoLimpio)
   emit('close')
-  emit('cerrar')
 
   // 7. Detener sensores de forma asíncrona segura sin congelar el hilo principal
   setTimeout(() => {
@@ -582,6 +576,8 @@ async function procesarFotoArchivo(event) {
 }
 
 function detenerScanner() {
+  if (scannerDetenido) return
+  scannerDetenido = true
   escaneando = false
   detenerLoopNativo()
 
@@ -637,7 +633,6 @@ function cerrar() {
 
   emit('update:modelValue', false)
   emit('close')
-  emit('cerrar')
 
   setTimeout(() => {
     detenerScanner()

@@ -703,11 +703,8 @@
     <!-- Modal de Escáner de Código de Barras para el Aula -->
     <BarcodeCameraScannerModal
       v-if="mostrarEscanerModal"
-      @cerrar="mostrarEscanerModal = false"
       @close="mostrarEscanerModal = false"
       @scan="alEscanearCodigoEnAula"
-      @detected="alEscanearCodigoEnAula"
-      @detectado="alEscanearCodigoEnAula"
     />
   </div>
 </template>
