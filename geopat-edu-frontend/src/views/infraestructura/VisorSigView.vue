@@ -156,14 +156,14 @@
       <div class="lg:col-span-7 space-y-4">
         <div class="gp-card !p-0 overflow-hidden border-slate-300 shadow-sm relative">
           <!-- Cabecera del Mapa con Leyenda Rápida -->
-          <div class="p-3 bg-slate-900 text-white flex items-center justify-between flex-wrap gap-2 text-xs">
+          <div class="p-3 bg-slate-50 border-b border-slate-200 text-slate-800 flex items-center justify-between flex-wrap gap-2 text-xs">
             <div class="flex items-center gap-2">
-              <MapPin class="w-4 h-4 text-sky-400" />
-              <span class="font-bold tracking-wide">Plano Geoespacial Oficial GAMLP (EPSG:4326)</span>
+              <MapPin class="w-4 h-4 text-sky-600" />
+              <span class="font-bold tracking-wide text-slate-900">Plano Geoespacial Oficial GAMLP (EPSG:4326)</span>
             </div>
 
             <!-- Leyenda Semafórica -->
-            <div class="flex items-center gap-3 text-[11px]">
+            <div class="flex items-center gap-3 text-[11px] font-medium text-slate-600">
               <span class="flex items-center gap-1.5">
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block shadow-sm"></span>
                 <span>Óptimo / Superávit</span>

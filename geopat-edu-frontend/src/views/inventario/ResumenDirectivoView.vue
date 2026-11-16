@@ -330,14 +330,14 @@
     <!-- ========================================================================= -->
     <div v-if="pestanaActiva === 'semaforo'" class="space-y-5">
       <!-- Tarjeta Informativa de Metodología -->
-      <div class="gp-card bg-slate-900 border border-slate-700 text-slate-200">
+      <div class="gp-card bg-white border border-slate-200 text-slate-800 shadow-sm">
         <div class="flex items-start gap-3">
-          <div class="p-2 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 shrink-0 mt-0.5">
+          <div class="p-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-600 shrink-0 mt-0.5">
             <BarChart3 class="w-5 h-5" />
           </div>
           <div>
-            <h4 class="text-sm font-bold text-white">Diagnóstico Oficial de Cobertura y Déficit de Mobiliario Escolar</h4>
-            <p class="text-xs text-slate-300 mt-1 leading-relaxed">
+            <h4 class="text-sm font-bold text-slate-900">Diagnóstico Oficial de Cobertura y Déficit de Mobiliario Escolar</h4>
+            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
               Balance consolidado entre la matrícula máxima de estudiantes por turno y la disponibilidad efectiva de mobiliario pedagógico operativo en aulas.
               Los predios con balance negativo reflejan una necesidad urgente de dotación municipal.
             </p>

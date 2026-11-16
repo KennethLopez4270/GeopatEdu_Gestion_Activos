@@ -103,37 +103,37 @@
          ==================================================================== -->
     <div v-if="isDirectorOrStaff" class="space-y-6">
       <!-- Tarjeta Resumen del Predio Escolar Asignado -->
-      <div class="gp-card bg-gradient-to-r from-slate-900 to-slate-800 text-white border-slate-700">
+      <div class="gp-card bg-white border border-slate-200 text-slate-800 shadow-sm">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div class="flex items-start gap-4">
-            <div class="w-12 h-12 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center shrink-0 text-sky-400">
+            <div class="w-12 h-12 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-center shrink-0 text-sky-600">
               <School class="w-6 h-6" />
             </div>
             <div>
               <div class="flex items-center gap-2 mb-1 flex-wrap">
-                <span class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-sky-400/20 text-sky-300 border border-sky-400/30">
+                <span class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200">
                   {{ miEdificio?.codigoSieInfraestructura || 'SIE-INFRAESTRUCTURA' }}
                 </span>
-                <span class="text-xs text-slate-400">Predio Físico Oficial</span>
+                <span class="text-xs text-slate-500 font-medium">Predio Físico Oficial</span>
               </div>
-              <h3 class="text-lg font-bold text-white">
+              <h3 class="text-lg font-bold text-slate-900">
                 {{ miEdificio?.nombreEdificio || authStore.usuario?.nombreColegio || 'Edificio Escolar Asignado' }}
               </h3>
-              <p class="text-xs text-slate-300 mt-1 flex items-center gap-2">
-                <MapPin class="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              <p class="text-xs text-slate-500 mt-1 flex items-center gap-2">
+                <MapPin class="w-3.5 h-3.5 text-sky-600 shrink-0" />
                 <span>{{ miEdificio?.nombreSubalcaldia ? `${miEdificio.nombreSubalcaldia} &bull; ` : '' }}Distrito {{ miEdificio?.idDistrito || miEdificio?.numeroDistrito || 'Municipal' }}</span>
               </p>
             </div>
           </div>
 
           <div class="flex items-center gap-3">
-            <div class="bg-slate-800/80 px-4 py-2.5 rounded-xl border border-slate-700 text-center">
-              <span class="text-[11px] text-slate-400 uppercase tracking-wide block font-semibold">Mi Colegio</span>
-              <span class="text-sm font-bold text-sky-300">{{ authStore.usuario?.nombreColegio || 'U.E. Asignada' }}</span>
+            <div class="bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200 text-center">
+              <span class="text-[11px] text-slate-500 uppercase tracking-wide block font-semibold">Mi Colegio</span>
+              <span class="text-sm font-bold text-sky-700">{{ authStore.usuario?.nombreColegio || 'U.E. Asignada' }}</span>
             </div>
-            <div class="bg-slate-800/80 px-4 py-2.5 rounded-xl border border-slate-700 text-center">
-              <span class="text-[11px] text-slate-400 uppercase tracking-wide block font-semibold">Colegios en el Predio</span>
-              <span class="text-sm font-bold text-emerald-400">{{ unidadesCohabitantes.length }} unidades</span>
+            <div class="bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-200 text-center">
+              <span class="text-[11px] text-slate-500 uppercase tracking-wide block font-semibold">Colegios en el Predio</span>
+              <span class="text-sm font-bold text-emerald-700">{{ unidadesCohabitantes.length }} unidades</span>
             </div>
           </div>
         </div>

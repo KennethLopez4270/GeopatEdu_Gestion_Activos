@@ -69,17 +69,17 @@
     <!-- VISTA 1: FORMULARIO EN 3 SECCIONES NUMERADAS -->
     <div v-if="modoVista === 'formulario'" class="space-y-6">
       <!-- Banner Normativo GAMLP -->
-      <div class="gp-card bg-slate-900 text-white border-slate-700">
+      <div class="gp-card bg-white border border-slate-200 text-slate-800 shadow-sm">
         <div class="flex items-start gap-4">
-          <div class="w-10 h-10 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center flex-shrink-0 border border-sky-500/30">
+          <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center flex-shrink-0 border border-sky-200">
             <ShieldCheck class="w-5 h-5" />
           </div>
           <div>
-            <span class="text-[11px] uppercase tracking-wider text-sky-400 font-bold block mb-1">
+            <span class="text-[11px] uppercase tracking-wider text-sky-700 font-bold block mb-1">
               Reglamento Municipal de Bienes y Donaciones Escolares (GAMLP)
             </span>
-            <h3 class="text-sm font-bold text-white">Flujo Institucional de Incorporación Extraordinaria</h3>
-            <p class="text-xs text-slate-300 mt-1 leading-relaxed max-w-4xl">
+            <h3 class="text-sm font-bold text-slate-900">Flujo Institucional de Incorporación Extraordinaria</h3>
+            <p class="text-xs text-slate-600 mt-1 leading-relaxed max-w-4xl">
               Todo bien adquirido por donación externa o recursos recaudados por la comunidad escolar debe ser declarado juradamente con su documentación legal de respaldo en formato PDF. Tras la revisión técnica de la Unidad de Bienes Municipales (UBM), se le asignará un Código Patrimonial oficial y se incorporará al Padrón Maestro.
             </p>
           </div>

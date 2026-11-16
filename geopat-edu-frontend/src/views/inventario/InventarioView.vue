@@ -561,7 +561,7 @@
     <div v-if="pestanaActiva === 'totales' && isNivelCentral" class="space-y-6">
 
       <!-- Barra de Control y Búsqueda -->
-      <div class="gp-card bg-slate-900/60 border border-slate-800 text-slate-100 p-4">
+      <div class="gp-card bg-white border border-slate-200 text-slate-800 p-4 shadow-sm">
         <div class="flex flex-col md:flex-row items-center justify-between gap-4">
           <!-- Buscador -->
           <div class="relative w-full md:w-96">
@@ -570,17 +570,17 @@
               v-model="busquedaTotales"
               type="text"
               placeholder="Buscar por Macrodistrito, Edificio SIE o Unidad..."
-              class="gp-input pl-9 text-xs bg-slate-800/80 border-slate-700 text-slate-100 placeholder-slate-400"
+              class="gp-input pl-9 text-xs bg-slate-50 border-slate-200 text-slate-800 placeholder-slate-400 focus:bg-white"
             />
           </div>
 
           <!-- Modos de Visualización -->
-          <div class="flex items-center gap-1.5 bg-slate-800/80 p-1 rounded-xl border border-slate-700">
+          <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
             <button
               type="button"
               @click="modoTotales = 'jerarquia'"
               class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
-              :class="modoTotales === 'jerarquia' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-300 hover:text-white hover:bg-slate-700/60'"
+              :class="modoTotales === 'jerarquia' ? 'bg-white text-sky-700 shadow-sm border border-slate-200 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'"
             >
               <FolderTree class="w-3.5 h-3.5" />
               <span>Jerarquía 3 Niveles</span>
@@ -589,7 +589,7 @@
               type="button"
               @click="modoTotales = 'edificios'"
               class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
-              :class="modoTotales === 'edificios' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-300 hover:text-white hover:bg-slate-700/60'"
+              :class="modoTotales === 'edificios' ? 'bg-white text-sky-700 shadow-sm border border-slate-200 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'"
             >
               <Building2 class="w-3.5 h-3.5" />
               <span>Edificios SIE</span>
@@ -598,7 +598,7 @@
               type="button"
               @click="modoTotales = 'unidades'"
               class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
-              :class="modoTotales === 'unidades' ? 'bg-sky-600 text-white shadow-xs' : 'text-slate-300 hover:text-white hover:bg-slate-700/60'"
+              :class="modoTotales === 'unidades' ? 'bg-white text-sky-700 shadow-sm border border-slate-200 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'"
             >
               <School class="w-3.5 h-3.5" />
               <span>Unidades Educativas</span>
@@ -610,14 +610,14 @@
             <button
               type="button"
               @click="expandirTodo"
-              class="text-xs text-sky-400 hover:text-sky-300 font-medium px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 transition-colors border border-slate-700"
+              class="text-xs text-sky-700 hover:text-sky-800 font-medium px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors border border-slate-200"
             >
               Expandir Todo
             </button>
             <button
               type="button"
               @click="contraerTodo"
-              class="text-xs text-slate-400 hover:text-slate-200 font-medium px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 transition-colors border border-slate-700"
+              class="text-xs text-slate-600 hover:text-slate-800 font-medium px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors border border-slate-200"
             >
               Contraer Todo
             </button>
@@ -626,18 +626,18 @@
       </div>
 
       <!-- Cabecera Gran Total Municipal (GAMLP) -->
-      <div class="gp-card bg-gradient-to-br from-slate-900 via-slate-850 to-slate-900 border border-slate-800 p-5 space-y-5">
-        <div class="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-800/80 gap-3">
+      <div class="gp-card bg-white border border-slate-200 p-5 space-y-5 shadow-sm text-slate-800">
+        <div class="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-100 gap-3">
           <div>
             <div class="flex items-center gap-2">
               <span class="gp-badge gp-badge-info text-xs">
                 <Building2 class="w-3.5 h-3.5" />
                 Consolidado Territorial GAMLP
               </span>
-              <span class="text-xs text-slate-400 font-mono">Dirección Municipal de Educación / UBM</span>
+              <span class="text-xs text-slate-500 font-mono">Dirección Municipal de Educación / UBM</span>
             </div>
-            <h3 class="text-xl font-black text-slate-100 tracking-tight mt-1">Gran Total Municipal de Activos Fijos Escolares</h3>
-            <p class="text-xs text-slate-400 mt-0.5">
+            <h3 class="text-xl font-black text-slate-900 tracking-tight mt-1">Gran Total Municipal de Activos Fijos Escolares</h3>
+            <p class="text-xs text-slate-500 mt-0.5">
               Matriz consolidada no duplicada: Nivel 1 (Macrodistrito) &rarr; Nivel 2 (Edificio Escolar SIE) &rarr; Nivel 3 (Unidad Educativa por Turno).
             </p>
           </div>
@@ -646,7 +646,7 @@
               type="button"
               @click="cargarDatos"
               :disabled="cargando"
-              class="gp-btn gp-btn-secondary text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700"
+              class="gp-btn gp-btn-secondary text-xs"
             >
               <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': cargando }" />
               <span>Sincronizar Totales</span>
@@ -656,85 +656,85 @@
 
         <!-- 4 Tarjetas de Métricas Globales -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div class="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60">
-            <span class="text-[11px] text-slate-400 font-bold uppercase tracking-wider block">Macrodistritos</span>
-            <span class="text-2xl font-black text-sky-400 mt-1 block">{{ granTotalMetricas.totalMacrodistritos }}</span>
+          <div class="p-3.5 rounded-xl bg-sky-50/60 border border-sky-100">
+            <span class="text-[11px] text-slate-500 font-bold uppercase tracking-wider block">Macrodistritos</span>
+            <span class="text-2xl font-black text-sky-700 mt-1 block">{{ granTotalMetricas.totalMacrodistritos }}</span>
             <span class="text-[11px] text-slate-400 mt-0.5 block">Jurisdicciones municipales</span>
           </div>
 
-          <div class="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60">
-            <span class="text-[11px] text-slate-400 font-bold uppercase tracking-wider block">Edificios Escolares (SIE)</span>
-            <span class="text-2xl font-black text-indigo-400 mt-1 block">{{ granTotalMetricas.totalEdificios }}</span>
+          <div class="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-100">
+            <span class="text-[11px] text-slate-500 font-bold uppercase tracking-wider block">Edificios Escolares (SIE)</span>
+            <span class="text-2xl font-black text-indigo-700 mt-1 block">{{ granTotalMetricas.totalEdificios }}</span>
             <span class="text-[11px] text-slate-400 mt-0.5 block">Predios físicos e infraestructuras</span>
           </div>
 
-          <div class="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60">
-            <span class="text-[11px] text-slate-400 font-bold uppercase tracking-wider block">Unidades Educativas</span>
-            <span class="text-2xl font-black text-violet-400 mt-1 block">{{ granTotalMetricas.totalUes }}</span>
+          <div class="p-3.5 rounded-xl bg-purple-50/60 border border-purple-100">
+            <span class="text-[11px] text-slate-500 font-bold uppercase tracking-wider block">Unidades Educativas</span>
+            <span class="text-2xl font-black text-purple-700 mt-1 block">{{ granTotalMetricas.totalUes }}</span>
             <span class="text-[11px] text-slate-400 mt-0.5 block">Colegios por turnos oficiales</span>
           </div>
 
-          <div class="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60">
-            <span class="text-[11px] text-slate-400 font-bold uppercase tracking-wider block">Gran Total Físico Activos</span>
-            <span class="text-2xl font-black text-emerald-400 mt-1 block">{{ granTotalMetricas.totalActivosFisicos }}</span>
+          <div class="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-100">
+            <span class="text-[11px] text-slate-500 font-bold uppercase tracking-wider block">Gran Total Físico Activos</span>
+            <span class="text-2xl font-black text-emerald-700 mt-1 block">{{ granTotalMetricas.totalActivosFisicos }}</span>
             <span class="text-[11px] text-slate-400 mt-0.5 block">Inventario municipal no duplicado</span>
           </div>
         </div>
 
         <!-- Semáforos de Estado del Parque Mueble -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-          <div class="p-2.5 rounded-lg bg-emerald-950/30 border border-emerald-800/40 flex items-center justify-between">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+          <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
             <div>
-              <span class="text-[10px] text-emerald-400 font-bold uppercase">Operativos en Aula</span>
-              <div class="text-base font-bold text-emerald-300">{{ granTotalMetricas.activosOperativos }}</div>
+              <span class="text-[10px] text-emerald-800 font-bold uppercase">Operativos en Aula</span>
+              <div class="text-base font-bold text-emerald-700">{{ granTotalMetricas.activosOperativos }}</div>
             </div>
-            <span class="text-xs font-mono font-bold text-emerald-400">{{ granTotalMetricas.porcentajeOperatividad }}%</span>
+            <span class="text-xs font-mono font-bold text-emerald-800">{{ granTotalMetricas.porcentajeOperatividad }}%</span>
           </div>
 
-          <div class="p-2.5 rounded-lg bg-sky-950/30 border border-sky-800/40 flex items-center justify-between">
+          <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-between">
             <div>
-              <span class="text-[10px] text-sky-400 font-bold uppercase">Dados de Alta (Vigentes)</span>
-              <div class="text-base font-bold text-sky-300">{{ granTotalMetricas.activosVigentes }}</div>
+              <span class="text-[10px] text-sky-800 font-bold uppercase">Dados de Alta (Vigentes)</span>
+              <div class="text-base font-bold text-sky-700">{{ granTotalMetricas.activosVigentes }}</div>
             </div>
-            <CheckCircle2 class="w-4 h-4 text-sky-400" />
+            <CheckCircle2 class="w-4 h-4 text-sky-600" />
           </div>
 
-          <div class="p-2.5 rounded-lg bg-amber-950/30 border border-amber-800/40 flex items-center justify-between">
+          <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between">
             <div>
-              <span class="text-[10px] text-amber-400 font-bold uppercase">Fuera de Uso / Deterioro</span>
-              <div class="text-base font-bold text-amber-300">{{ granTotalMetricas.activosInoperativos }}</div>
+              <span class="text-[10px] text-amber-800 font-bold uppercase">Fuera de Uso / Deterioro</span>
+              <div class="text-base font-bold text-amber-700">{{ granTotalMetricas.activosInoperativos }}</div>
             </div>
-            <AlertTriangle class="w-4 h-4 text-amber-400" />
+            <AlertTriangle class="w-4 h-4 text-amber-600" />
           </div>
 
-          <div class="p-2.5 rounded-lg bg-rose-950/30 border border-rose-800/40 flex items-center justify-between">
+          <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between">
             <div>
-              <span class="text-[10px] text-rose-400 font-bold uppercase">Dados de Baja Oficial</span>
-              <div class="text-base font-bold text-rose-300">{{ granTotalMetricas.activosBaja }}</div>
+              <span class="text-[10px] text-rose-800 font-bold uppercase">Dados de Baja Oficial</span>
+              <div class="text-base font-bold text-rose-700">{{ granTotalMetricas.activosBaja }}</div>
             </div>
-            <AlertOctagon class="w-4 h-4 text-rose-400" />
+            <AlertOctagon class="w-4 h-4 text-rose-600" />
           </div>
         </div>
 
         <!-- Desglose por las 4 Categorías Municipales -->
-        <div class="pt-2 border-t border-slate-800/70">
-          <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2">Desglose por Clasificación Municipal GAMLP</span>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
-            <div class="p-2 rounded bg-slate-800/40 border border-slate-700/40 flex items-center justify-between">
-              <span class="text-slate-300 truncate">1. Mobiliario Escolar</span>
-              <span class="font-mono font-bold text-sky-400 ml-2">{{ granTotalMetricas.cat1 }}</span>
+        <div class="pt-2 border-t border-slate-100">
+          <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">Desglose por Clasificación Municipal GAMLP</span>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+              <span class="text-slate-700 truncate font-medium">1. Mobiliario Escolar</span>
+              <span class="font-mono font-bold text-sky-700 ml-2">{{ granTotalMetricas.cat1 }}</span>
             </div>
-            <div class="p-2 rounded bg-slate-800/40 border border-slate-700/40 flex items-center justify-between">
-              <span class="text-slate-300 truncate">2. Equipamiento Tecnológico</span>
-              <span class="font-mono font-bold text-indigo-400 ml-2">{{ granTotalMetricas.cat2 }}</span>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+              <span class="text-slate-700 truncate font-medium">2. Equipamiento Tecnológico</span>
+              <span class="font-mono font-bold text-indigo-700 ml-2">{{ granTotalMetricas.cat2 }}</span>
             </div>
-            <div class="p-2 rounded bg-slate-800/40 border border-slate-700/40 flex items-center justify-between">
-              <span class="text-slate-300 truncate">3. Equipamiento Laboratorio</span>
-              <span class="font-mono font-bold text-teal-400 ml-2">{{ granTotalMetricas.cat3 }}</span>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+              <span class="text-slate-700 truncate font-medium">3. Equipamiento Laboratorio</span>
+              <span class="font-mono font-bold text-teal-700 ml-2">{{ granTotalMetricas.cat3 }}</span>
             </div>
-            <div class="p-2 rounded bg-slate-800/40 border border-slate-700/40 flex items-center justify-between">
-              <span class="text-slate-300 truncate">4. Maquinaria y Enseres</span>
-              <span class="font-mono font-bold text-amber-400 ml-2">{{ granTotalMetricas.cat4 }}</span>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+              <span class="text-slate-700 truncate font-medium">4. Maquinaria y Enseres</span>
+              <span class="font-mono font-bold text-amber-700 ml-2">{{ granTotalMetricas.cat4 }}</span>
             </div>
           </div>
         </div>
@@ -743,7 +743,7 @@
       <!-- MODO 1: JERARQUÍA DESPLEGABLE (3 NIVELES) -->
       <div v-if="modoTotales === 'jerarquia'" class="space-y-4">
         <div v-if="resumenTotalesJerarquicosFiltrados.length === 0" class="gp-card text-center py-12 text-slate-400">
-          <MapPin class="w-8 h-8 text-slate-500 mx-auto mb-2" />
+          <MapPin class="w-8 h-8 text-slate-400 mx-auto mb-2" />
           <span>No se encontraron registros que coincidan con la búsqueda de totales.</span>
         </div>
 
@@ -751,28 +751,28 @@
         <div
           v-for="macro in resumenTotalesJerarquicosFiltrados"
           :key="macro.nombreMacrodistrito"
-          class="gp-card p-0 overflow-hidden border border-slate-700/80 bg-slate-900/50"
+          class="gp-card p-0 overflow-hidden border border-slate-200 bg-white shadow-sm"
         >
           <!-- Encabezado Nivel 1: Macrodistrito -->
           <div
             @click="toggleMacrodistrito(macro.nombreMacrodistrito)"
-            class="p-4 bg-slate-850 hover:bg-slate-800 cursor-pointer transition-colors flex flex-col md:flex-row md:items-center justify-between gap-3 select-none border-b border-slate-800"
+            class="p-4 bg-slate-50 hover:bg-slate-100/70 cursor-pointer transition-colors flex flex-col md:flex-row md:items-center justify-between gap-3 select-none border-b border-slate-200"
           >
             <div class="flex items-center gap-3">
               <button
                 type="button"
-                class="p-1 rounded hover:bg-slate-700 text-slate-300 transition-colors"
+                class="p-1 rounded hover:bg-slate-200/60 text-slate-500 transition-colors"
                 :title="macrodistritosExpandidos[macro.nombreMacrodistrito] ? 'Contraer' : 'Expandir'"
               >
-                <ChevronDown v-if="macrodistritosExpandidos[macro.nombreMacrodistrito]" class="w-5 h-5 text-sky-400" />
+                <ChevronDown v-if="macrodistritosExpandidos[macro.nombreMacrodistrito]" class="w-5 h-5 text-sky-600" />
                 <ChevronRight v-else class="w-5 h-5 text-slate-400" />
               </button>
               <div>
                 <div class="flex items-center gap-2">
-                  <MapPin class="w-4 h-4 text-sky-400" />
-                  <h4 class="text-base font-bold text-slate-100 tracking-tight">{{ macro.nombreMacrodistrito }}</h4>
+                  <MapPin class="w-4 h-4 text-sky-600" />
+                  <h4 class="text-base font-bold text-slate-800 tracking-tight">{{ macro.nombreMacrodistrito }}</h4>
                 </div>
-                <div class="text-xs text-slate-400 mt-0.5">
+                <div class="text-xs text-slate-500 mt-0.5">
                   Nivel 1 &bull; {{ macro.cantidadEdificios }} Edificios Escolares &bull; {{ macro.cantidadUes }} Unidades Educativas
                 </div>
               </div>
@@ -780,48 +780,48 @@
 
             <!-- Badges de Resumen Nivel 1 -->
             <div class="flex items-center gap-2 flex-wrap text-xs">
-              <span class="px-2.5 py-1 rounded bg-slate-800 text-slate-200 border border-slate-700 font-mono">
-                Total Físico: <strong class="text-sky-300">{{ macro.totalFisico }}</strong>
+              <span class="px-2.5 py-1 rounded-lg bg-white text-slate-700 border border-slate-200 font-mono shadow-2xs">
+                Total Físico: <strong class="text-sky-700">{{ macro.totalFisico }}</strong>
               </span>
-              <span class="px-2.5 py-1 rounded bg-emerald-950/60 text-emerald-300 border border-emerald-800 font-mono">
-                Operativos: <strong class="text-emerald-200">{{ macro.totalOperativos }}</strong> ({{ macro.porcentajeOperatividad }}%)
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono">
+                Operativos: <strong class="text-emerald-700">{{ macro.totalOperativos }}</strong> ({{ macro.porcentajeOperatividad }}%)
               </span>
-              <span v-if="macro.totalInoperativos > 0" class="px-2.5 py-1 rounded bg-amber-950/60 text-amber-300 border border-amber-800 font-mono">
-                Deterioro: <strong class="text-amber-200">{{ macro.totalInoperativos }}</strong>
+              <span v-if="macro.totalInoperativos > 0" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-mono">
+                Deterioro: <strong class="text-amber-700">{{ macro.totalInoperativos }}</strong>
               </span>
-              <span v-if="macro.totalBajas > 0" class="px-2.5 py-1 rounded bg-rose-950/60 text-rose-300 border border-rose-800 font-mono">
-                Bajas: <strong class="text-rose-200">{{ macro.totalBajas }}</strong>
+              <span v-if="macro.totalBajas > 0" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-800 border border-rose-200 font-mono">
+                Bajas: <strong class="text-rose-700">{{ macro.totalBajas }}</strong>
               </span>
             </div>
           </div>
 
           <!-- Cuerpo Nivel 1: Lista de Edificios SIE (Nivel 2) -->
-          <div v-if="macrodistritosExpandidos[macro.nombreMacrodistrito]" class="p-4 space-y-4 bg-slate-900/80">
+          <div v-if="macrodistritosExpandidos[macro.nombreMacrodistrito]" class="p-4 space-y-4 bg-slate-50/50">
             <div
               v-for="ed in macro.edificios"
               :key="ed.idSieInfraestructura"
-              class="rounded-xl border border-slate-700/70 bg-slate-850/90 overflow-hidden"
+              class="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs"
             >
               <!-- Cabecera Nivel 2: Edificio Escolar SIE -->
-              <div class="p-3.5 bg-slate-800/80 border-b border-slate-700/60 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div class="p-3.5 bg-slate-100/70 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
                   <button
                     type="button"
                     @click="toggleEdificio(ed.idSieInfraestructura)"
-                    class="p-1 rounded hover:bg-slate-700 text-slate-300 transition-colors"
+                    class="p-1 rounded hover:bg-slate-200/60 text-slate-500 transition-colors"
                   >
-                    <ChevronDown v-if="edificiosExpandidos[ed.idSieInfraestructura]" class="w-4 h-4 text-indigo-400" />
+                    <ChevronDown v-if="edificiosExpandidos[ed.idSieInfraestructura]" class="w-4 h-4 text-indigo-600" />
                     <ChevronRight v-else class="w-4 h-4 text-slate-400" />
                   </button>
-                  <Building2 class="w-4 h-4 text-indigo-400 flex-shrink-0" />
+                  <Building2 class="w-4 h-4 text-indigo-600 flex-shrink-0" />
                   <div>
                     <div class="flex items-center gap-2 flex-wrap">
-                      <span class="font-bold text-slate-100 text-sm">{{ ed.nombreEdificio }}</span>
-                      <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800">
+                      <span class="font-bold text-slate-800 text-sm">{{ ed.nombreEdificio }}</span>
+                      <span class="font-mono text-[11px] px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
                         {{ ed.codigoSieInfraestructura }}
                       </span>
                     </div>
-                    <div class="text-[11px] text-slate-400 mt-0.5">
+                    <div class="text-[11px] text-slate-500 mt-0.5">
                       Nivel 2 (Predio Físico) &bull; {{ ed.ues.length }} colegios en este predio
                     </div>
                   </div>
@@ -830,13 +830,13 @@
                 <!-- Métricas Físicas del Predio y Botón de Filtrado -->
                 <div class="flex items-center gap-2 flex-wrap text-xs">
                   <!-- Badges Discriminados de Régimen de Espacio -->
-                  <span class="px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-800/70 text-[11px]">
+                  <span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px]">
                     Aulas Compartidas (tipo 2): <strong>{{ ed.totalCompartidos }}</strong>
                   </span>
-                  <span class="px-2 py-0.5 rounded bg-violet-950/70 text-violet-300 border border-violet-800/70 text-[11px]">
+                  <span class="px-2 py-0.5 rounded bg-purple-50 text-purple-800 border border-purple-200 text-[11px]">
                     Dependencias Exclusivas (tipo 1): <strong>{{ ed.totalExclusivos }}</strong>
                   </span>
-                  <span class="px-2 py-0.5 rounded bg-slate-800 text-emerald-300 border border-slate-700 text-[11px] font-mono">
+                  <span class="px-2 py-0.5 rounded bg-white text-emerald-700 border border-slate-200 text-[11px] font-mono">
                     Total Físico: <strong>{{ ed.totalFisico }}</strong>
                   </span>
 
@@ -844,17 +844,17 @@
                   <button
                     type="button"
                     @click="filtrarPredioEnPadron(ed.idSieInfraestructura)"
-                    class="gp-btn gp-btn-secondary text-[11px] py-1 px-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700 flex items-center gap-1.5"
+                    class="gp-btn gp-btn-secondary text-[11px] py-1 px-2.5 bg-white hover:bg-slate-50 text-slate-700 border-slate-200 shadow-2xs flex items-center gap-1.5"
                     title="Ver los activos de este edificio escolar en el Padrón Oficial"
                   >
-                    <Package class="w-3.5 h-3.5 text-sky-400" />
+                    <Package class="w-3.5 h-3.5 text-sky-600" />
                     <span>Filtrar Predio en Padrón</span>
                   </button>
                 </div>
               </div>
 
               <!-- Cuerpo Nivel 2: Unidades Educativas (Nivel 3) -->
-              <div v-if="edificiosExpandidos[ed.idSieInfraestructura]" class="p-3 bg-slate-900/60 space-y-2">
+              <div v-if="edificiosExpandidos[ed.idSieInfraestructura]" class="p-3 bg-slate-50/30 space-y-2">
                 <div v-if="ed.ues.length === 0" class="text-xs text-slate-400 italic py-2 px-3">
                   No hay unidades educativas asociadas registradas en este edificio escolar.
                 </div>
@@ -863,22 +863,22 @@
                 <div
                   v-for="ue in ed.ues"
                   :key="ue.idUe"
-                  class="p-3 rounded-lg bg-slate-850/80 border border-slate-700/50 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+                  class="p-3 rounded-xl bg-white border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs shadow-2xs"
                 >
                   <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-lg bg-violet-950/60 border border-violet-800/60 flex items-center justify-center text-violet-400 flex-shrink-0">
+                    <div class="w-8 h-8 rounded-lg bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-600 flex-shrink-0">
                       <GraduationCap class="w-4 h-4" />
                     </div>
                     <div>
                       <div class="flex items-center gap-2">
-                        <span class="font-bold text-slate-100 text-sm">{{ ue.nombreColegio }}</span>
-                        <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                        <span class="font-bold text-slate-800 text-sm">{{ ue.nombreColegio }}</span>
+                        <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
                           SIE Académico: {{ ue.codigoSieAcademico }}
                         </span>
                       </div>
-                      <div class="text-slate-400 mt-0.5 flex items-center gap-2">
-                        <span>Turno: <strong class="text-slate-200">{{ ue.turno }}</strong></span>
-                        <span v-if="ue.cantidadEstudiantes">&bull; Matrícula: <strong class="text-slate-200">{{ ue.cantidadEstudiantes }}</strong> est.</span>
+                      <div class="text-slate-500 mt-0.5 flex items-center gap-2">
+                        <span>Turno: <strong class="text-slate-700">{{ ue.turno }}</strong></span>
+                        <span v-if="ue.cantidadEstudiantes">&bull; Matrícula: <strong class="text-slate-700">{{ ue.cantidadEstudiantes }}</strong> est.</span>
                         <span>&bull; Nivel 3 (Turno Escolar)</span>
                       </div>
                     </div>
@@ -886,31 +886,31 @@
 
                   <!-- Desglose Matemático de la UE -->
                   <div class="flex items-center gap-2.5 flex-wrap">
-                    <div class="p-1.5 rounded bg-slate-800 text-center min-w-[70px] border border-slate-700">
-                      <span class="text-[10px] text-slate-400 block">Exclusivos (E)</span>
-                      <span class="font-mono font-bold text-violet-300 text-xs">{{ ue.activosExclusivos }}</span>
+                    <div class="p-1.5 rounded-lg bg-slate-50 text-center min-w-[70px] border border-slate-200">
+                      <span class="text-[10px] text-slate-500 block">Exclusivos (E)</span>
+                      <span class="font-mono font-bold text-purple-700 text-xs">{{ ue.activosExclusivos }}</span>
                     </div>
 
-                    <div class="p-1.5 rounded bg-slate-800 text-center min-w-[70px] border border-slate-700">
-                      <span class="text-[10px] text-slate-400 block">Compartidos (C)</span>
-                      <span class="font-mono font-bold text-amber-300 text-xs">{{ ue.activosCompartidos }}</span>
+                    <div class="p-1.5 rounded-lg bg-slate-50 text-center min-w-[70px] border border-slate-200">
+                      <span class="text-[10px] text-slate-500 block">Compartidos (C)</span>
+                      <span class="font-mono font-bold text-amber-700 text-xs">{{ ue.activosCompartidos }}</span>
                     </div>
 
-                    <div class="p-1.5 rounded bg-emerald-950/50 text-center min-w-[85px] border border-emerald-800/60">
-                      <span class="text-[10px] text-emerald-400 font-bold block">Total Operativo (E+C)</span>
-                      <span class="font-mono font-bold text-emerald-300 text-xs">{{ ue.totalOperativoTurno }}</span>
+                    <div class="p-1.5 rounded-lg bg-emerald-50 text-center min-w-[85px] border border-emerald-200">
+                      <span class="text-[10px] text-emerald-800 font-bold block">Total Operativo (E+C)</span>
+                      <span class="font-mono font-bold text-emerald-700 text-xs">{{ ue.totalOperativoTurno }}</span>
                     </div>
 
-                    <div class="p-1.5 rounded bg-slate-800 text-center min-w-[65px] border border-slate-700">
-                      <span class="text-[10px] text-slate-400 block">Operatividad</span>
-                      <span class="font-mono font-bold text-sky-300 text-xs">{{ ue.porcentajeOperatividad }}%</span>
+                    <div class="p-1.5 rounded-lg bg-slate-50 text-center min-w-[65px] border border-slate-200">
+                      <span class="text-[10px] text-slate-500 block">Operatividad</span>
+                      <span class="font-mono font-bold text-sky-700 text-xs">{{ ue.porcentajeOperatividad }}%</span>
                     </div>
 
                     <!-- Botón Ver Inventario de esta UE -->
                     <button
                       type="button"
                       @click="filtrarUeEnPadron(ed.idSieInfraestructura, ue.idUe)"
-                      class="text-xs text-sky-400 hover:text-sky-300 font-semibold px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center gap-1 transition-colors"
+                      class="gp-btn gp-btn-secondary text-xs text-sky-700 hover:text-sky-800 font-semibold px-2.5 py-1 rounded-lg bg-sky-50/60 hover:bg-sky-100/80 border border-sky-200 flex items-center gap-1 transition-colors"
                       title="Filtrar los activos de esta Unidad Educativa en el Padrón Oficial"
                     >
                       <Eye class="w-3.5 h-3.5" />

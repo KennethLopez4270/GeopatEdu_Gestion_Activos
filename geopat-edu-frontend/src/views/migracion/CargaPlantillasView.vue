@@ -86,53 +86,53 @@
     <!-- ========================================================================= -->
     <div v-if="etapaActiva === 1" class="space-y-4">
       <!-- GUÍA INFORMATIVA DE COLUMNAS -->
-      <div class="gp-card bg-slate-900 border border-slate-700 text-slate-200">
+      <div class="gp-card bg-white border border-slate-200 text-slate-800 shadow-sm">
         <div class="flex items-start gap-3">
-          <div class="p-2 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 shrink-0 mt-0.5">
+          <div class="p-2 rounded-xl bg-sky-50 border border-sky-200 text-sky-600 shrink-0 mt-0.5">
             <Info class="w-5 h-5" />
           </div>
           <div class="flex-1 space-y-2">
             <div class="flex items-center justify-between flex-wrap gap-2">
-              <h4 class="text-sm font-bold text-white flex items-center gap-2">
+              <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
                 Guía Oficial para la Carga de Planillas de Inventario Histórico
               </h4>
               <span class="gp-badge gp-badge-info text-[11px]">Normativa GAMLP / UBM</span>
             </div>
-            <p class="text-xs text-slate-300 leading-relaxed">
+            <p class="text-xs text-slate-600 leading-relaxed">
               Para garantizar una homologación exitosa sin duplicados, su archivo Excel (.xlsx o .csv) debe contener las siguientes columnas estructurales:
             </p>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-1 text-xs">
-              <div class="p-2.5 rounded-lg bg-slate-800/80 border border-slate-700">
-                <span class="font-bold text-sky-400 block mb-0.5">Columna 1: Descripción</span>
-                <span class="text-slate-400 text-[11px]">Texto del bien mueble. Obligatorio.</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1 text-xs">
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
+                <span class="font-bold text-sky-700 block mb-0.5">Columna 1: Descripción</span>
+                <span class="text-slate-500 text-[11px]">Texto del bien mueble. Obligatorio.</span>
               </div>
-              <div class="p-2.5 rounded-lg bg-slate-800/80 border border-slate-700">
-                <span class="font-bold text-sky-400 block mb-0.5">Columna 2: Cantidad</span>
-                <span class="text-slate-400 text-[11px]">Entero (mínimo 1). Si es mayor a 1, se desglosará en lote individual.</span>
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
+                <span class="font-bold text-sky-700 block mb-0.5">Columna 2: Cantidad</span>
+                <span class="text-slate-500 text-[11px]">Entero (mínimo 1). Si es mayor a 1, se desglosará en lote individual.</span>
               </div>
-              <div class="p-2.5 rounded-lg bg-slate-800/80 border border-slate-700">
-                <span class="font-bold text-sky-400 block mb-0.5">Columna 3: Ambiente / Aula</span>
-                <span class="text-slate-400 text-[11px]">Espacio físico donde está ubicado el bien en el colegio.</span>
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
+                <span class="font-bold text-sky-700 block mb-0.5">Columna 3: Ambiente / Aula</span>
+                <span class="text-slate-500 text-[11px]">Espacio físico donde está ubicado el bien en el colegio.</span>
               </div>
-              <div class="p-2.5 rounded-lg bg-slate-800/80 border border-slate-700">
-                <span class="font-bold text-sky-400 block mb-0.5">Columna 4: Clasificador GAMLP</span>
-                <span class="text-slate-400 text-[11px]">Código de partida (ej. 43110) o nombre de catálogo.</span>
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
+                <span class="font-bold text-sky-700 block mb-0.5">Columna 4: Clasificador GAMLP</span>
+                <span class="text-slate-500 text-[11px]">Código de partida (ej. 43110) o nombre de catálogo.</span>
               </div>
-              <div class="p-2.5 rounded-lg bg-slate-800/80 border border-slate-700">
-                <span class="font-bold text-sky-400 block mb-0.5">Columna 5: Tipo de Código</span>
-                <span class="text-slate-400 text-[11px]">1 = SISPAM, 2 = Berthin, 3 = Placa Antigua, 4 = Sin Código.</span>
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
+                <span class="font-bold text-sky-700 block mb-0.5">Columna 5: Tipo de Código</span>
+                <span class="text-slate-500 text-[11px]">1 = SISPAM, 2 = Berthin, 3 = Placa Antigua, 4 = Sin Código.</span>
               </div>
-              <div class="p-2.5 rounded-lg bg-slate-800/80 border border-slate-700">
-                <span class="font-bold text-sky-400 block mb-0.5">Columna 6: Código Antiguo</span>
-                <span class="text-slate-400 text-[11px]">Placa o etiqueta previa (ej. 10039-0019336).</span>
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
+                <span class="font-bold text-sky-700 block mb-0.5">Columna 6: Código Antiguo</span>
+                <span class="text-slate-500 text-[11px]">Placa o etiqueta previa (ej. 10039-0019336).</span>
               </div>
-              <div class="p-2.5 rounded-lg bg-slate-800/80 border border-slate-700">
-                <span class="font-bold text-sky-400 block mb-0.5">Columna 7: Estado Físico</span>
-                <span class="text-slate-400 text-[11px]">BUENO, REGULAR, MALO o IRREPARABLE.</span>
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
+                <span class="font-bold text-sky-700 block mb-0.5">Columna 7: Estado Físico</span>
+                <span class="text-slate-500 text-[11px]">BUENO, REGULAR, MALO o IRREPARABLE.</span>
               </div>
-              <div class="p-2.5 rounded-lg bg-slate-800/80 border border-slate-700">
-                <span class="font-bold text-sky-400 block mb-0.5">Columna 8: Observaciones</span>
-                <span class="text-slate-400 text-[11px]">Notas de procedencia o estado de conservación.</span>
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
+                <span class="font-bold text-sky-700 block mb-0.5">Columna 8: Observaciones</span>
+                <span class="text-slate-500 text-[11px]">Notas de procedencia o estado de conservación.</span>
               </div>
             </div>
           </div>
