@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { filtrarActivos, esDadoDeBaja } from '@/utils/filtrosInventario'
+import { filtrarActivos, esDadoDeBaja, esBajaEnTramite } from '@/utils/filtrosInventario'
 
 describe('filtrosInventario.js - Pruebas Unitarias de Lógica Pura de Filtrado', () => {
   // Test 1: Buscador por código de 15 dígitos y por código antiguo
@@ -164,43 +164,64 @@ describe('filtrosInventario.js - Pruebas Unitarias de Lógica Pura de Filtrado',
         idActivo: 1,
         estadoLegal: 1,
         marcaBaja: false,
-        nombreEstadoLegal: 'Consolidado GAMLP'
+        nombreBien: 'Pupitre Consolidado GAMLP'
       },
       {
         idActivo: 2,
         estadoLegal: 802,
         marcaBaja: false,
-        nombreEstadoLegal: 'En Trámite de Homologación'
+        nombreBien: 'Activo en trámite de incorporación'
       },
       {
         idActivo: 3,
         estadoLegal: 3,
+        marcaBaja: false,
+        nombreBien: 'Activo con solicitud de baja en trámite'
+      },
+      {
+        idActivo: 4,
+        estadoLegal: 3,
         marcaBaja: true,
-        nombreEstadoLegal: 'Dado de Baja'
+        nombreBien: 'Activo con baja definitiva aprobada'
       }
     ]
 
-    it('debe filtrar bienes con estado patrimonial ALTA (vigentes)', () => {
-      const res = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'ALTA' })
-      expect(res).toHaveLength(1)
-      expect(res[0].idActivo).toBe(1)
-    })
-
-    it('debe filtrar bienes con estado patrimonial TRAMITE_BAJA que cumplen la regla actual del filtro', () => {
-      const res = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'TRAMITE_BAJA' })
-      expect(res).toHaveLength(1)
-      expect(res[0].idActivo).toBe(2)
-    })
-
-    it('debe filtrar bienes con estado patrimonial BAJA', () => {
-      const res = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'BAJA' })
-      expect(res).toHaveLength(1)
-      expect(res[0].idActivo).toBe(3)
-    })
-
-    it('esDadoDeBaja helper reconoce marcaBaja o estadoLegal 3 / 803', () => {
+    it('debe clasificar { estadoLegal: 1, marcaBaja: false } como ALTA', () => {
       expect(esDadoDeBaja(mockActivos[0])).toBe(false)
-      expect(esDadoDeBaja(mockActivos[2])).toBe(true)
+      expect(esBajaEnTramite(mockActivos[0])).toBe(false)
+      const res = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'ALTA' })
+      expect(res.some(a => a.idActivo === 1)).toBe(true)
+    })
+
+    it('debe clasificar { estadoLegal: 802 } como ALTA (y no baja ni trámite de baja)', () => {
+      expect(esDadoDeBaja(mockActivos[1])).toBe(false)
+      expect(esBajaEnTramite(mockActivos[1])).toBe(false)
+      const res = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'ALTA' })
+      expect(res.some(a => a.idActivo === 2)).toBe(true)
+    })
+
+    it('debe filtrar bienes con estado patrimonial ALTA (vigentes e incorporaciones)', () => {
+      const res = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'ALTA' })
+      expect(res.map(a => a.idActivo)).toEqual([1, 2])
+    })
+
+    it('debe clasificar { estadoLegal: 3, marcaBaja: false } como TRAMITE_BAJA (y no BAJA)', () => {
+      expect(esBajaEnTramite(mockActivos[2])).toBe(true)
+      expect(esDadoDeBaja(mockActivos[2])).toBe(false)
+      const res = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'TRAMITE_BAJA' })
+      expect(res.map(a => a.idActivo)).toEqual([3])
+    })
+
+    it('debe asegurar que un activo en trámite NO aparece al filtrar por BAJA', () => {
+      const resBaja = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'BAJA' })
+      expect(resBaja.some(a => a.idActivo === 3)).toBe(false)
+    })
+
+    it('debe clasificar { estadoLegal: 3, marcaBaja: true } como BAJA definitiva', () => {
+      expect(esDadoDeBaja(mockActivos[3])).toBe(true)
+      expect(esBajaEnTramite(mockActivos[3])).toBe(false)
+      const res = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'BAJA' })
+      expect(res.map(a => a.idActivo)).toEqual([4])
     })
   })
 })
