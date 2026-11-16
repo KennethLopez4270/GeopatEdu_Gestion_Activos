@@ -39,7 +39,6 @@ import InspeccionGpsView from '@/views/trazabilidad/InspeccionGpsView.vue'
 import CierreGestionView from '@/views/declaraciones/CierreGestionView.vue'
 import DeclaracionesView from '@/views/declaraciones/DeclaracionesView.vue'
 import BitacoraLogsView from '@/views/seguridad/BitacoraLogsView.vue'
-import SeguridadView from '@/views/seguridad/SeguridadView.vue'
 
 const routes = [
   {
