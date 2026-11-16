@@ -1,6 +1,5 @@
 <template>
   <div
-    v-if="modalVisible"
     class="gp-modal-backdrop fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
     @click.self="cerrar"
   >
@@ -180,7 +179,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import {
   Scan,
   X,
@@ -208,11 +207,6 @@ const emit = defineEmits([
   'close'
 ])
 
-const modalVisible = ref(props.modelValue)
-watch(() => props.modelValue, (val) => {
-  modalVisible.value = val
-})
-
 const scannerContainerRef = ref(null)
 const inputManualRef = ref(null)
 const estadoCamara = ref('cargando') // 'cargando' | 'activo' | 'error'
@@ -224,9 +218,9 @@ const idDispositivoSeleccionado = ref(null)
 // Candado único atómico de lectura y estados de ejecución
 let lecturaBloqueada = false
 let escaneando = false
-let scannerDetenido = false
 let rafId = null
 let nativeBarcodeDetector = null
+let activeStream = null
 
 const codigoManualValido = computed(() => {
   return codigoManual.value.trim().length >= 1
@@ -347,12 +341,10 @@ async function listarCamaras() {
 
 // Iniciar decodificador Quagga2 + loop BarcodeDetector nativo
 async function iniciarScanner() {
-  modalVisible.value = true
   estadoCamara.value = 'cargando'
   mensajeErrorCamara.value = ''
   codigoManual.value = ''
   lecturaBloqueada = false
-  scannerDetenido = false
   detenerScanner()
 
   await nextTick()
@@ -424,19 +416,28 @@ async function iniciarScanner() {
       estadoCamara.value = 'activo'
       escaneando = true
 
+      // Guardar referencia directa al stream de la cámara activa
+      const videoEl = scannerContainerRef.value?.querySelector('video')
+      if (videoEl && videoEl.srcObject) {
+        activeStream = videoEl.srcObject
+      }
+
       // Registrar callback de detección de Quagga
       Quagga.onDetected(handleQuaggaDetected)
 
       // Activar además el motor nativo de BarcodeDetector si existe y asegurar reproducción del video
       nextTick(() => {
-        const videoEl = scannerContainerRef.value?.querySelector('video')
-        if (videoEl) {
-          videoEl.setAttribute('autoplay', 'true')
-          videoEl.setAttribute('muted', 'true')
-          videoEl.setAttribute('playsinline', 'true')
-          videoEl.muted = true
-          videoEl.play().catch(() => {})
-          iniciarLoopNativo(videoEl)
+        const vEl = scannerContainerRef.value?.querySelector('video')
+        if (vEl) {
+          if (!activeStream && vEl.srcObject) {
+            activeStream = vEl.srcObject
+          }
+          vEl.setAttribute('autoplay', 'true')
+          vEl.setAttribute('muted', 'true')
+          vEl.setAttribute('playsinline', 'true')
+          vEl.muted = true
+          vEl.play().catch(() => {})
+          iniciarLoopNativo(vEl)
         }
       })
     } catch (startErr) {
@@ -475,38 +476,24 @@ function onBarcodeScanned(codigoDetectado) {
   lecturaBloqueada = true
   escaneando = false
 
-  // 1. Detener INMEDIATAMENTE el bucle nativo
-  detenerLoopNativo()
+  // 1. PRIMERO: Detener cámara y Quagga MIENTRAS el <video> sigue en el DOM
+  detenerScanner()
 
-  // 2. Desactivar listeners de Quagga de inmediato
-  try {
-    Quagga.offDetected(handleQuaggaDetected)
-  } catch (e) {}
-  try {
-    Quagga.offProcessed()
-  } catch (e) {}
-
-  // 3. Emitir Beep de confirmación y vibración
+  // 2. Sonido de confirmación
   reproducirBeep()
   vibrar()
 
-  // 4. Limpieza y sanitización de código: extraer dígitos numéricos puros UBM
+  // 3. Limpiar código de 15 dígitos
   const rawStr = String(codigoDetectado || '')
   const soloDigitos = rawStr.replace(/\D/g, '')
   const codigoLimpio = soloDigitos.length === 15 ? soloDigitos : (soloDigitos || rawStr.replace(/[\r\n\t\s]/g, '').trim())
 
-  // 5. Ocultar modal localmente
-  modalVisible.value = false
-
-  // 6. Emitir eventos canónicos al componente padre
-  emit('update:modelValue', false)
-  emit('scan', codigoLimpio)
-  emit('close')
-
-  // 7. Detener sensores de forma asíncrona segura sin congelar el hilo principal
+  // 4. DESPUÉS (en el siguiente tick una vez apagada la cámara): emitir al padre para desmontar el modal
   setTimeout(() => {
-    detenerScanner()
-  }, 0)
+    emit('scan', codigoLimpio)
+    emit('update:modelValue', false)
+    emit('close')
+  }, 50)
 }
 
 // Entrada manual instantánea al completar 15 dígitos
@@ -576,67 +563,40 @@ async function procesarFotoArchivo(event) {
 }
 
 function detenerScanner() {
-  if (scannerDetenido) return
-  scannerDetenido = true
   escaneando = false
   detenerLoopNativo()
 
-  try {
-    Quagga.offDetected(handleQuaggaDetected)
-  } catch (e) {
-    // ignorar
-  }
-  try {
-    Quagga.offProcessed()
-  } catch (e) {
-    // ignorar
-  }
+  try { Quagga.offDetected(handleQuaggaDetected) } catch (e) {}
+  try { Quagga.offProcessed() } catch (e) {}
+  try { Quagga.stop() } catch (e) {}
 
+  // Apagar pistas desde activeStream y desde cualquier <video> del contenedor
   try {
-    Quagga.stop()
-  } catch (e) {
-    // ignorar si no estaba iniciado
-  }
-
-  // Detener pistas del MediaStream en el video y limpiar srcObject
-  try {
-    const videoEl = scannerContainerRef.value?.querySelector('video')
-    if (videoEl) {
-      if (videoEl.srcObject && videoEl.srcObject.getTracks) {
-        videoEl.srcObject.getTracks().forEach(track => {
-          try { track.stop() } catch (err) {}
-        })
-      }
-      videoEl.srcObject = null
+    if (activeStream && activeStream.getTracks) {
+      activeStream.getTracks().forEach(track => {
+        try { track.stop() } catch (e) {}
+      })
+      activeStream = null
     }
-  } catch (e) {
-    // ignorar
-  }
+    const videos = scannerContainerRef.value?.querySelectorAll('video') || []
+    videos.forEach(v => {
+      if (v.srcObject && v.srcObject.getTracks) {
+        v.srcObject.getTracks().forEach(t => { try { t.stop() } catch (e) {} })
+      }
+      try { v.pause() } catch (e) {}
+      v.srcObject = null
+    })
+  } catch (e) {}
 }
 
 // Cierre garantizado e incondicional (nunca queda atrapado)
 function cerrar() {
-  if (lecturaBloqueada) return
   lecturaBloqueada = true
-  escaneando = false
-
-  detenerLoopNativo()
-
-  try {
-    Quagga.offDetected(handleQuaggaDetected)
-  } catch (e) {}
-  try {
-    Quagga.offProcessed()
-  } catch (e) {}
-
-  modalVisible.value = false
-
-  emit('update:modelValue', false)
-  emit('close')
-
+  detenerScanner()
   setTimeout(() => {
-    detenerScanner()
-  }, 0)
+    emit('update:modelValue', false)
+    emit('close')
+  }, 30)
 }
 
 // Atajo global con tecla Escape

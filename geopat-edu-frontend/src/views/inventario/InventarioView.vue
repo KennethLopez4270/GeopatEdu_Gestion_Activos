@@ -1489,7 +1489,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { useAuthStore } from '@/store/authStore'
 import inventarioService from '@/services/inventarioService'
 import infraestructuraService from '@/services/infraestructuraService'
@@ -1651,16 +1651,20 @@ async function ejecutarBusquedaInventario() {
 }
 
 async function manejarCodigoEscaneado(codigo) {
-  // 1. Cierre inmediato incondicional del modal para evitar overlays bloqueantes
+  // 1. Desmontar primero el modal del escáner
   mostrarEscanerModal.value = false
-
   if (!codigo) return
+
   const rawStr = String(codigo)
   const soloDigitos = rawStr.replace(/\D/g, '')
   const limpio = soloDigitos.length === 15 ? soloDigitos : (soloDigitos || rawStr.replace(/[\r\n\t\s]/g, '').trim())
 
-  filtroBusqueda.value = limpio
-  await ejecutarBusquedaInventario()
+  // 2. Esperar a que Vue termine de desmontar por completo el modal del DOM antes de filtrar la tabla
+  await nextTick()
+  setTimeout(async () => {
+    filtroBusqueda.value = limpio
+    await ejecutarBusquedaInventario()
+  }, 80)
 }
 
 // Trazabilidad
