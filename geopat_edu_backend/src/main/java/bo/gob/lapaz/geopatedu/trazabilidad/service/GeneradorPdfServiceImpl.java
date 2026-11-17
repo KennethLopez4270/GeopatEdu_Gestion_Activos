@@ -401,14 +401,23 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                     ? entrante.getNombres() + " " + entrante.getApellidos() + " (CI: " + entrante.getCarnetIdentidad() + ")"
                     : "N/A";
 
+            boolean esRespEdificio = (ue != null && ue.getSieInfraestructura() != null
+                    && ue.getSieInfraestructura().getUeResponsable() != null
+                    && Objects.equals(ue.getSieInfraestructura().getUeResponsable().getIdUe(), ue.getIdUe()));
+            String textoAlcanceRelevo = esRespEdificio
+                    ? "Completa: Bienes Exclusivos y Compartidos (Alcance 3)"
+                    : "Solo Bienes Exclusivos (Alcance 1)";
+
             agregarCeldaMeta(metaTable, "Edificio Escolar (Predio):", sieTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Unidad Educativa:", colegioTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Turno Escolar:", turnoTexto, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Alcance del Relevo:", textoAlcanceRelevo, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Fecha de Elaboración:", fechaTexto, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Código Verificación UUID:", uuidTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Director Saliente (Entrega):", salienteTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Director Entrante (Recibe):", entranteTexto, fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Código Verificación UUID:", uuidTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Total Bienes en Padrón:", String.valueOf(activos != null ? activos.size() : 0), fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Régimen de Entrega:", esRespEdificio ? "Custodia Titular + Áreas Compartidas" : "Custodia Exclusiva de Turno", fontBold, fontRegular);
 
             document.add(metaTable);
 

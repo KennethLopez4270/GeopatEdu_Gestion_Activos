@@ -55,6 +55,12 @@ public class RelevoCustodiaDTO {
     @Schema(description = "Total de activos comprendidos en el relevo", example = "45")
     private Integer totalActivos;
 
+    @Schema(description = "Tipo de alcance del relevo (1 = solo exclusivos, 3 = completa)", example = "1")
+    private Integer tipoAlcance;
+
+    @Schema(description = "Nombre legible del alcance del relevo", example = "Solo Bienes Exclusivos")
+    private String nombreAlcance;
+
     @Schema(description = "Lista de IDs de activos incluidos en el inventario del relevo")
     private List<Integer> idsActivos;
 

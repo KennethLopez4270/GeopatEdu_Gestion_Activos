@@ -51,11 +51,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -777,6 +780,9 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 default -> "Estado #" + estadoTramite;
             };
 
+            int alc = rel.getTipoAlcance() != null ? rel.getTipoAlcance() : 1;
+            String nomAlc = (alc == 3) ? "Completa (Exclusivos y Compartidos)" : ((alc == 2) ? "Solo Bienes Compartidos" : "Solo Bienes Exclusivos");
+
             resultado.add(RelevoCustodiaDTO.builder()
                     .idMovimiento(idMov)
                     .idRelevo(rel.getIdRelevo())
@@ -792,6 +798,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                     .carnetDirectorEntrante(entrante != null ? entrante.getCarnetIdentidad() : "N/A")
                     .totalActivos(totalActivos)
                     .idsActivos(idsActivos)
+                    .tipoAlcance(alc)
+                    .nombreAlcance(nomAlc)
                     .fechaRegistro(inicio)
                     .fechaAutorizacion(cierre)
                     .estadoTramite(estadoTramite)
@@ -866,6 +874,12 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             boolean tienePdf = (cabecera.getDocumentoRespaldoSellado() != null && cabecera.getDocumentoRespaldoSellado().length > 0) || Boolean.TRUE.equals(cabecera.getEstaSellado());
             List<Integer> idsActivos = items.stream().map(m -> m.getActivoFijo() != null ? m.getActivoFijo().getIdActivo() : null).filter(Objects::nonNull).toList();
 
+            int alcMov = 1;
+            if (ue != null && ue.getSieInfraestructura() != null && ue.getSieInfraestructura().getUeResponsable() != null
+                    && Objects.equals(ue.getSieInfraestructura().getUeResponsable().getIdUe(), ue.getIdUe())) {
+                alcMov = 3;
+            }
+
             resultado.add(RelevoCustodiaDTO.builder()
                     .idMovimiento(cabecera.getIdMovimiento())
                     .idRelevo(null)
@@ -881,6 +895,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                     .carnetDirectorEntrante(entrante != null ? entrante.getCarnetIdentidad() : "N/A")
                     .totalActivos(items.size())
                     .idsActivos(idsActivos)
+                    .tipoAlcance(alcMov)
+                    .nombreAlcance(alcMov == 3 ? "Completa (Exclusivos y Compartidos)" : "Solo Bienes Exclusivos")
                     .fechaRegistro(inicio)
                     .fechaAutorizacion(cierre)
                     .estadoTramite(estadoTramite)
@@ -949,11 +965,27 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             }
         }
 
-        List<ActivoFijo> activos = activoFijoRepository.findActivosPorUeOCustodio(ue.getIdUe(), saliente.getIdUsuario());
-        if (activos.isEmpty() && ue.getSieInfraestructura() != null) {
-            activos = activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(
-                    ue.getSieInfraestructura().getIdSieInfraestructura()
-            );
+        SieInfraestructura infra = ue.getSieInfraestructura();
+        boolean esResponsable = (infra != null && infra.getUeResponsable() != null
+                && Objects.equals(infra.getUeResponsable().getIdUe(), ue.getIdUe()));
+        int tipoAlcance = esResponsable ? 3 : 1;
+
+        List<ActivoFijo> activos;
+        if (tipoAlcance == 3) {
+            List<ActivoFijo> excl = activoFijoRepository.findActivosExclusivosPorUe(ue.getIdUe());
+            List<ActivoFijo> comp = (infra != null)
+                    ? activoFijoRepository.findActivosCompartidosPorInfraestructura(infra.getIdSieInfraestructura())
+                    : Collections.emptyList();
+            Set<Integer> ids = new HashSet<>();
+            activos = new ArrayList<>();
+            for (ActivoFijo a : excl) {
+                if (ids.add(a.getIdActivo())) activos.add(a);
+            }
+            for (ActivoFijo a : comp) {
+                if (ids.add(a.getIdActivo())) activos.add(a);
+            }
+        } else {
+            activos = activoFijoRepository.findActivosExclusivosPorUe(ue.getIdUe());
         }
 
         if (activos.isEmpty()) {
@@ -969,6 +1001,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .directorSaliente(saliente)
                 .directorEntrante(entrante)
                 .estadoRelevo("PENDIENTE_FIRMA")
+                .tipoAlcance(tipoAlcance)
                 .fechaInicioProceso(ahora)
                 .fechaLimiteEstimada(fechaLimite)
                 .build();
@@ -1029,6 +1062,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .nombreDirectorEntrante(entrante.getNombres() + " " + entrante.getApellidos())
                 .carnetDirectorEntrante(entrante.getCarnetIdentidad())
                 .totalActivos(movimientosGuardados.size())
+                .tipoAlcance(tipoAlcance)
+                .nombreAlcance(tipoAlcance == 3 ? "Completa (Exclusivos y Compartidos)" : "Solo Bienes Exclusivos")
                 .fechaRegistro(cabecera.getFechaHoraMovimiento())
                 .estadoTramite(2)
                 .estadoTramiteDesc("2. Pendiente Firma Director Entrante")
