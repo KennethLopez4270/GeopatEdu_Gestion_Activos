@@ -180,6 +180,87 @@
             <span class="text-slate-500 block text-[11px]">SIE: {{ ueActualSie }}</span>
           </div>
         </div>
+
+        <!-- Selector Obligatorio de Tipo de Alcance (Grupo 15) -->
+        <div class="mt-4 pt-4 border-t border-slate-200">
+          <div class="flex items-center justify-between mb-2.5 flex-wrap gap-2">
+            <div>
+              <label class="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                Alcance de la Declaración Jurada (Grupo 15) *
+              </label>
+              <p class="text-[11px] text-slate-500">
+                Seleccione el alcance patrimonial del acta conforme al régimen de los ambientes escolares.
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span
+                class="gp-badge text-[10px] font-bold"
+                :class="esUeResponsable ? 'gp-badge-success' : 'gp-badge-neutral'"
+              >
+                <Shield class="w-3 h-3" />
+                {{ esUeResponsable ? 'U.E. Responsable de lo Compartido' : 'U.E. Concurrente (Solo Exclusivos)' }}
+              </span>
+
+              <button
+                v-if="esAdminUbm && edificioActual"
+                type="button"
+                @click="abrirModalCuadre"
+                class="gp-btn gp-btn-secondary text-xs py-1 px-2.5 font-bold flex items-center gap-1 text-sky-700"
+                title="Verificar conciliación y balance total del predio escolar"
+              >
+                <Layers class="w-3.5 h-3.5" />
+                <span>Cuadre Edificio</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Selector de opciones de alcance -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div
+              v-for="op in opcionesAlcancePermitidas"
+              :key="op.codigo"
+              @click="op.permitido ? (tipoAlcanceSeleccionado = op.codigo) : null"
+              class="p-3.5 rounded-xl border transition-all text-xs flex flex-col justify-between"
+              :class="[
+                !op.permitido
+                  ? 'opacity-60 bg-slate-100 border-slate-200 cursor-not-allowed'
+                  : (tipoAlcanceSeleccionado === op.codigo
+                      ? 'border-sky-500 bg-sky-50/70 ring-2 ring-sky-500/20 cursor-pointer shadow-sm'
+                      : 'border-slate-200 bg-white hover:bg-slate-50 cursor-pointer')
+              ]"
+            >
+              <div>
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="font-bold text-slate-900 text-xs">
+                    Alcance {{ op.codigo }}: {{ op.label }}
+                  </span>
+                  <CheckCircle2
+                    v-if="tipoAlcanceSeleccionado === op.codigo && op.permitido"
+                    class="w-4 h-4 text-sky-600 shrink-0"
+                  />
+                </div>
+                <p class="text-[11px] text-slate-500 leading-tight">
+                  {{ op.codigo === 1 ? 'Solo bienes ubicados en ambientes de uso exclusivo de su turno escolar.' : (op.codigo === 2 ? 'Solo bienes ubicados en ambientes de uso común o compartido entre turnos.' : 'Consolida tanto bienes exclusivos como compartidos en una sola acta.') }}
+                </p>
+              </div>
+
+              <div v-if="!op.permitido" class="mt-2 text-[10px] text-rose-600 font-medium bg-rose-50 p-1.5 rounded border border-rose-200">
+                {{ op.motivoBloqueo }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alerta de Relevo Abierto -->
+        <div v-if="tieneRelevoAbierto" class="mt-3.5 p-3 rounded-xl bg-amber-50 border border-amber-300 flex items-start gap-2.5 text-xs text-amber-900">
+          <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <strong class="font-bold">Emisión Bloqueada por Relevo de Custodia en Curso:</strong>
+            <p class="mt-0.5">
+              Esta Unidad Educativa cuenta con un trámite de Relevo de Custodia pendiente de conclusión. Debe completarse la entrega-recepción formal antes de emitir el Cierre de Gestión Anual.
+            </p>
+          </div>
+        </div>
       </div>
 
       <!-- 4 Tarjetas de Balance en Vivo con Régimen de Uso -->
@@ -253,7 +334,9 @@
             <ClipboardCheck class="w-4 h-4 text-emerald-600" />
             <h4 class="font-bold text-slate-900 text-sm">Padrón de Bienes que Conformarán la Declaración Jurada</h4>
           </div>
-          <span class="gp-badge gp-badge-info text-[10px]">{{ activosDeLaUe.length }} bienes inventariados</span>
+          <span class="gp-badge gp-badge-info text-[10px]">
+            {{ activosFiltradosPorAlcance.length }} bienes (Alcance {{ tipoAlcanceSeleccionado }}: {{ labelsAlcance[tipoAlcanceSeleccionado] }})
+          </span>
         </div>
 
         <div class="overflow-x-auto max-h-[380px] overflow-y-auto">
@@ -269,12 +352,12 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200 text-slate-800">
-              <tr v-if="activosDeLaUe.length === 0">
+              <tr v-if="activosFiltradosPorAlcance.length === 0">
                 <td colspan="6" class="text-center py-8 text-slate-500 text-xs">
-                  No se registran bienes activos para la Unidad Educativa seleccionada.
+                  No se registran bienes activos para el alcance seleccionado.
                 </td>
               </tr>
-              <tr v-for="act in activosDeLaUe" :key="act.idActivo" class="hover:bg-slate-50/80 transition-colors">
+              <tr v-for="act in activosFiltradosPorAlcance" :key="act.idActivo" class="hover:bg-slate-50/80 transition-colors">
                 <td class="p-3 font-mono font-bold text-sky-700 whitespace-nowrap">{{ act.codigoPatrimonial }}</td>
                 <td class="p-3 font-semibold text-slate-900">{{ act.nombreCatalogo || act.descripcionBien || 'Bien Escolar' }}</td>
                 <td class="p-3 text-slate-700">{{ act.nombreAmbiente || 'Aula General' }}</td>
@@ -333,12 +416,12 @@
           <button
             type="button"
             @click="ejecutarGeneracionCierre"
-            :disabled="generandoCierre || activosDeLaUe.length === 0"
+            :disabled="generandoCierre || activosFiltradosPorAlcance.length === 0 || !alcanceActualPermitido || tieneRelevoAbierto"
             class="gp-btn gp-btn-primary shrink-0 font-bold flex items-center gap-2"
           >
             <Loader2 v-if="generandoCierre" class="w-4 h-4 animate-spin" />
             <ScrollText v-else class="w-4 h-4" />
-            <span>1. Generar Declaración Jurada Anual (Gestión {{ gestionSeleccionada }})</span>
+            <span>1. Generar Declaración Jurada Anual (Gestión {{ gestionSeleccionada }} &bull; Alcance {{ tipoAlcanceSeleccionado }})</span>
           </button>
         </div>
       </div>
@@ -770,11 +853,141 @@
         </div>
       </div>
     </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL DE CONCILIACIÓN Y CUADRE DE EDIFICIO (UBM)                      -->
+    <!-- ===================================================================== -->
+    <div
+      v-if="modalCuadreVisible"
+      class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div class="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 text-slate-800 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div class="flex items-center gap-2">
+            <Layers class="w-5 h-5 text-sky-600" />
+            <h3 class="font-bold text-slate-900 text-sm">Cuadre de Inventario y Conciliación del Predio Escolar</h3>
+          </div>
+          <button
+            type="button"
+            @click="modalCuadreVisible = false"
+            class="text-slate-400 hover:text-slate-700"
+          >
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <div v-if="cargandoCuadre" class="py-12 text-center text-slate-400">
+          <Loader2 class="w-8 h-8 animate-spin mx-auto mb-2 text-sky-600" />
+          <p class="text-xs">Auditando padrón físico vs actas declaradas...</p>
+        </div>
+
+        <div v-else-if="cuadreData" class="space-y-4 text-xs">
+          <div class="p-4 rounded-xl border" :class="cuadreData.cuadreCorrecto ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'">
+            <div class="flex items-center justify-between">
+              <span class="font-bold uppercase tracking-wider text-xs">
+                {{ cuadreData.cuadreCorrecto ? 'Cuadre Perfecto: Inventario Consistente' : 'Inconsistencia Detectada en Cierre Fiscal' }}
+              </span>
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase" :class="cuadreData.cuadreCorrecto ? 'bg-emerald-200 text-emerald-900' : 'bg-rose-200 text-rose-900'">
+                Diferencia: {{ cuadreData.diferencia }} bienes
+              </span>
+            </div>
+            <p class="text-xs mt-1">
+              Edificio: <strong>{{ cuadreData.nombreEdificio }}</strong> (SIE: {{ cuadreData.codigoSieInfraestructura }}) &bull; Gestión: {{ cuadreData.gestion }}
+            </p>
+          </div>
+
+          <!-- Métricas de Cuadre -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <span class="text-[10px] text-slate-500 uppercase font-bold block">Físico Total</span>
+              <strong class="text-base text-slate-900 font-mono">{{ cuadreData.totalActivosFisicosEdificio }}</strong>
+            </div>
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <span class="text-[10px] text-slate-500 uppercase font-bold block">Exclusivos</span>
+              <strong class="text-base text-sky-700 font-mono">{{ cuadreData.totalActivosExclusivos }}</strong>
+            </div>
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <span class="text-[10px] text-slate-500 uppercase font-bold block">Compartidos</span>
+              <strong class="text-base text-amber-700 font-mono">{{ cuadreData.totalActivosCompartidos }}</strong>
+            </div>
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <span class="text-[10px] text-slate-500 uppercase font-bold block">Declarados</span>
+              <strong class="text-base text-emerald-700 font-mono">{{ cuadreData.totalActivosDeclarados }}</strong>
+            </div>
+          </div>
+
+          <!-- Actas Emitidas en el Edificio -->
+          <div>
+            <h4 class="font-bold text-slate-900 text-xs mb-2 uppercase tracking-wider">Actas Emitidas por las U.E. del Edificio</h4>
+            <div class="border border-slate-200 rounded-xl overflow-hidden">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-100 text-slate-700 uppercase text-[10px] font-bold border-b border-slate-200">
+                  <tr>
+                    <th class="p-2.5">ID Acta</th>
+                    <th class="p-2.5">Unidad Educativa</th>
+                    <th class="p-2.5">Alcance</th>
+                    <th class="p-2.5 text-center">Bienes</th>
+                    <th class="p-2.5 text-center">Estado</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                  <tr v-if="!cuadreData.declaraciones || cuadreData.declaraciones.length === 0">
+                    <td colspan="5" class="p-4 text-center text-slate-400">Sin declaraciones emitidas aún para esta gestión.</td>
+                  </tr>
+                  <tr v-for="d in cuadreData.declaraciones" :key="d.idDeclaracion">
+                    <td class="p-2.5 font-mono font-bold text-sky-700">#{{ d.idDeclaracion }}</td>
+                    <td class="p-2.5 font-medium text-slate-800">{{ d.nombreUe }}</td>
+                    <td class="p-2.5">
+                      <span class="gp-badge gp-badge-info text-[10px]">
+                        Alcance {{ d.tipoAlcance }}: {{ labelsAlcance[d.tipoAlcance] || 'Completa' }}
+                      </span>
+                    </td>
+                    <td class="p-2.5 text-center font-mono font-bold">{{ d.totalActivos }}</td>
+                    <td class="p-2.5 text-center">
+                      <span class="gp-badge gp-badge-neutral text-[10px]">{{ d.estado }}</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Alertas de Faltantes o Duplicados -->
+          <div v-if="cuadreData.codigosFaltantes && cuadreData.codigosFaltantes.length > 0" class="p-3 bg-amber-50 border border-amber-200 rounded-xl">
+            <span class="text-amber-800 font-bold block mb-1">Bienes Físicos No Incluidos en Ninguna Acta:</span>
+            <div class="flex flex-wrap gap-1">
+              <span v-for="c in cuadreData.codigosFaltantes" :key="c" class="font-mono text-[10px] bg-white px-2 py-0.5 rounded border border-amber-300 text-amber-900">
+                {{ c }}
+              </span>
+            </div>
+          </div>
+
+          <div v-if="cuadreData.codigosDuplicados && cuadreData.codigosDuplicados.length > 0" class="p-3 bg-rose-50 border border-rose-200 rounded-xl">
+            <span class="text-rose-800 font-bold block mb-1">Bienes Duplicados (Declarados en más de un acta):</span>
+            <div class="flex flex-wrap gap-1">
+              <span v-for="c in cuadreData.codigosDuplicados" :key="c" class="font-mono text-[10px] bg-white px-2 py-0.5 rounded border border-rose-300 text-rose-900">
+                {{ c }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-end pt-3 border-t border-slate-200">
+          <button
+            type="button"
+            @click="modalCuadreVisible = false"
+            class="gp-btn gp-btn-secondary !text-xs font-bold"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import {
   ScrollText,
   Building,
@@ -794,15 +1007,26 @@ import {
   RefreshCw,
   X,
   Loader2,
-  Printer
+  Printer,
+  Shield,
+  AlertTriangle,
+  Layers,
+  Eye
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
 import infraestructuraService from '@/services/infraestructuraService'
 import inventarioService from '@/services/inventarioService'
 import declaracionService from '@/services/declaracionService'
+import trazabilidadService from '@/services/trazabilidadService'
 import { seguridadService } from '@/services/seguridadService'
 import { notifyExito, notifyError, notifyAdvertencia } from '@/utils/notify'
+import {
+  ALCANCES,
+  LABELS_ALCANCE,
+  determinarAlcancesPermitidos,
+  filtrarActivosPorAlcance
+} from '@/utils/alcanceRules'
 
 const authStore = useAuthStore()
 
@@ -813,14 +1037,23 @@ const cargando = ref(false)
 // Datos Maestros
 const ues = ref([])
 const usuarios = ref([])
+const edificios = ref([])
+const relevos = ref([])
 const declaracionesHistoricas = ref([])
 const activosDeLaUe = ref([])
 
 // Selecciones en Etapa 1
 const idUeSeleccionada = ref(1)
 const gestionSeleccionada = ref(2026)
+const tipoAlcanceSeleccionado = ref(ALCANCES.COMPLETA)
+const labelsAlcance = LABELS_ALCANCE
 const observacionCierre = ref('Declaración Jurada y balance anual de bienes muebles de la gestión escolar correspondiente.')
 const generandoCierre = ref(false)
+
+// Cuadre de Edificio (UBM)
+const modalCuadreVisible = ref(false)
+const cargandoCuadre = ref(false)
+const cuadreData = ref(null)
 
 // Selecciones en Etapa 2
 const idDeclaracionSeleccionada = ref(null)
@@ -862,6 +1095,65 @@ const ueActual = computed(() => {
 const ueActualNombre = computed(() => ueActual.value?.nombreColegio || 'Unidad Educativa')
 const ueActualSie = computed(() => ueActual.value?.codigoSieAcademico || ueActual.value?.codigoSie || 'S/N')
 
+const edificioActual = computed(() => {
+  if (!ueActual.value) return null
+  const sieId = ueActual.value.idSieInfraestructura || ueActual.value.sieInfraestructura?.idSieInfraestructura
+  return edificios.value.find(e => e.idSieInfraestructura === sieId) || null
+})
+
+// Determina si la UE seleccionada es la responsable de los bienes compartidos del edificio
+const esUeResponsable = computed(() => {
+  if (!edificioActual.value || !idUeSeleccionada.value) return false
+  return edificioActual.value.idUeResponsable === idUeSeleccionada.value
+})
+
+// Determina si la UE tiene trámite de relevo de custodia abierto
+const tieneRelevoAbierto = computed(() => {
+  if (!idUeSeleccionada.value) return false
+  return relevos.value.some(r =>
+    (r.idUe === idUeSeleccionada.value || r.unidadEducativa?.idUe === idUeSeleccionada.value) &&
+    (r.estadoTramite === 2 || r.estadoTramite === 3 || r.estadoRelevo === 'PENDIENTE_FIRMA' || r.estadoRelevo === 'EN_VALIDACION_UBM')
+  )
+})
+
+// Declaraciones de esta gestión y UE
+const declaracionesDeLaGestion = computed(() => {
+  if (!idUeSeleccionada.value) return []
+  return declaracionesHistoricas.value.filter(d =>
+    (d.idUe === idUeSeleccionada.value || d.unidadEducativa?.idUe === idUeSeleccionada.value) &&
+    Number(d.gestion) === Number(gestionSeleccionada.value)
+  )
+})
+
+// Reglas de negocio puras para determinar qué alcances están permitidos
+const opcionesAlcancePermitidas = computed(() => {
+  return determinarAlcancesPermitidos(
+    esUeResponsable.value,
+    declaracionesDeLaGestion.value,
+    tieneRelevoAbierto.value
+  )
+})
+
+const alcanceActualPermitido = computed(() => {
+  const op = opcionesAlcancePermitidas.value.find(o => o.codigo === tipoAlcanceSeleccionado.value)
+  return op ? op.permitido : false
+})
+
+// Si el alcance actualmente seleccionado no está permitido, seleccionar automáticamente el primero permitido
+watch(
+  opcionesAlcancePermitidas,
+  (nuevasOpciones) => {
+    const actual = nuevasOpciones.find(o => o.codigo === tipoAlcanceSeleccionado.value)
+    if (!actual || !actual.permitido) {
+      const primeraPermitida = nuevasOpciones.find(o => o.permitido)
+      if (primeraPermitida) {
+        tipoAlcanceSeleccionado.value = primeraPermitida.codigo
+      }
+    }
+  },
+  { immediate: true }
+)
+
 // Opciones de UEs para SearchableSelect con Director Custodio
 const opcionesUesConDirector = computed(() => {
   return ues.value.map(u => {
@@ -898,9 +1190,14 @@ function esActivoCompartido(act) {
   return false
 }
 
-// Balance de la UE en tiempo real desglosando Régimen de Uso
+// Activos filtrados según el alcance seleccionado
+const activosFiltradosPorAlcance = computed(() => {
+  return filtrarActivosPorAlcance(activosDeLaUe.value, tipoAlcanceSeleccionado.value)
+})
+
+// Balance de la UE en tiempo real conforme al alcance seleccionado
 const balanceUe = computed(() => {
-  const lista = activosDeLaUe.value
+  const lista = activosFiltradosPorAlcance.value
   const total = lista.length
   const exclusivos = lista.filter(a => !esActivoCompartido(a)).length
   const compartidos = lista.filter(a => esActivoCompartido(a)).length
@@ -1021,13 +1318,17 @@ function formatearFecha(f) {
 async function cargarDatosIniciales() {
   cargando.value = true
   try {
-    // 1. Usuarios para asociar director a cada colegio
-    const respUsuarios = await seguridadService.listarUsuarios()
-    usuarios.value = Array.isArray(respUsuarios) ? respUsuarios : []
+    const [respUsuarios, respUes, respEdificios, respRelevos] = await Promise.allSettled([
+      seguridadService.listarUsuarios(),
+      infraestructuraService.listarTodasUnidades(),
+      infraestructuraService.listarEdificios(),
+      trazabilidadService.listarRelevosCustodia()
+    ])
 
-    // 2. Unidades Educativas
-    const respUes = await infraestructuraService.listarTodasUnidades()
-    ues.value = Array.isArray(respUes) ? respUes : []
+    if (respUsuarios.status === 'fulfilled') usuarios.value = Array.isArray(respUsuarios.value) ? respUsuarios.value : []
+    if (respUes.status === 'fulfilled') ues.value = Array.isArray(respUes.value) ? respUes.value : []
+    if (respEdificios.status === 'fulfilled') edificios.value = Array.isArray(respEdificios.value) ? respEdificios.value : []
+    if (respRelevos.status === 'fulfilled') relevos.value = Array.isArray(respRelevos.value) ? respRelevos.value : []
 
     // Preseleccionar UE
     if (ues.value.length > 0) {
@@ -1080,8 +1381,10 @@ async function cargarDeclaraciones() {
 
 async function alCambiarUe(idUe) {
   if (!idUe) return
-  await cargarActivosUe(idUe)
-  await cargarDeclaraciones()
+  await Promise.allSettled([
+    cargarActivosUe(idUe),
+    cargarDeclaraciones()
+  ])
 }
 
 function alCambiarGestion() {
@@ -1107,6 +1410,26 @@ async function imprimirInventarioAnualDirecto() {
   }
 }
 
+// Cuadre de Edificio (UBM)
+async function abrirModalCuadre() {
+  if (!edificioActual.value) return
+  modalCuadreVisible.value = true
+  cargandoCuadre.value = true
+  cuadreData.value = null
+  try {
+    const res = await declaracionService.obtenerCuadreEdificio(
+      edificioActual.value.idSieInfraestructura,
+      gestionSeleccionada.value
+    )
+    cuadreData.value = res
+  } catch (err) {
+    console.error('Error al obtener cuadre de edificio:', err)
+    notifyError(err.response?.data?.mensaje || 'Error al obtener cuadre del predio escolar.')
+  } finally {
+    cargandoCuadre.value = false
+  }
+}
+
 // ==========================================
 // ETAPA 1: GENERACIÓN DE DECLARACIÓN JURADA
 // ==========================================
@@ -1116,12 +1439,23 @@ async function ejecutarGeneracionCierre() {
     return
   }
 
+  if (tieneRelevoAbierto.value) {
+    await notifyAdvertencia('No es posible emitir la declaración jurada mientras exista un trámite de relevo de custodia abierto.', 'Relevo en Curso')
+    return
+  }
+
+  if (!alcanceActualPermitido.value) {
+    await notifyAdvertencia('El tipo de alcance seleccionado no está permitido para esta Unidad Educativa o presenta conflictos.', 'Alcance Inválido')
+    return
+  }
+
   generandoCierre.value = true
   try {
     const payload = {
       idUe: idUeSeleccionada.value,
       usuarioDirector: authStore.usuario?.idUsuario || 4,
       gestion: gestionSeleccionada.value,
+      tipoAlcance: tipoAlcanceSeleccionado.value,
       observacion: observacionCierre.value
     }
 
@@ -1131,7 +1465,7 @@ async function ejecutarGeneracionCierre() {
     declaracionesHistoricas.value.unshift(res)
     idDeclaracionSeleccionada.value = res.idDeclaracion
 
-    await notifyExito(`Declaración Jurada Anual de Cierre de Gestión ${gestionSeleccionada.value} generada exitosamente.\nCódigo UUID asignado: ${res.codigoVerificacionUuid}`, 'Cierre Generado')
+    await notifyExito(`Declaración Jurada Anual de Cierre de Gestión ${gestionSeleccionada.value} (Alcance ${tipoAlcanceSeleccionado.value}) generada exitosamente.\nCódigo UUID asignado: ${res.codigoVerificacionUuid}`, 'Cierre Generado')
 
     // Pasar automáticamente a Etapa 2
     etapaActiva.value = 2

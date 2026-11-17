@@ -173,6 +173,7 @@
                 <th>Código SIE</th>
                 <th>Nombre del Edificio</th>
                 <th>Distrito y Subalcaldía</th>
+                <th>Responsable de lo Compartido</th>
                 <th>Matrícula Máx. Turno</th>
                 <th>Polígono Geográfico WKT</th>
                 <th>Estado</th>
@@ -193,6 +194,18 @@
                     {{ ed.numeroDistrito ? `Distrito ${ed.numeroDistrito}` : 'Distrito ' + ed.idDistrito }}
                   </div>
                   <div class="text-[11px] text-slate-400">{{ ed.nombreSubalcaldia || 'N/A' }}</div>
+                </td>
+                <td>
+                  <div v-if="ed.nombreUeResponsable">
+                    <span class="font-semibold text-slate-800 text-xs block">{{ ed.nombreUeResponsable }}</span>
+                    <span class="text-[11px] text-sky-700 flex items-center gap-1 mt-0.5">
+                      <User class="w-3 h-3 text-sky-600" />
+                      {{ ed.nombreDirectorResponsable || 'Director Titular' }}
+                    </span>
+                  </div>
+                  <span v-else class="gp-badge gp-badge-warning text-[10px]">
+                    Sin Designar
+                  </span>
                 </td>
                 <td>
                   <span class="gp-badge gp-badge-neutral font-bold">
@@ -218,6 +231,16 @@
                 <td class="text-right">
                   <div class="inline-flex items-center gap-1.5">
                     <button
+                      v-if="esAdminUbm"
+                      @click="abrirModalDesignarResponsable(ed)"
+                      class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-amber-700 hover:text-amber-800"
+                      title="Designar Unidad Educativa Responsable de Espacios Compartidos"
+                    >
+                      <Shield class="w-3.5 h-3.5" />
+                      <span>Responsable</span>
+                    </button>
+
+                    <button
                       @click="seleccionarEdificioYVerUnidades(ed.idSieInfraestructura)"
                       class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-sky-700"
                       title="Ver Unidades Educativas y Aulas de este predio"
@@ -238,7 +261,7 @@
                 </td>
               </tr>
               <tr v-if="edificiosFiltrados.length === 0 && !cargando">
-                <td colspan="8" class="p-8 text-center text-slate-400">
+                <td colspan="9" class="p-8 text-center text-slate-400">
                   No se encontraron edificios escolares con los filtros seleccionados.
                 </td>
               </tr>
@@ -949,6 +972,92 @@
         </div>
       </div>
     </div>
+
+    <!-- ====================================================================
+         MODAL: DESIGNAR RESPONSABLE DE LO COMPARTIDO (UBM)
+         ==================================================================== -->
+    <div v-if="mostrarModalResponsable" class="gp-modal-backdrop" @click.self="mostrarModalResponsable = false">
+      <div class="gp-modal">
+        <div class="gp-modal-header">
+          <div class="gp-modal-title">
+            <Shield class="w-5 h-5 text-amber-600" />
+            <span>Designar U.E. Responsable de lo Compartido</span>
+          </div>
+          <button @click="mostrarModalResponsable = false" class="gp-modal-close">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <form @submit.prevent="guardarDesignacionResponsable">
+          <div class="gp-modal-body space-y-4">
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1">
+              <p class="text-slate-700 font-medium">
+                Edificio Escolar: <strong class="text-slate-900">{{ edificioParaResponsable?.nombreEdificio }}</strong> (SIE: {{ edificioParaResponsable?.codigoSieInfraestructura }})
+              </p>
+              <p class="text-slate-500">
+                Seleccione la Unidad Educativa que asumirá la custodia de todos los ambientes y bienes de uso compartido en este predio escolar.
+              </p>
+            </div>
+
+            <div class="p-3.5 bg-amber-50 border border-amber-300 rounded-xl flex items-start gap-2.5 text-xs text-amber-900">
+              <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p class="font-bold">Advertencia de Transferencia Patrimonial</p>
+                <p class="mt-0.5">
+                  Al cambiar el responsable, la custodia de todos los activos compartidos se transferirá a la nueva unidad.
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label class="gp-label">Unidad Educativa Responsable *</label>
+              <select
+                v-model.number="formResponsable.idUeResponsable"
+                required
+                class="gp-select font-semibold"
+              >
+                <option :value="null" disabled>Seleccione una Unidad Educativa...</option>
+                <option
+                  v-for="u in unidadesDelEdificioResponsable"
+                  :key="u.idUe"
+                  :value="u.idUe"
+                >
+                  {{ u.nombreColegio }} (Turno: {{ u.turnoDesc || (u.turno === 1 ? 'Mañana' : 'Tarde') }}) - Dir: {{ u.nombreDirector || 'Director Titular' }}
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <label class="gp-label">Observaciones / Justificación de la Designación</label>
+              <textarea
+                v-model.trim="formResponsable.observaciones"
+                rows="2"
+                placeholder="Ej. Designación conforme al turno con mayor población estudiantil y apertura de gestión..."
+                class="gp-input resize-none text-xs"
+              ></textarea>
+            </div>
+          </div>
+
+          <div class="gp-modal-footer">
+            <button
+              type="button"
+              @click="mostrarModalResponsable = false"
+              class="gp-btn gp-btn-secondary"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              :disabled="guardandoResponsable || !formResponsable.idUeResponsable"
+              class="gp-btn gp-btn-primary"
+            >
+              <Loader2 v-if="guardandoResponsable" class="w-4 h-4 animate-spin" />
+              <span>{{ guardandoResponsable ? 'Guardando...' : 'Designar Responsable' }}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -957,6 +1066,7 @@ import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
 import infraestructuraService from '@/services/infraestructuraService'
+import { notifyExito, notifyError } from '@/utils/notify'
 import {
   Building2,
   School,
@@ -972,6 +1082,9 @@ import {
   Search,
   Compass,
   Crosshair,
+  Shield,
+  AlertTriangle,
+  User,
   X
 } from 'lucide-vue-next'
 
@@ -981,6 +1094,7 @@ const authStore = useAuthStore()
 
 // 1. Control de Permisos
 const canEditInfraestructura = computed(() => [1, 3].includes(authStore.userRole))
+const esAdminUbm = computed(() => authStore.userRole === 1 || authStore.usuario?.rol === 1)
 
 // 2. Control de Pestaña Activa con sincronización ?tab=
 const tabActiva = ref('edificios')
@@ -1150,6 +1264,53 @@ function seleccionarEdificioYVerUnidades(idEdificio) {
 
 async function recargarDatosActuales() {
   await cargarDatosIniciales()
+}
+
+// ==========================================================================
+// MODAL: DESIGNAR RESPONSABLE DE LO COMPARTIDO (UBM)
+// ==========================================================================
+const mostrarModalResponsable = ref(false)
+const edificioParaResponsable = ref(null)
+const unidadesDelEdificioResponsable = ref([])
+const guardandoResponsable = ref(false)
+const formResponsable = reactive({
+  idUeResponsable: null,
+  observaciones: ''
+})
+
+async function abrirModalDesignarResponsable(ed) {
+  edificioParaResponsable.value = ed
+  formResponsable.idUeResponsable = ed.idUeResponsable || null
+  formResponsable.observaciones = ''
+  try {
+    const res = await infraestructuraService.listarUnidadesPorEdificio(ed.idSieInfraestructura)
+    unidadesDelEdificioResponsable.value = Array.isArray(res) ? res : []
+  } catch (err) {
+    console.warn('Error cargando unidades para designar responsable:', err)
+    unidadesDelEdificioResponsable.value = []
+  }
+  mostrarModalResponsable.value = true
+}
+
+async function guardarDesignacionResponsable() {
+  if (!edificioParaResponsable.value || !formResponsable.idUeResponsable) return
+  guardandoResponsable.value = true
+  try {
+    const payload = {
+      idUeResponsable: formResponsable.idUeResponsable,
+      usuarioUbm: authStore.usuario?.idUsuario || 1,
+      observaciones: formResponsable.observaciones || 'Designación oficial de U.E. responsable de ambientes compartidos'
+    }
+    await infraestructuraService.designarResponsableCompartido(edificioParaResponsable.value.idSieInfraestructura, payload)
+    notifyExito('Unidad Educativa designada exitosamente como responsable de bienes compartidos.')
+    mostrarModalResponsable.value = false
+    await cargarDatosIniciales()
+  } catch (err) {
+    console.error('Error al designar responsable compartido:', err)
+    notifyError(err.response?.data?.mensaje || 'Error al designar la Unidad Educativa responsable.')
+  } finally {
+    guardandoResponsable.value = false
+  }
 }
 
 // ==========================================================================

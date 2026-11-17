@@ -517,6 +517,12 @@
                   >
                     {{ item.esAmbienteCompartido ? 'Compartido' : 'Exclusivo' }}
                   </span>
+                  <div
+                    v-if="item.esAmbienteCompartido && item.detalleCustodiaCompartida"
+                    class="text-[10px] text-amber-800 font-medium mt-1 leading-tight"
+                  >
+                    {{ item.detalleCustodiaCompartida }}
+                  </div>
                 </td>
 
                 <!-- Estado Físico (1=Bueno, 2=Regular, 3=Malo, 4=Irreparable) -->

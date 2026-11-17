@@ -117,6 +117,16 @@ export const infraestructuraService = {
   },
 
   /**
+   * Designa la Unidad Educativa responsable de los ambientes compartidos de un edificio escolar (HU-02 / UBM)
+   * @param {number} idSieInfraestructura ID del predio
+   * @param {object} dto { idUeResponsable, usuarioUbm, observaciones }
+   */
+  async designarResponsableCompartido(idSieInfraestructura, dto) {
+    const response = await api.put(`/infraestructura/edificios/${idSieInfraestructura}/responsable-compartido`, dto)
+    return response.data
+  },
+
+  /**
    * Registra una nueva unidad educativa asociada a un predio escolar
    * @param {object} dto { idSieInfraestructura, nombreColegio, codigoSieAcademico, turno, nivelEducativo, cantidadEstudiantes, usuarioCreacion }
    */

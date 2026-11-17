@@ -293,26 +293,27 @@
               </p>
             </div>
 
-            <!-- Opción Preseleccionada: Incluir Todo el Padrón de Activos de la Unidad Educativa -->
-            <div class="mb-4 p-3 bg-sky-50 border border-sky-200 rounded-xl flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <CheckSquare class="w-4 h-4 text-sky-700" />
-                <div>
-                  <span class="text-xs font-bold text-slate-800 block">Alcance de la Transferencia</span>
-                  <span class="text-[11px] text-slate-600">Incluir Todo el Padrón de Activos de la Unidad Educativa</span>
+            <!-- Alcance de la Transferencia Normativo (Grupo 15) -->
+            <div class="mb-4 p-3.5 rounded-xl border" :class="esUeResponsable ? 'bg-sky-50 border-sky-300' : 'bg-slate-50 border-slate-300'">
+              <div class="flex items-center justify-between mb-1.5">
+                <div class="flex items-center gap-2">
+                  <Shield class="w-4 h-4" :class="esUeResponsable ? 'text-sky-700' : 'text-slate-600'" />
+                  <span class="text-xs font-bold text-slate-900">
+                    Alcance {{ alcanceRelevoInfo.codigo }}: {{ alcanceRelevoInfo.label }}
+                  </span>
                 </div>
-              </div>
-              <label class="inline-flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  v-model="incluirTodoElPadron"
-                  :disabled="!!relevoActivoComoSaliente"
-                  class="rounded border-slate-300 text-sky-600 focus:ring-sky-500/20 w-4 h-4 cursor-pointer"
-                />
-                <span class="text-xs font-bold" :class="incluirTodoElPadron ? 'text-sky-700' : 'text-slate-400'">
-                  {{ incluirTodoElPadron ? 'Padrón Completo' : 'Parcial' }}
+                <span
+                  class="gp-badge text-[10px] font-bold"
+                  :class="esUeResponsable ? 'gp-badge-success' : 'gp-badge-neutral'"
+                >
+                  {{ esUeResponsable ? 'U.E. Responsable de lo Compartido' : 'U.E. Concurrente (Solo Exclusivos)' }}
                 </span>
-              </label>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-tight">
+                {{ esUeResponsable
+                  ? 'Como Unidad Educativa designada responsable del predio, este relevo transfiere formalmente el padrón total (activos de aulas exclusivas más ambientes compartidos del edificio).'
+                  : 'Al ser Unidad Educativa concurrente, este relevo transfiere exclusivamente los activos ubicados en aulas y ambientes asignados a su turno escolar.' }}
+              </p>
             </div>
 
             <!-- Selector de Director Entrante -->
@@ -387,6 +388,12 @@
             <div class="flex items-center gap-2 flex-wrap">
               <span class="gp-badge gp-badge-warning text-[10px] font-bold">
                 ESPACIO 2 &bull; RECEPCIÓN PENDIENTE DE FIRMAS
+              </span>
+              <span
+                class="px-2 py-0.5 rounded text-[10px] font-bold border"
+                :class="relevo.tipoAlcance === 3 ? 'bg-sky-50 text-sky-800 border-sky-300' : 'bg-slate-50 text-slate-700 border-slate-300'"
+              >
+                Alcance {{ relevo.tipoAlcance || 1 }}: {{ relevo.nombreAlcance || (relevo.tipoAlcance === 3 ? 'Completa' : 'Solo Exclusivos') }}
               </span>
               <span class="font-mono text-xs font-bold text-slate-900">
                 Trámite #{{ relevo.idMovimiento }}
@@ -582,11 +589,19 @@
                   <div class="text-[10px] text-slate-500">CI: {{ r.carnetDirectorEntrante }}</div>
                 </td>
 
-                <!-- Total Activos -->
+                <!-- Total Activos y Alcance -->
                 <td class="p-3.5 text-center">
                   <span class="gp-badge gp-badge-info text-xs font-black">
                     {{ r.totalActivos }} bienes
                   </span>
+                  <div class="mt-1">
+                    <span
+                      class="px-2 py-0.5 rounded text-[10px] font-bold inline-block"
+                      :class="r.tipoAlcance === 3 ? 'bg-sky-100 text-sky-800 border border-sky-300' : 'bg-slate-100 text-slate-700 border border-slate-300'"
+                    >
+                      Alcance {{ r.tipoAlcance || 1 }}: {{ r.nombreAlcance || (r.tipoAlcance === 3 ? 'Completa' : 'Exclusivos') }}
+                    </span>
+                  </div>
                 </td>
 
                 <!-- Fechas (Inicio / Límite) -->
@@ -805,13 +820,16 @@ import {
   X,
   Clock,
   AlertTriangle,
-  Calendar
+  Calendar,
+  Shield
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { inventarioService } from '@/services/inventarioService'
 import { seguridadService } from '@/services/seguridadService'
+import infraestructuraService from '@/services/infraestructuraService'
+import { determinarAlcanceRelevo } from '@/utils/alcanceRules'
 import { notifyError } from '@/utils/notify'
 
 const authStore = useAuthStore()
@@ -828,6 +846,17 @@ const dictaminando = ref(false)
 const relevos = ref([])
 const activosUe = ref([])
 const usuariosDirectores = ref([])
+const edificios = ref([])
+
+// Responsable de lo compartido y alcance normativo del relevo
+const esUeResponsable = computed(() => {
+  const miUeId = authStore.usuario?.idUe || 1
+  return edificios.value.some(e => e.idUeResponsable === miUeId)
+})
+
+const alcanceRelevoInfo = computed(() => {
+  return determinarAlcanceRelevo(esUeResponsable.value)
+})
 
 // Formulario Espacio 1
 const idUsuarioEntrante = ref(null)
@@ -947,8 +976,13 @@ async function cargarDatos() {
   try {
     const idUe = authStore.usuario?.idUe || 1
 
-    // 1. Cargar lista de relevos
-    relevos.value = await trazabilidadService.listarRelevosCustodia()
+    // 1. Cargar lista de relevos y edificios
+    const [respRelevos, respEdificios] = await Promise.allSettled([
+      trazabilidadService.listarRelevosCustodia(),
+      infraestructuraService.listarEdificios()
+    ])
+    if (respRelevos.status === 'fulfilled') relevos.value = respRelevos.value || []
+    if (respEdificios.status === 'fulfilled') edificios.value = respEdificios.value || []
 
     // 2. Cargar activos de la escuela (para resumen de inventario de Espacio 1)
     if (authStore.isDirector) {

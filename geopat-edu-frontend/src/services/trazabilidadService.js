@@ -473,6 +473,18 @@ export const trazabilidadService = {
   async validarCierreUbm(idDeclaracion, dto) {
     const response = await api.patch(`/declaraciones/${idDeclaracion}/validar-ubm`, dto)
     return response.data
+  },
+
+  /**
+   * Consulta el cuadre y conciliación de inventario del edificio vs actas emitidas (UBM)
+   * @param {number} idSie ID de infraestructura escolar
+   * @param {number} gestion Año fiscal auditado
+   */
+  async obtenerCuadreEdificio(idSie, gestion) {
+    const response = await api.get(`/trazabilidad/declaraciones/edificio/${idSie}/cuadre`, {
+      params: { gestion }
+    })
+    return response.data
   }
 }
 
