@@ -150,6 +150,20 @@ public class DatabaseSeeder implements CommandLineRunner {
             jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS codigos_generados text NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS acta_firmada_base64 text NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS fecha_recepcion_director timestamp NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS unidades_educativas ADD COLUMN IF NOT EXISTS usuario_director_titular_actual integer NULL");
+            jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS relevos_custodia (
+                    id_relevo SERIAL PRIMARY KEY,
+                    id_ue INT NOT NULL REFERENCES unidades_educativas(id_ue),
+                    id_director_saliente INT NOT NULL REFERENCES usuarios(id_usuario),
+                    id_director_entrante INT NOT NULL REFERENCES usuarios(id_usuario),
+                    estado_relevo VARCHAR(50) NOT NULL DEFAULT 'PENDIENTE_FIRMA',
+                    fecha_inicio_proceso TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    fecha_limite_estimada TIMESTAMP NULL,
+                    fecha_resolucion_aprobacion TIMESTAMP NULL,
+                    documento_acta BYTEA NULL
+                )
+            """);
         } catch (Exception e) {
             log.warn("Aviso al asegurar columnas del esquema: {}", e.getMessage());
         }
@@ -1058,11 +1072,11 @@ public class DatabaseSeeder implements CommandLineRunner {
         String[][] seeds = {
             {"1000001", "Gonzalo", "Alarcón Quiroga", "1", null},
             {"3000003", "Miriam", "Flores Salcedo", "3", null},
-            {"4000004", "Víctor Hugo", "Morales Mamani", "4", "1"},
+            {"4000004", "Víctor Hugo", "Morales Mamani", "4", "2"},
             {"5000005", "Sonia", "Quispe Condori", "5", "1"},
             {"6000006", "Raúl", "Choque Huanca", "6", "1"},
             {"4000007", "Ramiro", "Quispe Mamani", "4", "1"},
-            {"4000008", "Elena", "Choque Flores", "4", "2"}
+            {"4000008", "Elena", "Choque Flores", "4", "3"}
         };
 
         String rawPass = "123456";
@@ -1111,6 +1125,41 @@ public class DatabaseSeeder implements CommandLineRunner {
                 usuarioRepository.save(nuevo);
                 log.info("Usuario CI {} ({}) creado exitosamente con rol {} y contraseña '123456'.", ci, nombres, rol);
             }
+        }
+
+        try {
+            Optional<Usuario> victorHugo = usuarioRepository.findByCarnetIdentidad("4000004");
+            Optional<Usuario> ramiro = usuarioRepository.findByCarnetIdentidad("4000007");
+            Optional<Usuario> elenaChoque = usuarioRepository.findByCarnetIdentidad("4000008");
+
+            if (ramiro.isPresent()) {
+                jdbcTemplate.update("UPDATE unidades_educativas SET usuario_director_titular_actual = ? WHERE id_ue = 1", ramiro.get().getIdUsuario());
+                jdbcTemplate.update("UPDATE usuarios SET id_ue = 1 WHERE id_usuario = ?", ramiro.get().getIdUsuario());
+            }
+            if (victorHugo.isPresent()) {
+                jdbcTemplate.update("UPDATE unidades_educativas SET usuario_director_titular_actual = ? WHERE id_ue = 2", victorHugo.get().getIdUsuario());
+                jdbcTemplate.update("UPDATE usuarios SET id_ue = 2 WHERE id_usuario = ?", victorHugo.get().getIdUsuario());
+            }
+            if (elenaChoque.isPresent()) {
+                jdbcTemplate.update("UPDATE unidades_educativas SET usuario_director_titular_actual = ? WHERE id_ue = 3", elenaChoque.get().getIdUsuario());
+                jdbcTemplate.update("UPDATE usuarios SET id_ue = 3 WHERE id_usuario = ?", elenaChoque.get().getIdUsuario());
+            }
+
+            if (victorHugo.isPresent() && ramiro.isPresent()) {
+                jdbcTemplate.update("""
+                    INSERT INTO relevos_custodia (id_relevo, id_ue, id_director_saliente, id_director_entrante, estado_relevo, fecha_inicio_proceso, fecha_limite_estimada)
+                    VALUES (1, 1, ?, ?, 'PENDIENTE_FIRMA', CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '12 days')
+                    ON CONFLICT (id_relevo) DO UPDATE SET
+                        id_ue = EXCLUDED.id_ue,
+                        id_director_saliente = EXCLUDED.id_director_saliente,
+                        id_director_entrante = EXCLUDED.id_director_entrante,
+                        estado_relevo = EXCLUDED.estado_relevo
+                """, victorHugo.get().getIdUsuario(), ramiro.get().getIdUsuario());
+                jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('relevos_custodia', 'id_relevo'), COALESCE((SELECT MAX(id_relevo) FROM relevos_custodia), 1), true)");
+                log.info("Expediente maestro de Relevo de Custodia semilla asegurado en relevos_custodia (Víctor Hugo saliente en UE 1, entrante/titular en UE 2).");
+            }
+        } catch (Exception e) {
+            log.warn("Aviso al sincronizar directores titulares y expediente de relevo semilla: {}", e.getMessage());
         }
     }
 
