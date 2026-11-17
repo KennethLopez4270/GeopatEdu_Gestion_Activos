@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS sie_infraestructura (
     nombre_edificio varchar(150) NOT NULL,
     area_poligono_gps varchar(255) NOT NULL,
     id_distrito int NOT NULL,
+    id_ue_responsable int NULL,
     marca_baja boolean NOT NULL DEFAULT false,
     fecha_creacion timestamp NULL DEFAULT CURRENT_TIMESTAMP,
     usuario_creacion int NULL,
@@ -346,6 +347,7 @@ CREATE TABLE IF NOT EXISTS relevos_custodia (
     id_director_saliente int NOT NULL,
     id_director_entrante int NOT NULL,
     estado_relevo varchar(50) NOT NULL DEFAULT 'PENDIENTE_FIRMA',
+    tipo_alcance int NOT NULL DEFAULT 1,
     fecha_inicio_proceso timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fecha_limite_estimada timestamp NULL,
     fecha_resolucion_aprobacion timestamp NULL,
@@ -358,6 +360,7 @@ CREATE TABLE IF NOT EXISTS declaraciones_juradas (
     id_declaracion SERIAL NOT NULL,
     codigo_verificacion_uuid varchar(36) NOT NULL,
     tipo_acta int NOT NULL,
+    tipo_alcance int NOT NULL DEFAULT 1,
     total_activos_validados int NOT NULL,
     fecha_firma_digital timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     esta_sellado boolean NOT NULL DEFAULT false,
@@ -492,6 +495,10 @@ ALTER TABLE detalle_declaracion_activos
 ALTER TABLE detalle_declaracion_activos
     ADD CONSTRAINT fk_detalle_declaracion_activos_fijos
     FOREIGN KEY (id_activo) REFERENCES activos_fijos (id_activo);
+
+ALTER TABLE sie_infraestructura
+    ADD CONSTRAINT fk_sie_infraestructura_ue_responsable
+    FOREIGN KEY (id_ue_responsable) REFERENCES unidades_educativas (id_ue);
 
 -- Relevos de custodia y titularidad directiva
 ALTER TABLE unidades_educativas

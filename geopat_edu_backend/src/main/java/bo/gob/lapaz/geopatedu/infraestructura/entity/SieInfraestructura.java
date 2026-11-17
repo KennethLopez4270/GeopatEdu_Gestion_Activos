@@ -40,5 +40,9 @@ public class SieInfraestructura extends AuditoriaBaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_distrito", nullable = false)
     private DistritoMunicipal distritoMunicipal;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "id_ue_responsable")
+    private UnidadEducativa ueResponsable;
 }
 

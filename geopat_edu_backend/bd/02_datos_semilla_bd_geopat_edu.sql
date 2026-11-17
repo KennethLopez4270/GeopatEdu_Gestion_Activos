@@ -140,6 +140,13 @@ INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, f
 (73, 14, 5, 'Discrepancia Geofencing Fuera de Perímetro', false, CURRENT_TIMESTAMP, 1),
 (74, 14, 6, 'Denuncia Ciudadana de Transparencia', false, CURRENT_TIMESTAMP, 1);
 
+-- Grupo 15: Tipos de Alcance de Acta y Relevo
+INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES
+(75, 15, 1, 'Solo Exclusivos', false, CURRENT_TIMESTAMP, 1),
+(76, 15, 2, 'Solo Compartidos', false, CURRENT_TIMESTAMP, 1),
+(77, 15, 3, 'Completa', false, CURRENT_TIMESTAMP, 1),
+(78, 10, 9, 'Transferencia por Cambio de Responsable de Edificio', false, CURRENT_TIMESTAMP, 1);
+
 -- Tabla: notificaciones (Notificaciones descriptivas realistas para los 5 roles oficiales)
 INSERT INTO notificaciones (id_notificacion, usuario_destino, rol_destino, tipo_notificacion, titulo_alerta, mensaje_alerta, leido, fecha_emision, fecha_leido) VALUES
 (1, NULL, 1, 3, '[Solicitud de Incorporación] Donación U.E. Copacabana C', '[Solicitud de Incorporación] La U.E. Copacabana C remitió expediente de donación con acta PDF adjunta para 10 computadoras de escritorio', false, CURRENT_TIMESTAMP - INTERVAL '1 hour', NULL),
@@ -238,7 +245,7 @@ INSERT INTO activos_fijos (id_activo, codigo_patrimonial, origen_adquisicion, es
 (5, '100000000000059', 1, 1, true, 4, 1, 2, 6, false, CURRENT_TIMESTAMP, 1),
 (6, '100000000000067', 2, 1, true, 4, 1, 4, 4, false, CURRENT_TIMESTAMP, 1),
 (7, '100000000000075', 1, 4, false, 4, 3, 4, 5, false, CURRENT_TIMESTAMP, 1), -- Dañado / congelado baja
-(8, '100000000000083', 3, 1, true, 5, 1, 3, 3, false, CURRENT_TIMESTAMP, 1),
+(8, '100000000000083', 3, 1, true, 4, 1, 3, 3, false, CURRENT_TIMESTAMP, 1),
 (9, '100000000000091', 1, 4, false, 4, 3, 5, 1, true, CURRENT_TIMESTAMP, 1),  -- Dado de baja definitiva
 (10, '100000000000108', 1, 1, true, 4, 1, 1, 2, false, CURRENT_TIMESTAMP, 1);
 

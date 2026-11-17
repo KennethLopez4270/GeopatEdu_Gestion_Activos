@@ -151,6 +151,8 @@ public class DatabaseSeeder implements CommandLineRunner {
             jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS acta_firmada_base64 text NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS fecha_recepcion_director timestamp NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS unidades_educativas ADD COLUMN IF NOT EXISTS usuario_director_titular_actual integer NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS sie_infraestructura ADD COLUMN IF NOT EXISTS id_ue_responsable integer NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS tipo_alcance integer NOT NULL DEFAULT 1");
             jdbcTemplate.execute("""
                 CREATE TABLE IF NOT EXISTS relevos_custodia (
                     id_relevo SERIAL PRIMARY KEY,
@@ -158,12 +160,14 @@ public class DatabaseSeeder implements CommandLineRunner {
                     id_director_saliente INT NOT NULL REFERENCES usuarios(id_usuario),
                     id_director_entrante INT NOT NULL REFERENCES usuarios(id_usuario),
                     estado_relevo VARCHAR(50) NOT NULL DEFAULT 'PENDIENTE_FIRMA',
+                    tipo_alcance INT NOT NULL DEFAULT 1,
                     fecha_inicio_proceso TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     fecha_limite_estimada TIMESTAMP NULL,
                     fecha_resolucion_aprobacion TIMESTAMP NULL,
                     documento_acta BYTEA NULL
                 )
             """);
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS relevos_custodia ADD COLUMN IF NOT EXISTS tipo_alcance integer NOT NULL DEFAULT 1");
         } catch (Exception e) {
             log.warn("Aviso al asegurar columnas del esquema: {}", e.getMessage());
         }
@@ -246,6 +250,13 @@ public class DatabaseSeeder implements CommandLineRunner {
                     marca_baja = false;
             """);
             jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('unidades_educativas', 'id_ue'), COALESCE((SELECT MAX(id_ue) FROM unidades_educativas), 10), true)");
+
+            // 2.1 Designar Unidad Educativa responsable de lo compartido por edificio (Turno Mañana por defecto)
+            jdbcTemplate.execute("UPDATE sie_infraestructura SET id_ue_responsable = 1 WHERE id_sie_infraestructura = 1");
+            jdbcTemplate.execute("UPDATE sie_infraestructura SET id_ue_responsable = 4 WHERE id_sie_infraestructura = 2");
+            jdbcTemplate.execute("UPDATE sie_infraestructura SET id_ue_responsable = 6 WHERE id_sie_infraestructura = 3");
+            jdbcTemplate.execute("UPDATE sie_infraestructura SET id_ue_responsable = 8 WHERE id_sie_infraestructura = 4");
+            jdbcTemplate.execute("UPDATE sie_infraestructura SET id_ue_responsable = 10 WHERE id_sie_infraestructura = 5");
 
             // 3. Notificaciones descriptivas realistas para los 5 roles
             jdbcTemplate.execute("""
@@ -578,7 +589,16 @@ public class DatabaseSeeder implements CommandLineRunner {
             jdbcTemplate.execute("UPDATE conceptos SET descripcion = 'APROBADO_UBM' WHERE grupo_id = 11 AND codigo = 4");
             jdbcTemplate.execute("UPDATE conceptos SET descripcion = 'OBSERVADO / RECHAZADO' WHERE grupo_id = 11 AND codigo = 5");
 
-            log.info("Roles oficiales (1, 3, 4, 5, 6) y Grupo 11 estandarizados exitosamente.");
+            // Sincronizar Grupo 15 (Tipos de Alcance de Acta y Relevo)
+            jdbcTemplate.execute("INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES (75, 15, 1, 'Solo Exclusivos', false, CURRENT_TIMESTAMP, 1) ON CONFLICT (concepto_id) DO UPDATE SET grupo_id = 15, codigo = 1, descripcion = 'Solo Exclusivos', marca_baja = false");
+            jdbcTemplate.execute("INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES (76, 15, 2, 'Solo Compartidos', false, CURRENT_TIMESTAMP, 1) ON CONFLICT (concepto_id) DO UPDATE SET grupo_id = 15, codigo = 2, descripcion = 'Solo Compartidos', marca_baja = false");
+            jdbcTemplate.execute("INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES (77, 15, 3, 'Completa', false, CURRENT_TIMESTAMP, 1) ON CONFLICT (concepto_id) DO UPDATE SET grupo_id = 15, codigo = 3, descripcion = 'Completa', marca_baja = false");
+
+            // Sincronizar Tipo de Movimiento 9 en Grupo 10 (Transferencia por Cambio de Responsable de Edificio)
+            jdbcTemplate.execute("INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES (78, 10, 9, 'Transferencia por Cambio de Responsable de Edificio', false, CURRENT_TIMESTAMP, 1) ON CONFLICT (concepto_id) DO UPDATE SET grupo_id = 10, codigo = 9, descripcion = 'Transferencia por Cambio de Responsable de Edificio', marca_baja = false");
+            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('conceptos', 'concepto_id'), COALESCE((SELECT MAX(concepto_id) FROM conceptos), 78), true)");
+
+            log.info("Roles oficiales (1, 3, 4, 5, 6), Grupo 11, Grupo 15 y Grupo 10 código 9 estandarizados exitosamente.");
         } catch (Exception e) {
             log.warn("Aviso al estandarizar roles y estados en conceptos: {}", e.getMessage());
         }
@@ -800,7 +820,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                 (5, '100000000000059', 1, 1, true, 4, 1, 2, 5, false, CURRENT_TIMESTAMP, 1),
                 (6, '100000000000067', 2, 1, true, 4, 1, 4, 6, false, CURRENT_TIMESTAMP, 1),
                 (7, '100000000000075', 1, 4, false, 4, 3, 4, 7, true, CURRENT_TIMESTAMP, 1),
-                (8, '100000000000083', 3, 1, true, 5, 1, 3, 3, false, CURRENT_TIMESTAMP, 1),
+                (8, '100000000000083', 3, 1, true, 4, 1, 3, 3, false, CURRENT_TIMESTAMP, 1),
                 (9, '100000000000091', 1, 1, true, 4, 1, 1, 2, false, CURRENT_TIMESTAMP, 1),
                 (10, '100000000000108', 1, 3, false, 4, 1, 5, 10, false, CURRENT_TIMESTAMP, 1),
                 (11, '100000000000116', 1, 1, true, 4, 1, 6, 2, false, CURRENT_TIMESTAMP, 1),
@@ -1143,6 +1163,11 @@ public class DatabaseSeeder implements CommandLineRunner {
             if (elenaChoque.isPresent()) {
                 jdbcTemplate.update("UPDATE unidades_educativas SET usuario_director_titular_actual = ? WHERE id_ue = 3", elenaChoque.get().getIdUsuario());
                 jdbcTemplate.update("UPDATE usuarios SET id_ue = 3 WHERE id_usuario = ?", elenaChoque.get().getIdUsuario());
+            }
+
+            // Asegurar director titular activo para las UEs responsables de los edificios 2, 3, 4 y 5
+            if (victorHugo.isPresent()) {
+                jdbcTemplate.update("UPDATE unidades_educativas SET usuario_director_titular_actual = ? WHERE id_ue IN (4, 6, 8, 10) AND usuario_director_titular_actual IS NULL", victorHugo.get().getIdUsuario());
             }
 
             if (victorHugo.isPresent() && ramiro.isPresent()) {

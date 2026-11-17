@@ -48,6 +48,10 @@ public class RelevoCustodia {
     @Column(name = "estado_relevo", length = 50, nullable = false)
     private String estadoRelevo; // PENDIENTE_FIRMA, EN_VALIDACION_UBM, APROBADO_FINAL, OBSERVADO_RECHAZADO
 
+    @Builder.Default
+    @Column(name = "tipo_alcance", nullable = false)
+    private Integer tipoAlcance = 1;
+
     @Column(name = "fecha_inicio_proceso", nullable = false)
     private LocalDateTime fechaInicioProceso;
 

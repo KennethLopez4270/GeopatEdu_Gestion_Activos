@@ -36,6 +36,9 @@ public class DeclaracionJurada {
     @Column(name = "tipo_acta", nullable = false)
     private Integer tipoActa;
 
+    @Column(name = "tipo_alcance", nullable = false)
+    private Integer tipoAlcance = 1;
+
     @Column(name = "esta_sellado", nullable = false)
     private Boolean estaSellado = false;
 
