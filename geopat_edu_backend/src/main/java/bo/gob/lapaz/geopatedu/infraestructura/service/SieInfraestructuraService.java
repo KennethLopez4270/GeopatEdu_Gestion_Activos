@@ -20,5 +20,7 @@ public interface SieInfraestructuraService {
     List<SieInfraestructuraDTO> listarInfraestructurasActivas();
 
     ValidacionGpsResponseDTO validarPerimetroGps(ValidacionGpsRequestDTO dto);
+
+    SieInfraestructuraDTO designarUeResponsable(Integer idSieInfraestructura, bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO dto);
 }
 

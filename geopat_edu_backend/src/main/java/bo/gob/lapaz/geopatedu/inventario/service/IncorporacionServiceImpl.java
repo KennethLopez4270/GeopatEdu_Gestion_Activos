@@ -54,6 +54,7 @@ public class IncorporacionServiceImpl implements IncorporacionService {
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
     private final UsuarioRepository usuarioRepository;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
+    private final ResolutorCustodioService resolutorCustodioService;
 
     @Override
     @Transactional
@@ -249,7 +250,10 @@ public class IncorporacionServiceImpl implements IncorporacionService {
             Integer estFisico = det.getEstadoFisico() != null ? det.getEstadoFisico() : (solicitud.getEstadoFisico() != null ? solicitud.getEstadoFisico() : 1);
             nuevoActivo.setEstadoFisico(estFisico);
             nuevoActivo.setEsOperativo(estFisico == null || estFisico != 4);
-            nuevoActivo.setUsuarioCustodio(solicitud.getUsuarioDirector());
+            Integer custodioAsignado = resolutorCustodioService != null
+                    ? resolutorCustodioService.resolverCustodioPorAmbiente(det.getAmbiente(), solicitud.getUsuarioDirector())
+                    : solicitud.getUsuarioDirector();
+            nuevoActivo.setUsuarioCustodio(custodioAsignado);
             nuevoActivo.setEstadoLegal(1); // 1 = Consolidado GAMLP
             nuevoActivo.setAmbiente(det.getAmbiente());
             nuevoActivo.setCatalogoBien(cat);

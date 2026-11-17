@@ -45,6 +45,7 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
     private final AmbienteRepository ambienteRepository;
     private final GeneradorPdfService generadorPdfService;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
+    private final ResolutorCustodioService resolutorCustodioService;
 
     @Override
     @Transactional
@@ -237,6 +238,10 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
             }
         }
 
+        Integer idDirectorCustodioFinal = resolutorCustodioService != null
+                ? resolutorCustodioService.resolverCustodioPorAmbiente(ambienteDestino, idDirectorCustodio)
+                : idDirectorCustodio;
+
         List<String> codigosCreados = new ArrayList<>();
         List<ActivoFijo> nuevosActivos = new ArrayList<>();
         long baseSecuencia = activoFijoRepository.count() + 1;
@@ -259,7 +264,7 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
             activo.setEstadoFisico(1); // 1 = Bueno
             activo.setEsOperativo(true);
             activo.setEstadoLegal(1); // 1 = Activo Vigente
-            activo.setUsuarioCustodio(idDirectorCustodio);
+            activo.setUsuarioCustodio(idDirectorCustodioFinal);
             activo.setUsuarioCreacion(dto.getUsuarioUbm() != null ? dto.getUsuarioUbm() : 1);
             activo.setFechaCreacion(LocalDateTime.now());
             activo.setMarcaBaja(false);

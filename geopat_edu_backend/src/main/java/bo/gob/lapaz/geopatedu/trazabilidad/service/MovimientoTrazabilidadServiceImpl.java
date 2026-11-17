@@ -75,6 +75,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     private final GeneradorPdfService generadorPdfService;
     private final DeclaracionJuradaRepository declaracionJuradaRepository;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
+    private final bo.gob.lapaz.geopatedu.inventario.service.ResolutorCustodioService resolutorCustodioService;
 
     private void notificarDirectoresCohabitantesAmbienteCompartido(Ambiente ambiente, ActivoFijo activo, Integer usuarioOrigen) {
         if (ambiente == null || ambiente.getSieInfraestructura() == null) return;
@@ -282,6 +283,13 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             if (esDirector && !esSecretaria) {
                 // Aprobación y ejecución digital inmediata
                 activo.setAmbiente(destino);
+                Integer nuevoCustodio = resolutorCustodioService != null
+                        ? resolutorCustodioService.resolverCustodioPorAmbiente(destino, activo.getUsuarioCustodio())
+                        : activo.getUsuarioCustodio();
+                if (nuevoCustodio != null && !Objects.equals(nuevoCustodio, activo.getUsuarioCustodio())) {
+                    activo.setUsuarioCustodio(nuevoCustodio);
+                    mov.setUsuarioReceptor(nuevoCustodio);
+                }
                 activo.setFechaModificacion(LocalDateTime.now());
                 activo.setUsuarioModificacion(dto.getUsuarioSolicitante());
                 activoFijoRepository.save(activo);
@@ -299,6 +307,10 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 }
             } else {
                 // Pendiente VoBo Directivo (solicitado por Secretaría u otro usuario no director)
+                Integer nuevoCustodio = resolutorCustodioService != null
+                        ? resolutorCustodioService.resolverCustodioPorAmbiente(destino, activo.getUsuarioCustodio())
+                        : activo.getUsuarioCustodio();
+                mov.setUsuarioReceptor(nuevoCustodio);
                 mov.setEstadoMovimiento(1); // 1 = PENDIENTE_REVISION_DIRECTOR
                 log.info("Traslado de ambiente registrado como pendiente de visto bueno directivo");
 
@@ -539,6 +551,13 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 // Traslado de Ambiente
                 if (activo != null) {
                     activo.setAmbiente(mov.getAmbienteDestino());
+                    Integer nuevoCustodio = resolutorCustodioService != null
+                            ? resolutorCustodioService.resolverCustodioPorAmbiente(mov.getAmbienteDestino(), activo.getUsuarioCustodio())
+                            : activo.getUsuarioCustodio();
+                    if (nuevoCustodio != null && !Objects.equals(nuevoCustodio, activo.getUsuarioCustodio())) {
+                        activo.setUsuarioCustodio(nuevoCustodio);
+                        mov.setUsuarioReceptor(nuevoCustodio);
+                    }
                     activo.setFechaModificacion(LocalDateTime.now());
                     activo.setUsuarioModificacion(dto.getUsuarioAutorizador());
                     activoFijoRepository.save(activo);

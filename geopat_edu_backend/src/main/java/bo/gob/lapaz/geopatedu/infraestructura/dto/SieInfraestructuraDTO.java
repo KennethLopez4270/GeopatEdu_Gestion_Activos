@@ -39,5 +39,14 @@ public class SieInfraestructuraDTO {
 
     @Schema(description = "Marca de baja lógica", example = "false")
     private Boolean marcaBaja;
+
+    @Schema(description = "ID de la Unidad Educativa responsable de bienes compartidos", example = "1")
+    private Integer idUeResponsable;
+
+    @Schema(description = "Nombre de la Unidad Educativa responsable de bienes compartidos", example = "U.E. Copacabana \"C\" Secundaria")
+    private String nombreUeResponsable;
+
+    @Schema(description = "Nombre del director titular responsable de bienes compartidos", example = "Lic. René Gutiérrez Ramos")
+    private String nombreDirectorResponsable;
 }
 

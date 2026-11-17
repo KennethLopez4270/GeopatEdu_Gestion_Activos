@@ -55,6 +55,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     private final UsuarioRepository usuarioRepository;
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
+    private final ResolutorCustodioService resolutorCustodioService;
 
     @Override
     @Transactional
@@ -117,7 +118,10 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         activo.setEstadoFisico(dto.getEstadoFisico());
         boolean operativo = (dto.getEstadoFisico() != null && dto.getEstadoFisico() == 4) ? false : (dto.getEsOperativo() != null ? dto.getEsOperativo() : true);
         activo.setEsOperativo(operativo);
-        activo.setUsuarioCustodio(dto.getUsuarioCustodio());
+        Integer custodioAsignado = resolutorCustodioService != null
+                ? resolutorCustodioService.resolverCustodioPorAmbiente(ambiente, dto.getUsuarioCustodio())
+                : dto.getUsuarioCustodio();
+        activo.setUsuarioCustodio(custodioAsignado);
         activo.setEstadoLegal(dto.getEstadoLegal());
         activo.setAmbiente(ambiente);
         activo.setCatalogoBien(catalogo);
@@ -380,11 +384,17 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
 
         boolean huboCambioAmbiente = false;
         Ambiente ambienteNuevo = ambienteAnterior;
+        Integer nuevoCustodio = activo.getUsuarioCustodio();
         if (dto.getIdAmbiente() != null && (ambienteAnterior == null || !dto.getIdAmbiente().equals(ambienteAnterior.getIdAmbiente()))) {
             ambienteNuevo = ambienteRepository.findById(dto.getIdAmbiente())
                     .orElseThrow(() -> new IllegalArgumentException("Ambiente destino no encontrado con ID: " + dto.getIdAmbiente()));
             activo.setAmbiente(ambienteNuevo);
             huboCambioAmbiente = true;
+
+            if (resolutorCustodioService != null) {
+                nuevoCustodio = resolutorCustodioService.resolverCustodioPorAmbiente(ambienteNuevo, activo.getUsuarioCustodio());
+                activo.setUsuarioCustodio(nuevoCustodio);
+            }
         }
 
         boolean huboCambioEstado = false;
@@ -412,6 +422,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             mov.setTipoMovimiento(huboCambioAmbiente ? 2 : 7); // 2 = Traslado de Ambiente, 7 = Mantenimiento / Ajuste Físico
             mov.setEstadoMovimiento(4); // 4 = APROBADO_UBM / Concluido
             mov.setUsuarioEmisor(usuarioMod);
+            mov.setUsuarioReceptor(nuevoCustodio);
             mov.setUsuarioAutorizador(usuarioMod);
             mov.setAmbienteOrigen(ambienteAnterior);
             mov.setAmbienteDestino(ambienteNuevo);
@@ -701,7 +712,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             }
         }
 
-        // 3. Si el ambiente es Compartido (tipoUso == 2), resolver colegios co-habitantes y directores co-responsables
+        // 3. Si el ambiente es Compartido (tipoUso == 2), resolver colegios co-habitantes y responsable/directores
         if (esCompartido && infra != null) {
             if (unidadEducativaRepository != null) {
                 List<UnidadEducativa> uesCompartidas = unidadEducativaRepository
@@ -711,23 +722,47 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                             .map(u -> u.getNombreColegio() + (u.getTurno() != null ? " (" + formatearTurno(u.getTurno()) + ")" : ""))
                             .toList();
                     nombreUeCalculado = "Co-habitación: " + String.join(" / ", nombresTurnos);
+                }
+            }
 
-                    if (usuarioRepository != null) {
-                        List<String> coDirectores = new ArrayList<>();
-                        for (UnidadEducativa uComp : uesCompartidas) {
-                            List<Usuario> dirs = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, uComp.getIdUe());
-                            if (dirs != null && !dirs.isEmpty()) {
-                                Usuario d = dirs.get(0);
-                                String nom = ((d.getNombres() != null ? d.getNombres() : "") + " " + (d.getApellidos() != null ? d.getApellidos() : "")).trim();
-                                coDirectores.add(nom + " (" + uComp.getNombreColegio() + ", CI: " + d.getCarnetIdentidad() + ")");
-                            }
+            if (infra.getUeResponsable() != null) {
+                UnidadEducativa ueResp = infra.getUeResponsable();
+                String nomUeResp = ueResp.getNombreColegio();
+                String nomDirResp = null;
+                Integer idDirResp = ueResp.getUsuarioDirectorTitularActual();
+                if (idDirResp == null && usuarioRepository != null && ueResp.getIdUe() != null) {
+                    List<Usuario> dirs = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, ueResp.getIdUe());
+                    if (dirs != null && !dirs.isEmpty()) {
+                        idDirResp = dirs.get(0).getIdUsuario();
+                    }
+                }
+                if (idDirResp != null && usuarioRepository != null) {
+                    Usuario dirU = usuarioRepository.findById(idDirResp).orElse(null);
+                    if (dirU != null) {
+                        nomDirResp = ((dirU.getNombres() != null ? dirU.getNombres() : "") + " " + (dirU.getApellidos() != null ? dirU.getApellidos() : "")).trim();
+                    }
+                }
+                detalleCustodiaCompartida = nomDirResp != null
+                        ? "A cargo de: " + nomUeResp + " - " + nomDirResp
+                        : "A cargo de: " + nomUeResp;
+            } else if (unidadEducativaRepository != null && usuarioRepository != null) {
+                List<UnidadEducativa> uesCompartidas = unidadEducativaRepository
+                        .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(infra.getIdSieInfraestructura());
+                if (uesCompartidas != null && !uesCompartidas.isEmpty()) {
+                    List<String> coDirectores = new ArrayList<>();
+                    for (UnidadEducativa uComp : uesCompartidas) {
+                        List<Usuario> dirs = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, uComp.getIdUe());
+                        if (dirs != null && !dirs.isEmpty()) {
+                            Usuario d = dirs.get(0);
+                            String nom = ((d.getNombres() != null ? d.getNombres() : "") + " " + (d.getApellidos() != null ? d.getApellidos() : "")).trim();
+                            coDirectores.add(nom + " (" + uComp.getNombreColegio() + ", CI: " + d.getCarnetIdentidad() + ")");
                         }
-                        if (!coDirectores.isEmpty()) {
-                            detalleCustodiaCompartida = "Directores Co-responsables: " + String.join(" • ", coDirectores);
-                            if (nombreCustodio == null) {
-                                nombreCustodio = "Custodia Compartida Multiturno";
-                                cargoCustodio = "Dirección Colegiada";
-                            }
+                    }
+                    if (!coDirectores.isEmpty()) {
+                        detalleCustodiaCompartida = "Directores Co-responsables: " + String.join(" • ", coDirectores);
+                        if (nombreCustodio == null) {
+                            nombreCustodio = "Custodia Compartida Multiturno";
+                            cargoCustodio = "Dirección Colegiada";
                         }
                     }
                 }

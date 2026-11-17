@@ -48,6 +48,30 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
         SELECT a FROM ActivoFijo a
         LEFT JOIN FETCH a.catalogoBien
         LEFT JOIN FETCH a.ambiente amb
+        LEFT JOIN FETCH amb.sieInfraestructura sie
+        WHERE sie.idSieInfraestructura = :idSie
+          AND (amb.tipoUso = 2 OR amb.unidadEducativa IS NULL)
+          AND a.marcaBaja = false
+        ORDER BY a.codigoPatrimonial ASC
+    """)
+    List<ActivoFijo> findActivosCompartidosPorInfraestructura(@org.springframework.data.repository.query.Param("idSie") Integer idSie);
+
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT a FROM ActivoFijo a
+        LEFT JOIN FETCH a.catalogoBien
+        LEFT JOIN FETCH a.ambiente amb
+        LEFT JOIN FETCH amb.unidadEducativa ue
+        WHERE ue.idUe = :idUe
+          AND (amb.tipoUso = 1 OR amb.tipoUso IS NULL)
+          AND a.marcaBaja = false
+        ORDER BY a.codigoPatrimonial ASC
+    """)
+    List<ActivoFijo> findActivosExclusivosPorUe(@org.springframework.data.repository.query.Param("idUe") Integer idUe);
+
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT a FROM ActivoFijo a
+        LEFT JOIN FETCH a.catalogoBien
+        LEFT JOIN FETCH a.ambiente amb
         LEFT JOIN FETCH amb.unidadEducativa ue
         LEFT JOIN FETCH amb.sieInfraestructura sie
         WHERE (:idUe IS NULL OR amb.unidadEducativa.idUe = :idUe)

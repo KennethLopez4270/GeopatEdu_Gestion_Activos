@@ -19,6 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -88,6 +89,16 @@ public class SieInfraestructuraController {
             @PathVariable Integer idUe) {
         log.info("REST: Solicitud de ambientes visibles para edificio ID: {} y UE ID: {}", idSieInfraestructura, idUe);
         return ResponseEntity.ok(ambienteService.listarAmbientesVisiblesPorUnidadEducativa(idSieInfraestructura, idUe));
+    }
+
+    @PutMapping("/{idSieInfraestructura}/responsable-compartido")
+    @Operation(summary = "Designar Unidad Educativa responsable de bienes compartidos", description = "Asigna la UE titular de espacios compartidos y transfiere la custodia de los activos compartidos al nuevo director titular (Regla 1, 2, 4)")
+    public ResponseEntity<SieInfraestructuraDTO> designarResponsableCompartido(
+            @Parameter(description = "ID del edificio de infraestructura", example = "1")
+            @PathVariable Integer idSieInfraestructura,
+            @RequestBody bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO dto) {
+        log.info("REST: Solicitud para designar responsable de compartidos en edificio ID: {}", idSieInfraestructura);
+        return ResponseEntity.ok(sieInfraestructuraService.designarUeResponsable(idSieInfraestructura, dto));
     }
 }
 

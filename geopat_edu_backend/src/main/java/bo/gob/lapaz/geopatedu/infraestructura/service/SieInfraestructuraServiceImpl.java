@@ -17,12 +17,22 @@ import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaReposito
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO;
+import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
+import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
+import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -35,6 +45,10 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
     private final DistritoMunicipalRepository distritoMunicipalRepository;
     private final SieInfraestructuraRepository sieInfraestructuraRepository;
     private final UnidadEducativaRepository unidadEducativaRepository;
+    private final ActivoFijoRepository activoFijoRepository;
+    private final HistorialMovimientoRepository historialMovimientoRepository;
+    private final UsuarioRepository usuarioRepository;
+    private final BitacoraAuditoriaService bitacoraAuditoriaService;
 
     @Override
     @Transactional(readOnly = true)
@@ -89,17 +103,7 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
         SieInfraestructura guardada = sieInfraestructuraRepository.save(entidad);
         log.info("Infraestructura creada exitosamente con ID: {}", guardada.getIdSieInfraestructura());
 
-        return SieInfraestructuraDTO.builder()
-                .idSieInfraestructura(guardada.getIdSieInfraestructura())
-                .codigoSieInfraestructura(guardada.getCodigoSieInfraestructura())
-                .nombreEdificio(guardada.getNombreEdificio())
-                .areaPoligonoGps(guardada.getAreaPoligonoGps())
-                .idDistrito(distrito.getIdDistrito())
-                .numeroDistrito(distrito.getNumeroDistrito())
-                .nombreSubalcaldia(distrito.getSubalcaldia() != null ? distrito.getSubalcaldia().getNombreSubalcaldia() : null)
-                .matriculaMaximaTurno(0)
-                .marcaBaja(guardada.getMarcaBaja())
-                .build();
+        return mapToDTO(guardada, 0);
     }
 
     @Override
@@ -119,22 +123,164 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
                             .max(Integer::compareTo)
                             .orElse(0);
 
-                    DistritoMunicipal distrito = infra.getDistritoMunicipal();
-                    Subalcaldia sub = distrito != null ? distrito.getSubalcaldia() : null;
-
-                    return SieInfraestructuraDTO.builder()
-                            .idSieInfraestructura(infra.getIdSieInfraestructura())
-                            .codigoSieInfraestructura(infra.getCodigoSieInfraestructura())
-                            .nombreEdificio(infra.getNombreEdificio())
-                            .areaPoligonoGps(infra.getAreaPoligonoGps())
-                            .idDistrito(distrito != null ? distrito.getIdDistrito() : null)
-                            .numeroDistrito(distrito != null ? distrito.getNumeroDistrito() : null)
-                            .nombreSubalcaldia(sub != null ? sub.getNombreSubalcaldia() : null)
-                            .matriculaMaximaTurno(matriculaMaxima)
-                            .marcaBaja(infra.getMarcaBaja())
-                            .build();
+                    return mapToDTO(infra, matriculaMaxima);
                 })
                 .toList();
+    }
+
+    @Override
+    @Transactional
+    public SieInfraestructuraDTO designarUeResponsable(Integer idSieInfraestructura, DesignarResponsableDTO dto) {
+        log.info("Designando UE responsable de lo compartido para infraestructura ID: {}", idSieInfraestructura);
+
+        SieInfraestructura infra = sieInfraestructuraRepository.findById(idSieInfraestructura)
+                .orElseThrow(() -> new IllegalArgumentException("Infraestructura no encontrada con ID: " + idSieInfraestructura));
+
+        if (dto.getIdUeResponsable() == null) {
+            throw new IllegalArgumentException("Debe especificar la Unidad Educativa responsable");
+        }
+
+        UnidadEducativa ue = unidadEducativaRepository.findById(dto.getIdUeResponsable())
+                .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada con ID: " + dto.getIdUeResponsable()));
+
+        // Regla 2: La unidad responsable DEBE pertenecer a ese mismo edificio (sie_infraestructura)
+        if (ue.getSieInfraestructura() == null || !Objects.equals(ue.getSieInfraestructura().getIdSieInfraestructura(), idSieInfraestructura)) {
+            throw new IllegalArgumentException("La Unidad Educativa designada no pertenece a este edificio escolar");
+        }
+
+        // Regla 2: no estar dada de baja (marca_baja = false)
+        if (Boolean.TRUE.equals(ue.getMarcaBaja())) {
+            throw new IllegalArgumentException("La Unidad Educativa designada se encuentra dada de baja");
+        }
+
+        // Regla 2: y tener director titular activo
+        Integer idDirectorTitular = ue.getUsuarioDirectorTitularActual();
+        if (idDirectorTitular == null && usuarioRepository != null) {
+            List<Usuario> dirs = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, ue.getIdUe());
+            if (dirs != null && !dirs.isEmpty()) {
+                idDirectorTitular = dirs.get(0).getIdUsuario();
+            }
+        }
+
+        if (idDirectorTitular == null) {
+            throw new IllegalArgumentException("La Unidad Educativa designada no cuenta con un director titular activo");
+        }
+
+        Usuario directorTitular = usuarioRepository.findById(idDirectorTitular)
+                .orElseThrow(() -> new IllegalArgumentException("El director titular asignado no existe en el sistema"));
+
+        if (Boolean.TRUE.equals(directorTitular.getMarcaBaja())) {
+            throw new IllegalArgumentException("El director titular asignado se encuentra dado de baja");
+        }
+
+        UnidadEducativa ueAnterior = infra.getUeResponsable();
+        boolean esCambio = ueAnterior == null || !Objects.equals(ueAnterior.getIdUe(), ue.getIdUe());
+
+        // Regla 4: El cambio de responsable transfiere custodia de TODOS los activos en ambientes compartidos
+        if (esCambio) {
+            List<ActivoFijo> activosCompartidos = activoFijoRepository.findActivosCompartidosPorInfraestructura(idSieInfraestructura);
+            log.info("Transfiriendo custodia de {} activos compartidos al nuevo director titular ID: {}",
+                    activosCompartidos.size(), idDirectorTitular);
+
+            Integer usuarioOperador = (dto.getUsuarioUbm() != null) ? dto.getUsuarioUbm() : 1;
+
+            for (ActivoFijo activo : activosCompartidos) {
+                Integer custodioAnterior = activo.getUsuarioCustodio();
+                activo.setUsuarioCustodio(idDirectorTitular);
+                activo.setFechaModificacion(LocalDateTime.now());
+                activo.setUsuarioModificacion(usuarioOperador);
+                activoFijoRepository.save(activo);
+
+                HistorialMovimiento mov = new HistorialMovimiento();
+                mov.setActivoFijo(activo);
+                mov.setTipoMovimiento(9); // 9 = Transferencia por Cambio de Responsable de Edificio
+                mov.setEstadoMovimiento(4); // 4 = APROBADO_EJECUTADO
+                mov.setAmbienteOrigen(activo.getAmbiente());
+                mov.setAmbienteDestino(activo.getAmbiente());
+                mov.setUsuarioEmisor(custodioAnterior != null ? custodioAnterior : usuarioOperador);
+                mov.setUsuarioReceptor(idDirectorTitular);
+                mov.setUsuarioAutorizador(usuarioOperador);
+                mov.setObservaciones("Transferencia automática por designación de UE responsable de compartidos: "
+                        + ue.getNombreColegio()
+                        + (dto.getObservaciones() != null && !dto.getObservaciones().isBlank() ? ". " + dto.getObservaciones().trim() : ""));
+                mov.setCodigoVerificacionUuid(UUID.randomUUID().toString());
+                mov.setFechaHoraMovimiento(LocalDateTime.now());
+                mov.setFechaAutorizacion(LocalDateTime.now());
+                mov.setEstaSellado(false);
+                historialMovimientoRepository.save(mov);
+            }
+        }
+
+        infra.setUeResponsable(ue);
+        SieInfraestructura guardada = sieInfraestructuraRepository.save(infra);
+
+        if (bitacoraAuditoriaService != null) {
+            try {
+                bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                        .idUsuario(dto.getUsuarioUbm() != null ? dto.getUsuarioUbm() : 1)
+                        .accionRealizada("DESIGNAR_RESPONSABLE_COMPARTIDO_EDIFICIO_" + idSieInfraestructura)
+                        .codigoUuidRespaldo(UUID.randomUUID().toString())
+                        .build());
+            } catch (Exception e) {
+                log.warn("Aviso al registrar bitácora para designar responsable: {}", e.getMessage());
+            }
+        }
+
+        List<UnidadEducativa> ues = unidadEducativaRepository
+                .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(idSieInfraestructura);
+        int matriculaMaxima = ues.stream()
+                .map(UnidadEducativa::getCantidadEstudiantes)
+                .filter(Objects::nonNull)
+                .max(Integer::compareTo)
+                .orElse(0);
+
+        return mapToDTO(guardada, matriculaMaxima);
+    }
+
+    private SieInfraestructuraDTO mapToDTO(SieInfraestructura infra, int matriculaMaxima) {
+        DistritoMunicipal distrito = infra.getDistritoMunicipal();
+        Subalcaldia sub = distrito != null ? distrito.getSubalcaldia() : null;
+
+        Integer idUeResp = null;
+        String nombreUeResp = null;
+        String nombreDirectorResp = null;
+
+        UnidadEducativa ueResp = infra.getUeResponsable();
+        if (ueResp != null) {
+            idUeResp = ueResp.getIdUe();
+            nombreUeResp = ueResp.getNombreColegio();
+
+            Integer idDir = ueResp.getUsuarioDirectorTitularActual();
+            if (idDir == null && usuarioRepository != null && ueResp.getIdUe() != null) {
+                List<Usuario> dirs = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, ueResp.getIdUe());
+                if (dirs != null && !dirs.isEmpty()) {
+                    idDir = dirs.get(0).getIdUsuario();
+                }
+            }
+
+            if (idDir != null && usuarioRepository != null) {
+                Usuario dirU = usuarioRepository.findById(idDir).orElse(null);
+                if (dirU != null) {
+                    nombreDirectorResp = ((dirU.getNombres() != null ? dirU.getNombres() : "") + " "
+                            + (dirU.getApellidos() != null ? dirU.getApellidos() : "")).trim();
+                }
+            }
+        }
+
+        return SieInfraestructuraDTO.builder()
+                .idSieInfraestructura(infra.getIdSieInfraestructura())
+                .codigoSieInfraestructura(infra.getCodigoSieInfraestructura())
+                .nombreEdificio(infra.getNombreEdificio())
+                .areaPoligonoGps(infra.getAreaPoligonoGps())
+                .idDistrito(distrito != null ? distrito.getIdDistrito() : null)
+                .numeroDistrito(distrito != null ? distrito.getNumeroDistrito() : null)
+                .nombreSubalcaldia(sub != null ? sub.getNombreSubalcaldia() : null)
+                .matriculaMaximaTurno(matriculaMaxima)
+                .marcaBaja(infra.getMarcaBaja())
+                .idUeResponsable(idUeResp)
+                .nombreUeResponsable(nombreUeResp)
+                .nombreDirectorResponsable(nombreDirectorResp)
+                .build();
     }
 
     @Override

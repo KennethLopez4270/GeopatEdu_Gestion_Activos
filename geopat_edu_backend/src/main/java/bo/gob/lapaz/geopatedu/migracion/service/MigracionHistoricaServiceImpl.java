@@ -57,6 +57,7 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
     private final NotificacionService notificacionService;
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
     private final bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository usuarioRepository;
+    private final bo.gob.lapaz.geopatedu.inventario.service.ResolutorCustodioService resolutorCustodioService;
 
     @Override
     @Transactional
@@ -471,7 +472,10 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
         nuevoActivo.setOrigenAdquisicion(1); // 1 = Inventario Histórico
         nuevoActivo.setEstadoFisico(dto.getEstadoFisico() != null ? dto.getEstadoFisico() : 701);
         nuevoActivo.setEsOperativo(dto.getEstadoFisico() == null || dto.getEstadoFisico() != 4);
-        nuevoActivo.setUsuarioCustodio(dto.getUsuarioCustodio());
+        Integer custodioHomologado = resolutorCustodioService != null
+                ? resolutorCustodioService.resolverCustodioPorAmbiente(amb, dto.getUsuarioCustodio())
+                : dto.getUsuarioCustodio();
+        nuevoActivo.setUsuarioCustodio(custodioHomologado);
         nuevoActivo.setEstadoLegal(1); // 1 = Activo
         nuevoActivo.setAmbiente(amb);
         nuevoActivo.setCatalogoBien(cat);
@@ -533,6 +537,25 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
         List<Ambiente> ambientesDisponibles = ambienteRepository.findAll();
         Ambiente ambDefault = !ambientesDisponibles.isEmpty() ? ambientesDisponibles.get(0) : null;
 
+        Integer idDirFallback = null;
+        if (custodio.getCiDirector() != null && !custodio.getCiDirector().isBlank()) {
+            idDirFallback = usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse(custodio.getCiDirector().trim())
+                    .map(bo.gob.lapaz.geopatedu.seguridad.entity.Usuario::getIdUsuario)
+                    .orElse(null);
+        }
+        if (idDirFallback == null && custodio.getUsuarioRegistro() != null) {
+            var uReg = usuarioRepository.findById(custodio.getUsuarioRegistro()).orElse(null);
+            if (uReg != null && uReg.getRol() != null && uReg.getRol() == 4) {
+                idDirFallback = uReg.getIdUsuario();
+            }
+        }
+        if (idDirFallback == null) {
+            idDirFallback = 4;
+        }
+        Integer custodioLote = resolutorCustodioService != null
+                ? resolutorCustodioService.resolverCustodioPorAmbiente(ambDefault, idDirFallback)
+                : idDirFallback;
+
         int anio = LocalDateTime.now().getYear();
 
         for (RegistroHistoricoActivo act : activos) {
@@ -571,7 +594,7 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
                 nuevo.setOrigenAdquisicion(1); // Inventario Histórico
                 nuevo.setEstadoFisico(estadoFisico);
                 nuevo.setEsOperativo(estadoFisico != 4);
-                nuevo.setUsuarioCustodio(4); // Director custodio
+                nuevo.setUsuarioCustodio(custodioLote);
                 nuevo.setEstadoLegal(1); // Consolidado
                 nuevo.setAmbiente(ambDefault);
                 nuevo.setCatalogoBien(catSeleccionado);
