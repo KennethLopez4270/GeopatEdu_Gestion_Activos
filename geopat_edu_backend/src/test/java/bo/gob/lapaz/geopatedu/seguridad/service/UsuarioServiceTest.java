@@ -15,6 +15,7 @@ import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -98,6 +99,26 @@ class UsuarioServiceTest {
         assertEquals("mocked.jwt.token", response.getToken());
 
         verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
+    }
+
+    @Test
+    void testAutenticar_GuardaIpRealDeLaPeticionIgnorandoCliente() {
+        LoginRequestDTO dto = LoginRequestDTO.builder()
+                .carnetIdentidad("1234567")
+                .password("password123")
+                .ipOrigen("1.1.1.1") // IP manipulada por cliente que debe ser ignorada
+                .build();
+
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("1234567")).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("password123", "$2a$10$hashedPassword")).thenReturn(true);
+        when(jwtService.generarToken(usuario)).thenReturn("mocked.jwt.token");
+
+        usuarioService.autenticar(dto, "190.181.45.22"); // IP real de la conexión remota
+
+        ArgumentCaptor<BitacoraCreateDTO> captor = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService).registrarEvento(captor.capture());
+        assertEquals("190.181.45.22", captor.getValue().getIpOrigen());
+        assertEquals("INICIO_SESION", captor.getValue().getAccionRealizada());
     }
 
     @Test

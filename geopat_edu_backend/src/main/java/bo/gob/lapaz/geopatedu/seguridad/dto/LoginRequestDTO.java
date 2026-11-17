@@ -19,6 +19,6 @@ public class LoginRequestDTO {
     @Schema(description = "Contraseña en texto plano para validación", example = "MiPasswordSeguro123")
     private String password;
 
-    @Schema(description = "Dirección IP de origen de la solicitud", example = "192.168.1.100")
+    @Schema(description = "Dirección IP de origen (opcional/legado; el servidor obtiene la IP real de la petición HTTP)", example = "192.168.1.100")
     private String ipOrigen;
 }

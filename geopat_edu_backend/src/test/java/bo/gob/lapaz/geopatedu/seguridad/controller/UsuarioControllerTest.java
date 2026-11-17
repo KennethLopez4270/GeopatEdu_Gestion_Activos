@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -57,7 +58,7 @@ class UsuarioControllerTest {
                 .token("test-token-uuid")
                 .build();
 
-        when(usuarioService.autenticar(any(LoginRequestDTO.class))).thenReturn(resp);
+        when(usuarioService.autenticar(any(LoginRequestDTO.class), anyString())).thenReturn(resp);
 
         mockMvc.perform(post("/api/seguridad/usuarios/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -66,6 +67,33 @@ class UsuarioControllerTest {
                 .andExpect(jsonPath("$.idUsuario").value(1))
                 .andExpect(jsonPath("$.carnetIdentidad").value("1234567"))
                 .andExpect(jsonPath("$.token").value("test-token-uuid"));
+    }
+
+    @Test
+    void testLogin_PasaIpRemotaDesdeHttpServletRequest() throws Exception {
+        LoginRequestDTO req = LoginRequestDTO.builder()
+                .carnetIdentidad("1234567")
+                .password("password123")
+                .ipOrigen("1.2.3.4")
+                .build();
+
+        AuthResponseDTO resp = AuthResponseDTO.builder()
+                .idUsuario(1)
+                .token("test-token-uuid")
+                .build();
+
+        when(usuarioService.autenticar(any(LoginRequestDTO.class), eq("192.168.1.50"))).thenReturn(resp);
+
+        mockMvc.perform(post("/api/seguridad/usuarios/login")
+                        .with(request -> {
+                            request.setRemoteAddr("192.168.1.50");
+                            return request;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk());
+
+        verify(usuarioService).autenticar(any(LoginRequestDTO.class), eq("192.168.1.50"));
     }
 
     @Test

@@ -12,6 +12,8 @@ public interface UsuarioService {
 
     AuthResponseDTO autenticar(LoginRequestDTO dto);
 
+    AuthResponseDTO autenticar(LoginRequestDTO dto, String ipCliente);
+
     UsuarioDTO registrarUsuario(UsuarioCreateDTO dto);
 
     List<UsuarioDTO> listarUsuariosActivos();

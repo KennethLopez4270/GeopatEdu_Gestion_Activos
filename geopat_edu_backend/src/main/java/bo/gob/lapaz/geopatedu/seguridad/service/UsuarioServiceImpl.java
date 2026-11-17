@@ -37,7 +37,18 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     @Transactional
     public AuthResponseDTO autenticar(LoginRequestDTO dto) {
-        log.info("Intento de inicio de sesión para CI: {} desde IP: {}", dto.getCarnetIdentidad(), dto.getIpOrigen());
+        return autenticar(dto, "127.0.0.1");
+    }
+
+    @Override
+    @Transactional
+    public AuthResponseDTO autenticar(LoginRequestDTO dto, String ipCliente) {
+        // Ignorar el campo ipOrigen provisto por el cliente para evitar spoofing; tomar la IP real de la petición HTTP.
+        // Nota técnica: Detrás de un reverse proxy / API Gateway (p. ej. NGINX, Cloudflare o AWS ALB)
+        // se debe configurar el manejo del header 'X-Forwarded-For' (o ForwardedHeaderFilter de Spring)
+        // para extraer la IP pública original del cliente.
+        String ipRegistro = (ipCliente != null && !ipCliente.isBlank()) ? ipCliente : "127.0.0.1";
+        log.info("Intento de inicio de sesión para CI: {} desde IP real: {}", dto.getCarnetIdentidad(), ipRegistro);
         Usuario usuario = usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse(dto.getCarnetIdentidad())
                 .orElseThrow(() -> {
                     log.warn("Autenticación fallida: usuario no encontrado o inactivo para CI: {}", dto.getCarnetIdentidad());
@@ -52,7 +63,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
                 .idUsuario(usuario.getIdUsuario())
                 .accionRealizada("INICIO_SESION")
-                .ipOrigen(dto.getIpOrigen() != null ? dto.getIpOrigen() : "0.0.0.0")
+                .ipOrigen(ipRegistro)
                 .build());
 
         String token = jwtService.generarToken(usuario);

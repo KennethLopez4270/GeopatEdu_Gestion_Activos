@@ -9,6 +9,7 @@ import bo.gob.lapaz.geopatedu.seguridad.service.UsuarioService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -36,9 +37,12 @@ public class UsuarioController {
 
     @Operation(summary = "Inicio de sesión", description = "Autentica al usuario por carnet y contraseña, generando un token y registrando el evento en bitácora")
     @PostMapping("/login")
-    public ResponseEntity<AuthResponseDTO> login(@RequestBody LoginRequestDTO dto) {
+    public ResponseEntity<AuthResponseDTO> login(@RequestBody LoginRequestDTO dto, HttpServletRequest request) {
         log.info("REST: Petición POST /api/seguridad/usuarios/login para CI: {}", dto.getCarnetIdentidad());
-        AuthResponseDTO response = usuarioService.autenticar(dto);
+        // Obtener la IP real de la conexión remota desde HttpServletRequest ignorando ipOrigen del cliente
+        // Nota técnica: Detrás de un proxy / reverse proxy se requeriría configurar el header X-Forwarded-For.
+        String ipRemota = (request != null && request.getRemoteAddr() != null) ? request.getRemoteAddr() : "127.0.0.1";
+        AuthResponseDTO response = usuarioService.autenticar(dto, ipRemota);
         return ResponseEntity.ok(response);
     }
 

@@ -45,8 +45,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const response = await api.post('/seguridad/usuarios/login', {
         carnetIdentidad: credentials.carnetIdentidad,
-        password: credentials.password,
-        ipOrigen: credentials.ipOrigen || '127.0.0.1'
+        password: credentials.password
       })
 
       const data = response.data
