@@ -109,17 +109,25 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         UnidadEducativa ue = null;
-        if (dto.getRol() != null && (dto.getRol() == 4 || dto.getRol() == 5 || dto.getRol() == 6)) {
+        if (dto.getRol() != null && dto.getRol() == 4) {
+            // Regla de Directores (Rol 4):
+            // La fuente de verdad de la cabeza activa es unidades_educativas.usuario_director_titular_actual.
+            // Si viene con idUe, se busca la UE; si ya tiene titular, se permite crearlo como Director Entrante para relevo.
+            if (dto.getIdUe() == null) {
+                log.warn("Validación fallida: rol Director (4) sin idUe");
+                throw new IllegalArgumentException("El rol 4 requiere asociar una Unidad Educativa obligatoriamente.");
+            }
+            ue = unidadEducativaRepository.findById(dto.getIdUe())
+                    .orElseThrow(() -> {
+                        log.warn("Unidad Educativa no encontrada con ID: {}", dto.getIdUe());
+                        return new EntityNotFoundException("Unidad Educativa no encontrada con ID: " + dto.getIdUe());
+                    });
+        } else if (dto.getRol() != null && (dto.getRol() == 5 || dto.getRol() == 6)) {
             if (dto.getIdUe() == null) {
                 log.warn("Validación HU-02 fallida: rol escolar {} sin idUe", dto.getRol());
                 throw new IllegalArgumentException("El rol " + dto.getRol() + " requiere asociar una Unidad Educativa obligatoriamente.");
             }
-            if (dto.getRol() == 4 && usuarioRepository.existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, dto.getIdUe())) {
-                log.warn("Validación de cupo fallida: Unidad Educativa {} ya cuenta con Director activo", dto.getIdUe());
-                throw new IllegalArgumentException("La Unidad Educativa ya cuenta con un Director titular activo. Primero debe aplicar la baja lógica o el Relevo de Custodia del director saliente.");
-            }
-            if ((dto.getRol() == 5 || dto.getRol() == 6) &&
-                    usuarioRepository.existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(dto.getRol(), dto.getIdUe())) {
+            if (usuarioRepository.existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(dto.getRol(), dto.getIdUe())) {
                 log.warn("Validación de cupo fallida: rol {} ya cuenta con funcionario activo en U.E. {}", dto.getRol(), dto.getIdUe());
                 throw new IllegalArgumentException("La Unidad Educativa ya cuenta con un funcionario activo en este cargo. Primero debe dar de baja lógica al funcionario saliente");
             }
@@ -148,6 +156,17 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuario.setUsuarioCreacion(dto.getUsuarioCreacion());
 
         Usuario guardado = usuarioRepository.save(usuario);
+
+        // Si es Director (Rol 4) y la UE no tiene titular actual, se asigna como titular
+        if (guardado.getRol() != null && guardado.getRol() == 4 && ue != null) {
+            if (ue.getUsuarioDirectorTitularActual() == null) {
+                if (unidadEducativaRepository.existsByUsuarioDirectorTitularActualAndIdUeNotAndMarcaBajaFalse(guardado.getIdUsuario(), ue.getIdUe())) {
+                    throw new IllegalArgumentException("Un director no puede ser titular activo en dos unidades educativas simultáneamente.");
+                }
+                ue.setUsuarioDirectorTitularActual(guardado.getIdUsuario());
+                unidadEducativaRepository.save(ue);
+            }
+        }
         log.info("Usuario registrado exitosamente con ID: {}", guardado.getIdUsuario());
         return mapToDTO(guardado);
     }
@@ -250,6 +269,13 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuario.setFechaModificacion(LocalDateTime.now());
         usuario.setUsuarioModificacion(usuarioModificacion);
         usuarioRepository.save(usuario);
+
+        if (usuario.getRol() != null && usuario.getRol() == 4) {
+            unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(idUsuario).ifPresent(u -> {
+                u.setUsuarioDirectorTitularActual(null);
+                unidadEducativaRepository.save(u);
+            });
+        }
 
         bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
                 .idUsuario(usuarioModificacion)

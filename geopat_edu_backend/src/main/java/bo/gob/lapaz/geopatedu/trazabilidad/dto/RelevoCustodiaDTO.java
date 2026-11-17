@@ -19,6 +19,9 @@ public class RelevoCustodiaDTO {
     @Schema(description = "ID del movimiento de relevo en historial_movimientos", example = "101")
     private Integer idMovimiento;
 
+    @Schema(description = "ID del expediente maestro en relevos_custodia", example = "1")
+    private Integer idRelevo;
+
     @Schema(description = "ID de la Unidad Educativa relevada", example = "1")
     private Integer idUe;
 
@@ -78,5 +81,29 @@ public class RelevoCustodiaDTO {
 
     @Schema(description = "Indica si el documento firmado y escaneado por ambos directores ya fue subido al sistema", example = "true")
     private Boolean tienePdfFirmado;
+
+    @Schema(description = "Estado textual formal del expediente en relevos_custodia", example = "PENDIENTE_FIRMA")
+    private String estadoRelevo;
+
+    @Schema(description = "Fecha de inicio del trámite en relevos_custodia", example = "2026-03-25T10:00:00")
+    private LocalDateTime fechaInicioProceso;
+
+    @Schema(description = "Fecha límite estimada para concluir el trámite (15 días)", example = "2026-04-09T10:00:00")
+    private LocalDateTime fechaLimiteEstimada;
+
+    @Schema(description = "Fecha formal de resolución o cierre UBM", example = "2026-03-26T14:30:00")
+    private LocalDateTime fechaResolucionAprobacion;
+
+    @Schema(description = "Días transcurridos desde el inicio del trámite", example = "3")
+    private Long diasTranscurridos;
+
+    @Schema(description = "Días de retraso acumulados si superó la fecha límite", example = "0")
+    private Long diasRetraso;
+
+    @Schema(description = "Indica si el trámite superó la fecha límite sin concluir", example = "false")
+    private Boolean estaVencido;
+
+    @Schema(description = "Indica si existe el documento acta firmado guardado en relevos_custodia", example = "true")
+    private Boolean tieneDocumentoActa;
 }
 

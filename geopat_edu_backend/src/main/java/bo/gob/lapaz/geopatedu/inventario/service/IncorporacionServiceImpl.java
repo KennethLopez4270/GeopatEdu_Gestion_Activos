@@ -24,6 +24,7 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -52,11 +53,18 @@ public class IncorporacionServiceImpl implements IncorporacionService {
     private final NotificacionService notificacionService;
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
     private final UsuarioRepository usuarioRepository;
+    private final RelevoCustodiaRepository relevoCustodiaRepository;
 
     @Override
     @Transactional
     public SolicitudIncorporacionDTO crearSolicitudIncorporacion(SolicitudIncorporacionCreateDTO dto) {
         log.info("Creando solicitud de incorporación para UE ID: {}, origen: {}", dto.getIdUe(), dto.getOrigenIncorporacion());
+
+        // Restricción de funciones mínimas para Director Saliente en relevo
+        if (relevoCustodiaRepository != null && dto.getUsuarioDirector() != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                dto.getIdUe(), dto.getUsuarioDirector(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+            throw new IllegalStateException("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
+        }
 
         // Regla HU-05: Validación de acta de respaldo
         if (dto.getDocumentoActa() == null || dto.getDocumentoActa().length == 0) {

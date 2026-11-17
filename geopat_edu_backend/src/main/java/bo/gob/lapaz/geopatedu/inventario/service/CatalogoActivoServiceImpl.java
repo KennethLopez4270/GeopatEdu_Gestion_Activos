@@ -26,6 +26,7 @@ import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -35,7 +36,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -51,6 +54,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     private final HistorialMovimientoRepository historialMovimientoRepository;
     private final UsuarioRepository usuarioRepository;
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
+    private final RelevoCustodiaRepository relevoCustodiaRepository;
 
     @Override
     @Transactional
@@ -186,6 +190,45 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<ActivoFijoDTO> listarActivosParaDirector(Integer idDirector) {
+        log.info("Listando activos bajo jurisdicción del Director ID: {}", idDirector);
+        if (idDirector == null) {
+            return listarTodosActivos();
+        }
+
+        Usuario dir = usuarioRepository.findById(idDirector).orElse(null);
+        Integer idUeTitular = null;
+        if (dir != null) {
+            UnidadEducativa ueTit = unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(idDirector).orElse(null);
+            if (ueTit != null) {
+                idUeTitular = ueTit.getIdUe();
+            } else if (dir.getUnidadEducativa() != null) {
+                idUeTitular = dir.getUnidadEducativa().getIdUe();
+            }
+        }
+
+        List<ActivoFijoDTO> resultado = new ArrayList<>();
+        if (idUeTitular != null) {
+            resultado.addAll(listarPorUnidadEducativa(idUeTitular));
+        }
+
+        List<ActivoFijo> activosCustodio = activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(idDirector);
+        Set<Integer> idsExistentes = resultado.stream()
+                .map(ActivoFijoDTO::getIdActivo)
+                .collect(Collectors.toSet());
+
+        for (ActivoFijo a : activosCustodio) {
+            if (a.getIdActivo() != null && !idsExistentes.contains(a.getIdActivo())) {
+                resultado.add(mapToActivoDTO(a));
+                idsExistentes.add(a.getIdActivo());
+            }
+        }
+
+        return resultado;
+    }
+
+    @Override
     @Transactional
     public ActivoFijoDTO actualizarEstadoFisico(Integer idActivo, Integer nuevoEstadoFisico, Integer usuarioModificacion) {
         log.info("Actualizando estado físico del activo ID: {} a {} por usuario: {}", idActivo, nuevoEstadoFisico, usuarioModificacion);
@@ -318,6 +361,20 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + idActivo));
 
         Ambiente ambienteAnterior = activo.getAmbiente();
+
+        if (relevoCustodiaRepository != null && dto.getIdUsuario() != null) {
+            Usuario u = usuarioRepository.findById(dto.getIdUsuario()).orElse(null);
+            if (u != null && u.getRol() != null && u.getRol() == 4) {
+                Integer idUeActivo = (ambienteAnterior != null && ambienteAnterior.getUnidadEducativa() != null)
+                        ? ambienteAnterior.getUnidadEducativa().getIdUe()
+                        : null;
+                if (idUeActivo != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                        idUeActivo, dto.getIdUsuario(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+                    throw new IllegalStateException("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
+                }
+            }
+        }
+
         Integer estadoFisicoAnterior = activo.getEstadoFisico();
         Boolean operatividadAnterior = activo.getEsOperativo();
 

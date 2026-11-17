@@ -46,5 +46,8 @@ public class UnidadEducativa extends AuditoriaBaseEntity {
 
     @Column(name = "cantidad_estudiantes", nullable = false)
     private Integer cantidadEstudiantes;
+
+    @Column(name = "usuario_director_titular_actual")
+    private Integer usuarioDirectorTitularActual;
 }
 

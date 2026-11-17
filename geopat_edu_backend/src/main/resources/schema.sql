@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS unidades_educativas (
     turno int NOT NULL,
     nivel_educativo int NOT NULL,
     cantidad_estudiantes int NOT NULL,
+    usuario_director_titular_actual int NULL,
     marca_baja boolean NOT NULL DEFAULT false,
     fecha_creacion timestamp NULL DEFAULT CURRENT_TIMESTAMP,
     usuario_creacion int NULL,
@@ -338,6 +339,20 @@ CREATE TABLE IF NOT EXISTS evidencias_digitales (
     CONSTRAINT evidencias_digitales_pk PRIMARY KEY (id_evidencia)
 );
 
+-- 21. Tabla: relevos_custodia (Expedientes de Relevo y Transferencia Directiva en 3 Etapas)
+CREATE TABLE IF NOT EXISTS relevos_custodia (
+    id_relevo SERIAL NOT NULL,
+    id_ue int NOT NULL,
+    id_director_saliente int NOT NULL,
+    id_director_entrante int NOT NULL,
+    estado_relevo varchar(50) NOT NULL DEFAULT 'PENDIENTE_FIRMA',
+    fecha_inicio_proceso timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_limite_estimada timestamp NULL,
+    fecha_resolucion_aprobacion timestamp NULL,
+    documento_acta bytea NULL,
+    CONSTRAINT relevos_custodia_pk PRIMARY KEY (id_relevo)
+);
+
 -- 21. Tabla: declaraciones_juradas (Actas periódicas y validaciones firmadas)
 CREATE TABLE IF NOT EXISTS declaraciones_juradas (
     id_declaracion SERIAL NOT NULL,
@@ -477,3 +492,20 @@ ALTER TABLE detalle_declaracion_activos
 ALTER TABLE detalle_declaracion_activos
     ADD CONSTRAINT fk_detalle_declaracion_activos_fijos
     FOREIGN KEY (id_activo) REFERENCES activos_fijos (id_activo);
+
+-- Relevos de custodia y titularidad directiva
+ALTER TABLE unidades_educativas
+    ADD CONSTRAINT fk_ue_director_titular
+    FOREIGN KEY (usuario_director_titular_actual) REFERENCES usuarios (id_usuario);
+
+ALTER TABLE relevos_custodia
+    ADD CONSTRAINT fk_relevo_ue
+    FOREIGN KEY (id_ue) REFERENCES unidades_educativas (id_ue);
+
+ALTER TABLE relevos_custodia
+    ADD CONSTRAINT fk_relevo_saliente
+    FOREIGN KEY (id_director_saliente) REFERENCES usuarios (id_usuario);
+
+ALTER TABLE relevos_custodia
+    ADD CONSTRAINT fk_relevo_entrante
+    FOREIGN KEY (id_director_entrante) REFERENCES usuarios (id_usuario);

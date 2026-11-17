@@ -20,6 +20,7 @@ import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.service.GeneradorPdfService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,6 +44,7 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
     private final CatalogoBienRepository catalogoBienRepository;
     private final AmbienteRepository ambienteRepository;
     private final GeneradorPdfService generadorPdfService;
+    private final RelevoCustodiaRepository relevoCustodiaRepository;
 
     @Override
     @Transactional
@@ -52,6 +54,12 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
         if (dto.getCantidad() == null || dto.getCantidad() <= 0) {
             log.warn("Cantidad de dotación inválida: {}", dto.getCantidad());
             throw new IllegalArgumentException("La cantidad de dotación solicitada debe ser mayor a cero");
+        }
+
+        // Restricción de funciones mínimas para Director Saliente en relevo
+        if (relevoCustodiaRepository != null && dto.getUsuarioDirector() != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                dto.getIdUe(), dto.getUsuarioDirector(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+            throw new IllegalStateException("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
         }
 
         UnidadEducativa ue = unidadEducativaRepository.findById(dto.getIdUe())

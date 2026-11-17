@@ -25,6 +25,8 @@ public interface CatalogoActivoService {
 
     List<ActivoFijoDTO> listarPorUnidadEducativa(Integer idUe);
 
+    List<ActivoFijoDTO> listarActivosParaDirector(Integer idDirector);
+
     ActivoFijoDTO actualizarEstadoFisico(Integer idActivo, Integer nuevoEstadoFisico, Integer usuarioModificacion);
 
     ActivoFijoDTO cambiarOperatividad(Integer idActivo, Boolean esOperativo, Integer usuarioModificacion);

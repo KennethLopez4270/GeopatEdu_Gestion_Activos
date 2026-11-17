@@ -61,5 +61,7 @@ public interface MovimientoTrazabilidadService {
     bo.gob.lapaz.geopatedu.trazabilidad.dto.VerificacionUuidDTO verificarUuidCriptografico(String uuid);
 
     List<bo.gob.lapaz.geopatedu.trazabilidad.dto.UuidRecienteDTO> listarUuidsRecientes();
+
+    bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO obtenerContextoJurisdiccionDirectiva(Integer idUsuario);
 }
 

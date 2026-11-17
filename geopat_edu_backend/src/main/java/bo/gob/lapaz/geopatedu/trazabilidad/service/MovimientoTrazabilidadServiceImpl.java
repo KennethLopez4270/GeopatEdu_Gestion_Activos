@@ -17,11 +17,13 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.HistorialMovimientoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.InspeccionAulaRequestDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.InspeccionGpsCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ItemActivoInspeccionDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.JurisdiccionUeDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ReasignacionMasivaUbmDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ReporteDanoCreateDTO;
@@ -37,9 +39,11 @@ import bo.gob.lapaz.geopatedu.trazabilidad.dto.VistoBuenoDirectorDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DeclaracionJurada;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.EvidenciaDigital;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.DeclaracionJuradaRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.EvidenciaDigitalRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -70,6 +74,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     private final UsuarioRepository usuarioRepository;
     private final GeneradorPdfService generadorPdfService;
     private final DeclaracionJuradaRepository declaracionJuradaRepository;
+    private final RelevoCustodiaRepository relevoCustodiaRepository;
 
     private void notificarDirectoresCohabitantesAmbienteCompartido(Ambiente ambiente, ActivoFijo activo, Integer usuarioOrigen) {
         if (ambiente == null || ambiente.getSieInfraestructura() == null) return;
@@ -218,6 +223,15 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         Usuario solicitante = dto.getUsuarioSolicitante() != null
                 ? usuarioRepository.findById(dto.getUsuarioSolicitante()).orElse(null)
                 : null;
+
+        if (relevoCustodiaRepository != null && solicitante != null && solicitante.getRol() != null && solicitante.getRol() == 4) {
+            Integer idUeDest = (destino.getUnidadEducativa() != null) ? destino.getUnidadEducativa().getIdUe() : null;
+            if (idUeDest != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                    idUeDest, solicitante.getIdUsuario(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+                throw new IllegalStateException("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
+            }
+        }
+
         boolean esSecretaria = (solicitante != null && solicitante.getRol() == 5);
         boolean esDirector = (solicitante != null && solicitante.getRol() == 4) || dto.isEsDirectorCustodio();
 
@@ -226,6 +240,17 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         for (Integer idAct : ids) {
             ActivoFijo activo = activoFijoRepository.findById(idAct)
                     .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + idAct));
+
+            // Validar restricción de Director Saliente en la UE del activo
+            if (relevoCustodiaRepository != null && solicitante != null && solicitante.getRol() != null && solicitante.getRol() == 4) {
+                Integer idUeActivo = (activo.getAmbiente() != null && activo.getAmbiente().getUnidadEducativa() != null)
+                        ? activo.getAmbiente().getUnidadEducativa().getIdUe()
+                        : null;
+                if (idUeActivo != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                        idUeActivo, solicitante.getIdUsuario(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+                    throw new IllegalStateException("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
+                }
+            }
 
             // Regla HU-10: Congelamiento por baja
             if ((activo.getEstadoLegal() != null && activo.getEstadoLegal() == 3) || Boolean.TRUE.equals(activo.getMarcaBaja())) {
@@ -417,6 +442,19 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
 
         ActivoFijo activo = activoFijoRepository.findById(dto.getIdActivo())
                 .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + dto.getIdActivo()));
+
+        if (relevoCustodiaRepository != null && dto.getUsuarioEmisor() != null) {
+            Usuario emisor = usuarioRepository.findById(dto.getUsuarioEmisor()).orElse(null);
+            if (emisor != null && emisor.getRol() != null && emisor.getRol() == 4) {
+                Integer idUeActivo = (activo.getAmbiente() != null && activo.getAmbiente().getUnidadEducativa() != null)
+                        ? activo.getAmbiente().getUnidadEducativa().getIdUe()
+                        : null;
+                if (idUeActivo != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                        idUeActivo, dto.getUsuarioEmisor(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+                    throw new IllegalStateException("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
+                }
+            }
+        }
 
         activo.setEstadoFisico(4); // 4 = Daño Grave / Irreparable
         activo.setEsOperativo(false);
@@ -628,26 +666,139 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     @Transactional(readOnly = true)
     public List<RelevoCustodiaDTO> listarRelevosCustodia() {
         log.info("Listando trámites de relevo de custodia directiva escolar");
-        List<HistorialMovimiento> relevos = historialMovimientoRepository.findByTipoMovimientoOrderByFechaHoraMovimientoDesc(3);
+        List<HistorialMovimiento> relevosMov = historialMovimientoRepository.findByTipoMovimientoOrderByFechaHoraMovimientoDesc(3);
 
-        Map<String, List<HistorialMovimiento>> grupos = new LinkedHashMap<>();
-        for (HistorialMovimiento m : relevos) {
+        Map<String, List<HistorialMovimiento>> gruposMov = new LinkedHashMap<>();
+        for (HistorialMovimiento m : relevosMov) {
             String uuid = m.getCodigoVerificacionUuid() != null ? m.getCodigoVerificacionUuid() : ("ID_" + m.getIdMovimiento());
-            grupos.computeIfAbsent(uuid, k -> new ArrayList<>()).add(m);
+            gruposMov.computeIfAbsent(uuid, k -> new ArrayList<>()).add(m);
         }
 
+        List<RelevoCustodia> expedientes = relevoCustodiaRepository.findAllByOrderByFechaInicioProcesoDesc();
         List<RelevoCustodiaDTO> resultado = new ArrayList<>();
-        for (Map.Entry<String, List<HistorialMovimiento>> entry : grupos.entrySet()) {
+        java.util.Set<String> uuidsProcesados = new java.util.HashSet<>();
+
+        for (RelevoCustodia rel : expedientes) {
+            UnidadEducativa ue = rel.getUnidadEducativa();
+            Usuario saliente = rel.getDirectorSaliente();
+            Usuario entrante = rel.getDirectorEntrante();
+
+            LocalDateTime inicio = rel.getFechaInicioProceso() != null ? rel.getFechaInicioProceso() : LocalDateTime.now();
+            LocalDateTime limite = rel.getFechaLimiteEstimada() != null ? rel.getFechaLimiteEstimada() : inicio.plusDays(15);
+            LocalDateTime cierre = rel.getFechaResolucionAprobacion();
+
+            LocalDateTime finCalculo = cierre != null ? cierre : LocalDateTime.now();
+            long diasTranscurridos = java.time.temporal.ChronoUnit.DAYS.between(inicio.toLocalDate(), finCalculo.toLocalDate());
+            if (diasTranscurridos < 0) diasTranscurridos = 0;
+
+            boolean estaPendiente = "PENDIENTE_FIRMA".equalsIgnoreCase(rel.getEstadoRelevo()) || "EN_VALIDACION_UBM".equalsIgnoreCase(rel.getEstadoRelevo());
+            long diasRetraso = 0L;
+            boolean estaVencido = false;
+            if (estaPendiente) {
+                long diffLimite = java.time.temporal.ChronoUnit.DAYS.between(limite.toLocalDate(), java.time.LocalDate.now());
+                if (diffLimite > 0) {
+                    diasRetraso = diffLimite;
+                    estaVencido = true;
+                }
+            }
+
+            boolean tieneDocActa = rel.getDocumentoActa() != null && rel.getDocumentoActa().length > 0;
+
+            Map.Entry<String, List<HistorialMovimiento>> matchedEntry = null;
+            for (Map.Entry<String, List<HistorialMovimiento>> entry : gruposMov.entrySet()) {
+                if (uuidsProcesados.contains(entry.getKey())) continue;
+                HistorialMovimiento first = entry.getValue().get(0);
+                boolean salienteCoincide = saliente != null && Objects.equals(first.getUsuarioEmisor(), saliente.getIdUsuario());
+                boolean entranteCoincide = entrante != null && Objects.equals(first.getUsuarioReceptor(), entrante.getIdUsuario());
+                if (salienteCoincide && entranteCoincide) {
+                    matchedEntry = entry;
+                    break;
+                }
+            }
+
+            Integer idMov = rel.getIdRelevo();
+            int totalActivos = 0;
+            List<Integer> idsActivos = new ArrayList<>();
+            String uuid = "RELEVO_EXP_" + rel.getIdRelevo();
+            String obs = "Expediente formal de relevo de custodia directiva";
+            String nroRes = null;
+            Integer estadoTramite = switch (rel.getEstadoRelevo() != null ? rel.getEstadoRelevo() : "PENDIENTE_FIRMA") {
+                case "PENDIENTE_FIRMA" -> 2;
+                case "EN_VALIDACION_UBM" -> 3;
+                case "APROBADO_FINAL" -> 4;
+                case "OBSERVADO_RECHAZADO" -> 5;
+                default -> 2;
+            };
+
+            boolean tienePdf = tieneDocActa;
+
+            if (matchedEntry != null) {
+                uuidsProcesados.add(matchedEntry.getKey());
+                List<HistorialMovimiento> items = matchedEntry.getValue();
+                HistorialMovimiento cabecera = items.get(0);
+                idMov = cabecera.getIdMovimiento();
+                uuid = cabecera.getCodigoVerificacionUuid();
+                totalActivos = items.size();
+                idsActivos = items.stream().map(m -> m.getActivoFijo() != null ? m.getActivoFijo().getIdActivo() : null).filter(Objects::nonNull).toList();
+                if (cabecera.getObservaciones() != null) obs = cabecera.getObservaciones();
+                if (cabecera.getNroResolucionRespaldo() != null) nroRes = cabecera.getNroResolucionRespaldo();
+                if (Boolean.TRUE.equals(cabecera.getEstaSellado()) || (cabecera.getDocumentoRespaldoSellado() != null && cabecera.getDocumentoRespaldoSellado().length > 0)) {
+                    tienePdf = true;
+                }
+            } else if (ue != null) {
+                totalActivos = activoFijoRepository.findActivosPorUeOCustodio(ue.getIdUe(), saliente != null ? saliente.getIdUsuario() : null).size();
+            }
+
+            String estadoDesc = switch (estadoTramite) {
+                case 1 -> "1. Padrón Generado";
+                case 2 -> "2. Pendiente Firma Director Entrante";
+                case 3 -> "3. Pendiente Aprobación UBM";
+                case 4 -> "4. Homologado / Aprobado UBM";
+                case 5 -> "5. Observado / Rechazado";
+                default -> "Estado #" + estadoTramite;
+            };
+
+            resultado.add(RelevoCustodiaDTO.builder()
+                    .idMovimiento(idMov)
+                    .idRelevo(rel.getIdRelevo())
+                    .idUe(ue != null ? ue.getIdUe() : null)
+                    .nombreColegio(ue != null ? ue.getNombreColegio() : "Unidad Educativa")
+                    .codigoSieAcademico(ue != null ? ue.getCodigoSieAcademico() : "80730001")
+                    .turnoDesc(ue != null ? formatearTurnoUe(ue.getTurno()) : "Turno Mañana")
+                    .idUsuarioSaliente(saliente != null ? saliente.getIdUsuario() : null)
+                    .nombreDirectorSaliente(saliente != null ? saliente.getNombres() + " " + saliente.getApellidos() : "Director Saliente")
+                    .carnetDirectorSaliente(saliente != null ? saliente.getCarnetIdentidad() : "N/A")
+                    .idUsuarioEntrante(entrante != null ? entrante.getIdUsuario() : null)
+                    .nombreDirectorEntrante(entrante != null ? entrante.getNombres() + " " + entrante.getApellidos() : "Director Entrante")
+                    .carnetDirectorEntrante(entrante != null ? entrante.getCarnetIdentidad() : "N/A")
+                    .totalActivos(totalActivos)
+                    .idsActivos(idsActivos)
+                    .fechaRegistro(inicio)
+                    .fechaAutorizacion(cierre)
+                    .estadoTramite(estadoTramite)
+                    .estadoTramiteDesc(estadoDesc)
+                    .codigoVerificacionUuid(uuid)
+                    .observaciones(obs)
+                    .nroResolucionRespaldo(nroRes)
+                    .tienePdfFirmado(tienePdf)
+                    .estadoRelevo(rel.getEstadoRelevo())
+                    .fechaInicioProceso(inicio)
+                    .fechaLimiteEstimada(limite)
+                    .fechaResolucionAprobacion(cierre)
+                    .diasTranscurridos(diasTranscurridos)
+                    .diasRetraso(diasRetraso)
+                    .estaVencido(estaVencido)
+                    .tieneDocumentoActa(tieneDocActa)
+                    .build());
+        }
+
+        for (Map.Entry<String, List<HistorialMovimiento>> entry : gruposMov.entrySet()) {
+            if (uuidsProcesados.contains(entry.getKey())) continue;
             List<HistorialMovimiento> items = entry.getValue();
             HistorialMovimiento cabecera = items.get(0);
 
-            Usuario saliente = cabecera.getUsuarioEmisor() != null
-                    ? usuarioRepository.findById(cabecera.getUsuarioEmisor()).orElse(null)
-                    : null;
-            Usuario entrante = cabecera.getUsuarioReceptor() != null
-                    ? usuarioRepository.findById(cabecera.getUsuarioReceptor()).orElse(null)
-                    : null;
-
+            Usuario saliente = cabecera.getUsuarioEmisor() != null ? usuarioRepository.findById(cabecera.getUsuarioEmisor()).orElse(null) : null;
+            Usuario entrante = cabecera.getUsuarioReceptor() != null ? usuarioRepository.findById(cabecera.getUsuarioReceptor()).orElse(null) : null;
             UnidadEducativa ue = null;
             if (saliente != null && saliente.getUnidadEducativa() != null) {
                 ue = saliente.getUnidadEducativa();
@@ -667,14 +818,38 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 default -> "Estado #" + estadoTramite;
             };
 
-            boolean tienePdf = cabecera.getDocumentoRespaldoSellado() != null && cabecera.getDocumentoRespaldoSellado().length > 0;
-            List<Integer> idsActivos = items.stream()
-                    .map(m -> m.getActivoFijo() != null ? m.getActivoFijo().getIdActivo() : null)
-                    .filter(Objects::nonNull)
-                    .toList();
+            String estadoRelevo = switch (estadoTramite) {
+                case 1, 2 -> "PENDIENTE_FIRMA";
+                case 3 -> "EN_VALIDACION_UBM";
+                case 4 -> "APROBADO_FINAL";
+                case 5 -> "OBSERVADO_RECHAZADO";
+                default -> "PENDIENTE_FIRMA";
+            };
+
+            LocalDateTime inicio = cabecera.getFechaHoraMovimiento() != null ? cabecera.getFechaHoraMovimiento() : LocalDateTime.now();
+            LocalDateTime limite = inicio.plusDays(15);
+            LocalDateTime cierre = cabecera.getFechaAutorizacion();
+            LocalDateTime finCalculo = cierre != null ? cierre : LocalDateTime.now();
+            long diasTranscurridos = java.time.temporal.ChronoUnit.DAYS.between(inicio.toLocalDate(), finCalculo.toLocalDate());
+            if (diasTranscurridos < 0) diasTranscurridos = 0;
+
+            boolean estaPendiente = estadoTramite == 1 || estadoTramite == 2 || estadoTramite == 3;
+            long diasRetraso = 0L;
+            boolean estaVencido = false;
+            if (estaPendiente) {
+                long diffLimite = java.time.temporal.ChronoUnit.DAYS.between(limite.toLocalDate(), java.time.LocalDate.now());
+                if (diffLimite > 0) {
+                    diasRetraso = diffLimite;
+                    estaVencido = true;
+                }
+            }
+
+            boolean tienePdf = (cabecera.getDocumentoRespaldoSellado() != null && cabecera.getDocumentoRespaldoSellado().length > 0) || Boolean.TRUE.equals(cabecera.getEstaSellado());
+            List<Integer> idsActivos = items.stream().map(m -> m.getActivoFijo() != null ? m.getActivoFijo().getIdActivo() : null).filter(Objects::nonNull).toList();
 
             resultado.add(RelevoCustodiaDTO.builder()
                     .idMovimiento(cabecera.getIdMovimiento())
+                    .idRelevo(null)
                     .idUe(ue != null ? ue.getIdUe() : null)
                     .nombreColegio(ue != null ? ue.getNombreColegio() : "Unidad Educativa Copacabana")
                     .codigoSieAcademico(ue != null ? ue.getCodigoSieAcademico() : "80730001")
@@ -687,14 +862,22 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                     .carnetDirectorEntrante(entrante != null ? entrante.getCarnetIdentidad() : "N/A")
                     .totalActivos(items.size())
                     .idsActivos(idsActivos)
-                    .fechaRegistro(cabecera.getFechaHoraMovimiento())
-                    .fechaAutorizacion(cabecera.getFechaAutorizacion())
+                    .fechaRegistro(inicio)
+                    .fechaAutorizacion(cierre)
                     .estadoTramite(estadoTramite)
                     .estadoTramiteDesc(estadoDesc)
                     .codigoVerificacionUuid(cabecera.getCodigoVerificacionUuid())
                     .observaciones(cabecera.getObservaciones())
                     .nroResolucionRespaldo(cabecera.getNroResolucionRespaldo())
                     .tienePdfFirmado(tienePdf)
+                    .estadoRelevo(estadoRelevo)
+                    .fechaInicioProceso(inicio)
+                    .fechaLimiteEstimada(limite)
+                    .fechaResolucionAprobacion(cierre)
+                    .diasTranscurridos(diasTranscurridos)
+                    .diasRetraso(diasRetraso)
+                    .estaVencido(estaVencido)
+                    .tieneDocumentoActa(tienePdf)
                     .build());
         }
 
@@ -707,6 +890,10 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         log.info("Iniciando relevo de custodia para UE ID: {}, Saliente ID: {}, Entrante ID: {}",
                 dto.getIdUe(), dto.getUsuarioSaliente(), dto.getIdUsuarioEntrante());
 
+        if (Objects.equals(dto.getUsuarioSaliente(), dto.getIdUsuarioEntrante())) {
+            throw new IllegalArgumentException("El director saliente y el director entrante no pueden ser el mismo usuario");
+        }
+
         UnidadEducativa ue = unidadEducativaRepository.findById(dto.getIdUe())
                 .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada con ID: " + dto.getIdUe()));
 
@@ -715,6 +902,33 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
 
         Usuario entrante = usuarioRepository.findById(dto.getIdUsuarioEntrante())
                 .orElseThrow(() -> new IllegalArgumentException("Usuario Director Entrante no encontrado con ID: " + dto.getIdUsuarioEntrante()));
+
+        // Validar que la UE no tenga relevo activo en curso
+        if (relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(ue.getIdUe(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+            throw new IllegalStateException("La Unidad Educativa ya tiene un proceso de relevo de custodia en curso");
+        }
+
+        // Validar que el director entrante no esté ya designado en otro relevo activo
+        if (relevoCustodiaRepository.existsByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(entrante.getIdUsuario(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+            throw new IllegalStateException("El Director Entrante ya se encuentra designado en otro proceso de relevo activo");
+        }
+
+        // Si el entrante es titular activo en otra UE, debe haber iniciado entrega como saliente en dicha UE
+        if (entrante.getUnidadEducativa() != null && !Objects.equals(entrante.getUnidadEducativa().getIdUe(), ue.getIdUe())) {
+            Integer idUeOtra = entrante.getUnidadEducativa().getIdUe();
+            boolean esTitularOtra = unidadEducativaRepository.findById(idUeOtra)
+                    .map(u -> Objects.equals(u.getUsuarioDirectorTitularActual(), entrante.getIdUsuario()))
+                    .orElse(false);
+            if (esTitularOtra) {
+                boolean iniciadoEntrega = relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                        idUeOtra, entrante.getIdUsuario(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")
+                );
+                if (!iniciadoEntrega) {
+                    throw new IllegalStateException("El director entrante figura actualmente como titular activo en la U.E. " +
+                            entrante.getUnidadEducativa().getNombreColegio() + ". Debe iniciarse primero la entrega de custodia saliente en dicha institución.");
+                }
+            }
+        }
 
         List<ActivoFijo> activos = activoFijoRepository.findActivosPorUeOCustodio(ue.getIdUe(), saliente.getIdUsuario());
         if (activos.isEmpty() && ue.getSieInfraestructura() != null) {
@@ -727,12 +941,26 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             throw new IllegalStateException("No se encontraron activos registrados para la Unidad Educativa " + ue.getNombreColegio());
         }
 
+        LocalDateTime ahora = LocalDateTime.now();
+        LocalDateTime fechaLimite = ahora.plusDays(15);
+
+        // Guardar expediente maestro en relevos_custodia
+        RelevoCustodia nuevoRelevo = RelevoCustodia.builder()
+                .unidadEducativa(ue)
+                .directorSaliente(saliente)
+                .directorEntrante(entrante)
+                .estadoRelevo("PENDIENTE_FIRMA")
+                .fechaInicioProceso(ahora)
+                .fechaLimiteEstimada(fechaLimite)
+                .build();
+        nuevoRelevo = relevoCustodiaRepository.save(nuevoRelevo);
+
         String uuidRelevo = UUID.randomUUID().toString();
         List<HistorialMovimiento> movimientosGuardados = new ArrayList<>();
 
         for (ActivoFijo a : activos) {
             a.setEstadoLegal(2); // 2 = Custodia Pendiente
-            a.setFechaModificacion(LocalDateTime.now());
+            a.setFechaModificacion(ahora);
             a.setUsuarioModificacion(saliente.getIdUsuario());
             activoFijoRepository.save(a);
 
@@ -746,7 +974,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             mov.setAmbienteDestino(a.getAmbiente());
             mov.setCodigoVerificacionUuid(uuidRelevo);
             mov.setObservaciones(dto.getObservaciones());
-            mov.setFechaHoraMovimiento(LocalDateTime.now());
+            mov.setFechaHoraMovimiento(ahora);
 
             movimientosGuardados.add(historialMovimientoRepository.save(mov));
         }
@@ -770,6 +998,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         HistorialMovimiento cabecera = movimientosGuardados.get(0);
         return RelevoCustodiaDTO.builder()
                 .idMovimiento(cabecera.getIdMovimiento())
+                .idRelevo(nuevoRelevo.getIdRelevo())
                 .idUe(ue.getIdUe())
                 .nombreColegio(ue.getNombreColegio())
                 .codigoSieAcademico(ue.getCodigoSieAcademico())
@@ -787,6 +1016,13 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .codigoVerificacionUuid(uuidRelevo)
                 .observaciones(dto.getObservaciones())
                 .tienePdfFirmado(false)
+                .estadoRelevo("PENDIENTE_FIRMA")
+                .fechaInicioProceso(ahora)
+                .fechaLimiteEstimada(fechaLimite)
+                .diasTranscurridos(0L)
+                .diasRetraso(0L)
+                .estaVencido(false)
+                .tieneDocumentoActa(false)
                 .build();
     }
 
@@ -794,34 +1030,52 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     @Transactional(readOnly = true)
     public byte[] generarActaConformidadPdfRelevo(Integer idMovimiento) {
         log.info("Generando PDF de acta preliminar para relevo de movimiento ID: {}", idMovimiento);
-        HistorialMovimiento cabecera = historialMovimientoRepository.findById(idMovimiento)
-                .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
+        Optional<HistorialMovimiento> movOpt = historialMovimientoRepository.findById(idMovimiento);
 
-        List<HistorialMovimiento> grupo = historialMovimientoRepository.findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc(
-                cabecera.getCodigoVerificacionUuid()
-        );
+        if (movOpt.isPresent()) {
+            HistorialMovimiento cabecera = movOpt.get();
+            List<HistorialMovimiento> grupo = historialMovimientoRepository.findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc(
+                    cabecera.getCodigoVerificacionUuid()
+            );
 
-        List<ActivoFijo> activos = (grupo != null && !grupo.isEmpty())
-                ? grupo.stream().map(HistorialMovimiento::getActivoFijo).filter(Objects::nonNull).toList()
-                : List.of(cabecera.getActivoFijo());
+            List<ActivoFijo> activos = (grupo != null && !grupo.isEmpty())
+                    ? grupo.stream().map(HistorialMovimiento::getActivoFijo).filter(Objects::nonNull).toList()
+                    : List.of(cabecera.getActivoFijo());
 
-        Usuario saliente = cabecera.getUsuarioEmisor() != null
-                ? usuarioRepository.findById(cabecera.getUsuarioEmisor()).orElse(null)
-                : null;
-        Usuario entrante = cabecera.getUsuarioReceptor() != null
-                ? usuarioRepository.findById(cabecera.getUsuarioReceptor()).orElse(null)
-                : null;
+            Usuario saliente = cabecera.getUsuarioEmisor() != null
+                    ? usuarioRepository.findById(cabecera.getUsuarioEmisor()).orElse(null)
+                    : null;
+            Usuario entrante = cabecera.getUsuarioReceptor() != null
+                    ? usuarioRepository.findById(cabecera.getUsuarioReceptor()).orElse(null)
+                    : null;
 
-        UnidadEducativa ue = null;
-        if (saliente != null && saliente.getUnidadEducativa() != null) {
-            ue = saliente.getUnidadEducativa();
-        } else if (entrante != null && entrante.getUnidadEducativa() != null) {
-            ue = entrante.getUnidadEducativa();
-        } else if (cabecera.getActivoFijo() != null && cabecera.getActivoFijo().getAmbiente() != null) {
-            ue = cabecera.getActivoFijo().getAmbiente().getUnidadEducativa();
+            UnidadEducativa ue = null;
+            if (saliente != null && saliente.getUnidadEducativa() != null) {
+                ue = saliente.getUnidadEducativa();
+            } else if (entrante != null && entrante.getUnidadEducativa() != null) {
+                ue = entrante.getUnidadEducativa();
+            } else if (cabecera.getActivoFijo() != null && cabecera.getActivoFijo().getAmbiente() != null) {
+                ue = cabecera.getActivoFijo().getAmbiente().getUnidadEducativa();
+            }
+
+            return generadorPdfService.generarPdfActaRelevo(cabecera, ue, saliente, entrante, activos);
         }
 
-        return generadorPdfService.generarPdfActaRelevo(cabecera, ue, saliente, entrante, activos);
+        // Si no se encuentra en historial_movimientos, verificar en relevos_custodia
+        RelevoCustodia rel = relevoCustodiaRepository.findById(idMovimiento)
+                .orElseThrow(() -> new IllegalArgumentException("Movimiento o expediente de relevo no encontrado con ID: " + idMovimiento));
+
+        UnidadEducativa ue = rel.getUnidadEducativa();
+        Usuario saliente = rel.getDirectorSaliente();
+        Usuario entrante = rel.getDirectorEntrante();
+        List<ActivoFijo> activos = ue != null ? activoFijoRepository.findActivosPorUeOCustodio(ue.getIdUe(), saliente != null ? saliente.getIdUsuario() : null) : List.of();
+
+        HistorialMovimiento cabeceraSim = new HistorialMovimiento();
+        cabeceraSim.setFechaHoraMovimiento(rel.getFechaInicioProceso());
+        cabeceraSim.setCodigoVerificacionUuid("RELEVO_EXP_" + rel.getIdRelevo());
+        cabeceraSim.setObservaciones("Expediente formal de relevo de custodia directiva");
+
+        return generadorPdfService.generarPdfActaRelevo(cabeceraSim, ue, saliente, entrante, activos);
     }
 
     @Override
@@ -834,40 +1088,75 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             throw new IllegalArgumentException("El archivo PDF firmado y sellado es obligatorio");
         }
 
-        HistorialMovimiento cabecera = historialMovimientoRepository.findById(idMovimiento)
-                .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
+        Optional<HistorialMovimiento> movOpt = historialMovimientoRepository.findById(idMovimiento);
+        HistorialMovimiento cabecera = null;
+        String uuidRelevo = null;
 
-        List<HistorialMovimiento> grupo = historialMovimientoRepository.findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc(
-                cabecera.getCodigoVerificacionUuid()
-        );
-        if (grupo == null || grupo.isEmpty()) {
-            grupo = List.of(cabecera);
+        if (movOpt.isPresent()) {
+            cabecera = movOpt.get();
+            uuidRelevo = cabecera.getCodigoVerificacionUuid();
+            List<HistorialMovimiento> grupo = historialMovimientoRepository.findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc(
+                    cabecera.getCodigoVerificacionUuid()
+            );
+            if (grupo == null || grupo.isEmpty()) {
+                grupo = List.of(cabecera);
+            }
+
+            for (HistorialMovimiento m : grupo) {
+                m.setDocumentoRespaldoSellado(bytesFirmados);
+                m.setEstaSellado(true);
+                m.setEstadoMovimiento(3); // 3 = PENDIENTE_APROBACION_UBM
+                historialMovimientoRepository.save(m);
+            }
         }
 
-        for (HistorialMovimiento m : grupo) {
-            m.setDocumentoRespaldoSellado(bytesFirmados);
-            m.setEstaSellado(true);
-            m.setEstadoMovimiento(3); // 3 = PENDIENTE_APROBACION_UBM
-            historialMovimientoRepository.save(m);
+        // Actualizar tabla relevos_custodia
+        Optional<RelevoCustodia> relevoOpt = relevoCustodiaRepository.findById(idMovimiento);
+        if (relevoOpt.isEmpty() && cabecera != null) {
+            UnidadEducativa ueRel = null;
+            if (cabecera.getActivoFijo() != null && cabecera.getActivoFijo().getAmbiente() != null) {
+                ueRel = cabecera.getActivoFijo().getAmbiente().getUnidadEducativa();
+            }
+            if (ueRel != null) {
+                relevoOpt = relevoCustodiaRepository.findFirstByUnidadEducativa_IdUeAndEstadoRelevoInOrderByFechaInicioProcesoDesc(
+                        ueRel.getIdUe(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")
+                );
+            }
+            if (relevoOpt.isEmpty() && cabecera.getUsuarioEmisor() != null) {
+                relevoOpt = relevoCustodiaRepository.findFirstByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                        cabecera.getUsuarioEmisor(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")
+                );
+            }
+        }
+
+        if (relevoOpt.isPresent()) {
+            RelevoCustodia rel = relevoOpt.get();
+            rel.setDocumentoActa(bytesFirmados);
+            rel.setEstadoRelevo("EN_VALIDACION_UBM");
+            relevoCustodiaRepository.save(rel);
         }
 
         // Notificar a Admin UBM (rol = 1)
         notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
                 .rolDestino(1)
                 .tipoNotificacion(3)
-                .tituloAlerta("Acta de Relevo Firmada por Director Entrante")
-                .mensajeAlerta("[RELEVO DE CUSTODIA] El Director Entrante ha firmado y adjuntado el acta de relevo. Trámite listo para dictamen UBM.")
+                .tituloAlerta("Acta de Relevo Firmada")
+                .mensajeAlerta("[RELEVO DE CUSTODIA] El acta de relevo ha sido firmada y adjuntada. Trámite listo para dictamen UBM.")
                 .build());
 
         // Bitácora
+        Integer autorId = cabecera != null && cabecera.getUsuarioReceptor() != null ? cabecera.getUsuarioReceptor() : 1;
         bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
-                .idUsuario(cabecera.getUsuarioReceptor() != null ? cabecera.getUsuarioReceptor() : 1)
+                .idUsuario(autorId)
                 .accionRealizada("SUBIDA_ACTA_FIRMADA_RELEVO_" + idMovimiento)
-                .codigoUuidRespaldo(cabecera.getCodigoVerificacionUuid())
+                .codigoUuidRespaldo(uuidRelevo)
                 .build());
 
+        final String finalUuid = uuidRelevo;
         return listarRelevosCustodia().stream()
-                .filter(r -> Objects.equals(r.getCodigoVerificacionUuid(), cabecera.getCodigoVerificacionUuid()))
+                .filter(r -> (finalUuid != null && Objects.equals(r.getCodigoVerificacionUuid(), finalUuid))
+                        || Objects.equals(r.getIdMovimiento(), idMovimiento)
+                        || Objects.equals(r.getIdRelevo(), idMovimiento))
                 .findFirst()
                 .orElse(null);
     }
@@ -877,39 +1166,98 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     public RelevoCustodiaDTO resolverRelevoUbm(Integer idMovimiento, ResolucionRelevoDTO dto) {
         log.info("Resolviendo dictamen UBM para relevo ID: {}, aprobado: {}", idMovimiento, dto.isAprobado());
 
-        HistorialMovimiento cabecera = historialMovimientoRepository.findById(idMovimiento)
-                .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
-
-        List<HistorialMovimiento> grupo = historialMovimientoRepository.findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc(
-                cabecera.getCodigoVerificacionUuid()
-        );
-        if (grupo == null || grupo.isEmpty()) {
-            grupo = List.of(cabecera);
-        }
-
+        Optional<HistorialMovimiento> movOpt = historialMovimientoRepository.findById(idMovimiento);
+        HistorialMovimiento cabecera = null;
+        String uuidRelevo = null;
         int nuevoEstado = dto.isAprobado() ? 4 : 5; // 4 = APROBADO_UBM, 5 = OBSERVADO
 
-        for (HistorialMovimiento m : grupo) {
-            m.setEstadoMovimiento(nuevoEstado);
-            m.setUsuarioAutorizador(dto.getUsuarioAutorizador());
-            m.setFechaAutorizacion(LocalDateTime.now());
-            m.setNroResolucionRespaldo(dto.getNroResolucionRespaldo());
-            m.setObservaciones(dto.getObservaciones());
-            historialMovimientoRepository.save(m);
+        if (movOpt.isPresent()) {
+            cabecera = movOpt.get();
+            uuidRelevo = cabecera.getCodigoVerificacionUuid();
+            List<HistorialMovimiento> grupo = historialMovimientoRepository.findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc(
+                    cabecera.getCodigoVerificacionUuid()
+            );
+            if (grupo == null || grupo.isEmpty()) {
+                grupo = List.of(cabecera);
+            }
 
-            ActivoFijo activo = m.getActivoFijo();
-            if (activo != null) {
-                if (dto.isAprobado()) {
-                    // Traspaso formal de custodia al Director Entrante
-                    activo.setUsuarioCustodio(m.getUsuarioReceptor());
-                    activo.setEstadoLegal(1); // 1 = Activo
-                } else {
-                    // Restaurar estado legal
-                    activo.setEstadoLegal(1);
+            for (HistorialMovimiento m : grupo) {
+                m.setEstadoMovimiento(nuevoEstado);
+                m.setUsuarioAutorizador(dto.getUsuarioAutorizador());
+                m.setFechaAutorizacion(LocalDateTime.now());
+                m.setNroResolucionRespaldo(dto.getNroResolucionRespaldo());
+                m.setObservaciones(dto.getObservaciones());
+                historialMovimientoRepository.save(m);
+
+                ActivoFijo activo = m.getActivoFijo();
+                if (activo != null) {
+                    if (dto.isAprobado()) {
+                        activo.setUsuarioCustodio(m.getUsuarioReceptor());
+                        activo.setEstadoLegal(1); // 1 = Activo
+                    } else {
+                        activo.setEstadoLegal(1);
+                    }
+                    activo.setFechaModificacion(LocalDateTime.now());
+                    activo.setUsuarioModificacion(dto.getUsuarioAutorizador());
+                    activoFijoRepository.save(activo);
                 }
-                activo.setFechaModificacion(LocalDateTime.now());
-                activo.setUsuarioModificacion(dto.getUsuarioAutorizador());
-                activoFijoRepository.save(activo);
+            }
+        }
+
+        // Actualizar tabla relevos_custodia
+        Optional<RelevoCustodia> relevoOpt = relevoCustodiaRepository.findById(idMovimiento);
+        UnidadEducativa ueRelevo = null;
+        if (cabecera != null && cabecera.getActivoFijo() != null && cabecera.getActivoFijo().getAmbiente() != null) {
+            ueRelevo = cabecera.getActivoFijo().getAmbiente().getUnidadEducativa();
+        }
+        if (relevoOpt.isEmpty() && ueRelevo != null) {
+            relevoOpt = relevoCustodiaRepository.findFirstByUnidadEducativa_IdUeAndEstadoRelevoInOrderByFechaInicioProcesoDesc(
+                    ueRelevo.getIdUe(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")
+            );
+        }
+        if (relevoOpt.isEmpty() && cabecera != null && cabecera.getUsuarioEmisor() != null) {
+            relevoOpt = relevoCustodiaRepository.findFirstByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                    cabecera.getUsuarioEmisor(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")
+            );
+        }
+
+        if (relevoOpt.isPresent()) {
+            RelevoCustodia rel = relevoOpt.get();
+            if (dto.isAprobado()) {
+                rel.setEstadoRelevo("APROBADO_FINAL");
+                rel.setFechaResolucionAprobacion(LocalDateTime.now());
+            } else {
+                rel.setEstadoRelevo("OBSERVADO_RECHAZADO");
+            }
+            relevoCustodiaRepository.save(rel);
+            if (ueRelevo == null) {
+                ueRelevo = rel.getUnidadEducativa();
+            }
+        }
+
+        // Efectos colaterales al aprobar: titularidad y desvinculación
+        if (dto.isAprobado()) {
+            Integer receptorId = cabecera != null ? cabecera.getUsuarioReceptor() : (relevoOpt.map(r -> r.getDirectorEntrante().getIdUsuario()).orElse(null));
+            Integer emisorId = cabecera != null ? cabecera.getUsuarioEmisor() : (relevoOpt.map(r -> r.getDirectorSaliente().getIdUsuario()).orElse(null));
+
+            if (ueRelevo != null && receptorId != null) {
+                ueRelevo.setUsuarioDirectorTitularActual(receptorId);
+                unidadEducativaRepository.save(ueRelevo);
+            }
+            if (receptorId != null && ueRelevo != null) {
+                Usuario entranteUser = usuarioRepository.findById(receptorId).orElse(null);
+                if (entranteUser != null) {
+                    entranteUser.setUnidadEducativa(ueRelevo);
+                    usuarioRepository.save(entranteUser);
+                }
+            }
+            if (emisorId != null && ueRelevo != null) {
+                Usuario salienteUser = usuarioRepository.findById(emisorId).orElse(null);
+                if (salienteUser != null && salienteUser.getUnidadEducativa() != null
+                        && Objects.equals(salienteUser.getUnidadEducativa().getIdUe(), ueRelevo.getIdUe())) {
+                    salienteUser.setUnidadEducativa(null);
+                    usuarioRepository.save(salienteUser);
+                }
             }
         }
 
@@ -918,17 +1266,20 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 ? "[RELEVO APROBADO] La UBM aprobó la entrega-recepción de custodia patrimonial mediante Resolución " + dto.getNroResolucionRespaldo()
                 : "[RELEVO OBSERVADO] La UBM observó el trámite de relevo. Motivo: " + dto.getObservaciones();
 
-        if (cabecera.getUsuarioEmisor() != null) {
+        Integer emisorId = cabecera != null ? cabecera.getUsuarioEmisor() : (relevoOpt.map(r -> r.getDirectorSaliente().getIdUsuario()).orElse(null));
+        Integer receptorId = cabecera != null ? cabecera.getUsuarioReceptor() : (relevoOpt.map(r -> r.getDirectorEntrante().getIdUsuario()).orElse(null));
+
+        if (emisorId != null) {
             notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
-                    .usuarioDestino(cabecera.getUsuarioEmisor())
+                    .usuarioDestino(emisorId)
                     .tipoNotificacion(dto.isAprobado() ? 3 : 1)
                     .tituloAlerta(dto.isAprobado() ? "Relevo Aprobado UBM" : "Relevo Observado UBM")
                     .mensajeAlerta(msg)
                     .build());
         }
-        if (cabecera.getUsuarioReceptor() != null) {
+        if (receptorId != null) {
             notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
-                    .usuarioDestino(cabecera.getUsuarioReceptor())
+                    .usuarioDestino(receptorId)
                     .tipoNotificacion(dto.isAprobado() ? 3 : 1)
                     .tituloAlerta(dto.isAprobado() ? "Relevo Aprobado UBM" : "Relevo Observado UBM")
                     .mensajeAlerta(msg)
@@ -939,11 +1290,14 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
                 .idUsuario(dto.getUsuarioAutorizador())
                 .accionRealizada((dto.isAprobado() ? "APROBACION" : "RECHAZO") + "_RELEVO_UBM_" + idMovimiento)
-                .codigoUuidRespaldo(cabecera.getCodigoVerificacionUuid())
+                .codigoUuidRespaldo(uuidRelevo)
                 .build());
 
+        final String finalUuid = uuidRelevo;
         return listarRelevosCustodia().stream()
-                .filter(r -> Objects.equals(r.getCodigoVerificacionUuid(), cabecera.getCodigoVerificacionUuid()))
+                .filter(r -> (finalUuid != null && Objects.equals(r.getCodigoVerificacionUuid(), finalUuid))
+                        || Objects.equals(r.getIdMovimiento(), idMovimiento)
+                        || Objects.equals(r.getIdRelevo(), idMovimiento))
                 .findFirst()
                 .orElse(null);
     }
@@ -1713,6 +2067,105 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         } catch (Exception e) {
             return "SHA256:" + Integer.toHexString(input.hashCode());
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ContextoJurisdiccionDirectivaDTO obtenerContextoJurisdiccionDirectiva(Integer idUsuario) {
+        log.info("Consultando contexto de jurisdicción directiva para usuario ID: {}", idUsuario);
+        if (idUsuario == null) {
+            throw new IllegalArgumentException("El ID del usuario es requerido para consultar la jurisdicción");
+        }
+
+        Usuario usuario = usuarioRepository.findById(idUsuario)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado con ID: " + idUsuario));
+
+        String nombreCompleto = ((usuario.getNombres() != null ? usuario.getNombres() : "") + " " +
+                (usuario.getApellidos() != null ? usuario.getApellidos() : "")).trim();
+
+        // 1. Identificar UE Entrante / Titular Actual (con acceso pleno)
+        JurisdiccionUeDTO ueEntrante = null;
+        UnidadEducativa ueTitular = unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(idUsuario).orElse(null);
+        if (ueTitular == null && usuario.getUnidadEducativa() != null) {
+            ueTitular = usuario.getUnidadEducativa();
+        }
+        if (ueTitular == null && relevoCustodiaRepository != null) {
+            Optional<RelevoCustodia> relevoEntrante = relevoCustodiaRepository
+                    .findFirstByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(idUsuario, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"));
+            if (relevoEntrante.isPresent()) {
+                ueTitular = relevoEntrante.get().getUnidadEducativa();
+            }
+        }
+
+        if (ueTitular != null) {
+            ueEntrante = mapearJurisdiccionUe(ueTitular, true, false, null, null, null);
+        }
+
+        // 2. Identificar UE Saliente en Relevo (solo revisión y entrega de custodia)
+        JurisdiccionUeDTO ueSaliente = null;
+        if (relevoCustodiaRepository != null) {
+            Optional<RelevoCustodia> relevoSaliente = relevoCustodiaRepository
+                    .findFirstByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(idUsuario, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"));
+            if (relevoSaliente.isPresent()) {
+                RelevoCustodia rel = relevoSaliente.get();
+                UnidadEducativa ueRel = rel.getUnidadEducativa();
+                // Contar activos bajo su usuario_custodio
+                long totalCustodia = activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(idUsuario).size();
+                ueSaliente = mapearJurisdiccionUe(ueRel, false, true, rel.getIdRelevo(), rel.getEstadoRelevo(), totalCustodia);
+            }
+        }
+
+        // Respaldo de UE saliente por activos a su custodia si no hubiera registro explícito de relevo pero sí activos en otra UE
+        if (ueSaliente == null && ueTitular != null) {
+            List<ActivoFijo> activosCustodio = activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(idUsuario);
+            UnidadEducativa ueOtra = activosCustodio.stream()
+                    .map(a -> a.getAmbiente() != null ? a.getAmbiente().getUnidadEducativa() : null)
+                    .filter(u -> u != null && !Objects.equals(u.getIdUe(), ueTitular.getIdUe()))
+                    .findFirst()
+                    .orElse(null);
+            if (ueOtra != null) {
+                long total = activosCustodio.stream()
+                        .filter(a -> a.getAmbiente() != null && Objects.equals(a.getAmbiente().getUnidadEducativa() != null ? a.getAmbiente().getUnidadEducativa().getIdUe() : null, ueOtra.getIdUe()))
+                        .count();
+                ueSaliente = mapearJurisdiccionUe(ueOtra, false, true, null, "PENDIENTE_INICIO", total);
+            }
+        }
+
+        // Si la UE saliente es igual a la UE titular, no hay doble jurisdicción
+        if (ueEntrante != null && ueSaliente != null && Objects.equals(ueEntrante.getIdUe(), ueSaliente.getIdUe())) {
+            ueSaliente = null;
+        }
+
+        boolean dobleJurisdiccion = (ueEntrante != null && ueSaliente != null && !Objects.equals(ueEntrante.getIdUe(), ueSaliente.getIdUe()));
+
+        return ContextoJurisdiccionDirectivaDTO.builder()
+                .idUsuario(idUsuario)
+                .nombreDirector(nombreCompleto)
+                .tieneDobleJurisdiccion(dobleJurisdiccion)
+                .ueEntranteTitular(ueEntrante)
+                .ueSalienteEnRelevo(ueSaliente)
+                .build();
+    }
+
+    private JurisdiccionUeDTO mapearJurisdiccionUe(UnidadEducativa ue, boolean accesoPleno, boolean soloRevision, Integer idRelevo, String estadoRelevo, Long totalCustodia) {
+        Integer idSie = ue.getSieInfraestructura() != null ? ue.getSieInfraestructura().getIdSieInfraestructura() : null;
+        String nomEd = ue.getSieInfraestructura() != null ? ue.getSieInfraestructura().getNombreEdificio() : null;
+        String codSie = ue.getSieInfraestructura() != null ? ue.getSieInfraestructura().getCodigoSieInfraestructura() : null;
+
+        return JurisdiccionUeDTO.builder()
+                .idUe(ue.getIdUe())
+                .nombreColegio(ue.getNombreColegio())
+                .codigoSieAcademico(ue.getCodigoSieAcademico())
+                .turno(ue.getTurno())
+                .idSieInfraestructura(idSie)
+                .nombreEdificio(nomEd)
+                .codigoSieInfraestructura(codSie)
+                .accesoPleno(accesoPleno)
+                .soloRevisionYRelevo(soloRevision)
+                .idRelevo(idRelevo)
+                .estadoRelevo(estadoRelevo)
+                .totalActivosACustodia(totalCustodia != null ? totalCustodia : 0L)
+                .build();
     }
 }
 

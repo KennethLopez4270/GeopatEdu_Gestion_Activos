@@ -91,6 +91,15 @@ public class CatalogoActivoController {
         return ResponseEntity.ok(catalogoActivoService.listarPorUnidadEducativa(idUe));
     }
 
+    @GetMapping("/director/{idDirector}")
+    @Operation(summary = "Listar activos bajo jurisdicción de un Director", description = "Retorna los bienes de su U.E. titular/entrante y los bienes en custodia previa de su U.E. saliente")
+    public ResponseEntity<List<ActivoFijoDTO>> listarPorDirector(
+            @Parameter(description = "ID del usuario Director", example = "4")
+            @PathVariable Integer idDirector) {
+        log.info("REST: Solicitud para listar activos de Director ID: {}", idDirector);
+        return ResponseEntity.ok(catalogoActivoService.listarActivosParaDirector(idDirector));
+    }
+
     @PatchMapping("/{idActivo}/estado-fisico")
     @Operation(summary = "Actualizar estado físico del activo", description = "Modifica únicamente el estado físico del activo en toma de inventario sin alterar custodio ni estado legal (HU-07)")
     public ResponseEntity<ActivoFijoDTO> actualizarEstadoFisico(

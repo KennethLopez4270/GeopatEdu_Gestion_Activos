@@ -1,5 +1,7 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.controller;
 
+import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO;
@@ -18,7 +20,9 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -28,12 +32,44 @@ import java.util.List;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/trazabilidad/relevos")
+@RequestMapping({"/api/trazabilidad/relevos", "/api/relevos-custodia"})
 @Tag(name = "Trazabilidad - Relevo de Custodia Directiva en 3 Etapas", description = "Procedimiento multipartito de traspaso de inventario entre Director Saliente, Director Entrante y homologación UBM")
 @RequiredArgsConstructor
 public class RelevoCustodiaController {
 
     private final MovimientoTrazabilidadService movimientoTrazabilidadService;
+    private final JwtService jwtService;
+
+    @GetMapping({"/mi-contexto-directivo", "/contexto-directivo"})
+    @Operation(summary = "Obtener contexto de jurisdicción directiva (Saliente vs. Entrante)", description = "Retorna las Unidades Educativas vinculadas al director autenticado, distinguiendo acceso pleno de solo revisión de traspaso")
+    public ResponseEntity<ContextoJurisdiccionDirectivaDTO> obtenerMiContextoDirectivo(
+            @Parameter(description = "ID del usuario director (opcional si se envía Bearer token)")
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        log.info("REST: Consultando contexto directivo para idUsuario: {}", idUsuario);
+        Integer idTarget = idUsuario;
+        if (idTarget == null && authHeader != null && authHeader.startsWith("Bearer ")) {
+            try {
+                String token = authHeader.substring(7);
+                var claims = jwtService.extraerClaims(token);
+                Object idObj = claims.get("idUsuario");
+                if (idObj instanceof Number num) {
+                    idTarget = num.intValue();
+                } else if (idObj != null) {
+                    idTarget = Integer.parseInt(idObj.toString());
+                }
+            } catch (Exception e) {
+                log.warn("No se pudo extraer idUsuario del token JWT: {}", e.getMessage());
+            }
+        }
+
+        if (idTarget == null) {
+            idTarget = 4;
+        }
+
+        ContextoJurisdiccionDirectivaDTO contexto = movimientoTrazabilidadService.obtenerContextoJurisdiccionDirectiva(idTarget);
+        return ResponseEntity.ok(contexto);
+    }
 
     @GetMapping
     @Operation(summary = "Listar trámites de relevo de custodia directiva escolar", description = "Retorna el historial de expedientes de relevo con estado de trámite, directores y número de bienes")

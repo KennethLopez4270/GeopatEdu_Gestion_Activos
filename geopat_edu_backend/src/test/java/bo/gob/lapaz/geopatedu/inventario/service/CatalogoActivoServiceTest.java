@@ -21,6 +21,7 @@ import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -66,6 +67,9 @@ class CatalogoActivoServiceTest {
 
     @Mock
     private NotificacionService notificacionService;
+
+    @Mock
+    private RelevoCustodiaRepository relevoCustodiaRepository;
 
     @InjectMocks
     private CatalogoActivoServiceImpl catalogoActivoService;
