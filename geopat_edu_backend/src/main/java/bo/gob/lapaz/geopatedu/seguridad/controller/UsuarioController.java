@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -37,7 +38,7 @@ public class UsuarioController {
 
     @Operation(summary = "Inicio de sesión", description = "Autentica al usuario por carnet y contraseña, generando un token y registrando el evento en bitácora")
     @PostMapping("/login")
-    public ResponseEntity<AuthResponseDTO> login(@RequestBody LoginRequestDTO dto, HttpServletRequest request) {
+    public ResponseEntity<AuthResponseDTO> login(@RequestBody @Valid LoginRequestDTO dto, HttpServletRequest request) {
         log.info("REST: Petición POST /api/seguridad/usuarios/login para CI: {}", dto.getCarnetIdentidad());
         // Obtener la IP real de la conexión remota desde HttpServletRequest ignorando ipOrigen del cliente
         // Nota técnica: Detrás de un proxy / reverse proxy se requeriría configurar el header X-Forwarded-For.
@@ -48,7 +49,7 @@ public class UsuarioController {
 
     @Operation(summary = "Registrar nuevo usuario", description = "Crea un nuevo usuario en el sistema aplicando las reglas de vinculación a Unidad Educativa según el rol (HU-02)")
     @PostMapping
-    public ResponseEntity<UsuarioDTO> registrar(@RequestBody UsuarioCreateDTO dto) {
+    public ResponseEntity<UsuarioDTO> registrar(@RequestBody @Valid UsuarioCreateDTO dto) {
         log.info("REST: Petición POST /api/seguridad/usuarios para CI: {}, rol: {}", dto.getCarnetIdentidad(), dto.getRol());
         UsuarioDTO creado = usuarioService.registrarUsuario(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(creado);

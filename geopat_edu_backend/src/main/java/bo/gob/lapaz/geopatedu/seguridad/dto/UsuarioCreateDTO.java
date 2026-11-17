@@ -1,6 +1,9 @@
 package bo.gob.lapaz.geopatedu.seguridad.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -13,19 +16,28 @@ import lombok.NoArgsConstructor;
 @Schema(description = "DTO de solicitud para el registro de un nuevo usuario")
 public class UsuarioCreateDTO {
 
+    @NotBlank(message = "El carnet de identidad es obligatorio")
+    @Size(max = 50, message = "El carnet de identidad no puede exceder 50 caracteres")
     @Schema(description = "Carnet de identidad del nuevo usuario", example = "7654321LP")
     private String carnetIdentidad;
 
+    @NotBlank(message = "Los nombres son obligatorios")
+    @Size(max = 100, message = "Los nombres no pueden exceder 100 caracteres")
     @Schema(description = "Nombres del usuario", example = "María Elena")
     private String nombres;
 
+    @NotBlank(message = "Los apellidos son obligatorios")
+    @Size(max = 100, message = "Los apellidos no pueden exceder 100 caracteres")
     @Schema(description = "Apellidos del usuario", example = "Gómez Flores")
     private String apellidos;
 
+    @NotBlank(message = "La contraseña es obligatoria")
+    @Size(min = 6, max = 100, message = "La contraseña debe tener entre 6 y 100 caracteres")
     @Schema(description = "Contraseña inicial en texto plano (será cifrada con BCrypt)", example = "Clave2026*")
     private String password;
 
-    @Schema(description = "Código del rol (1: Admin, 2: Técnico UBM, 3: Gestor DDE, 4: Director, 5: Secretaría)", example = "4")
+    @NotNull(message = "El rol es obligatorio")
+    @Schema(description = "Código del rol (1: Admin, 3: DME, 4: Director, 5: Secretaría, 6: Conserje)", example = "4")
     private Integer rol;
 
     @Schema(description = "ID de la Unidad Educativa (obligatorio para Director y Secretaría)", example = "10")

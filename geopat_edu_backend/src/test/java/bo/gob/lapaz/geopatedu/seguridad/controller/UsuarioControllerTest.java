@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.seguridad.controller;
 
+import bo.gob.lapaz.geopatedu.common.config.GlobalExceptionHandler;
 import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
@@ -10,6 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -28,6 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(UsuarioController.class)
+@Import(GlobalExceptionHandler.class)
 class UsuarioControllerTest {
 
     @Autowired
@@ -195,6 +198,37 @@ class UsuarioControllerTest {
                 .andExpect(jsonPath("$.valido").value(true))
                 .andExpect(jsonPath("$.carnetIdentidad").value("1234567"))
                 .andExpect(jsonPath("$.idUsuario").value(1));
+    }
+
+    @Test
+    void testLogin_CamposVacios_RetornaBadRequest400() throws Exception {
+        LoginRequestDTO req = LoginRequestDTO.builder()
+                .carnetIdentidad("")
+                .password("")
+                .build();
+
+        mockMvc.perform(post("/api/seguridad/usuarios/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").isNotEmpty());
+    }
+
+    @Test
+    void testRegistrar_CamposInvalidos_RetornaBadRequest400() throws Exception {
+        UsuarioCreateDTO req = UsuarioCreateDTO.builder()
+                .carnetIdentidad("")
+                .nombres("")
+                .apellidos("")
+                .password("123")
+                .rol(null)
+                .build();
+
+        mockMvc.perform(post("/api/seguridad/usuarios")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").isNotEmpty());
     }
 
     @Test
