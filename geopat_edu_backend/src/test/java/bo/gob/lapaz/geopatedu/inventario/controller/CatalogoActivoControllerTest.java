@@ -200,5 +200,23 @@ class CatalogoActivoControllerTest {
 
         verify(catalogoActivoService).reportarAnomaliaPublica(any(DenunciaPublicaCreateDTO.class));
     }
+
+    @Test
+    void testListarPorDirector_Success() throws Exception {
+        ActivoFijoDTO dto = ActivoFijoDTO.builder()
+                .idActivo(10)
+                .codigoPatrimonial("PAT-DIR-001")
+                .usuarioCustodio(4)
+                .build();
+
+        when(catalogoActivoService.listarActivosParaDirector(4)).thenReturn(List.of(dto));
+
+        mockMvc.perform(get("/api/inventario/activos/director/4"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idActivo").value(10))
+                .andExpect(jsonPath("$[0].codigoPatrimonial").value("PAT-DIR-001"));
+
+        verify(catalogoActivoService).listarActivosParaDirector(4);
+    }
 }
 

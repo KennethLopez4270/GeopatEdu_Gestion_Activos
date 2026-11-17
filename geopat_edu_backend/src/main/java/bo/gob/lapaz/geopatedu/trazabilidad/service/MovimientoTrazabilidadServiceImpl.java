@@ -2117,10 +2117,11 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
 
         // Respaldo de UE saliente por activos a su custodia si no hubiera registro explícito de relevo pero sí activos en otra UE
         if (ueSaliente == null && ueTitular != null) {
+            final Integer idUeTitularRef = ueTitular.getIdUe();
             List<ActivoFijo> activosCustodio = activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(idUsuario);
             UnidadEducativa ueOtra = activosCustodio.stream()
                     .map(a -> a.getAmbiente() != null ? a.getAmbiente().getUnidadEducativa() : null)
-                    .filter(u -> u != null && !Objects.equals(u.getIdUe(), ueTitular.getIdUe()))
+                    .filter(u -> u != null && !Objects.equals(u.getIdUe(), idUeTitularRef))
                     .findFirst()
                     .orElse(null);
             if (ueOtra != null) {

@@ -18,6 +18,7 @@ import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
@@ -34,6 +35,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -277,6 +279,146 @@ class CatalogoActivoServiceTest {
         assertEquals(350L, res.getTotalMobiliarioOperativo());
         assertEquals(-50L, res.getDiferenciaDeficitSuperavit());
         assertEquals("DEFICIT_CRITICO", res.getEstadoSemaforo());
+    }
+
+    @Test
+    void testListarActivosParaDirector_FusionSinDuplicados() {
+        bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura sie2 = new bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura();
+        sie2.setIdSieInfraestructura(50);
+
+        UnidadEducativa ue2 = new UnidadEducativa();
+        ue2.setIdUe(2);
+        ue2.setSieInfraestructura(sie2);
+
+        Usuario dir4 = new Usuario();
+        dir4.setIdUsuario(4);
+        dir4.setRol(4);
+        dir4.setUnidadEducativa(ue2);
+
+        Ambiente ambUe2 = new Ambiente();
+        ambUe2.setIdAmbiente(201);
+        ambUe2.setTipoUso(1); // Exclusivo
+        ambUe2.setUnidadEducativa(ue2);
+        ambUe2.setSieInfraestructura(sie2);
+
+        UnidadEducativa ue1 = new UnidadEducativa();
+        ue1.setIdUe(1);
+
+        Ambiente ambUe1 = new Ambiente();
+        ambUe1.setIdAmbiente(101);
+        ambUe1.setTipoUso(1);
+        ambUe1.setUnidadEducativa(ue1);
+
+        ActivoFijo a1 = new ActivoFijo();
+        a1.setIdActivo(1);
+        a1.setCodigoPatrimonial("PAT-001");
+        a1.setAmbiente(ambUe2);
+        a1.setUsuarioCustodio(4);
+        a1.setMarcaBaja(false);
+
+        ActivoFijo a2 = new ActivoFijo();
+        a2.setIdActivo(2);
+        a2.setCodigoPatrimonial("PAT-002");
+        a2.setAmbiente(ambUe2);
+        a2.setUsuarioCustodio(4);
+        a2.setMarcaBaja(false);
+
+        ActivoFijo a3 = new ActivoFijo();
+        a3.setIdActivo(3);
+        a3.setCodigoPatrimonial("PAT-003");
+        a3.setAmbiente(ambUe1);
+        a3.setUsuarioCustodio(4); // Saliente de UE 1 aún a su custodia
+        a3.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir4));
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4)).thenReturn(Optional.of(ue2));
+        when(unidadEducativaRepository.findById(2)).thenReturn(Optional.of(ue2));
+        when(activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructura(50)).thenReturn(List.of(a1, a2));
+        when(activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(4)).thenReturn(List.of(a2, a3));
+
+        List<ActivoFijoDTO> resultado = catalogoActivoService.listarActivosParaDirector(4);
+
+        assertNotNull(resultado);
+        // Debe contener A1, A2 y A3 sin duplicar A2
+        assertEquals(3, resultado.size());
+        List<Integer> ids = resultado.stream().map(ActivoFijoDTO::getIdActivo).toList();
+        assertTrue(ids.contains(1));
+        assertTrue(ids.contains(2));
+        assertTrue(ids.contains(3));
+    }
+
+    @Test
+    void testGestionarActivoEnAula_DirectorSalienteBloqueado() {
+        UnidadEducativa ue1 = new UnidadEducativa();
+        ue1.setIdUe(1);
+
+        Ambiente amb1 = new Ambiente();
+        amb1.setIdAmbiente(10);
+        amb1.setUnidadEducativa(ue1);
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(30);
+        activo.setAmbiente(amb1);
+
+        Usuario dir = new Usuario();
+        dir.setIdUsuario(4);
+        dir.setRol(4);
+
+        bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto = bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO.builder()
+                .idUsuario(4)
+                .estadoFisico(701)
+                .esOperativo(true)
+                .observacion("Intento de cambio en UE saliente")
+                .build();
+
+        when(activoFijoRepository.findById(30)).thenReturn(Optional.of(activo));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(4), any())).thenReturn(true);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> catalogoActivoService.gestionarActivoEnAula(30, dto));
+
+        assertTrue(ex.getMessage().contains("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
+    }
+
+    @Test
+    void testGestionarActivoEnAula_DirectorEntrantePermitido() {
+        UnidadEducativa ue2 = new UnidadEducativa();
+        ue2.setIdUe(2);
+
+        Ambiente amb2 = new Ambiente();
+        amb2.setIdAmbiente(20);
+        amb2.setUnidadEducativa(ue2);
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(40);
+        activo.setAmbiente(amb2);
+        activo.setEstadoFisico(701);
+        activo.setEsOperativo(true);
+
+        Usuario dir = new Usuario();
+        dir.setIdUsuario(4);
+        dir.setRol(4);
+
+        bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto = bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO.builder()
+                .idUsuario(4)
+                .estadoFisico(702)
+                .esOperativo(true)
+                .observacion("Cambio permitido en UE entrante")
+                .build();
+
+        when(activoFijoRepository.findById(40)).thenReturn(Optional.of(activo));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                org.mockito.ArgumentMatchers.eq(2), org.mockito.ArgumentMatchers.eq(4), any())).thenReturn(false);
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+
+        ActivoFijoDTO res = catalogoActivoService.gestionarActivoEnAula(40, dto);
+
+        assertNotNull(res);
+        assertEquals(702, activo.getEstadoFisico());
+        verify(activoFijoRepository).save(activo);
     }
 }
 

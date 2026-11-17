@@ -65,6 +65,9 @@ class IncorporacionServiceTest {
     @Mock
     private BitacoraAuditoriaService bitacoraAuditoriaService;
 
+    @Mock
+    private bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
+
     @InjectMocks
     private IncorporacionServiceImpl incorporacionService;
 
@@ -205,6 +208,24 @@ class IncorporacionServiceTest {
         verify(activoFijoRepository).save(any(ActivoFijo.class));
         verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
         verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+    }
+
+    @Test
+    void testRegistrarSolicitudIncorporacion_DirectorSalienteBloqueado() {
+        SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
+                .idUe(1)
+                .usuarioDirector(4)
+                .observacion("Donación")
+                .detalles(List.of(DetalleIncorporacionCreateDTO.builder().idAmbiente(1).nombreBien("Silla").build()))
+                .build();
+
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(4), any())).thenReturn(true);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> incorporacionService.crearSolicitudIncorporacion(dto));
+
+        org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
     }
 }
 

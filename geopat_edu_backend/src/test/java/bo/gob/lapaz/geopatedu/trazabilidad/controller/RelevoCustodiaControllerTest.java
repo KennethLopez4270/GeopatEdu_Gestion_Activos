@@ -1,0 +1,94 @@
+package bo.gob.lapaz.geopatedu.trazabilidad.controller;
+
+import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.JurisdiccionUeDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.service.MovimientoTrazabilidadService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(RelevoCustodiaController.class)
+class RelevoCustodiaControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private MovimientoTrazabilidadService movimientoTrazabilidadService;
+
+    @MockitoBean
+    private JwtService jwtService;
+
+    @Test
+    void testObtenerMiContextoDirectivo_PorParametro() throws Exception {
+        ContextoJurisdiccionDirectivaDTO ctx = ContextoJurisdiccionDirectivaDTO.builder()
+                .idUsuario(4)
+                .nombreDirector("Víctor Hugo Morales")
+                .tieneDobleJurisdiccion(true)
+                .ueEntranteTitular(JurisdiccionUeDTO.builder().idUe(2).nombreColegio("U.E. Copacabana Primaria").accesoPleno(true).build())
+                .ueSalienteEnRelevo(JurisdiccionUeDTO.builder().idUe(1).nombreColegio("U.E. Copacabana Secundaria").soloRevisionYRelevo(true).build())
+                .build();
+
+        when(movimientoTrazabilidadService.obtenerContextoJurisdiccionDirectiva(4)).thenReturn(ctx);
+
+        mockMvc.perform(get("/api/trazabilidad/relevos/mi-contexto-directivo").param("idUsuario", "4"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idUsuario").value(4))
+                .andExpect(jsonPath("$.tieneDobleJurisdiccion").value(true))
+                .andExpect(jsonPath("$.ueEntranteTitular.idUe").value(2))
+                .andExpect(jsonPath("$.ueSalienteEnRelevo.idUe").value(1));
+
+        verify(movimientoTrazabilidadService).obtenerContextoJurisdiccionDirectiva(4);
+    }
+
+    @Test
+    void testObtenerMiContextoDirectivo_RutaAlias() throws Exception {
+        ContextoJurisdiccionDirectivaDTO ctx = ContextoJurisdiccionDirectivaDTO.builder()
+                .idUsuario(7)
+                .nombreDirector("Ramiro Quispe")
+                .tieneDobleJurisdiccion(false)
+                .build();
+
+        when(movimientoTrazabilidadService.obtenerContextoJurisdiccionDirectiva(7)).thenReturn(ctx);
+
+        mockMvc.perform(get("/api/relevos-custodia/mi-contexto-directivo").param("idUsuario", "7"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idUsuario").value(7))
+                .andExpect(jsonPath("$.tieneDobleJurisdiccion").value(false));
+
+        verify(movimientoTrazabilidadService).obtenerContextoJurisdiccionDirectiva(7);
+    }
+
+    @Test
+    void testListarRelevosCustodia() throws Exception {
+        RelevoCustodiaDTO dto = RelevoCustodiaDTO.builder()
+                .idRelevo(1)
+                .idUe(1)
+                .nombreColegio("U.E. Copacabana")
+                .idUsuarioSaliente(4)
+                .idUsuarioEntrante(7)
+                .estadoRelevo("PENDIENTE_FIRMA")
+                .build();
+
+        when(movimientoTrazabilidadService.listarRelevosCustodia()).thenReturn(List.of(dto));
+
+        mockMvc.perform(get("/api/trazabilidad/relevos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idRelevo").value(1))
+                .andExpect(jsonPath("$[0].estadoRelevo").value("PENDIENTE_FIRMA"));
+
+        verify(movimientoTrazabilidadService).listarRelevosCustodia();
+    }
+}

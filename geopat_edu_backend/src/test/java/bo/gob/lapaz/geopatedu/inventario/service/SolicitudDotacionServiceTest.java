@@ -40,6 +40,9 @@ class SolicitudDotacionServiceTest {
     @Mock
     private UsuarioRepository usuarioRepository;
 
+    @Mock
+    private bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
+
     @InjectMocks
     private SolicitudDotacionServiceImpl solicitudDotacionService;
 
@@ -140,6 +143,24 @@ class SolicitudDotacionServiceTest {
 
         List<SolicitudDotacionDTO> list = solicitudDotacionService.listarPorUnidadEducativa(1);
         assertEquals(1, list.size());
+    }
+
+    @Test
+    void testCrearSolicitudDotacion_DirectorSalienteBloqueado() {
+        SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
+                .idUe(1)
+                .usuarioDirector(4)
+                .descripcionPedido("Pupitres")
+                .cantidad(20)
+                .build();
+
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(4), any())).thenReturn(true);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> solicitudDotacionService.crearSolicitudDotacion(dto));
+
+        org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
     }
 }
 
