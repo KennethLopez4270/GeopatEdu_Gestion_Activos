@@ -106,7 +106,7 @@
         </form>
 
         <!-- SECCIÓN: LISTA VERTICAL ESCALABLE CON BUSCADOR PARA USUARIOS DE PRUEBA -->
-        <div class="mt-6 pt-5 border-t border-slate-800 text-[11px] text-slate-400">
+        <div v-if="mostrarUsuariosPrueba" class="mt-6 pt-5 border-t border-slate-800 text-[11px] text-slate-400">
           <div class="flex items-center justify-between mb-2">
             <span class="font-semibold text-slate-300 flex items-center gap-1.5">
               <ShieldCheck :size="13" class="text-sky-400" />
@@ -206,6 +206,10 @@ const authStore = useAuthStore()
 
 const showPassword = ref(false)
 const busquedaUsuario = ref('')
+
+const mostrarUsuariosPrueba = computed(() => {
+  return import.meta.env.DEV === true || import.meta.env.VITE_MOSTRAR_USUARIOS_PRUEBA === 'true'
+})
 
 const credentials = reactive({
   carnetIdentidad: '',
