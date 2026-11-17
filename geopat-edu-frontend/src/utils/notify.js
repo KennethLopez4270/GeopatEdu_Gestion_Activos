@@ -121,16 +121,27 @@ export async function confirmar({
  * @returns {Promise<SweetAlertResult>}
  */
 export function toast(mensaje, tipo = 'success') {
-  return Swal.fire({
-    toast: true,
-    position: 'top-end',
-    icon: tipo,
-    title: String(mensaje || ''),
-    showConfirmButton: false,
-    timer: 3000,
-    timerProgressBar: true,
-    customClass: {
-      popup: 'rounded-xl shadow-lg border border-slate-100 text-sm font-sans'
-    }
-  })
+  if (typeof window !== 'undefined' && !window.matchMedia) {
+    window.matchMedia = () => ({
+      matches: false,
+      addListener: () => {},
+      removeListener: () => {}
+    })
+  }
+  try {
+    return Swal.fire({
+      toast: true,
+      position: 'top-end',
+      icon: tipo,
+      title: String(mensaje || ''),
+      showConfirmButton: false,
+      timer: 3000,
+      timerProgressBar: true,
+      customClass: {
+        popup: 'rounded-xl shadow-lg border border-slate-100 text-sm font-sans'
+      }
+    })
+  } catch (err) {
+    return Promise.resolve()
+  }
 }

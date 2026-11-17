@@ -5,6 +5,9 @@ import router from '@/router/index.js'
 import { useAuthStore } from '@/store/authStore'
 import DashboardView from '@/views/dashboard/DashboardView.vue'
 
+// Token con exp en el futuro (año 2033) para simular sesión vigente en pruebas
+const TOKEN_FUTURO = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMiLCJleHAiOjIwMDAwMDAwMDB9.mockSignature'
+
 describe('DashboardView - Verificación de Tarjetas de Acción por Rol y RBAC', () => {
   let pinia
   let authStore
@@ -14,7 +17,7 @@ describe('DashboardView - Verificación de Tarjetas de Acción por Rol y RBAC', 
     setActivePinia(pinia)
     localStorage.clear()
     authStore = useAuthStore()
-    authStore.token = 'mock.jwt.token'
+    authStore.token = TOKEN_FUTURO
   })
 
   const rolesConfig = [

@@ -78,5 +78,66 @@ describe('authStore - Gestión de Autenticación y RBAC', () => {
     expect(localStorage.getItem('token')).toBeNull()
     expect(localStorage.getItem('usuario')).toBeNull()
   })
+
+  describe('initAuth y Expiración de Token JWT', () => {
+    const TOKEN_VIGENTE = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMiLCJleHAiOjIwMDAwMDAwMDB9.mockSignature'
+    const TOKEN_EXPIRADO = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMiLCJleHAiOjEwMDB9.mockSignature'
+    const TOKEN_SIN_EXP = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMifQ.mockSignature'
+    const TOKEN_MALFORMADO = 'token.totalmente.invalido'
+
+    it('debe validar y mantener la sesión con un token vigente (exp en el futuro)', () => {
+      const store = useAuthStore()
+      localStorage.setItem('token', TOKEN_VIGENTE)
+      localStorage.setItem('usuario', JSON.stringify({ idUsuario: 1, rol: 1 }))
+
+      const resultado = store.initAuth()
+
+      expect(resultado).toBe(true)
+      expect(store.token).toBe(TOKEN_VIGENTE)
+      expect(store.usuario).toEqual({ idUsuario: 1, rol: 1 })
+      expect(store.isAuthenticated).toBe(true)
+    })
+
+    it('debe limpiar la sesión y rechazar el acceso cuando el token está expirado (exp en el pasado)', () => {
+      const store = useAuthStore()
+      localStorage.setItem('token', TOKEN_EXPIRADO)
+      localStorage.setItem('usuario', JSON.stringify({ idUsuario: 1, rol: 1 }))
+
+      const resultado = store.initAuth()
+
+      expect(resultado).toBe(false)
+      expect(store.token).toBeNull()
+      expect(store.usuario).toBeNull()
+      expect(store.isAuthenticated).toBe(false)
+      expect(localStorage.getItem('token')).toBeNull()
+    })
+
+    it('debe limpiar la sesión cuando el token es malformado y no se puede decodificar', () => {
+      const store = useAuthStore()
+      localStorage.setItem('token', TOKEN_MALFORMADO)
+      localStorage.setItem('usuario', JSON.stringify({ idUsuario: 1, rol: 1 }))
+
+      const resultado = store.initAuth()
+
+      expect(resultado).toBe(false)
+      expect(store.token).toBeNull()
+      expect(store.usuario).toBeNull()
+      expect(store.isAuthenticated).toBe(false)
+      expect(localStorage.getItem('token')).toBeNull()
+    })
+
+    it('debe tratar como vigente y permitir la sesión con un token sin claim exp', () => {
+      const store = useAuthStore()
+      localStorage.setItem('token', TOKEN_SIN_EXP)
+      localStorage.setItem('usuario', JSON.stringify({ idUsuario: 1, rol: 1 }))
+
+      const resultado = store.initAuth()
+
+      expect(resultado).toBe(true)
+      expect(store.token).toBe(TOKEN_SIN_EXP)
+      expect(store.usuario).toEqual({ idUsuario: 1, rol: 1 })
+      expect(store.isAuthenticated).toBe(true)
+    })
+  })
 })
 

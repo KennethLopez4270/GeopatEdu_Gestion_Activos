@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { jwtDecode } from 'jwt-decode'
 import api from '@/services/api'
+import { toast } from '@/utils/notify'
 
 export const ROLES_SISTEMA = {
   1: 'Administrador UBM',
@@ -100,6 +101,42 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('usuario')
   }
 
+  function initAuth(routerInstance = null) {
+    const rawToken = token.value || localStorage.getItem('token')
+    if (!rawToken) {
+      logout()
+      return false
+    }
+
+    let esValido = true
+    try {
+      const decoded = jwtDecode(rawToken)
+      if (decoded && decoded.exp !== undefined && decoded.exp !== null) {
+        if (decoded.exp * 1000 <= Date.now()) {
+          esValido = false
+        }
+      }
+      // Token sin claim exp se trata como vigente
+    } catch (err) {
+      // Un token que no se puede decodificar se trata como inválido
+      esValido = false
+    }
+
+    if (!esValido) {
+      logout()
+      toast('Su sesión expiró. Ingrese nuevamente.', 'warning')
+      if (routerInstance && routerInstance.push) {
+        routerInstance.push({ name: 'login' })
+      }
+      return false
+    }
+
+    token.value = rawToken
+    const storedUser = localStorage.getItem('usuario')
+    usuario.value = storedUser ? JSON.parse(storedUser) : null
+    return true
+  }
+
   return {
     // Estado
     token,
@@ -120,7 +157,8 @@ export const useAuthStore = defineStore('auth', () => {
     nombreCompleto,
     // Acciones
     login,
-    logout
+    logout,
+    initAuth
   }
 })
 

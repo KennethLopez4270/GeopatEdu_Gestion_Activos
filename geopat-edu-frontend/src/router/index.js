@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
+import { jwtDecode } from 'jwt-decode'
+import { toast } from '@/utils/notify'
 
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import MainLayout from '@/layouts/MainLayout.vue'
@@ -233,11 +235,35 @@ const router = createRouter({
   routes
 })
 
-// Navigation Guard (Guardián de Navegación con RBAC estricto)
+// Navigation Guard (Guardián de Navegación con RBAC estricto y verificación de expiración JWT)
 router.beforeEach((to, from, next) => {
   const authStore = useAuthStore()
   const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
 
+  // 1. Verificación de expiración y formato del token JWT en el cliente
+  if (authStore.token) {
+    let esValido = true
+    try {
+      const decoded = jwtDecode(authStore.token)
+      if (decoded && decoded.exp !== undefined && decoded.exp !== null) {
+        if (decoded.exp * 1000 <= Date.now()) {
+          esValido = false
+        }
+      }
+      // Un token sin claim exp se trata como vigente
+    } catch (err) {
+      // Un token que no se puede decodificar se trata como inválido
+      esValido = false
+    }
+
+    if (!esValido) {
+      authStore.logout()
+      toast('Su sesión expiró. Ingrese nuevamente.', 'warning')
+      return next({ name: 'login', query: { redirect: to.fullPath } })
+    }
+  }
+
+  // 2. Control de acceso por autenticación y roles
   if (requiresAuth && !authStore.isAuthenticated) {
     next({ name: 'login', query: { redirect: to.fullPath } })
   } else if ((to.name === 'login' || to.name === 'login-auth') && authStore.isAuthenticated) {
