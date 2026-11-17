@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.service;
 
+import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.SieInfraestructuraRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
@@ -64,6 +65,12 @@ class DeclaracionJuradaServiceTest {
 
     @Mock
     private GeneradorPdfService generadorPdfService;
+
+    @Mock
+    private bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
+
+    @Mock
+    private bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository ambienteRepository;
 
     @InjectMocks
     private DeclaracionJuradaServiceImpl declaracionJuradaService;
@@ -280,5 +287,292 @@ class DeclaracionJuradaServiceTest {
         when(declaracionJuradaRepository.findById(1)).thenReturn(Optional.of(d));
 
         assertThrows(IllegalArgumentException.class, () -> declaracionJuradaService.obtenerPdfSellado(1));
+    }
+
+    @Test
+    void testGenerarCierreGestionAnual_Alcance1_Exitoso() {
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+        infra.setCodigoSieInfraestructura("SIE-001");
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ueResp = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ueResp.setIdUe(99);
+        infra.setUeResponsable(ueResp); // Otra UE es la responsable
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setNombreColegio("Colegio Tarde");
+        ue.setSieInfraestructura(infra);
+
+        Ambiente ambExclusivo = new Ambiente();
+        ambExclusivo.setIdAmbiente(1);
+        ambExclusivo.setTipoUso(1);
+        ambExclusivo.setUnidadEducativa(ue);
+
+        ActivoFijo activoExclusivo = new ActivoFijo();
+        activoExclusivo.setIdActivo(101);
+        activoExclusivo.setCodigoPatrimonial("PAT-EXCL-101");
+        activoExclusivo.setAmbiente(ambExclusivo);
+        activoExclusivo.setEstadoFisico(701);
+        activoExclusivo.setEsOperativo(true);
+
+        bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO.builder()
+                .idUe(10)
+                .usuarioDirector(4)
+                .gestion(2026)
+                .tipoAlcance(1) // Solo exclusivos
+                .observacion("Cierre anual turno tarde")
+                .build();
+
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
+                .thenReturn(false);
+        when(declaracionJuradaRepository.findByUnidadEducativa_IdUeAndGestion(10, 2026)).thenReturn(List.of());
+        when(activoFijoRepository.findActivosExclusivosPorUe(10)).thenReturn(List.of(activoExclusivo));
+        when(declaracionJuradaRepository.findBySieInfraestructura_IdSieInfraestructuraAndGestion(1, 2026)).thenReturn(List.of());
+        when(generadorPdfService.generarPdfDeclaracionJuradaAnual(any(), any(), any(), any())).thenReturn("PDF".getBytes());
+        when(declaracionJuradaRepository.save(any(DeclaracionJurada.class))).thenAnswer(i -> {
+            DeclaracionJurada d = i.getArgument(0);
+            d.setIdDeclaracion(1);
+            return d;
+        });
+        when(detalleDeclaracionActivoRepository.save(any(DetalleDeclaracionActivo.class))).thenAnswer(i -> i.getArgument(0));
+
+        DeclaracionJuradaDTO res = declaracionJuradaService.generarCierreGestionAnual(dto);
+
+        assertNotNull(res);
+        assertEquals(1, res.getTipoAlcance());
+        assertEquals("Solo Bienes Exclusivos", res.getNombreAlcance());
+        assertEquals(1, res.getTotalActivosValidados());
+        verify(declaracionJuradaRepository).save(any(DeclaracionJurada.class));
+    }
+
+    @Test
+    void testGenerarCierreGestionAnual_Alcance2_NoResponsable_LanzaExcepcion() {
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ueResp = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ueResp.setIdUe(99);
+        infra.setUeResponsable(ueResp); // Otra UE es la responsable
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setSieInfraestructura(infra);
+
+        bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO.builder()
+                .idUe(10)
+                .usuarioDirector(4)
+                .gestion(2026)
+                .tipoAlcance(2) // Solo compartidos no permitido para UE no responsable
+                .build();
+
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
+                .thenReturn(false);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> declaracionJuradaService.generarCierreGestionAnual(dto));
+        assertTrue(ex.getMessage().contains("responsable de bienes compartidos"));
+    }
+
+    @Test
+    void testGenerarCierreGestionAnual_Alcance3_NoResponsable_LanzaExcepcion() {
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ueResp = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ueResp.setIdUe(99);
+        infra.setUeResponsable(ueResp); // Otra UE es la responsable
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setSieInfraestructura(infra);
+
+        bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO.builder()
+                .idUe(10)
+                .usuarioDirector(4)
+                .gestion(2026)
+                .tipoAlcance(3) // Completa no permitido para UE no responsable
+                .build();
+
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
+                .thenReturn(false);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> declaracionJuradaService.generarCierreGestionAnual(dto));
+        assertTrue(ex.getMessage().contains("responsable de bienes compartidos"));
+    }
+
+    @Test
+    void testGenerarCierreGestionAnual_RelevoAbierto_LanzaExcepcion() {
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setSieInfraestructura(infra);
+
+        bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO.builder()
+                .idUe(10)
+                .usuarioDirector(4)
+                .gestion(2026)
+                .tipoAlcance(1)
+                .build();
+
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
+                .thenReturn(true);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> declaracionJuradaService.generarCierreGestionAnual(dto));
+        assertTrue(ex.getMessage().contains("trámite de Relevo de Custodia en curso"));
+    }
+
+    @Test
+    void testGenerarCierreGestionAnual_Alcance3_ConActasPrevias_LanzaExcepcion() {
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setSieInfraestructura(infra);
+        infra.setUeResponsable(ue); // Es la responsable
+
+        DeclaracionJurada actaPrevia = new DeclaracionJurada();
+        actaPrevia.setIdDeclaracion(1);
+        actaPrevia.setTipoAlcance(1); // Ya tiene acta de alcance 1
+        actaPrevia.setEstadoDeclaracion(1);
+
+        bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO.builder()
+                .idUe(10)
+                .usuarioDirector(4)
+                .gestion(2026)
+                .tipoAlcance(3) // Intenta completa habiendo emitido parcial
+                .build();
+
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
+                .thenReturn(false);
+        when(declaracionJuradaRepository.findByUnidadEducativa_IdUeAndGestion(10, 2026))
+                .thenReturn(List.of(actaPrevia));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> declaracionJuradaService.generarCierreGestionAnual(dto));
+        assertTrue(ex.getMessage().contains("declaraciones parciales"));
+    }
+
+    @Test
+    void testGenerarCierreGestionAnual_SolapamientoActivos_LanzaExcepcion() {
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setSieInfraestructura(infra);
+        infra.setUeResponsable(ue);
+
+        Ambiente ambExclusivo = new Ambiente();
+        ambExclusivo.setIdAmbiente(1);
+        ambExclusivo.setTipoUso(1);
+
+        ActivoFijo activoSolapado = new ActivoFijo();
+        activoSolapado.setIdActivo(101);
+        activoSolapado.setCodigoPatrimonial("PAT-SOLAP-101");
+        activoSolapado.setAmbiente(ambExclusivo);
+
+        DeclaracionJurada actaExistente = new DeclaracionJurada();
+        actaExistente.setIdDeclaracion(5);
+        actaExistente.setEstadoDeclaracion(1);
+
+        DetalleDeclaracionActivo detalleExistente = new DetalleDeclaracionActivo();
+        detalleExistente.setActivoFijo(activoSolapado);
+        detalleExistente.setDeclaracionJurada(actaExistente);
+
+        bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO.builder()
+                .idUe(10)
+                .usuarioDirector(4)
+                .gestion(2026)
+                .tipoAlcance(1)
+                .build();
+
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
+                .thenReturn(false);
+        when(declaracionJuradaRepository.findByUnidadEducativa_IdUeAndGestion(10, 2026)).thenReturn(List.of());
+        when(activoFijoRepository.findActivosExclusivosPorUe(10)).thenReturn(List.of(activoSolapado));
+        when(declaracionJuradaRepository.findBySieInfraestructura_IdSieInfraestructuraAndGestion(1, 2026))
+                .thenReturn(List.of(actaExistente));
+        when(detalleDeclaracionActivoRepository.findByDeclaracionJurada_IdDeclaracion(5))
+                .thenReturn(List.of(detalleExistente));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> declaracionJuradaService.generarCierreGestionAnual(dto));
+        assertTrue(ex.getMessage().contains("Solapamiento de inventario"));
+    }
+
+    @Test
+    void testObtenerCuadreInventarioEdificio_Exitoso() {
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+        infra.setCodigoSieInfraestructura("SIE-001");
+        infra.setNombreEdificio("Edificio Copacabana");
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ueResp = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ueResp.setIdUe(10);
+        ueResp.setNombreColegio("Colegio Copacabana Mañana");
+        infra.setUeResponsable(ueResp);
+
+        Ambiente ambExcl = new Ambiente();
+        ambExcl.setIdAmbiente(1);
+        ambExcl.setTipoUso(1);
+
+        Ambiente ambComp = new Ambiente();
+        ambComp.setIdAmbiente(2);
+        ambComp.setTipoUso(2);
+
+        ActivoFijo a1 = new ActivoFijo();
+        a1.setIdActivo(1);
+        a1.setCodigoPatrimonial("PAT-001");
+        a1.setAmbiente(ambExcl);
+
+        ActivoFijo a2 = new ActivoFijo();
+        a2.setIdActivo(2);
+        a2.setCodigoPatrimonial("PAT-002");
+        a2.setAmbiente(ambComp);
+
+        DeclaracionJurada dec = new DeclaracionJurada();
+        dec.setIdDeclaracion(100);
+        dec.setUnidadEducativa(ueResp);
+        dec.setGestion(2026);
+        dec.setTipoAlcance(3); // Completa
+        dec.setTotalActivosValidados(2);
+        dec.setEstadoDeclaracion(1);
+
+        DetalleDeclaracionActivo det1 = new DetalleDeclaracionActivo();
+        det1.setActivoFijo(a1);
+        DetalleDeclaracionActivo det2 = new DetalleDeclaracionActivo();
+        det2.setActivoFijo(a2);
+
+        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+        when(activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(1))
+                .thenReturn(List.of(a1, a2));
+        when(declaracionJuradaRepository.findBySieInfraestructura_IdSieInfraestructuraAndGestion(1, 2026))
+                .thenReturn(List.of(dec));
+        when(detalleDeclaracionActivoRepository.findByDeclaracionJurada_IdDeclaracion(100))
+                .thenReturn(List.of(det1, det2));
+
+        bo.gob.lapaz.geopatedu.trazabilidad.dto.CuadreInventarioEdificioDTO cuadre =
+                declaracionJuradaService.obtenerCuadreInventarioEdificio(1, 2026);
+
+        assertNotNull(cuadre);
+        assertEquals(2, cuadre.getTotalActivosFisicos());
+        assertEquals(2, cuadre.getTotalActivosDeclarados());
+        assertTrue(cuadre.getEstaCuadrado());
+        assertEquals(0, cuadre.getDiferencia());
+        assertTrue(cuadre.getActivosFaltantes().isEmpty());
+        assertTrue(cuadre.getActivosSobrantes().isEmpty());
+        assertEquals(1, cuadre.getCantidadActas());
     }
 }

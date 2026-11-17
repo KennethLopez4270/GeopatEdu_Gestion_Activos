@@ -504,4 +504,84 @@ public class FlujoPatrimonialIntegrationTest {
                 "El código UUID generado ('" + uuidEsperado + "') debe estar físicamente impreso en el contenido del documento PDF");
         reader.close();
     }
+
+    @Test
+    @Order(8)
+    @DisplayName("PI-08: Designación de U.E. Responsable, transferencia Tipo 9 de bienes compartidos, actas por alcance y cuadre")
+    void test08_ResponsableCompartido_ActasPorAlcance_Y_Cuadre() throws Exception {
+        // 1. Configurar director titular en ueBase
+        ueBase.setUsuarioDirectorTitularActual(usuarioDirector.getIdUsuario());
+        ueBase = unidadEducativaRepository.save(ueBase);
+
+        // 2. Crear ambiente compartido
+        Ambiente ambComp = new Ambiente();
+        ambComp.setNombreAmbiente("Cancha Polifuncional Compartida");
+        ambComp.setTipoUso(2); // Compartido
+        ambComp.setCategoriaEspacio(1);
+        ambComp.setNivelEscolar(4);
+        ambComp.setCapacidadAlumnos(100);
+        ambComp.setSieInfraestructura(infraBase);
+        ambComp.setMarcaBaja(false);
+        ambComp.setFechaCreacion(LocalDateTime.now());
+        ambComp = ambienteRepository.save(ambComp);
+
+        // 3. Crear activo en ambiente compartido
+        ActivoFijo activoCompartido = new ActivoFijo();
+        activoCompartido.setCodigoPatrimonial("COMP-INTEG-" + System.currentTimeMillis());
+        activoCompartido.setAmbiente(ambComp);
+        activoCompartido.setCatalogoBien(catalogoBase);
+        activoCompartido.setEstadoFisico(701);
+        activoCompartido.setEstadoLegal(1);
+        activoCompartido.setOrigenAdquisicion(1);
+        activoCompartido.setEsOperativo(true);
+        activoCompartido.setUsuarioCustodio(999); // Custodio temporal
+        activoCompartido.setMarcaBaja(false);
+        activoCompartido.setFechaCreacion(LocalDateTime.now());
+        activoCompartido = activoFijoRepository.save(activoCompartido);
+
+        // 4. Designar U.E. Responsable de lo compartido por UBM
+        bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO desReq =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO.builder()
+                        .idUeResponsable(ueBase.getIdUe())
+                        .usuarioUbm(usuarioAdmin.getIdUsuario())
+                        .observaciones("Designación de UE Simón Bolívar como responsable de lo compartido")
+                        .build();
+
+        mockMvc.perform(put("/api/infraestructura/edificios/" + infraBase.getIdSieInfraestructura() + "/responsable-compartido")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(desReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idUeResponsable").value(ueBase.getIdUe()));
+
+        // Verificar transferencia de custodia automática del bien compartido a usuarioDirector
+        ActivoFijo activoCompActualizado = activoFijoRepository.findById(activoCompartido.getIdActivo()).orElseThrow();
+        assertEquals(usuarioDirector.getIdUsuario(), activoCompActualizado.getUsuarioCustodio(),
+                "La custodia del activo compartido debe transferirse al Director Titular de la UE responsable");
+
+        // 5. Emisión de Acta de Cierre Anual Completa (Alcance 3)
+        bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO cierreReq =
+                bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO.builder()
+                        .idUe(ueBase.getIdUe())
+                        .usuarioDirector(usuarioDirector.getIdUsuario())
+                        .gestion(2027)
+                        .tipoAlcance(3) // Completa
+                        .observacion("Cierre total de gestión 2027")
+                        .build();
+
+        mockMvc.perform(post("/api/declaraciones/generar")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(cierreReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.idDeclaracion").isNumber())
+                .andExpect(jsonPath("$.tipoAlcance").value(3))
+                .andExpect(jsonPath("$.codigoVerificacionUuid").isString());
+
+        // 6. Consulta de Cuadre de Inventario del Edificio por UBM
+        mockMvc.perform(get("/api/declaraciones/edificio/" + infraBase.getIdSieInfraestructura() + "/cuadre")
+                        .param("gestion", "2027"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idSieInfraestructura").value(infraBase.getIdSieInfraestructura()))
+                .andExpect(jsonPath("$.estaCuadrado").value(true))
+                .andExpect(jsonPath("$.diferencia").value(0));
+    }
 }

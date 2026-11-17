@@ -6,6 +6,7 @@ import bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.SubalcaldiaDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.ValidacionGpsRequestDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.ValidacionGpsResponseDTO;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.DistritoMunicipal;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.Subalcaldia;
@@ -47,6 +48,18 @@ class SieInfraestructuraServiceTest {
 
     @Mock
     private UnidadEducativaRepository unidadEducativaRepository;
+
+    @Mock
+    private bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository activoFijoRepository;
+
+    @Mock
+    private bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository historialMovimientoRepository;
+
+    @Mock
+    private bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository usuarioRepository;
+
+    @Mock
+    private bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService bitacoraAuditoriaService;
 
     @InjectMocks
     private SieInfraestructuraServiceImpl sieInfraestructuraService;
@@ -184,6 +197,135 @@ class SieInfraestructuraServiceTest {
 
         assertFalse(res.getDentroDelPerimetro());
         assertTrue(res.getMensaje().contains("fuera"));
+    }
+
+    @Test
+    void testDesignarUeResponsable_Exitoso() {
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+        infra.setNombreEdificio("Predio Escolar Copacabana");
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setNombreColegio("Colegio Copacabana Turno Mañana");
+        ue.setSieInfraestructura(infra);
+        ue.setMarcaBaja(false);
+        ue.setUsuarioDirectorTitularActual(4);
+
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario director = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        director.setIdUsuario(4);
+        director.setNombres("Víctor Hugo");
+        director.setApellidos("Morales");
+
+        Ambiente ambCompartido = new Ambiente();
+        ambCompartido.setIdAmbiente(5);
+        ambCompartido.setTipoUso(2); // Compartido
+        ambCompartido.setSieInfraestructura(infra);
+
+        bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo activoCompartido = new bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo();
+        activoCompartido.setIdActivo(100);
+        activoCompartido.setCodigoPatrimonial("PAT-100");
+        activoCompartido.setAmbiente(ambCompartido);
+        activoCompartido.setUsuarioCustodio(99); // Custodio anterior
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO dto = bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO.builder()
+                .idUeResponsable(10)
+                .usuarioUbm(1)
+                .observaciones("Designación de responsable turno mañana")
+                .build();
+
+        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+        when(activoFijoRepository.findActivosCompartidosPorInfraestructura(1)).thenReturn(List.of(activoCompartido));
+        when(sieInfraestructuraRepository.save(any(SieInfraestructura.class))).thenAnswer(i -> i.getArgument(0));
+
+        SieInfraestructuraDTO resultado = sieInfraestructuraService.designarUeResponsable(1, dto);
+
+        assertNotNull(resultado);
+        assertEquals(10, resultado.getIdUeResponsable());
+        assertEquals("Colegio Copacabana Turno Mañana", resultado.getNombreUeResponsable());
+        assertEquals("Víctor Hugo Morales", resultado.getNombreDirectorResponsable());
+
+        // Verificación de transferencia de custodia al nuevo director
+        assertEquals(4, activoCompartido.getUsuarioCustodio());
+        verify(activoFijoRepository).save(activoCompartido);
+        verify(historialMovimientoRepository).save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento.class));
+        verify(bitacoraAuditoriaService).registrarEvento(any(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class));
+    }
+
+    @Test
+    void testDesignarUeResponsable_UeNoPerteneceAEdificio_LanzaExcepcion() {
+        SieInfraestructura infra1 = new SieInfraestructura();
+        infra1.setIdSieInfraestructura(1);
+
+        SieInfraestructura infra2 = new SieInfraestructura();
+        infra2.setIdSieInfraestructura(2);
+
+        UnidadEducativa ueDeOtroEdificio = new UnidadEducativa();
+        ueDeOtroEdificio.setIdUe(20);
+        ueDeOtroEdificio.setSieInfraestructura(infra2);
+        ueDeOtroEdificio.setMarcaBaja(false);
+        ueDeOtroEdificio.setUsuarioDirectorTitularActual(4);
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO dto = bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO.builder()
+                .idUeResponsable(20)
+                .usuarioUbm(1)
+                .build();
+
+        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra1));
+        when(unidadEducativaRepository.findById(20)).thenReturn(Optional.of(ueDeOtroEdificio));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> sieInfraestructuraService.designarUeResponsable(1, dto));
+        assertTrue(ex.getMessage().contains("no pertenece a este edificio escolar"));
+    }
+
+    @Test
+    void testDesignarUeResponsable_UeEnBaja_LanzaExcepcion() {
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+
+        UnidadEducativa ueInactiva = new UnidadEducativa();
+        ueInactiva.setIdUe(10);
+        ueInactiva.setSieInfraestructura(infra);
+        ueInactiva.setMarcaBaja(true);
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO dto = bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO.builder()
+                .idUeResponsable(10)
+                .usuarioUbm(1)
+                .build();
+
+        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ueInactiva));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> sieInfraestructuraService.designarUeResponsable(1, dto));
+        assertTrue(ex.getMessage().contains("dada de baja"));
+    }
+
+    @Test
+    void testDesignarUeResponsable_UeSinDirectorTitular_LanzaExcepcion() {
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+
+        UnidadEducativa ueSinDirector = new UnidadEducativa();
+        ueSinDirector.setIdUe(10);
+        ueSinDirector.setSieInfraestructura(infra);
+        ueSinDirector.setMarcaBaja(false);
+        ueSinDirector.setUsuarioDirectorTitularActual(null);
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO dto = bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO.builder()
+                .idUeResponsable(10)
+                .usuarioUbm(1)
+                .build();
+
+        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ueSinDirector));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> sieInfraestructuraService.designarUeResponsable(1, dto));
+        assertTrue(ex.getMessage().contains("director titular"));
     }
 }
 

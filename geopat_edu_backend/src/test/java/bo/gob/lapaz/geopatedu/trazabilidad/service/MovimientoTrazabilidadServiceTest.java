@@ -9,6 +9,7 @@ import bo.gob.lapaz.geopatedu.infraestructura.service.SieInfraestructuraService;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.inventario.service.ResolutorCustodioService;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
@@ -79,6 +80,9 @@ class MovimientoTrazabilidadServiceTest {
 
     @Mock
     private bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
+
+    @Mock
+    private ResolutorCustodioService resolutorCustodioService;
 
     @InjectMocks
     private MovimientoTrazabilidadServiceImpl movimientoTrazabilidadService;
@@ -691,6 +695,140 @@ class MovimientoTrazabilidadServiceTest {
                 () -> movimientoTrazabilidadService.solicitarBajaActivo(dto));
 
         assertTrue(ex.getMessage().contains("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
+    }
+
+    @Test
+    void testIniciarRelevoCustodia_UeResponsable_AsignaAlcance3() {
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setNombreColegio("Colegio Copacabana");
+        ue.setSieInfraestructura(infra);
+        infra.setUeResponsable(ue); // UE 10 es responsable
+
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario saliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        saliente.setIdUsuario(4);
+        saliente.setNombres("Víctor");
+        saliente.setApellidos("Morales");
+
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario entrante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        entrante.setIdUsuario(7);
+        entrante.setNombres("Marcos");
+        entrante.setApellidos("Camacho");
+
+        Ambiente ambExcl = new Ambiente();
+        ambExcl.setIdAmbiente(1);
+        ambExcl.setTipoUso(1);
+
+        Ambiente ambComp = new Ambiente();
+        ambComp.setIdAmbiente(2);
+        ambComp.setTipoUso(2);
+
+        ActivoFijo a1 = new ActivoFijo();
+        a1.setIdActivo(1);
+        a1.setAmbiente(ambExcl);
+        a1.setUsuarioCustodio(4);
+
+        ActivoFijo a2 = new ActivoFijo();
+        a2.setIdActivo(2);
+        a2.setAmbiente(ambComp);
+        a2.setUsuarioCustodio(4);
+
+        bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO.builder()
+                .idUe(10)
+                .idUsuarioSaliente(4)
+                .idUsuarioEntrante(7)
+                .observaciones("Relevo directivo fin de gestión")
+                .build();
+
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
+                .thenReturn(false);
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(saliente));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(entrante));
+        when(activoFijoRepository.findActivosExclusivosPorUe(10)).thenReturn(List.of(a1));
+        when(activoFijoRepository.findActivosCompartidosPorInfraestructura(1)).thenReturn(List.of(a2));
+        when(relevoCustodiaRepository.save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class))).thenAnswer(i -> {
+            bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia r = i.getArgument(0);
+            r.setIdRelevo(1);
+            return r;
+        });
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
+            HistorialMovimiento m = i.getArgument(0);
+            m.setIdMovimiento(100);
+            return m;
+        });
+
+        bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO res = movimientoTrazabilidadService.iniciarRelevoCustodia(dto);
+
+        assertNotNull(res);
+        assertEquals(3, res.getTipoAlcance());
+        assertEquals("Completa (Exclusivos y Compartidos)", res.getNombreAlcance());
+        assertEquals(2, res.getTotalActivos());
+        verify(relevoCustodiaRepository).save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class));
+    }
+
+    @Test
+    void testIniciarRelevoCustodia_UeNoResponsable_AsignaAlcance1() {
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ueResp = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ueResp.setIdUe(99);
+        infra.setUeResponsable(ueResp); // Otra UE es la responsable
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setNombreColegio("Colegio Copacabana Turno Tarde");
+        ue.setSieInfraestructura(infra);
+
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario saliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        saliente.setIdUsuario(4);
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario entrante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        entrante.setIdUsuario(7);
+
+        Ambiente ambExcl = new Ambiente();
+        ambExcl.setIdAmbiente(1);
+        ambExcl.setTipoUso(1);
+
+        ActivoFijo a1 = new ActivoFijo();
+        a1.setIdActivo(1);
+        a1.setAmbiente(ambExcl);
+        a1.setUsuarioCustodio(4);
+
+        bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO.builder()
+                .idUe(10)
+                .idUsuarioSaliente(4)
+                .idUsuarioEntrante(7)
+                .observaciones("Relevo directivo turno tarde")
+                .build();
+
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
+                .thenReturn(false);
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(saliente));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(entrante));
+        when(activoFijoRepository.findActivosExclusivosPorUe(10)).thenReturn(List.of(a1));
+        when(relevoCustodiaRepository.save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class))).thenAnswer(i -> {
+            bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia r = i.getArgument(0);
+            r.setIdRelevo(1);
+            return r;
+        });
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
+            HistorialMovimiento m = i.getArgument(0);
+            m.setIdMovimiento(100);
+            return m;
+        });
+
+        bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO res = movimientoTrazabilidadService.iniciarRelevoCustodia(dto);
+
+        assertNotNull(res);
+        assertEquals(1, res.getTipoAlcance());
+        assertEquals("Solo Bienes Exclusivos", res.getNombreAlcance());
+        assertEquals(1, res.getTotalActivos());
+        verify(relevoCustodiaRepository).save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class));
     }
 }
 
