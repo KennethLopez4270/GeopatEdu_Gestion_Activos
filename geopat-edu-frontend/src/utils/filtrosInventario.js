@@ -213,3 +213,58 @@ export function filtrarActivos(activos = [], filtros = {}, todasUnidades = []) {
     return true
   })
 }
+
+/**
+ * Evalúa si el usuario actual debe visualizar el conmutador de doble jurisdicción directiva.
+ * Un director con una sola U.E. no ve el conmutador; solo directores con doble jurisdicción activa.
+ * 
+ * @param {object} usuario Usuario autenticado en el sistema
+ * @param {object} contextoDirectivo Objeto de contexto de jurisdicción directiva
+ * @returns {boolean}
+ */
+export function evaluarVisibilidadConmutador(usuario, contextoDirectivo) {
+  if (!usuario) return false
+  const esDirector = Number(usuario.rol) === 4 ||
+    String(usuario.rolNombre || usuario.rolDesc || '').toUpperCase().includes('DIRECTOR')
+  if (!esDirector) return false
+  return Boolean(contextoDirectivo?.tieneDobleJurisdiccion)
+}
+
+/**
+ * Determina si una fila/activo está en modo solo lectura de U.E. saliente.
+ * En modo saliente, o si el activo pertenece a la U.E. saliente en relevo, se deshabilita la operación.
+ * 
+ * @param {object} item Activo a evaluar
+ * @param {string} modoDirectorio Modo actual ('entrante' | 'saliente')
+ * @param {object} contextoDirectivo Contexto directivo del usuario
+ * @returns {boolean}
+ */
+export function esModoSalienteFila(item, modoDirectorio = 'entrante', contextoDirectivo = null) {
+  if (modoDirectorio === 'saliente') return true
+  if (contextoDirectivo?.ueSalienteEnRelevo && item) {
+    const aIdUe = Number(item.idUe ?? item.ambiente?.idUe ?? item.ambiente?.unidadEducativa?.idUe)
+    if (aIdUe === Number(contextoDirectivo.ueSalienteEnRelevo.idUe)) return true
+  }
+  return false
+}
+
+/**
+ * Evalúa los permisos de operación de un activo físico para el Director:
+ * En modo saliente: NO se pueden editar, trasladar ni dar de baja (solo lectura para relevo).
+ * En modo entrante / titular: gestión total permitida.
+ * 
+ * @param {object} item Activo físico
+ * @param {string} modoDirectorio Modo actual ('entrante' | 'saliente')
+ * @param {object} contextoDirectivo Contexto directivo del usuario
+ * @returns {{ puedeEditar: boolean, puedeTrasladar: boolean, puedeDarBaja: boolean, esSoloLectura: boolean }}
+ */
+export function evaluarPermisosOperacionActivo(item, modoDirectorio = 'entrante', contextoDirectivo = null) {
+  const saliente = esModoSalienteFila(item, modoDirectorio, contextoDirectivo)
+  return {
+    puedeEditar: !saliente,
+    puedeTrasladar: !saliente,
+    puedeDarBaja: !saliente,
+    esSoloLectura: saliente
+  }
+}
+

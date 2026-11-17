@@ -1631,7 +1631,14 @@ import trazabilidadService from '@/services/trazabilidadService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import Code128Barcode from '@/components/common/Code128Barcode.vue'
 import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
-import { filtrarActivos, esDadoDeBaja, esBajaEnTramite } from '@/utils/filtrosInventario'
+import {
+  filtrarActivos,
+  esDadoDeBaja,
+  esBajaEnTramite,
+  evaluarVisibilidadConmutador,
+  esModoSalienteFila as esModoSalienteFilaPura,
+  evaluarPermisosOperacionActivo
+} from '@/utils/filtrosInventario'
 import { notifyExito, notifyAdvertencia, toast } from '@/utils/notify'
 import {
   Package,
@@ -1757,12 +1764,7 @@ function irARelevoCustodia() {
 }
 
 function esModoSalienteFila(item) {
-  if (modoDirectorio.value === 'saliente') return true
-  if (contextoDirectivo.value?.ueSalienteEnRelevo && item) {
-    const aIdUe = Number(item.idUe ?? item.ambiente?.idUe ?? item.ambiente?.unidadEducativa?.idUe)
-    if (aIdUe === Number(contextoDirectivo.value.ueSalienteEnRelevo.idUe)) return true
-  }
-  return false
+  return esModoSalienteFilaPura(item, modoDirectorio.value, contextoDirectivo.value)
 }
 
 function limpiarFiltrosExcluyentes() {
