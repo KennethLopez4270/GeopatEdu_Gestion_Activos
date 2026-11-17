@@ -82,15 +82,33 @@ public class UsuarioController {
         return ResponseEntity.ok(usuarios);
     }
 
-    @Operation(summary = "Baja lógica de usuario", description = "Marca a un usuario como inactivo registrando fecha y usuario responsable en la bitácora de auditoría")
+    @Operation(summary = "Baja lógica de usuario", description = "Marca a un usuario como inactivo o lo reactiva registrando fecha y usuario responsable en la bitácora de auditoría")
     @PatchMapping("/{idUsuario}/baja")
     public ResponseEntity<Void> darBajaLogica(
             @Parameter(description = "ID del usuario a dar de baja", required = true, example = "2")
             @PathVariable Integer idUsuario,
-            @Parameter(description = "ID del usuario administrador que ejecuta la baja", required = true, example = "1")
+            @Parameter(description = "ID del usuario administrador que ejecuta la acción", required = true, example = "1")
+            @RequestParam Integer usuarioModificacion,
+            @Parameter(description = "Estado lógico deseado (true: baja lógica, false: reactivar)", example = "true")
+            @RequestParam(required = false, defaultValue = "true") Boolean marcaBaja) {
+        log.info("REST: Petición PATCH /api/seguridad/usuarios/{}/baja con marcaBaja: {} por usuarioModificacion: {}", idUsuario, marcaBaja, usuarioModificacion);
+        if (Boolean.FALSE.equals(marcaBaja)) {
+            usuarioService.reactivarUsuario(idUsuario, usuarioModificacion);
+        } else {
+            usuarioService.darBajaLogica(idUsuario, usuarioModificacion);
+        }
+        return ResponseEntity.ok().build();
+    }
+
+    @Operation(summary = "Reactivar usuario", description = "Reactiva a un usuario previamente dado de baja lógica validando cupos por Unidad Educativa")
+    @PatchMapping("/{idUsuario}/reactivar")
+    public ResponseEntity<Void> reactivarUsuario(
+            @Parameter(description = "ID del usuario a reactivar", required = true, example = "2")
+            @PathVariable Integer idUsuario,
+            @Parameter(description = "ID del usuario administrador que ejecuta la reactivación", required = true, example = "1")
             @RequestParam Integer usuarioModificacion) {
-        log.info("REST: Petición PATCH /api/seguridad/usuarios/{}/baja por usuarioModificacion: {}", idUsuario, usuarioModificacion);
-        usuarioService.darBajaLogica(idUsuario, usuarioModificacion);
+        log.info("REST: Petición PATCH /api/seguridad/usuarios/{}/reactivar por usuarioModificacion: {}", idUsuario, usuarioModificacion);
+        usuarioService.reactivarUsuario(idUsuario, usuarioModificacion);
         return ResponseEntity.ok().build();
     }
 

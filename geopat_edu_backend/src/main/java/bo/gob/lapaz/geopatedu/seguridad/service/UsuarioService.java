@@ -24,6 +24,8 @@ public interface UsuarioService {
 
     void darBajaLogica(Integer idUsuario, Integer usuarioModificacion);
 
+    void reactivarUsuario(Integer idUsuario, Integer usuarioModificacion);
+
     TokenValidacionDTO validarToken(String token);
 
     String generarHashPassword(String password);

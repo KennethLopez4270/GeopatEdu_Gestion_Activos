@@ -24,14 +24,36 @@ export const seguridadService = {
   },
 
   /**
-   * Ejecuta la baja lógica o cambio de estado de un usuario
+   * Ejecuta la baja lógica o reactivación de un usuario
    * @param {number} idUsuario ID del usuario
-   * @param {boolean} marcaBaja Indicador de estado
+   * @param {boolean} marcaBaja Indicador de estado (true: dar de baja, false: reactivar)
    * @param {number} usuarioModificacion ID del administrador que ejecuta la acción
    */
   async cambiarEstadoUsuario(idUsuario, marcaBaja = true, usuarioModificacion = 1) {
+    if (marcaBaja === false) {
+      const response = await api.patch(
+        `/seguridad/usuarios/${idUsuario}/reactivar`,
+        null,
+        { params: { usuarioModificacion } }
+      )
+      return response.data
+    }
     const response = await api.patch(
       `/seguridad/usuarios/${idUsuario}/baja`,
+      null,
+      { params: { usuarioModificacion, marcaBaja: true } }
+    )
+    return response.data
+  },
+
+  /**
+   * Reactiva a un usuario previamente dado de baja lógica
+   * @param {number} idUsuario ID del usuario
+   * @param {number} usuarioModificacion ID del administrador que ejecuta la acción
+   */
+  async reactivarUsuario(idUsuario, usuarioModificacion = 1) {
+    const response = await api.patch(
+      `/seguridad/usuarios/${idUsuario}/reactivar`,
       null,
       { params: { usuarioModificacion } }
     )

@@ -31,7 +31,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -230,6 +232,64 @@ class UsuarioServiceTest {
         assertNotNull(usuario.getFechaModificacion());
         verify(usuarioRepository).save(usuario);
         verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
+    }
+
+    @Test
+    void testReactivarUsuario_Exito_VacanteLibre() {
+        usuario.setMarcaBaja(true);
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, 100)).thenReturn(false);
+
+        usuarioService.reactivarUsuario(1, 99);
+
+        assertFalse(usuario.getMarcaBaja());
+        assertEquals(99, usuario.getUsuarioModificacion());
+        assertNotNull(usuario.getFechaModificacion());
+        verify(usuarioRepository).save(usuario);
+        verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
+    }
+
+    @Test
+    void testReactivarUsuario_Rechazada_CupoOcupado() {
+        usuario.setMarcaBaja(true);
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, 100)).thenReturn(true);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> usuarioService.reactivarUsuario(1, 99));
+
+        assertTrue(ex.getMessage().contains("Ya existe un funcionario activo con el rol de Director en esta Unidad Educativa"));
+        verify(usuarioRepository, never()).save(usuario);
+    }
+
+    @Test
+    void testReactivarUsuario_Exito_Rol1Admin_SinRestriccionUe() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(2);
+        admin.setRol(1);
+        admin.setMarcaBaja(true);
+
+        when(usuarioRepository.findById(2)).thenReturn(Optional.of(admin));
+
+        usuarioService.reactivarUsuario(2, null);
+        assertFalse(admin.getMarcaBaja());
+        verify(usuarioRepository).save(admin);
+        verify(usuarioRepository, never()).existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(eq(1), any());
+    }
+
+    @Test
+    void testReactivarUsuario_Exito_Rol3Dme_SinRestriccionUe() {
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3);
+        dme.setMarcaBaja(true);
+
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+
+        usuarioService.reactivarUsuario(3, null);
+        assertFalse(dme.getMarcaBaja());
+        verify(usuarioRepository).save(dme);
+        verify(usuarioRepository, never()).existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(eq(3), any());
     }
 
     @Test

@@ -812,7 +812,8 @@ async function toggleEstadoUsuario(u) {
     u.marcaBaja = nuevoEstado
     await cargarDatos()
   } catch (err) {
-    await notifyError('Error al actualizar el estado del funcionario: ' + (err.response?.data?.mensaje || err.message))
+    const errorMsg = err.response?.data?.mensaje || err.message || 'Error al actualizar el estado del funcionario'
+    await notifyError(errorMsg)
   }
 }
 

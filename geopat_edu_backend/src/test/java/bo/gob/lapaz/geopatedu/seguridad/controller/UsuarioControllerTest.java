@@ -179,6 +179,25 @@ class UsuarioControllerTest {
     }
 
     @Test
+    void testDarBajaLogica_ConMarcaBajaFalse_InvocaReactivar() throws Exception {
+        mockMvc.perform(patch("/api/seguridad/usuarios/1/baja")
+                        .param("usuarioModificacion", "99")
+                        .param("marcaBaja", "false"))
+                .andExpect(status().isOk());
+
+        verify(usuarioService).reactivarUsuario(eq(1), eq(99));
+    }
+
+    @Test
+    void testReactivarUsuario() throws Exception {
+        mockMvc.perform(patch("/api/seguridad/usuarios/1/reactivar")
+                        .param("usuarioModificacion", "99"))
+                .andExpect(status().isOk());
+
+        verify(usuarioService).reactivarUsuario(eq(1), eq(99));
+    }
+
+    @Test
     void testValidarToken() throws Exception {
         TokenValidacionDTO resp = TokenValidacionDTO.builder()
                 .valido(true)

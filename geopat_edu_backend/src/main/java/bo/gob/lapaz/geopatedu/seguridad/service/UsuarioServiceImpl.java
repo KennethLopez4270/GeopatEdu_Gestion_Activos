@@ -298,6 +298,85 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     @Override
+    @Transactional
+    public void reactivarUsuario(Integer idUsuario, Integer usuarioModificacion) {
+        log.info("Ejecutando reactivación para usuario ID: {} por usuarioModificacion: {}", idUsuario, usuarioModificacion);
+        Usuario usuario = usuarioRepository.findById(idUsuario)
+                .orElseThrow(() -> {
+                    log.warn("Reactivación fallida: Usuario no encontrado con ID: {}", idUsuario);
+                    return new EntityNotFoundException("Usuario no encontrado con ID: " + idUsuario);
+                });
+
+        // Validación estricta de jurisdicción para reactivación
+        if (usuarioModificacion != null) {
+            Usuario modificador = usuarioRepository.findById(usuarioModificacion).orElse(null);
+            if (modificador != null && modificador.getRol() != null) {
+                Integer rolMod = modificador.getRol();
+                Integer rolTarget = usuario.getRol();
+                if (rolMod == 1) { // Admin UBM solo puede reactivar rol 1 y rol 4
+                    if (rolTarget != null && rolTarget != 1 && rolTarget != 4) {
+                        log.warn("Violación de jurisdicción: Admin UBM no puede reactivar a rol {}", rolTarget);
+                        throw new IllegalArgumentException("El Administrador UBM solo puede gestionar la reactivación de Administradores UBM (Rol 1) y Directores de Unidad Educativa (Rol 4).");
+                    }
+                } else if (rolMod == 3) { // DME solo puede reactivar rol 3
+                    if (rolTarget != null && rolTarget != 3) {
+                        log.warn("Violación de jurisdicción: DME no puede reactivar a rol {}", rolTarget);
+                        throw new IllegalArgumentException("La Dirección Municipal de Educación solo puede reactivar a personal de su propia área (Rol 3).");
+                    }
+                } else if (rolMod == 4) { // Director solo puede reactivar rol 5 y 6 de su UE
+                    if (rolTarget != null && rolTarget != 5 && rolTarget != 6) {
+                        log.warn("Violación de jurisdicción: Director no puede reactivar a rol {}", rolTarget);
+                        throw new IllegalArgumentException("El Director solo puede reactivar a la Secretaría (Rol 5) y al Conserje (Rol 6) de su establecimiento.");
+                    }
+                    Integer ueMod = modificador.getUnidadEducativa() != null ? modificador.getUnidadEducativa().getIdUe() : null;
+                    Integer ueTarget = usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getIdUe() : null;
+                    if (ueMod != null && ueTarget != null && !Objects.equals(ueMod, ueTarget)) {
+                        log.warn("Violación de jurisdicción: Director intentó reactivar a personal de otra UE");
+                        throw new IllegalArgumentException("El Director solo puede reactivar a funcionarios de su propia Unidad Educativa.");
+                    }
+                }
+            }
+        }
+
+        // Control de cupos por Unidad Educativa para roles 4, 5 y 6
+        Integer rol = usuario.getRol();
+        if (rol != null && (rol == 4 || rol == 5 || rol == 6)) {
+            Integer idUe = (usuario.getUnidadEducativa() != null) ? usuario.getUnidadEducativa().getIdUe() : null;
+            if (idUe != null && usuarioRepository.existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(rol, idUe)) {
+                String nombreRol = switch (rol) {
+                    case 4 -> "Director";
+                    case 5 -> "Secretaría";
+                    case 6 -> "Conserje";
+                    default -> "Rol " + rol;
+                };
+                log.warn("Reactivación rechazada: Ya existe un funcionario activo con el rol de {} en U.E. {}", nombreRol, idUe);
+                throw new IllegalArgumentException("Ya existe un funcionario activo con el rol de " + nombreRol + " en esta Unidad Educativa");
+            }
+        }
+
+        usuario.setMarcaBaja(false);
+        usuario.setFechaModificacion(LocalDateTime.now());
+        usuario.setUsuarioModificacion(usuarioModificacion);
+        usuarioRepository.save(usuario);
+
+        if (usuario.getRol() != null && usuario.getRol() == 4 && usuario.getUnidadEducativa() != null) {
+            UnidadEducativa ue = usuario.getUnidadEducativa();
+            if (ue.getUsuarioDirectorTitularActual() == null) {
+                ue.setUsuarioDirectorTitularActual(idUsuario);
+                unidadEducativaRepository.save(ue);
+            }
+        }
+
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(usuarioModificacion)
+                .accionRealizada("REACTIVACION_USUARIO_" + idUsuario)
+                .ipOrigen("INTERNAL")
+                .build());
+
+        log.info("Reactivación aplicada con éxito para el usuario ID: {}", idUsuario);
+    }
+
+    @Override
     public TokenValidacionDTO validarToken(String token) {
         log.info("Validando token JWT recibido");
         boolean valido = jwtService.validarToken(token);
