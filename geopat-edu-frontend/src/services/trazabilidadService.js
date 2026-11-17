@@ -138,6 +138,16 @@ export const trazabilidadService = {
     return response.data
   },
 
+  /**
+   * Obtiene el contexto de jurisdicción directiva (Unidad Educativa Titular vs. Saliente en Relevo)
+   * @param {number} [idUsuario] ID opcional del Director (se infiere del token JWT si se omite)
+   */
+  async obtenerMiContextoDirectivo(idUsuario) {
+    const params = idUsuario ? { idUsuario } : {}
+    const response = await api.get('/trazabilidad/relevos/mi-contexto-directivo', { params })
+    return response.data
+  },
+
   // ==========================================
   // 1.2 REPORTES DE DAÑOS Y BAJAS PATRIMONIALES (DIRECTO CON UBM)
   // ==========================================

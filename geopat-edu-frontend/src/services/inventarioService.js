@@ -51,6 +51,15 @@ export const inventarioService = {
   },
 
   /**
+   * Lista todos los activos fijos bajo la jurisdicción de un Director (incluye UE Titular y UE Saliente a su custodia)
+   * @param {number} idDirector ID del Director
+   */
+  async listarActivosParaDirector(idDirector) {
+    const response = await api.get(`/inventario/activos/director/${idDirector}`)
+    return response.data
+  },
+
+  /**
    * Lista los activos fijos de un ambiente específico
    * @param {number} idAmbiente ID del ambiente
    */

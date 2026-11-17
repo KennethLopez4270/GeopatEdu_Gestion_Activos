@@ -165,6 +165,75 @@
     <!-- ESPACIO 1: GENERAR TRANSFERENCIA DE CUSTODIA (DIRECTOR SALIENTE) -->
     <!-- ============================================================== -->
     <div v-if="seccionActiva === 'iniciar' && authStore.isDirector" class="space-y-6">
+      <!-- Banner de Advertencia si está en Régimen de Funciones Mínimas de Entrega -->
+      <div
+        v-if="relevoActivoComoSaliente"
+        class="bg-amber-50 border-2 border-amber-400 rounded-2xl p-5 shadow-sm space-y-3"
+      >
+        <div class="flex items-start gap-3">
+          <div class="p-2.5 bg-amber-100 rounded-xl text-amber-700 shrink-0 mt-0.5">
+            <AlertTriangle class="w-6 h-6" />
+          </div>
+          <div class="flex-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-200 text-amber-900 border border-amber-300">
+                Régimen de Funciones Mínimas de Entrega
+              </span>
+              <span
+                v-if="relevoActivoComoSaliente.estaVencido"
+                class="px-2.5 py-0.5 rounded-full text-xs font-black bg-rose-100 text-rose-800 border border-rose-300 flex items-center gap-1"
+              >
+                <Clock class="w-3.5 h-3.5" />
+                Trámite vencido (+{{ relevoActivoComoSaliente.diasRetraso }} días de retraso)
+              </span>
+              <span
+                v-else
+                class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1"
+              >
+                <Clock class="w-3.5 h-3.5" />
+                En plazo ({{ Math.max(0, 15 - (relevoActivoComoSaliente.diasTranscurridos || 0)) }} días restantes)
+              </span>
+            </div>
+            <h3 class="text-base font-black text-amber-950 mt-1">
+              Proceso de Relevo de Custodia en Curso (Director Saliente)
+            </h3>
+            <p class="text-xs text-amber-900 mt-1 leading-relaxed">
+              Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-amber-200 text-xs">
+          <div class="p-2.5 bg-white/80 rounded-xl border border-amber-200">
+            <span class="text-slate-500 block text-[11px]">Días transcurridos sin concluir:</span>
+            <strong class="text-slate-900 font-black text-sm">
+              {{ relevoActivoComoSaliente.diasTranscurridos || 0 }} días
+            </strong>
+          </div>
+          <div class="p-2.5 bg-white/80 rounded-xl border border-amber-200">
+            <span class="text-slate-500 block text-[11px]">Fecha Límite Estimada:</span>
+            <strong class="text-slate-900 font-bold text-sm">
+              {{ formatFecha(relevoActivoComoSaliente.fechaLimiteEstimada) }}
+            </strong>
+          </div>
+          <div class="p-2.5 bg-white/80 rounded-xl border border-amber-200 flex items-center justify-between">
+            <div>
+              <span class="text-slate-500 block text-[11px]">Director Entrante:</span>
+              <strong class="text-slate-900 font-bold truncate block max-w-[150px]">
+                {{ relevoActivoComoSaliente.nombreDirectorEntrante }}
+              </strong>
+            </div>
+            <button
+              type="button"
+              @click="seccionActiva = 'firmar'"
+              class="gp-btn gp-btn-secondary text-[11px] py-1 px-2.5 font-bold"
+            >
+              Ir a Firmas
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Resumen del Padrón a Transferir -->
         <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm lg:col-span-1 space-y-4">
@@ -194,15 +263,15 @@
                 Composición por Estado Físico:
               </span>
               <div class="grid grid-cols-3 gap-2 text-center text-xs">
-                <div class="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">
+                <div class="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">
                   <span class="text-[10px] text-emerald-600 block font-bold">Bueno</span>
                   <strong class="text-emerald-700">{{ totalBuenos }}</strong>
                 </div>
-                <div class="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800">
+                <div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800">
                   <span class="text-[10px] text-amber-600 block font-bold">Regular</span>
                   <strong class="text-amber-700">{{ totalRegulares }}</strong>
                 </div>
-                <div class="p-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-800">
+                <div class="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800">
                   <span class="text-[10px] text-rose-600 block font-bold">Malo</span>
                   <strong class="text-rose-700">{{ totalMalos }}</strong>
                 </div>
@@ -237,6 +306,7 @@
                 <input
                   type="checkbox"
                   v-model="incluirTodoElPadron"
+                  :disabled="!!relevoActivoComoSaliente"
                   class="rounded border-slate-300 text-sky-600 focus:ring-sky-500/20 w-4 h-4 cursor-pointer"
                 />
                 <span class="text-xs font-bold" :class="incluirTodoElPadron ? 'text-sky-700' : 'text-slate-400'">
@@ -253,6 +323,7 @@
               <SearchableSelect
                 v-model="idUsuarioEntrante"
                 :options="opcionesDirectoresEntrantes"
+                :disabled="!!relevoActivoComoSaliente"
                 placeholder="Seleccione al Director Entrante..."
                 search-placeholder="Buscar por nombre o carnet de identidad..."
               />
@@ -265,9 +336,10 @@
               </label>
               <textarea
                 v-model="observacionesInicio"
+                :disabled="!!relevoActivoComoSaliente"
                 rows="3"
                 placeholder="Ej. Conclusión de mandato directivo de gestión escolar e inicio de transferencia formal de custodia conforme a normativa municipal GAMLP y D.S. 0181..."
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 resize-none"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 resize-none disabled:bg-slate-100 disabled:cursor-not-allowed"
               ></textarea>
             </div>
           </div>
@@ -277,13 +349,15 @@
             <button
               type="button"
               @click="iniciarTramiteRelevo"
-              :disabled="iniciandoRelevo || !idUsuarioEntrante"
+              :disabled="iniciandoRelevo || !idUsuarioEntrante || !!relevoActivoComoSaliente"
               class="w-full gp-btn gp-btn-primary py-3 text-xs sm:text-sm justify-center font-bold shadow-sm flex items-center gap-2"
             >
               <RefreshCw v-if="iniciandoRelevo" class="w-4 h-4 animate-spin" />
               <Send v-else class="w-4 h-4" />
               <span>
-                {{ iniciandoRelevo ? 'Generando expediente de transferencia...' : 'Generar Transferencia de Custodia y Notificar' }}
+                {{ relevoActivoComoSaliente
+                  ? 'Trámite de Relevo Activo en Curso para su Unidad Educativa'
+                  : (iniciandoRelevo ? 'Generando expediente de transferencia...' : 'Generar Transferencia de Custodia y Notificar') }}
               </span>
             </button>
           </div>
@@ -310,12 +384,34 @@
       >
         <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 gap-2">
           <div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               <span class="gp-badge gp-badge-warning text-[10px] font-bold">
                 ESPACIO 2 &bull; RECEPCIÓN PENDIENTE DE FIRMAS
               </span>
               <span class="font-mono text-xs font-bold text-slate-900">
                 Trámite #{{ relevo.idMovimiento }}
+              </span>
+              <!-- Indicador de Vencimiento / Plazo -->
+              <span
+                v-if="relevo.estaVencido"
+                class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-300 flex items-center gap-1"
+              >
+                <Clock class="w-3 h-3" />
+                Vencido (+{{ relevo.diasRetraso }} días de retraso)
+              </span>
+              <span
+                v-else-if="15 - (relevo.diasTranscurridos || 0) <= 3"
+                class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1"
+              >
+                <Clock class="w-3 h-3" />
+                Próximo a vencer ({{ Math.max(0, 15 - (relevo.diasTranscurridos || 0)) }} días restantes)
+              </span>
+              <span
+                v-else
+                class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1"
+              >
+                <Clock class="w-3 h-3" />
+                En plazo ({{ Math.max(0, 15 - (relevo.diasTranscurridos || 0)) }} días restantes)
               </span>
             </div>
             <h3 class="text-base font-bold text-slate-900 mt-1">{{ relevo.nombreColegio }}</h3>
@@ -328,6 +424,9 @@
           <div class="text-right">
             <span class="text-xs text-slate-500 block">Total Bienes en Padrón:</span>
             <strong class="text-lg text-slate-900 font-black">{{ relevo.totalActivos }} activos</strong>
+            <div class="text-[11px] text-slate-500 mt-0.5">
+              Días transcurridos: <strong class="text-slate-800">{{ relevo.diasTranscurridos || 0 }}</strong> &bull; Límite: <strong class="text-slate-800">{{ formatFecha(relevo.fechaLimiteEstimada) }}</strong>
+            </div>
           </div>
         </div>
 
@@ -439,13 +538,15 @@
                 <th class="p-3.5">Director Saliente</th>
                 <th class="p-3.5">Director Entrante</th>
                 <th class="p-3.5 text-center">Total Activos</th>
+                <th class="p-3.5 text-center">Fechas (Inicio / Límite)</th>
+                <th class="p-3.5 text-center">Plazo / Días Retraso</th>
                 <th class="p-3.5 text-center">Estado Trámite</th>
                 <th class="p-3.5 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200 text-slate-800">
               <tr v-if="relevos.length === 0">
-                <td colspan="7" class="text-center py-8 text-xs text-slate-500">
+                <td colspan="9" class="text-center py-8 text-xs text-slate-500">
                   No se registran trámites de transferencia de custodia en la base de datos.
                 </td>
               </tr>
@@ -486,6 +587,49 @@
                   <span class="gp-badge gp-badge-info text-xs font-black">
                     {{ r.totalActivos }} bienes
                   </span>
+                </td>
+
+                <!-- Fechas (Inicio / Límite) -->
+                <td class="p-3.5 text-center">
+                  <div class="text-xs font-semibold text-slate-900 flex items-center justify-center gap-1">
+                    <Calendar class="w-3.5 h-3.5 text-slate-400" />
+                    <span>{{ formatFecha(r.fechaInicioProceso || r.fechaRegistro) }}</span>
+                  </div>
+                  <div class="text-[10px] text-slate-500 mt-0.5">
+                    Límite: {{ formatFecha(r.fechaLimiteEstimada) }}
+                  </div>
+                </td>
+
+                <!-- Plazo / Días Retraso con Semáforo -->
+                <td class="p-3.5 text-center">
+                  <template v-if="r.estadoTramite === 4">
+                    <span class="gp-badge gp-badge-success text-[10px] font-bold">
+                      Concluido ({{ r.diasTranscurridos || 0 }}d)
+                    </span>
+                  </template>
+                  <template v-else-if="r.estadoTramite === 5">
+                    <span class="gp-badge gp-badge-neutral text-[10px] font-bold">
+                      Observado
+                    </span>
+                  </template>
+                  <template v-else-if="r.estaVencido">
+                    <span class="gp-badge gp-badge-danger text-[10px] font-black flex items-center gap-1 justify-center">
+                      <AlertTriangle class="w-3 h-3" />
+                      Vencido (+{{ r.diasRetraso }}d)
+                    </span>
+                  </template>
+                  <template v-else-if="15 - (r.diasTranscurridos || 0) <= 3">
+                    <span class="gp-badge gp-badge-warning text-[10px] font-bold flex items-center gap-1 justify-center">
+                      <Clock class="w-3 h-3" />
+                      {{ Math.max(0, 15 - (r.diasTranscurridos || 0)) }}d restantes
+                    </span>
+                  </template>
+                  <template v-else>
+                    <span class="gp-badge gp-badge-success text-[10px] font-bold flex items-center gap-1 justify-center">
+                      <CheckCircle2 class="w-3 h-3" />
+                      En plazo ({{ Math.max(0, 15 - (r.diasTranscurridos || 0)) }}d)
+                    </span>
+                  </template>
                 </td>
 
                 <!-- Estado Trámite -->
@@ -658,7 +802,10 @@ import {
   Check,
   CheckSquare,
   Plus,
-  X
+  X,
+  Clock,
+  AlertTriangle,
+  Calendar
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
@@ -699,12 +846,38 @@ const observacionesDictamen = ref('')
 
 // Cálculos
 const relevosPendientesFirma = computed(() => {
-  return relevos.value.filter(r => r.estadoTramite === 2)
+  return relevos.value.filter(r => r.estadoTramite === 2 || r.estadoRelevo === 'PENDIENTE_FIRMA')
 })
 
 const relevosPendientesUbm = computed(() => {
-  return relevos.value.filter(r => r.estadoTramite === 3)
+  return relevos.value.filter(r => r.estadoTramite === 3 || r.estadoRelevo === 'EN_VALIDACION_UBM')
 })
+
+const relevoActivoComoSaliente = computed(() => {
+  const miId = authStore.usuario?.idUsuario
+  return relevos.value.find(r =>
+    r.idUsuarioSaliente === miId &&
+    (r.estadoTramite === 2 || r.estadoTramite === 3 || r.estadoRelevo === 'PENDIENTE_FIRMA' || r.estadoRelevo === 'EN_VALIDACION_UBM')
+  )
+})
+
+const relevoActivoComoEntrante = computed(() => {
+  const miId = authStore.usuario?.idUsuario
+  return relevos.value.find(r =>
+    r.idUsuarioEntrante === miId &&
+    (r.estadoTramite === 2 || r.estadoTramite === 3 || r.estadoRelevo === 'PENDIENTE_FIRMA' || r.estadoRelevo === 'EN_VALIDACION_UBM')
+  )
+})
+
+function formatFecha(fechaStr) {
+  if (!fechaStr) return 'N/A'
+  try {
+    const d = new Date(fechaStr)
+    return d.toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  } catch {
+    return fechaStr
+  }
+}
 
 const totalBuenos = computed(() => {
   return activosUe.value.filter(a => a.estadoFisico === 1 || a.estadoFisico === 701).length

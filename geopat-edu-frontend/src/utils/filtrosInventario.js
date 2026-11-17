@@ -100,7 +100,7 @@ export function filtrarActivos(activos = [], filtros = {}, todasUnidades = []) {
       if (aIdSie !== Number(filtroEdificio)) return false
     }
 
-    // 3. Filtro por unidad educativa (Regla de uso exclusivo y uso compartido en edificio)
+    // 3. Filtro por unidad educativa (Regla de uso exclusivo y uso compartido en edificio, o custodia saliente)
     if (filtroUe !== null && filtroUe !== '' && filtroUe !== undefined) {
       const idUeSel = Number(filtroUe)
       const ueObj = Array.isArray(todasUnidades)
@@ -110,18 +110,27 @@ export function filtrarActivos(activos = [], filtros = {}, todasUnidades = []) {
         ? (Number(ueObj.idSieInfraestructura ?? ueObj.id_sie_infraestructura) || Number(ueObj.sieInfraestructura?.idSieInfraestructura))
         : null
 
-      // Activos en aulas exclusivas asignadas a esta UE
-      const esExclusivoDeEstaUe = !esCompartido && aIdUe === idUeSel
+      if (filtros.esModoSaliente) {
+        // En modo saliente, muestra activos de esa UE que correspondan a la custodia del director saliente
+        const coincideUe = aIdUe === idUeSel || (idSieDeLaUe && aIdSie === idSieDeLaUe)
+        const coincideCustodio = !filtros.idUsuarioCustodio || Number(item.usuarioCustodio) === Number(filtros.idUsuarioCustodio)
+        if (!coincideUe || !coincideCustodio) {
+          return false
+        }
+      } else {
+        // Activos en aulas exclusivas asignadas a esta UE
+        const esExclusivoDeEstaUe = !esCompartido && aIdUe === idUeSel
 
-      // Activos en aulas compartidas del mismo edificio escolar
-      const esCompartidoDelMismoEdificio = esCompartido && (
-        (idSieDeLaUe && aIdSie && aIdSie === idSieDeLaUe) ||
-        (aIdSie && filtroEdificio && aIdSie === Number(filtroEdificio)) ||
-        (aIdUe === idUeSel)
-      )
+        // Activos en aulas compartidas del mismo edificio escolar
+        const esCompartidoDelMismoEdificio = esCompartido && (
+          (idSieDeLaUe && aIdSie && aIdSie === idSieDeLaUe) ||
+          (aIdSie && filtroEdificio && aIdSie === Number(filtroEdificio)) ||
+          (aIdUe === idUeSel)
+        )
 
-      if (!esExclusivoDeEstaUe && !esCompartidoDelMismoEdificio) {
-        return false
+        if (!esExclusivoDeEstaUe && !esCompartidoDelMismoEdificio) {
+          return false
+        }
       }
     }
 

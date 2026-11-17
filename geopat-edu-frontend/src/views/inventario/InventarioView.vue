@@ -149,6 +149,93 @@
 
     <!-- SECCIÓN 1: PADRÓN OFICIAL DE ACTIVOS -->
     <div v-if="pestanaActiva === 'padron'" class="space-y-4">
+      <!-- Conmutador de Jurisdicción Directiva Escolar (Director con Doble U.E.) -->
+      <div v-if="isDirector && contextoDirectivo?.tieneDobleJurisdiccion" class="bg-gradient-to-r from-sky-50 via-white to-amber-50 border border-sky-200/90 rounded-2xl p-4 shadow-sm space-y-3">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-xl bg-sky-600 text-white flex items-center justify-center font-bold text-xs shadow-sm">
+              <School class="w-4 h-4 text-white" />
+            </div>
+            <div>
+              <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Conmutador de Jurisdicción Directiva Escolar</h4>
+              <p class="text-[11px] text-slate-500">Usted cuenta con vinculación simultánea activa como Director en dos Unidades Educativas</p>
+            </div>
+          </div>
+          <span class="text-xs font-medium text-slate-600">Director: <strong class="text-slate-800">{{ contextoDirectivo.nombreDirector }}</strong></span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <!-- Opción 1: U.E. Entrante / Titular -->
+          <button
+            type="button"
+            @click="seleccionarJurisdiccion('entrante')"
+            :class="[
+              'p-3 rounded-xl border text-left transition-all flex items-center justify-between gap-3',
+              modoDirectorio === 'entrante'
+                ? 'bg-sky-50 border-sky-500 text-sky-950 ring-2 ring-sky-500/20 shadow-sm'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+            ]"
+          >
+            <div class="truncate">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-xs text-slate-900 truncate">{{ contextoDirectivo.ueEntranteTitular?.nombreColegio || 'U.E. Entrante' }}</span>
+                <span class="gp-badge gp-badge-success text-[10px] py-0 px-1.5 shrink-0">Gestión Total</span>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-0.5 truncate">
+                Cargo Actual / Entrante &bull; Turno {{ contextoDirectivo.ueEntranteTitular?.turno === 1 ? 'Mañana' : (contextoDirectivo.ueEntranteTitular?.turno === 2 ? 'Tarde' : 'Regular') }}
+              </p>
+            </div>
+            <CheckCircle2 v-if="modoDirectorio === 'entrante'" class="w-5 h-5 text-sky-600 shrink-0" />
+          </button>
+
+          <!-- Opción 2: U.E. Saliente en Relevo -->
+          <button
+            type="button"
+            @click="seleccionarJurisdiccion('saliente')"
+            :class="[
+              'p-3 rounded-xl border text-left transition-all flex items-center justify-between gap-3',
+              modoDirectorio === 'saliente'
+                ? 'bg-amber-50 border-amber-500 text-amber-950 ring-2 ring-amber-500/20 shadow-sm'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+            ]"
+          >
+            <div class="truncate">
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-xs text-slate-900 truncate">{{ contextoDirectivo.ueSalienteEnRelevo?.nombreColegio || 'U.E. Previa' }}</span>
+                <span class="gp-badge gp-badge-warning text-[10px] py-0 px-1.5 shrink-0">Solo Revisión</span>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-0.5 truncate">
+                Cargo Saliente &bull; {{ contextoDirectivo.ueSalienteEnRelevo?.totalActivosACustodia || 0 }} activos a mi custodia para entrega
+              </p>
+            </div>
+            <CheckCircle2 v-if="modoDirectorio === 'saliente'" class="w-5 h-5 text-amber-600 shrink-0" />
+          </button>
+        </div>
+      </div>
+
+      <!-- Banner Informativo: Modo Revisión de Salida -->
+      <div v-if="modoDirectorio === 'saliente'" class="p-4 rounded-2xl bg-amber-50/90 border border-amber-300/80 flex items-center justify-between flex-wrap gap-3 shadow-sm">
+        <div class="flex items-center gap-3">
+          <div class="p-2 rounded-xl bg-amber-100 text-amber-800 shrink-0 shadow-sm">
+            <AlertTriangle class="w-5 h-5" />
+          </div>
+          <div>
+            <h4 class="text-xs font-bold text-amber-950">Modo Revisión de Salida: Usted visualiza el inventario aún registrado a su nombre para fines de traspaso</h4>
+            <p class="text-[11px] text-amber-800 mt-0.5">
+              En este modo solo lectura las acciones de modificación, traslado y baja están deshabilitadas hasta homologar el Relevo de Custodia con la UBM.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          @click="irARelevoCustodia"
+          class="gp-btn gp-btn-warning text-xs py-1.5 px-3 flex items-center gap-1.5 shrink-0 shadow-sm"
+          title="Ir a Relevo de Custodia para traspaso de inventario"
+        >
+          <span>Ir a Relevo de Custodia (/relevo-custodia)</span>
+          <ArrowRight class="w-3.5 h-3.5" />
+        </button>
+      </div>
       <!-- Filtros Dinámicos con SearchableSelect -->
       <div class="gp-card bg-slate-50/60 border border-slate-200">
         <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-200/70">
@@ -469,8 +556,16 @@
                       v-if="puedeGestionarEnAula"
                       type="button"
                       @click="abrirModalGestionAula(item)"
-                      class="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-slate-100 transition-colors"
-                      title="Gestionar Activo en Aula (Estado, Operatividad, Ambiente y Auditoría)"
+                      :disabled="esModoSalienteFila(item)"
+                      :class="[
+                        'p-1.5 rounded-lg transition-colors',
+                        esModoSalienteFila(item)
+                          ? 'text-slate-300 cursor-not-allowed opacity-40'
+                          : 'text-slate-500 hover:text-amber-600 hover:bg-slate-100'
+                      ]"
+                      :title="esModoSalienteFila(item)
+                        ? 'Modo solo lectura: Activo en custodia de U.E. Saliente para traspaso'
+                        : 'Gestionar Activo en Aula (Estado, Operatividad, Ambiente y Auditoría)'"
                     >
                       <Edit3 class="w-4 h-4" />
                     </button>
@@ -1528,6 +1623,7 @@
 
 <script setup>
 import { ref, computed, onMounted, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
 import inventarioService from '@/services/inventarioService'
 import infraestructuraService from '@/services/infraestructuraService'
@@ -1558,6 +1654,7 @@ import {
   ShieldCheck,
   RotateCcw,
   Clock,
+  ArrowRight,
   ArrowRightLeft,
   Camera,
   Maximize2,
@@ -1574,6 +1671,7 @@ import {
   Users
 } from 'lucide-vue-next'
 
+const router = useRouter()
 const authStore = useAuthStore()
 
 // Roles y contexto
@@ -1632,17 +1730,43 @@ const guardandoCatalogo = ref(false)
 const inputBusquedaRef = ref(null)
 const botonBuscarRef = ref(null)
 
-function limpiarFiltrosExcluyentes() {
-  if (isNivelCentral.value) {
-    if (filtroEdificio.value !== null) filtroEdificio.value = null
-    if (filtroUe.value !== null) filtroUe.value = null
+// Contexto de Jurisdicción de Director (Doble Jurisdicción: Entrante vs. Saliente en Relevo)
+const contextoDirectivo = ref(null)
+const modoDirectorio = ref('entrante') // 'entrante' | 'saliente'
+
+function seleccionarJurisdiccion(modo) {
+  modoDirectorio.value = modo
+  if (!contextoDirectivo.value) return
+  if (modo === 'saliente' && contextoDirectivo.value.ueSalienteEnRelevo) {
+    filtroUe.value = Number(contextoDirectivo.value.ueSalienteEnRelevo.idUe)
+    if (contextoDirectivo.value.ueSalienteEnRelevo.idSieInfraestructura) {
+      filtroEdificio.value = Number(contextoDirectivo.value.ueSalienteEnRelevo.idSieInfraestructura)
+    }
+    filtroAmbiente.value = null
+  } else if (modo === 'entrante' && contextoDirectivo.value.ueEntranteTitular) {
+    filtroUe.value = Number(contextoDirectivo.value.ueEntranteTitular.idUe)
+    if (contextoDirectivo.value.ueEntranteTitular.idSieInfraestructura) {
+      filtroEdificio.value = Number(contextoDirectivo.value.ueEntranteTitular.idSieInfraestructura)
+    }
+    filtroAmbiente.value = null
   }
-  if (filtroAmbiente.value !== null) filtroAmbiente.value = null
-  if (filtroCategoria.value !== null) filtroCategoria.value = null
-  if (filtroRegimen.value !== null) filtroRegimen.value = null
-  if (filtroEstadoFisico.value !== null) filtroEstadoFisico.value = null
-  if (filtroOperatividad.value !== null) filtroOperatividad.value = null
-  if (filtroEstadoPatrimonial.value !== null) filtroEstadoPatrimonial.value = null
+}
+
+function irARelevoCustodia() {
+  router.push('/relevo-custodia')
+}
+
+function esModoSalienteFila(item) {
+  if (modoDirectorio.value === 'saliente') return true
+  if (contextoDirectivo.value?.ueSalienteEnRelevo && item) {
+    const aIdUe = Number(item.idUe ?? item.ambiente?.idUe ?? item.ambiente?.unidadEducativa?.idUe)
+    if (aIdUe === Number(contextoDirectivo.value.ueSalienteEnRelevo.idUe)) return true
+  }
+  return false
+}
+
+function limpiarFiltrosExcluyentes() {
+  // Función de preservación de filtros en tiempo real
 }
 
 async function ejecutarBusquedaInventario() {
@@ -1657,7 +1781,6 @@ async function ejecutarBusquedaInventario() {
     pestanaActiva.value = 'padron'
   }
 
-  limpiarFiltrosExcluyentes()
   filtroBusqueda.value = limpio
 
   // 1. Buscar coincidencia en la lista de activos en memoria (síncrono inmediato)
@@ -1688,7 +1811,7 @@ async function ejecutarBusquedaInventario() {
     }
   }
 
-  // 3. Resultado de la búsqueda (sin mutar activoSeleccionado para no activar modales)
+  // 3. Resultado de la búsqueda
   if (encontrado) {
     filtroBusqueda.value = encontrado.codigoPatrimonial || limpio
     toast(`Activo ${encontrado.codigoPatrimonial} localizado: ${encontrado.nombreBien || 'Bien Mueble'}.`, 'success')
@@ -1715,17 +1838,14 @@ function manejarCodigoEscaneado(codigo) {
     pestanaActiva.value = 'padron'
   }
 
-  // 3. Limpiar filtros solo si tienen valor distinto a null
-  limpiarFiltrosExcluyentes()
-
-  // 4. Asignar inmediatamente de forma síncrona el valor de búsqueda
+  // 3. Asignar inmediatamente de forma síncrona el valor de búsqueda
   filtroBusqueda.value = limpio
 
   if (inputBusquedaRef.value) {
     inputBusquedaRef.value.value = limpio
   }
 
-  // 5. Ejecutar la búsqueda de inmediato
+  // 4. Ejecutar la búsqueda de inmediato
   ejecutarBusquedaInventario()
 }
 
@@ -1981,15 +2101,23 @@ const tieneFiltrosActivos = computed(() => {
 })
 
 const colegioTitulo = computed(() => {
+  if (isDirector.value && contextoDirectivo.value) {
+    if (modoDirectorio.value === 'saliente' && contextoDirectivo.value.ueSalienteEnRelevo) {
+      return `${contextoDirectivo.value.ueSalienteEnRelevo.nombreColegio} (Saliente — Solo Revisión)`
+    }
+    if (contextoDirectivo.value.ueEntranteTitular) {
+      return `${contextoDirectivo.value.ueEntranteTitular.nombreColegio} (Gestión Total)`
+    }
+  }
   if (!isNivelCentral.value) {
     return authStore.usuario?.nombreColegio || 'Unidad Educativa Asignada'
   }
   if (filtroUe.value) {
-    const u = todasUnidades.value.find(item => item.idUe === filtroUe.value)
+    const u = todasUnidades.value.find(item => Number(item.idUe ?? item.id_ue) === Number(filtroUe.value))
     return u?.nombreColegio || 'Unidad Educativa Seleccionada'
   }
   if (filtroEdificio.value) {
-    const e = edificios.value.find(item => item.idSieInfraestructura === filtroEdificio.value)
+    const e = edificios.value.find(item => Number(item.idSieInfraestructura ?? item.id_sie_infraestructura) === Number(filtroEdificio.value))
     return e?.nombreEdificio || 'Edificio Escolar Seleccionado'
   }
   return 'Todas las Unidades Educativas (Nivel Central)'
@@ -2008,7 +2136,9 @@ const activosFiltrados = computed(() => {
       filtroRegimen: filtroRegimen.value,
       filtroEstadoFisico: filtroEstadoFisico.value,
       filtroOperatividad: filtroOperatividad.value,
-      filtroEstadoPatrimonial: filtroEstadoPatrimonial.value
+      filtroEstadoPatrimonial: filtroEstadoPatrimonial.value,
+      esModoSaliente: modoDirectorio.value === 'saliente',
+      idUsuarioCustodio: authStore.usuario?.idUsuario
     },
     todasUnidades.value
   )
@@ -2418,6 +2548,88 @@ async function cargarDatos() {
       edificios.value = extractArray(eds)
       todasUnidades.value = extractArray(ues)
       ambientes.value = extractArray(ambs)
+    } else if (isDirector.value) {
+      try {
+        const ctx = await trazabilidadService.obtenerMiContextoDirectivo(authStore.usuario?.idUsuario)
+        contextoDirectivo.value = ctx
+        if (ctx?.tieneDobleJurisdiccion) {
+          const [acts, eds, ues, ambs] = await Promise.all([
+            inventarioService.listarActivosParaDirector(authStore.usuario?.idUsuario).catch(() => []),
+            infraestructuraService.listarEdificios().catch(() => []),
+            infraestructuraService.listarTodasUnidades().catch(() => []),
+            infraestructuraService.listarAmbientes().catch(() => [])
+          ])
+          activos.value = extractArray(acts)
+          edificios.value = extractArray(eds)
+          todasUnidades.value = extractArray(ues)
+          ambientes.value = extractArray(ambs)
+
+          if (modoDirectorio.value === 'saliente' && ctx.ueSalienteEnRelevo) {
+            filtroUe.value = Number(ctx.ueSalienteEnRelevo.idUe)
+            if (ctx.ueSalienteEnRelevo.idSieInfraestructura) {
+              filtroEdificio.value = Number(ctx.ueSalienteEnRelevo.idSieInfraestructura)
+            }
+          } else if (ctx.ueEntranteTitular) {
+            modoDirectorio.value = 'entrante'
+            filtroUe.value = Number(ctx.ueEntranteTitular.idUe)
+            if (ctx.ueEntranteTitular.idSieInfraestructura) {
+              filtroEdificio.value = Number(ctx.ueEntranteTitular.idSieInfraestructura)
+            }
+          }
+        } else if (ctx?.ueSalienteEnRelevo && !ctx?.ueEntranteTitular) {
+          modoDirectorio.value = 'saliente'
+          const salUe = ctx.ueSalienteEnRelevo.idUe
+          const [acts, eds, ues, ambs] = await Promise.all([
+            inventarioService.listarActivosPorUnidadEducativa(salUe).catch(() => []),
+            infraestructuraService.listarEdificios().catch(() => []),
+            infraestructuraService.listarTodasUnidades().catch(() => []),
+            infraestructuraService.listarAmbientesPorUnidad(salUe).catch(() => [])
+          ])
+          activos.value = extractArray(acts)
+          edificios.value = extractArray(eds)
+          todasUnidades.value = extractArray(ues)
+          ambientes.value = extractArray(ambs)
+          filtroUe.value = Number(salUe)
+          if (ctx.ueSalienteEnRelevo.idSieInfraestructura) {
+            filtroEdificio.value = Number(ctx.ueSalienteEnRelevo.idSieInfraestructura)
+          }
+        } else {
+          modoDirectorio.value = 'entrante'
+          const idUe = (ctx?.ueEntranteTitular?.idUe) || authStore.usuario?.idUe || 1
+          const [acts, eds, ues, ambs] = await Promise.all([
+            inventarioService.listarActivosPorUnidadEducativa(idUe).catch(() => []),
+            infraestructuraService.listarEdificios().catch(() => []),
+            infraestructuraService.listarTodasUnidades().catch(() => []),
+            infraestructuraService.listarAmbientesPorUnidad(idUe).catch(() => [])
+          ])
+          activos.value = extractArray(acts)
+          edificios.value = extractArray(eds)
+          todasUnidades.value = extractArray(ues)
+          ambientes.value = extractArray(ambs)
+          filtroUe.value = Number(idUe)
+          if (ctx?.ueEntranteTitular?.idSieInfraestructura) {
+            filtroEdificio.value = Number(ctx.ueEntranteTitular.idSieInfraestructura)
+          } else {
+            const miUe = todasUnidades.value.find(u => Number(u.idUe ?? u.id_ue) === Number(idUe))
+            const idSieMiUe = miUe ? (Number(miUe.idSieInfraestructura ?? miUe.id_sie_infraestructura) || Number(miUe.sieInfraestructura?.idSieInfraestructura)) : null
+            if (idSieMiUe) filtroEdificio.value = idSieMiUe
+          }
+        }
+      } catch (e) {
+        console.warn('Error al cargar contexto directivo:', e)
+        const idUe = authStore.usuario?.idUe || 1
+        const [acts, eds, ues, ambs] = await Promise.all([
+          inventarioService.listarActivosPorUnidadEducativa(idUe).catch(() => []),
+          infraestructuraService.listarEdificios().catch(() => []),
+          infraestructuraService.listarTodasUnidades().catch(() => []),
+          infraestructuraService.listarAmbientesPorUnidad(idUe).catch(() => [])
+        ])
+        activos.value = extractArray(acts)
+        edificios.value = extractArray(eds)
+        todasUnidades.value = extractArray(ues)
+        ambientes.value = extractArray(ambs)
+        filtroUe.value = Number(idUe)
+      }
     } else {
       const idUe = authStore.usuario?.idUe || 1
       const [acts, eds, ues, ambs] = await Promise.all([
@@ -2431,7 +2643,7 @@ async function cargarDatos() {
       todasUnidades.value = extractArray(ues)
       ambientes.value = extractArray(ambs)
 
-      // Fijar automáticamente Edificio y Unidad Educativa para Roles 4, 5 y 6 (colegio asignado)
+      // Fijar automáticamente Edificio y Unidad Educativa para Roles 5 y 6 (colegio asignado)
       filtroUe.value = Number(idUe)
       const miUe = todasUnidades.value.find(u => Number(u.idUe ?? u.id_ue) === Number(idUe))
       const idSieMiUe = miUe ? (Number(miUe.idSieInfraestructura ?? miUe.id_sie_infraestructura) || Number(miUe.sieInfraestructura?.idSieInfraestructura)) : null
@@ -2536,6 +2748,10 @@ function onFotoGestionSeleccionada(event) {
 
 // Modal Actualizar Estado Físico y Condición (Pencil - Director y Secretaría)
 function abrirModalGestionAula(item) {
+  if (esModoSalienteFila(item)) {
+    notifyAdvertencia('Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.', 'Modo Solo Lectura')
+    return
+  }
   activoSeleccionado.value = item
   let ef = item.estadoFisico || 1
   if (ef === 701) ef = 1
