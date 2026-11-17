@@ -632,16 +632,24 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                 }
             }
 
+            String textoAlcance = switch (declaracion != null && declaracion.getTipoAlcance() != null ? declaracion.getTipoAlcance() : 1) {
+                case 2 -> "Solo Bienes Compartidos (Alcance 2)";
+                case 3 -> "Completa: Exclusivos y Compartidos (Alcance 3)";
+                default -> "Solo Bienes Exclusivos (Alcance 1)";
+            };
+
             agregarCeldaMeta(metaTable, "Unidad Educativa:", nombreColegio, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Código SIE U.E.:", codigoSie, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Edificio Escolar (Predio):", predioTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Turno Escolar:", turno, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Director Custodio:", nombreDir, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Gestión Fiscal:", gestion, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Alcance del Acta:", textoAlcance, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Código Verificación UUID:", uuid, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Fecha de Emisión:", fechaEmision, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Activos de Uso Exclusivo:", String.valueOf(totalExclusivos), fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Activos de Uso Compartido:", String.valueOf(totalCompartidos), fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Total Inventario Declarado:", String.valueOf(totalExclusivos + totalCompartidos), fontBold, fontRegular);
 
             document.add(metaTable);
 

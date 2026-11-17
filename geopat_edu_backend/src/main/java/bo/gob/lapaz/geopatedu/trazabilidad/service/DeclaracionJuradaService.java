@@ -31,5 +31,7 @@ public interface DeclaracionJuradaService {
     DeclaracionJuradaDTO subirPdfSelladoCierre(Integer idDeclaracion, byte[] archivoPdf, Integer idUsuario);
 
     DeclaracionJuradaDTO validarCierreUbm(Integer idDeclaracion, bo.gob.lapaz.geopatedu.trazabilidad.dto.ValidacionUbmDeclaracionDTO dto);
+
+    bo.gob.lapaz.geopatedu.trazabilidad.dto.CuadreInventarioEdificioDTO obtenerCuadreInventarioEdificio(Integer idSieInfraestructura, Integer gestion);
 }
 

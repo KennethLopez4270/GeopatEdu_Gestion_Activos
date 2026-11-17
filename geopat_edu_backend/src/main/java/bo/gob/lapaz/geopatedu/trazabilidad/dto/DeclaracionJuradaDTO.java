@@ -25,6 +25,12 @@ public class DeclaracionJuradaDTO {
     @Schema(description = "Código del tipo de acta", example = "1001")
     private Integer tipoActa;
 
+    @Schema(description = "Tipo de alcance del acta (1 = solo exclusivos, 2 = solo compartidos, 3 = completa)", example = "1")
+    private Integer tipoAlcance;
+
+    @Schema(description = "Nombre descriptivo del alcance del acta", example = "Solo Bienes Exclusivos")
+    private String nombreAlcance;
+
     @Schema(description = "Indica si la declaración ya cuenta con documento físico sellado", example = "false")
     private Boolean estaSellado;
 

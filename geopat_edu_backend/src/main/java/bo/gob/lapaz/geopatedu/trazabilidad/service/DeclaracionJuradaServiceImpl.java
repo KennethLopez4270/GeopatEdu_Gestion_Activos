@@ -14,6 +14,7 @@ import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.CierreSelladoDeclaracionDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.CuadreInventarioEdificioDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionJuradaCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionJuradaDTO;
@@ -32,8 +33,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -50,6 +55,7 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
     private final NotificacionService notificacionService;
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
     private final GeneradorPdfService generadorPdfService;
+    private final bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
 
     @Override
     @Transactional
@@ -263,13 +269,100 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
             throw new IllegalArgumentException("La Unidad Educativa no tiene asignado un predio escolar");
         }
 
-        Usuario director = usuarioRepository.findById(dto.getUsuarioDirector()).orElse(null);
-
-        // Activos pertenecientes al colegio
-        List<ActivoFijo> activos = activoFijoRepository.findActivosPorUeOCustodio(idUe, dto.getUsuarioDirector());
-        if (activos.isEmpty()) {
-            activos = activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(infra.getIdSieInfraestructura());
+        // Regla 5: Si una unidad educativa tiene un relevo de custodia abierto (PENDIENTE_FIRMA o EN_VALIDACION_UBM), no puede emitir acta anual
+        if (relevoCustodiaRepository != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                idUe, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+            throw new IllegalArgumentException("La Unidad Educativa tiene un trámite de Relevo de Custodia en curso; no puede emitir Declaraciones Juradas de Cierre hasta que sea cerrado o aprobado.");
         }
+
+        int gestion = (dto.getGestion() != null && dto.getGestion() > 0) ? dto.getGestion() : 2026;
+        int tipoAlcance = (dto.getTipoAlcance() != null && dto.getTipoAlcance() >= 1 && dto.getTipoAlcance() <= 3) ? dto.getTipoAlcance() : 1;
+
+        // Regla 5: Alcances 2 y 3 SOLO los puede emitir la unidad responsable de lo compartido de ese edificio
+        UnidadEducativa ueResp = infra.getUeResponsable();
+        boolean esResponsable = (ueResp != null && Objects.equals(ueResp.getIdUe(), idUe));
+
+        if ((tipoAlcance == 2 || tipoAlcance == 3) && !esResponsable) {
+            throw new IllegalArgumentException("Los alcances 2 (solo compartidos) y 3 (completa) únicamente pueden ser emitidos por la Unidad Educativa designada como responsable de bienes compartidos del edificio.");
+        }
+
+        // Regla 5: Una misma unidad emite o bien 3 (completa), o bien dos actas separadas (1 y 2). Si ya tiene 3, no puede 1 ni 2; si ya emitió 1 o 2, no puede 3.
+        List<DeclaracionJurada> actasUeGestion = declaracionJuradaRepository.findByUnidadEducativa_IdUeAndGestion(idUe, gestion)
+                .stream()
+                .filter(d -> d.getEstadoDeclaracion() == null || d.getEstadoDeclaracion() != 5)
+                .toList();
+
+        boolean tieneCompleta = actasUeGestion.stream().anyMatch(d -> Integer.valueOf(3).equals(d.getTipoAlcance()));
+        if (tieneCompleta) {
+            throw new IllegalArgumentException("La Unidad Educativa ya cuenta con una declaración Completa (Alcance 3) registrada para la gestión " + gestion + "; no se permite emitir actas adicionales.");
+        }
+
+        if (tipoAlcance == 3) {
+            boolean tieneParciales = actasUeGestion.stream().anyMatch(d -> Integer.valueOf(1).equals(d.getTipoAlcance()) || Integer.valueOf(2).equals(d.getTipoAlcance()));
+            if (tieneParciales) {
+                throw new IllegalArgumentException("La Unidad Educativa ya cuenta con declaraciones parciales (Alcances 1 o 2) para la gestión " + gestion + "; no puede emitir un Acta Completa (Alcance 3).");
+            }
+        } else if (tipoAlcance == 1) {
+            boolean tieneExclusivos = actasUeGestion.stream().anyMatch(d -> Integer.valueOf(1).equals(d.getTipoAlcance()));
+            if (tieneExclusivos) {
+                throw new IllegalArgumentException("La Unidad Educativa ya emitió un Acta de Bienes Exclusivos (Alcance 1) para la gestión " + gestion + ".");
+            }
+        } else if (tipoAlcance == 2) {
+            boolean tieneCompartidos = actasUeGestion.stream().anyMatch(d -> Integer.valueOf(2).equals(d.getTipoAlcance()));
+            if (tieneCompartidos) {
+                throw new IllegalArgumentException("Ya existe un Acta de Bienes Compartidos (Alcance 2) emitida por esta Unidad Educativa para la gestión " + gestion + ".");
+            }
+        }
+
+        // Obtención de activos según alcance (SIN fallback a todos los activos del edificio)
+        List<ActivoFijo> activos = new ArrayList<>();
+        if (tipoAlcance == 1) {
+            activos = activoFijoRepository.findActivosExclusivosPorUe(idUe);
+        } else if (tipoAlcance == 2) {
+            activos = activoFijoRepository.findActivosCompartidosPorInfraestructura(infra.getIdSieInfraestructura());
+        } else if (tipoAlcance == 3) {
+            List<ActivoFijo> excl = activoFijoRepository.findActivosExclusivosPorUe(idUe);
+            List<ActivoFijo> comp = activoFijoRepository.findActivosCompartidosPorInfraestructura(infra.getIdSieInfraestructura());
+            Set<Integer> ids = new HashSet<>();
+            for (ActivoFijo a : excl) {
+                if (ids.add(a.getIdActivo())) {
+                    activos.add(a);
+                }
+            }
+            for (ActivoFijo a : comp) {
+                if (ids.add(a.getIdActivo())) {
+                    activos.add(a);
+                }
+            }
+        }
+
+        // Regla 5: NINGÚN activo puede figurar en dos actas para la misma gestión (solo contar actas no rechazadas ni anuladas)
+        List<DeclaracionJurada> actasEdificio = declaracionJuradaRepository.findBySieInfraestructura_IdSieInfraestructuraAndGestion(infra.getIdSieInfraestructura(), gestion)
+                .stream()
+                .filter(d -> d.getEstadoDeclaracion() == null || d.getEstadoDeclaracion() != 5)
+                .toList();
+
+        Set<Integer> activosYaDeclarados = new HashSet<>();
+        for (DeclaracionJurada act : actasEdificio) {
+            List<DetalleDeclaracionActivo> dets = detalleDeclaracionActivoRepository.findByDeclaracionJurada_IdDeclaracion(act.getIdDeclaracion());
+            for (DetalleDeclaracionActivo det : dets) {
+                if (det.getActivoFijo() != null) {
+                    activosYaDeclarados.add(det.getActivoFijo().getIdActivo());
+                }
+            }
+        }
+
+        List<String> duplicados = new ArrayList<>();
+        for (ActivoFijo a : activos) {
+            if (activosYaDeclarados.contains(a.getIdActivo())) {
+                duplicados.add(a.getCodigoPatrimonial());
+            }
+        }
+        if (!duplicados.isEmpty()) {
+            throw new IllegalArgumentException("Solapamiento de inventario: Los siguientes activos ya figuran en otra declaración activa para la gestión " + gestion + ": " + String.join(", ", duplicados));
+        }
+
+        Usuario director = usuarioRepository.findById(dto.getUsuarioDirector()).orElse(null);
 
         int totalVigentes = activos.size();
         int totalOp = (int) activos.stream().filter(a -> Boolean.TRUE.equals(a.getEsOperativo())).count();
@@ -282,13 +375,14 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         declaracion.setUnidadEducativa(ue);
         declaracion.setUsuarioDirector(dto.getUsuarioDirector());
         declaracion.setTipoActa(1003); // Cierre de Gestión Anual
+        declaracion.setTipoAlcance(tipoAlcance);
         declaracion.setEstaSellado(false);
         declaracion.setDocumentoSellado(null);
         declaracion.setFechaSellado(null);
         declaracion.setTotalActivosValidados(totalVigentes);
         declaracion.setCodigoVerificacionUuid(uuid);
         declaracion.setFechaFirmaDigital(LocalDateTime.now());
-        declaracion.setGestion(dto.getGestion() != null ? dto.getGestion() : 2026);
+        declaracion.setGestion(gestion);
         declaracion.setEstadoDeclaracion(1); // GENERADA_PENDIENTE_FIRMA
         declaracion.setObservacion(dto.getObservacion());
         declaracion.setTotalOperativos(totalOp);
@@ -312,11 +406,12 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
 
         bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
                 .idUsuario(dto.getUsuarioDirector())
-                .accionRealizada("GENERACION_DECLARACION_CIERRE_GESTION_" + guardada.getGestion())
+                .accionRealizada("GENERACION_DECLARACION_CIERRE_GESTION_" + guardada.getGestion() + "_ALCANCE_" + tipoAlcance)
                 .codigoUuidRespaldo(uuid)
                 .build());
 
-        log.info("Cierre de gestión anual generado exitosamente con ID: {} y UUID: {}", guardada.getIdDeclaracion(), uuid);
+        log.info("Cierre de gestión anual generado exitosamente con ID: {}, Alcance: {} y UUID: {}",
+                guardada.getIdDeclaracion(), tipoAlcance, uuid);
         return mapToDTO(guardada, detallesGuardados);
     }
 
@@ -442,10 +537,19 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
             }
         }
 
+        Integer tipoAlc = d.getTipoAlcance() != null ? d.getTipoAlcance() : 1;
+        String nomAlc = switch (tipoAlc) {
+            case 2 -> "Solo Bienes Compartidos";
+            case 3 -> "Completa (Exclusivos y Compartidos)";
+            default -> "Solo Bienes Exclusivos";
+        };
+
         return DeclaracionJuradaDTO.builder()
                 .idDeclaracion(d.getIdDeclaracion())
                 .codigoVerificacionUuid(d.getCodigoVerificacionUuid())
                 .tipoActa(d.getTipoActa())
+                .tipoAlcance(tipoAlc)
+                .nombreAlcance(nomAlc)
                 .estaSellado(d.getEstaSellado())
                 .fechaSellado(d.getFechaSellado())
                 .tieneDocumentoPdf(d.getDocumentoPdf() != null && d.getDocumentoPdf().length > 0)
@@ -472,6 +576,79 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                 .tienePdfSellado(d.getDocumentoSellado() != null && d.getDocumentoSellado().length > 0)
                 .fechaEmision(d.getFechaFirmaDigital())
                 .detalles(detalleDTOs)
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CuadreInventarioEdificioDTO obtenerCuadreInventarioEdificio(Integer idSieInfraestructura, Integer gestion) {
+        log.info("Obteniendo reporte de cuadre de inventario para edificio ID: {}, gestión: {}", idSieInfraestructura, gestion);
+
+        SieInfraestructura infra = sieInfraestructuraRepository.findById(idSieInfraestructura)
+                .orElseThrow(() -> new IllegalArgumentException("Infraestructura no encontrada con ID: " + idSieInfraestructura));
+
+        int gestionEval = (gestion != null && gestion > 0) ? gestion : 2026;
+
+        List<ActivoFijo> activosFisicos = activoFijoRepository
+                .findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(idSieInfraestructura);
+
+        Set<Integer> idsFisicos = new HashSet<>();
+        Map<Integer, String> codigoPorId = new HashMap<>();
+        for (ActivoFijo a : activosFisicos) {
+            idsFisicos.add(a.getIdActivo());
+            codigoPorId.put(a.getIdActivo(), a.getCodigoPatrimonial());
+        }
+
+        List<DeclaracionJurada> actas = declaracionJuradaRepository
+                .findBySieInfraestructura_IdSieInfraestructuraAndGestion(idSieInfraestructura, gestionEval)
+                .stream()
+                .filter(d -> d.getEstadoDeclaracion() == null || d.getEstadoDeclaracion() != 5)
+                .toList();
+
+        Map<Integer, Integer> frecuencias = new HashMap<>();
+        int totalDeclarados = 0;
+
+        for (DeclaracionJurada acta : actas) {
+            List<DetalleDeclaracionActivo> detalles = detalleDeclaracionActivoRepository
+                    .findByDeclaracionJurada_IdDeclaracion(acta.getIdDeclaracion());
+            for (DetalleDeclaracionActivo det : detalles) {
+                if (det.getActivoFijo() != null) {
+                    Integer idA = det.getActivoFijo().getIdActivo();
+                    frecuencias.put(idA, frecuencias.getOrDefault(idA, 0) + 1);
+                    totalDeclarados++;
+                }
+            }
+        }
+
+        List<String> faltantes = idsFisicos.stream()
+                .filter(id -> !frecuencias.containsKey(id))
+                .map(id -> codigoPorId.getOrDefault(id, String.valueOf(id)))
+                .sorted()
+                .toList();
+
+        List<String> sobrantes = new ArrayList<>();
+        for (Map.Entry<Integer, Integer> entry : frecuencias.entrySet()) {
+            if (!idsFisicos.contains(entry.getKey())) {
+                sobrantes.add(codigoPorId.getOrDefault(entry.getKey(), "ID-" + entry.getKey()) + " (No pertenece al predio)");
+            } else if (entry.getValue() > 1) {
+                sobrantes.add(codigoPorId.getOrDefault(entry.getKey(), "ID-" + entry.getKey()) + " (Duplicado en " + entry.getValue() + " actas)");
+            }
+        }
+
+        boolean estaCuadrado = faltantes.isEmpty() && sobrantes.isEmpty() && totalDeclarados == activosFisicos.size();
+
+        return CuadreInventarioEdificioDTO.builder()
+                .idSieInfraestructura(infra.getIdSieInfraestructura())
+                .codigoSieInfraestructura(infra.getCodigoSieInfraestructura())
+                .nombreEdificio(infra.getNombreEdificio())
+                .gestion(gestionEval)
+                .totalActivosFisicos(activosFisicos.size())
+                .totalActivosDeclarados(totalDeclarados)
+                .diferencia(activosFisicos.size() - totalDeclarados)
+                .estaCuadrado(estaCuadrado)
+                .activosFaltantes(faltantes)
+                .activosSobrantes(sobrantes)
+                .cantidadActas(actas.size())
                 .build();
     }
 }

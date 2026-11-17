@@ -22,6 +22,9 @@ public class DeclaracionCierreAnualCreateDTO {
     @Schema(description = "Gestión fiscal a cerrar", example = "2026")
     private Integer gestion;
 
+    @Schema(description = "Tipo de alcance del acta (1 = solo exclusivos, 2 = solo compartidos, 3 = completa)", example = "1")
+    private Integer tipoAlcance;
+
     @Schema(description = "Glosa o declaración de conformidad institucional")
     private String observacion;
 }
