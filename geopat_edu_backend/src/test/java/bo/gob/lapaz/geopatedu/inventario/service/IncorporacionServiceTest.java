@@ -68,6 +68,9 @@ class IncorporacionServiceTest {
     @Mock
     private bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
 
+    @Mock
+    private ResolutorCustodioService resolutorCustodioService;
+
     @InjectMocks
     private IncorporacionServiceImpl incorporacionService;
 
@@ -226,6 +229,57 @@ class IncorporacionServiceTest {
                 () -> incorporacionService.crearSolicitudIncorporacion(dto));
 
         org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
+    }
+
+    @Test
+    void testAprobarIncorporacion_AmbienteCompartido_AsignaCustodioDirectorResponsable() {
+        Ambiente ambCompartido = new Ambiente();
+        ambCompartido.setIdAmbiente(5);
+        ambCompartido.setTipoUso(2); // Compartido
+
+        SolicitudIncorporacion sol = new SolicitudIncorporacion();
+        sol.setIdSolicitudInc(10);
+        sol.setUsuarioDirector(4); // Director solicitante
+        sol.setOrigenIncorporacion(602);
+        sol.setEstadoTramite(1); // Pendiente
+
+        DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
+        det.setIdDetalleInc(100);
+        det.setSolicitudIncorporacion(sol);
+        det.setAmbiente(ambCompartido);
+        det.setNombreBien("Proyector Multimedia");
+        det.setEstadoFisico(1);
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(50);
+        cat.setCodigoClasificador("43120");
+
+        CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
+                .idDetalleInc(100)
+                .idCatalogo(50)
+                .build();
+
+        EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
+                .aprobado(true)
+                .usuarioEvaluadorUbm(1)
+                .observacion("Incorporación aprobada en aula compartida")
+                .catalogaciones(List.of(catDto))
+                .build();
+
+        when(solicitudIncorporacionRepository.findById(10)).thenReturn(Optional.of(sol));
+        when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(10)).thenReturn(List.of(det));
+        when(catalogoBienRepository.findById(50)).thenReturn(Optional.of(cat));
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(ambCompartido, 4)).thenReturn(8); // Director responsable de lo compartido
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> i.getArgument(0));
+
+        SolicitudIncorporacionDTO res = incorporacionService.evaluarSolicitudUbm(10, evaluacion);
+
+        assertNotNull(res);
+        verify(activoFijoRepository).save(org.mockito.ArgumentMatchers.argThat(a ->
+                Integer.valueOf(8).equals(a.getUsuarioCustodio()) &&
+                a.getAmbiente().equals(ambCompartido)
+        ));
     }
 }
 

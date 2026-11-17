@@ -73,6 +73,9 @@ class CatalogoActivoServiceTest {
     @Mock
     private RelevoCustodiaRepository relevoCustodiaRepository;
 
+    @Mock
+    private ResolutorCustodioService resolutorCustodioService;
+
     @InjectMocks
     private CatalogoActivoServiceImpl catalogoActivoService;
 
@@ -419,6 +422,81 @@ class CatalogoActivoServiceTest {
         assertNotNull(res);
         assertEquals(702, activo.getEstadoFisico());
         verify(activoFijoRepository).save(activo);
+    }
+
+    @Test
+    void testRegistrarActivoIndividual_AmbienteCompartido_ResuelveCustodioDirectorResponsable() {
+        Ambiente ambCompartido = new Ambiente();
+        ambCompartido.setIdAmbiente(2);
+        ambCompartido.setTipoUso(2); // Compartido
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(1);
+
+        ActivoFijoCreateDTO dto = ActivoFijoCreateDTO.builder()
+                .codigoPatrimonial("COMP-ALTA-001")
+                .idAmbiente(2)
+                .idCatalogo(1)
+                .usuarioCustodio(99) // Solicitante o fallback
+                .origenAdquisicion(1)
+                .estadoFisico(1)
+                .build();
+
+        when(activoFijoRepository.existsByCodigoPatrimonial("COMP-ALTA-001")).thenReturn(false);
+        when(ambienteRepository.findById(2)).thenReturn(Optional.of(ambCompartido));
+        when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(ambCompartido, 99)).thenReturn(8); // Director responsable
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> {
+            ActivoFijo a = i.getArgument(0);
+            a.setIdActivo(500);
+            return a;
+        });
+
+        ActivoFijoDTO res = catalogoActivoService.registrarActivoIndividual(dto);
+
+        assertNotNull(res);
+        assertEquals(8, res.getUsuarioCustodio());
+        verify(resolutorCustodioService).resolverCustodioPorAmbiente(ambCompartido, 99);
+        verify(activoFijoRepository).save(any(ActivoFijo.class));
+    }
+
+    @Test
+    void testGestionarActivoEnAula_CambioAmbiente_RecalculaCustodioYRegistraHistorial() {
+        Ambiente origen = new Ambiente();
+        origen.setIdAmbiente(1);
+        origen.setTipoUso(1);
+
+        Ambiente destino = new Ambiente();
+        destino.setIdAmbiente(2);
+        destino.setTipoUso(2); // Traslado hacia ambiente compartido
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(100);
+        activo.setCodigoPatrimonial("ACT-GEST-100");
+        activo.setAmbiente(origen);
+        activo.setUsuarioCustodio(4); // Custodio anterior
+
+        bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto = bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO.builder()
+                .idUsuario(4)
+                .idAmbiente(2) // Cambio de ambiente
+                .observacion("Reubicación a cancha compartida")
+                .build();
+
+        when(activoFijoRepository.findById(100)).thenReturn(Optional.of(activo));
+        when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(destino, 4)).thenReturn(8); // Nuevo custodio responsable
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+
+        ActivoFijoDTO res = catalogoActivoService.gestionarActivoEnAula(100, dto);
+
+        assertNotNull(res);
+        assertEquals(8, activo.getUsuarioCustodio());
+        assertEquals(destino, activo.getAmbiente());
+        verify(historialMovimientoRepository).save(org.mockito.ArgumentMatchers.argThat(mov ->
+                mov.getTipoMovimiento() == 2 &&
+                Integer.valueOf(8).equals(mov.getUsuarioReceptor()) &&
+                mov.getAmbienteDestino().equals(destino)
+        ));
     }
 }
 

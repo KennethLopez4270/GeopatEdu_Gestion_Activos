@@ -1,9 +1,15 @@
 package bo.gob.lapaz.geopatedu.migracion.service;
 
+import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
+import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
+import bo.gob.lapaz.geopatedu.inventario.service.ResolutorCustodioService;
 import bo.gob.lapaz.geopatedu.migracion.dto.ActivoHistoricoDTO;
 import bo.gob.lapaz.geopatedu.migracion.dto.CodigoAntiguoDTO;
+import bo.gob.lapaz.geopatedu.migracion.dto.HomologacionItemDTO;
 import bo.gob.lapaz.geopatedu.migracion.dto.ItemHistoricoCreateDTO;
 import bo.gob.lapaz.geopatedu.migracion.dto.LoteHistoricoCreateDTO;
 import bo.gob.lapaz.geopatedu.migracion.dto.RegistroHistoricoActivoDTO;
@@ -17,7 +23,10 @@ import bo.gob.lapaz.geopatedu.migracion.repository.ActivoHistoricoRepository;
 import bo.gob.lapaz.geopatedu.migracion.repository.CodigoAntiguoActivoRepository;
 import bo.gob.lapaz.geopatedu.migracion.repository.RegistroHistoricoActivoRepository;
 import bo.gob.lapaz.geopatedu.migracion.repository.RegistroHistoricoCustodioRepository;
+import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
+import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -58,6 +67,21 @@ class MigracionHistoricaServiceTest {
 
     @Mock
     private BitacoraAuditoriaService bitacoraAuditoriaService;
+
+    @Mock
+    private CatalogoBienRepository catalogoBienRepository;
+
+    @Mock
+    private AmbienteRepository ambienteRepository;
+
+    @Mock
+    private NotificacionService notificacionService;
+
+    @Mock
+    private UsuarioRepository usuarioRepository;
+
+    @Mock
+    private ResolutorCustodioService resolutorCustodioService;
 
     @InjectMocks
     private MigracionHistoricaServiceImpl migracionHistoricaService;
@@ -325,6 +349,93 @@ class MigracionHistoricaServiceTest {
         assertEquals(1, list.size());
         assertEquals("80730001", list.get(0).getCodigoSie());
         assertEquals(1, list.get(0).getTotalInsertados());
+    }
+
+    @Test
+    void testHomologarItemHistorico_AmbienteCompartido_AsignaCustodioDirectorResponsable() {
+        Ambiente ambCompartido = new Ambiente();
+        ambCompartido.setIdAmbiente(10);
+        ambCompartido.setTipoUso(2); // Compartido
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(2);
+        cat.setCodigoClasificador("43110");
+        cat.setNombreBien("Pupitre Unipersonal Escolar");
+
+        RegistroHistoricoActivo regActivo = new RegistroHistoricoActivo();
+        regActivo.setIdHistoricoActivo(100);
+        regActivo.setDescripcionOriginal("Pupitre Histórico");
+
+        HomologacionItemDTO dto = HomologacionItemDTO.builder()
+                .idHistoricoActivo(100)
+                .idCatalogo(2)
+                .idAmbiente(10)
+                .usuarioCustodio(99) // Custodio temporal o fallback
+                .usuarioEjecutor(1)
+                .codigoPatrimonial("HIST-001")
+                .estadoFisico(1)
+                .build();
+
+        when(registroHistoricoActivoRepository.findById(100)).thenReturn(Optional.of(regActivo));
+        when(catalogoBienRepository.findById(2)).thenReturn(Optional.of(cat));
+        when(ambienteRepository.findById(10)).thenReturn(Optional.of(ambCompartido));
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(ambCompartido, 99)).thenReturn(8); // Director de UE responsable
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> {
+            ActivoFijo a = i.getArgument(0);
+            a.setIdActivo(1);
+            return a;
+        });
+        when(activoHistoricoRepository.save(any(ActivoHistorico.class))).thenAnswer(i -> {
+            ActivoHistorico ah = i.getArgument(0);
+            ah.setIdActivoHistorico(1);
+            return ah;
+        });
+
+        ActivoHistoricoDTO res = migracionHistoricaService.homologarItemHistorico(dto);
+
+        assertNotNull(res);
+        verify(activoFijoRepository).save(org.mockito.ArgumentMatchers.argThat(a ->
+                Integer.valueOf(8).equals(a.getUsuarioCustodio()) &&
+                a.getAmbiente().equals(ambCompartido)
+        ));
+    }
+
+    @Test
+    void testDarVistoBuenoUbmLote_AmbienteCompartido_AsignaCustodioDirectorResponsable() {
+        Ambiente ambCompartido = new Ambiente();
+        ambCompartido.setIdAmbiente(10);
+        ambCompartido.setTipoUso(2); // Compartido
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(1);
+        cat.setCodigoClasificador("43110");
+        cat.setNombreBien("Pupitre Unipersonal Escolar");
+
+        RegistroHistoricoCustodio lote = new RegistroHistoricoCustodio();
+        lote.setIdHistoricoCustodio(5);
+        lote.setCiDirector("1234567");
+
+        RegistroHistoricoActivo reg1 = new RegistroHistoricoActivo();
+        reg1.setIdHistoricoActivo(501);
+        reg1.setDescripcionOriginal("Mesa histórica");
+
+        when(registroHistoricoCustodioRepository.findById(5)).thenReturn(Optional.of(lote));
+        when(registroHistoricoActivoRepository.findByRegistroHistoricoCustodio_IdHistoricoCustodio(5))
+                .thenReturn(List.of(reg1));
+        when(catalogoBienRepository.findByMarcaBajaFalseOrderByNombreBienAsc()).thenReturn(List.of(cat));
+        when(ambienteRepository.findAll()).thenReturn(List.of(ambCompartido));
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("1234567"))
+                .thenReturn(Optional.of(new Usuario())); // Director fallback presente
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(eq(ambCompartido), any())).thenReturn(8); // Director responsable
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(registroHistoricoCustodioRepository.save(any(RegistroHistoricoCustodio.class))).thenAnswer(i -> i.getArgument(0));
+
+        ResumenCargaHistoricaDTO res = migracionHistoricaService.darVistoBuenoUbmLote(5, 1);
+
+        assertNotNull(res);
+        verify(activoFijoRepository, org.mockito.Mockito.atLeastOnce()).save(org.mockito.ArgumentMatchers.argThat(a ->
+                Integer.valueOf(8).equals(a.getUsuarioCustodio())
+        ));
     }
 }
 

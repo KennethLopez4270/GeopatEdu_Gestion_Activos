@@ -49,6 +49,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -96,6 +97,9 @@ public class FlujoPatrimonialIntegrationTest {
 
     @Autowired
     private BitacoraAuditoriaRepository bitacoraAuditoriaRepository;
+
+    @Autowired
+    private bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository historialMovimientoRepository;
 
     private static Subalcaldia subalcaldiaBase;
     private static DistritoMunicipal distritoBase;
@@ -583,5 +587,177 @@ public class FlujoPatrimonialIntegrationTest {
                 .andExpect(jsonPath("$.idSieInfraestructura").value(infraBase.getIdSieInfraestructura()))
                 .andExpect(jsonPath("$.estaCuadrado").value(true))
                 .andExpect(jsonPath("$.diferencia").value(0));
+    }
+
+    @Test
+    @Order(9)
+    @DisplayName("PI-09: Alta en aula compartida con custodio responsable, reubicación a compartido y cambio de responsable")
+    void test09_AltaAulaCompartida_ReubicacionYTransferenciaResponsable() throws Exception {
+        // 1. Datos propios: Edificio y dos Unidades Educativas
+        SieInfraestructura infra9 = new SieInfraestructura();
+        infra9.setCodigoSieInfraestructura("SIE-INTEG-009");
+        infra9.setNombreEdificio("Complejo Educativo San Francisco");
+        infra9.setAreaPoligonoGps("POLYGON((-68.135 -16.495, -68.130 -16.495, -68.130 -16.500, -68.135 -16.500, -68.135 -16.495))");
+        infra9.setDistritoMunicipal(distritoBase);
+        infra9.setMarcaBaja(false);
+        infra9.setFechaCreacion(LocalDateTime.now());
+        infra9 = sieInfraestructuraRepository.save(infra9);
+
+        // Director 1 (Mañana)
+        Usuario dir1 = new Usuario();
+        dir1.setCarnetIdentidad("5551111-" + System.currentTimeMillis());
+        dir1.setNombres("Carlos");
+        dir1.setApellidos("Mendoza");
+        dir1.setContrasenaHash(passwordEncoder.encode("Password123!"));
+        dir1.setRol(4);
+        dir1.setMarcaBaja(false);
+        dir1.setFechaCreacion(LocalDateTime.now());
+        dir1 = usuarioRepository.save(dir1);
+
+        UnidadEducativa ueManana = new UnidadEducativa();
+        ueManana.setCodigoSieAcademico("UE-INTEG-SF-M-" + System.currentTimeMillis());
+        ueManana.setNombreColegio("San Francisco Turno Mañana");
+        ueManana.setTurno(1);
+        ueManana.setNivelEducativo(2);
+        ueManana.setCantidadEstudiantes(300);
+        ueManana.setSieInfraestructura(infra9);
+        ueManana.setUsuarioDirectorTitularActual(dir1.getIdUsuario());
+        ueManana.setMarcaBaja(false);
+        ueManana.setFechaCreacion(LocalDateTime.now());
+        ueManana = unidadEducativaRepository.save(ueManana);
+        dir1.setUnidadEducativa(ueManana);
+        dir1 = usuarioRepository.save(dir1);
+
+        // Director 2 (Tarde)
+        Usuario dir2 = new Usuario();
+        dir2.setCarnetIdentidad("5552222-" + System.currentTimeMillis());
+        dir2.setNombres("Lucia");
+        dir2.setApellidos("Rios");
+        dir2.setContrasenaHash(passwordEncoder.encode("Password123!"));
+        dir2.setRol(4);
+        dir2.setMarcaBaja(false);
+        dir2.setFechaCreacion(LocalDateTime.now());
+        dir2 = usuarioRepository.save(dir2);
+
+        UnidadEducativa ueTarde = new UnidadEducativa();
+        ueTarde.setCodigoSieAcademico("UE-INTEG-SF-T-" + System.currentTimeMillis());
+        ueTarde.setNombreColegio("San Francisco Turno Tarde");
+        ueTarde.setTurno(2);
+        ueTarde.setNivelEducativo(2);
+        ueTarde.setCantidadEstudiantes(250);
+        ueTarde.setSieInfraestructura(infra9);
+        ueTarde.setUsuarioDirectorTitularActual(dir2.getIdUsuario());
+        ueTarde.setMarcaBaja(false);
+        ueTarde.setFechaCreacion(LocalDateTime.now());
+        ueTarde = unidadEducativaRepository.save(ueTarde);
+        dir2.setUnidadEducativa(ueTarde);
+        dir2 = usuarioRepository.save(dir2);
+
+        // Designar ueManana como responsable inicial del edificio
+        infra9.setUeResponsable(ueManana);
+        infra9 = sieInfraestructuraRepository.save(infra9);
+
+        // Ambientes propios: compartido y exclusivo
+        Ambiente ambCompartido = new Ambiente();
+        ambCompartido.setNombreAmbiente("Gimnasio Compartido SF");
+        ambCompartido.setTipoUso(2); // Compartido
+        ambCompartido.setCategoriaEspacio(1);
+        ambCompartido.setNivelEscolar(4);
+        ambCompartido.setCapacidadAlumnos(80);
+        ambCompartido.setSieInfraestructura(infra9);
+        ambCompartido.setMarcaBaja(false);
+        ambCompartido.setFechaCreacion(LocalDateTime.now());
+        ambCompartido = ambienteRepository.save(ambCompartido);
+
+        Ambiente ambExclusivo = new Ambiente();
+        ambExclusivo.setNombreAmbiente("Laboratorio Química SF Mañana");
+        ambExclusivo.setTipoUso(1); // Exclusivo
+        ambExclusivo.setUnidadEducativa(ueManana);
+        ambExclusivo.setCategoriaEspacio(1);
+        ambExclusivo.setNivelEscolar(4);
+        ambExclusivo.setCapacidadAlumnos(40);
+        ambExclusivo.setSieInfraestructura(infra9);
+        ambExclusivo.setMarcaBaja(false);
+        ambExclusivo.setFechaCreacion(LocalDateTime.now());
+        ambExclusivo = ambienteRepository.save(ambExclusivo);
+
+        // PARTE A: Alta en aula compartida con custodio del director responsable
+        bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoCreateDTO altaDto =
+                bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoCreateDTO.builder()
+                        .codigoPatrimonial("ALTA-COMP-" + System.currentTimeMillis())
+                        .idCatalogo(catalogoBase.getIdCatalogo())
+                        .idAmbiente(ambCompartido.getIdAmbiente())
+                        .usuarioCustodio(999) // Custodio temporal no relevante
+                        .origenAdquisicion(1)
+                        .estadoFisico(701)
+                        .estadoLegal(1)
+                        .build();
+
+        mockMvc.perform(post("/api/inventario/activos")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(altaDto)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.usuarioCustodio").value(dir1.getIdUsuario()));
+
+        // PARTE B: Reubicación de exclusivo a compartido
+        ActivoFijo activoEnExclusivo = new ActivoFijo();
+        activoEnExclusivo.setCodigoPatrimonial("REUBIC-EXCL-" + System.currentTimeMillis());
+        activoEnExclusivo.setAmbiente(ambExclusivo);
+        activoEnExclusivo.setCatalogoBien(catalogoBase);
+        activoEnExclusivo.setEstadoFisico(701);
+        activoEnExclusivo.setEstadoLegal(1);
+        activoEnExclusivo.setOrigenAdquisicion(1);
+        activoEnExclusivo.setEsOperativo(true);
+        activoEnExclusivo.setUsuarioCustodio(dir1.getIdUsuario());
+        activoEnExclusivo.setMarcaBaja(false);
+        activoEnExclusivo.setFechaCreacion(LocalDateTime.now());
+        activoEnExclusivo = activoFijoRepository.save(activoEnExclusivo);
+
+        bo.gob.lapaz.geopatedu.trazabilidad.dto.TrasladoAmbienteCreateDTO trasladoReq =
+                bo.gob.lapaz.geopatedu.trazabilidad.dto.TrasladoAmbienteCreateDTO.builder()
+                        .idActivo(activoEnExclusivo.getIdActivo())
+                        .idAmbienteDestino(ambCompartido.getIdAmbiente())
+                        .usuarioSolicitante(dir1.getIdUsuario())
+                        .esDirectorCustodio(true)
+                        .observaciones("Traslado a gimnasio compartido")
+                        .build();
+
+        mockMvc.perform(post("/api/trazabilidad/movimientos/traslado")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(trasladoReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estadoMovimiento").value(4));
+
+        ActivoFijo activoTrasladado = activoFijoRepository.findById(activoEnExclusivo.getIdActivo()).orElseThrow();
+        assertEquals(ambCompartido.getIdAmbiente(), activoTrasladado.getAmbiente().getIdAmbiente());
+        assertEquals(dir1.getIdUsuario(), activoTrasladado.getUsuarioCustodio());
+
+        // PARTE C: Cambio de responsable con transferencia Tipo 9
+        bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO cambioReq =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO.builder()
+                        .idUeResponsable(ueTarde.getIdUe())
+                        .usuarioUbm(usuarioAdmin.getIdUsuario())
+                        .observaciones("Cambio de responsable a turno tarde")
+                        .build();
+
+        mockMvc.perform(put("/api/infraestructura/edificios/" + infra9.getIdSieInfraestructura() + "/responsable-compartido")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(cambioReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idUeResponsable").value(ueTarde.getIdUe()));
+
+        // Verificar que los activos en ambiente compartido ahora están a nombre de dir2
+        ActivoFijo activoCompartidoActualizado = activoFijoRepository.findById(activoEnExclusivo.getIdActivo()).orElseThrow();
+        assertEquals(dir2.getIdUsuario(), activoCompartidoActualizado.getUsuarioCustodio(),
+                "Al cambiar la UE responsable, la custodia de activos compartidos debe transferirse a dir2");
+
+        // Verificar que se registró movimiento Tipo 9 (Transferencia por Cambio de Responsable de Edificio)
+        final Integer idActivoEsperado = activoEnExclusivo.getIdActivo();
+        final Integer idDir2Esperado = dir2.getIdUsuario();
+        boolean existeMovTipo9 = historialMovimientoRepository.findAll().stream()
+                .anyMatch(m -> Integer.valueOf(9).equals(m.getTipoMovimiento()) &&
+                               Objects.equals(m.getActivoFijo().getIdActivo(), idActivoEsperado) &&
+                               Objects.equals(m.getUsuarioReceptor(), idDir2Esperado));
+        assertTrue(existeMovTipo9, "Debe existir un registro de historial_movimientos con tipo 9 hacia dir2");
     }
 }

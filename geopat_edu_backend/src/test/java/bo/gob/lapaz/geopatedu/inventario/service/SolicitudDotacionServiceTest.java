@@ -1,13 +1,21 @@
 package bo.gob.lapaz.geopatedu.inventario.service;
 
+import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.inventario.dto.DotacionAprobarRegistrarDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudDotacionCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudDotacionDTO;
+import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
+import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion;
+import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.SolicitudDotacionRepository;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
+import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,6 +50,21 @@ class SolicitudDotacionServiceTest {
 
     @Mock
     private bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
+
+    @Mock
+    private AmbienteRepository ambienteRepository;
+
+    @Mock
+    private CatalogoBienRepository catalogoBienRepository;
+
+    @Mock
+    private ActivoFijoRepository activoFijoRepository;
+
+    @Mock
+    private BitacoraAuditoriaService bitacoraAuditoriaService;
+
+    @Mock
+    private ResolutorCustodioService resolutorCustodioService;
 
     @InjectMocks
     private SolicitudDotacionServiceImpl solicitudDotacionService;
@@ -161,6 +184,51 @@ class SolicitudDotacionServiceTest {
                 () -> solicitudDotacionService.crearSolicitudDotacion(dto));
 
         org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
+    }
+
+    @Test
+    void testAprobarYRegistrarDotacion_AmbienteCompartido_AsignaCustodioDirectorResponsable() {
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(1);
+        ue.setNombreColegio("Colegio Bolivar");
+
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(5);
+        sol.setUnidadEducativa(ue);
+        sol.setUsuarioDirector(4);
+        sol.setCantidad(2);
+        sol.setEstadoFlujo(1); // Pendiente
+
+        Ambiente ambCompartido = new Ambiente();
+        ambCompartido.setIdAmbiente(10);
+        ambCompartido.setTipoUso(2); // Compartido
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(1);
+        cat.setCodigoClasificador("43110");
+
+        DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
+                .usuarioUbm(1)
+                .idCatalogo(1)
+                .idAmbienteDestino(10)
+                .cantidad(2)
+                .observaciones("Dotación en ambiente compartido")
+                .build();
+
+        when(solicitudDotacionRepository.findById(5)).thenReturn(Optional.of(sol));
+        when(ambienteRepository.findById(10)).thenReturn(Optional.of(ambCompartido));
+        when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(ambCompartido, 4)).thenReturn(8); // Director responsable
+        when(activoFijoRepository.count()).thenReturn(100L);
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+
+        SolicitudDotacionDTO res = solicitudDotacionService.aprobarYRegistrarDotacion(5, dto);
+
+        assertNotNull(res);
+        verify(activoFijoRepository, org.mockito.Mockito.times(2)).save(org.mockito.ArgumentMatchers.argThat(a ->
+                Integer.valueOf(8).equals(a.getUsuarioCustodio())
+        ));
     }
 }
 

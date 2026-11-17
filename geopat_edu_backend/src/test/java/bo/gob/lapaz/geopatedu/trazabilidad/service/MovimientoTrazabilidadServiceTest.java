@@ -830,5 +830,88 @@ class MovimientoTrazabilidadServiceTest {
         assertEquals(1, res.getTotalActivos());
         verify(relevoCustodiaRepository).save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class));
     }
+
+    @Test
+    void testSolicitarTrasladoAmbiente_HaciaAmbienteCompartido_RecalculaCustodioYRegistraHistorial() {
+        Ambiente origen = new Ambiente();
+        origen.setIdAmbiente(1);
+        origen.setTipoUso(1); // Exclusivo
+
+        Ambiente destino = new Ambiente();
+        destino.setIdAmbiente(2);
+        destino.setTipoUso(2); // Compartido
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(15);
+        activo.setAmbiente(origen);
+        activo.setUsuarioCustodio(4); // Custodio actual
+        activo.setEstadoLegal(1);
+
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario solicitante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        solicitante.setIdUsuario(4);
+        solicitante.setRol(4); // Director
+
+        TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
+                .idActivo(15)
+                .idAmbienteDestino(2)
+                .usuarioSolicitante(4)
+                .esDirectorCustodio(true)
+                .build();
+
+        when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
+        when(activoFijoRepository.findById(15)).thenReturn(Optional.of(activo));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(solicitante));
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(destino, 4)).thenReturn(8); // Director responsable de lo compartido
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+
+        HistorialMovimientoDTO res = movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto);
+
+        assertNotNull(res);
+        assertEquals(destino, activo.getAmbiente());
+        assertEquals(8, activo.getUsuarioCustodio());
+        verify(activoFijoRepository).save(activo);
+        verify(historialMovimientoRepository).save(org.mockito.ArgumentMatchers.argThat(mov ->
+                mov.getTipoMovimiento() == 2 &&
+                Integer.valueOf(8).equals(mov.getUsuarioReceptor())
+        ));
+    }
+
+    @Test
+    void testProcesarResolucionMovimiento_AprobarTraslado_RecalculaCustodioYRegistraHistorial() {
+        Ambiente destino = new Ambiente();
+        destino.setIdAmbiente(5);
+        destino.setTipoUso(2); // Compartido
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(25);
+        activo.setUsuarioCustodio(4);
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(10);
+        mov.setTipoMovimiento(2); // Traslado
+        mov.setEstadoMovimiento(1); // Pendiente
+        mov.setActivoFijo(activo);
+        mov.setAmbienteDestino(destino);
+
+        ResolucionMovimientoDTO dto = ResolucionMovimientoDTO.builder()
+                .aprobado(true)
+                .usuarioAutorizador(1)
+                .observaciones("Traslado aprobado por UBM")
+                .build();
+
+        when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(destino, 4)).thenReturn(8); // Director responsable
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+
+        HistorialMovimientoDTO res = movimientoTrazabilidadService.procesarAutorizacionMovimiento(10, dto);
+
+        assertNotNull(res);
+        assertEquals(4, res.getEstadoMovimiento()); // Aprobado
+        assertEquals(8, activo.getUsuarioCustodio());
+        assertEquals(destino, activo.getAmbiente());
+        verify(activoFijoRepository).save(activo);
+        verify(historialMovimientoRepository).save(mov);
+    }
 }
 
