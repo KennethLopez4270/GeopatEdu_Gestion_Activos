@@ -19,6 +19,7 @@ import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
+import bo.gob.lapaz.geopatedu.inventario.util.TrasladoActivoValidator;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
@@ -388,6 +389,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         if (dto.getIdAmbiente() != null && (ambienteAnterior == null || !dto.getIdAmbiente().equals(ambienteAnterior.getIdAmbiente()))) {
             ambienteNuevo = ambienteRepository.findById(dto.getIdAmbiente())
                     .orElseThrow(() -> new IllegalArgumentException("Ambiente destino no encontrado con ID: " + dto.getIdAmbiente()));
+            TrasladoActivoValidator.validarTrasladoActivo(activo, ambienteNuevo);
             activo.setAmbiente(ambienteNuevo);
             huboCambioAmbiente = true;
 

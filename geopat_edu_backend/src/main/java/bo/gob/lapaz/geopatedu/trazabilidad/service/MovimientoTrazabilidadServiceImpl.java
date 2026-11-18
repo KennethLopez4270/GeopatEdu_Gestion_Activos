@@ -11,6 +11,7 @@ import bo.gob.lapaz.geopatedu.infraestructura.service.SieInfraestructuraService;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.inventario.util.TrasladoActivoValidator;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
@@ -256,18 +257,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 }
             }
 
-            // Regla HU-10: Congelamiento por baja
-            if ((activo.getEstadoLegal() != null && activo.getEstadoLegal() == 3) || Boolean.TRUE.equals(activo.getMarcaBaja())) {
-                log.warn("Traslado denegado: El activo {} se encuentra congelado por trámite de baja", activo.getCodigoPatrimonial());
-                throw new IllegalStateException("El activo " + activo.getCodigoPatrimonial() + " se encuentra congelado por trámite de baja");
-            }
-
-            // Regla HU-10: Compatibilidad de nivel pedagógico (Inicial a Secundario)
-            CatalogoBien cat = activo.getCatalogoBien();
-            if (cat != null && Objects.equals(cat.getNivelRecomendado(), 1) && Objects.equals(destino.getNivelEscolar(), 3)) {
-                log.warn("Incompatibilidad pedagógica detectada en traslado de activo {}", activo.getCodigoPatrimonial());
-                throw new IllegalArgumentException("Incompatibilidad de nivel: No se permite trasladar mobiliario de Nivel Inicial a Nivel Secundario");
-            }
+            // Regla HU-10: Congelamiento por baja y compatibilidad de nivel pedagogico
+            TrasladoActivoValidator.validarTrasladoActivo(activo, destino, true);
 
             String uuid = UUID.randomUUID().toString();
             Ambiente origen = activo.getAmbiente();
