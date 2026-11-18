@@ -630,5 +630,108 @@ class CatalogoActivoServiceTest {
         assertEquals(ambienteActual, activo.getAmbiente());
         verify(activoFijoRepository).save(activo);
     }
+
+    @Test
+    void testGestionarActivoEnAula_Rol5Secretaria_CambioAmbiente_Rechazado() {
+        Ambiente origen = new Ambiente();
+        origen.setIdAmbiente(1);
+
+        Ambiente destino = new Ambiente();
+        destino.setIdAmbiente(2);
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(19);
+        activo.setCodigoPatrimonial("PAT-SEC-019");
+        activo.setAmbiente(origen);
+
+        Usuario sec = new Usuario();
+        sec.setIdUsuario(5);
+        sec.setRol(5);
+
+        GestionAulaDTO dto = GestionAulaDTO.builder()
+                .idUsuario(5)
+                .idAmbiente(2) // Intento de cambio de ambiente por Secretaría
+                .observacion("Secretaría intentando mover activo")
+                .build();
+
+        when(activoFijoRepository.findById(19)).thenReturn(Optional.of(activo));
+        when(usuarioRepository.findById(5)).thenReturn(Optional.of(sec));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> catalogoActivoService.gestionarActivoEnAula(19, dto));
+
+        assertEquals("La Secretaría debe solicitar el traslado de aula desde Movimiento interno; el Director lo aprueba.", ex.getMessage());
+    }
+
+    @Test
+    void testGestionarActivoEnAula_Rol5Secretaria_CambioEstadoSinMover_Permitido() {
+        Ambiente ambiente = new Ambiente();
+        ambiente.setIdAmbiente(1);
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(20);
+        activo.setCodigoPatrimonial("PAT-SEC-020");
+        activo.setAmbiente(ambiente);
+        activo.setEstadoFisico(1);
+        activo.setEsOperativo(true);
+
+        Usuario sec = new Usuario();
+        sec.setIdUsuario(5);
+        sec.setRol(5);
+
+        GestionAulaDTO dto = GestionAulaDTO.builder()
+                .idUsuario(5)
+                .idAmbiente(1) // Mismo ambiente
+                .estadoFisico(2) // Regular
+                .esOperativo(true)
+                .observacion("Secretaría registrando desgaste fisico")
+                .build();
+
+        when(activoFijoRepository.findById(20)).thenReturn(Optional.of(activo));
+        when(usuarioRepository.findById(5)).thenReturn(Optional.of(sec));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+
+        ActivoFijoDTO res = catalogoActivoService.gestionarActivoEnAula(20, dto);
+
+        assertNotNull(res);
+        assertEquals(2, activo.getEstadoFisico());
+        assertEquals(ambiente, activo.getAmbiente());
+        verify(activoFijoRepository).save(activo);
+    }
+
+    @Test
+    void testGestionarActivoEnAula_Rol4Director_CambioAmbiente_Permitido() {
+        Ambiente origen = new Ambiente();
+        origen.setIdAmbiente(1);
+
+        Ambiente destino = new Ambiente();
+        destino.setIdAmbiente(2);
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(21);
+        activo.setCodigoPatrimonial("PAT-DIR-021");
+        activo.setAmbiente(origen);
+
+        Usuario dir = new Usuario();
+        dir.setIdUsuario(4);
+        dir.setRol(4);
+
+        GestionAulaDTO dto = GestionAulaDTO.builder()
+                .idUsuario(4)
+                .idAmbiente(2) // Cambio de ambiente por Director
+                .observacion("Director reubicando activo a nueva aula")
+                .build();
+
+        when(activoFijoRepository.findById(21)).thenReturn(Optional.of(activo));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir));
+        when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+
+        ActivoFijoDTO res = catalogoActivoService.gestionarActivoEnAula(21, dto);
+
+        assertNotNull(res);
+        assertEquals(destino, activo.getAmbiente());
+        verify(activoFijoRepository).save(activo);
+    }
 }
 

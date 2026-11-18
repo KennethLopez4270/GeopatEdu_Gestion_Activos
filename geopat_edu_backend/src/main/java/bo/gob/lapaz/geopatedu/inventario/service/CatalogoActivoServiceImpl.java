@@ -367,9 +367,13 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
 
         Ambiente ambienteAnterior = activo.getAmbiente();
 
-        if (relevoCustodiaRepository != null && dto.getIdUsuario() != null) {
-            Usuario u = usuarioRepository.findById(dto.getIdUsuario()).orElse(null);
-            if (u != null && u.getRol() != null && u.getRol() == 4) {
+        Usuario usuarioEjecutor = null;
+        if (dto.getIdUsuario() != null) {
+            usuarioEjecutor = usuarioRepository.findById(dto.getIdUsuario()).orElse(null);
+        }
+
+        if (relevoCustodiaRepository != null && usuarioEjecutor != null) {
+            if (usuarioEjecutor.getRol() != null && usuarioEjecutor.getRol() == 4) {
                 Integer idUeActivo = (ambienteAnterior != null && ambienteAnterior.getUnidadEducativa() != null)
                         ? ambienteAnterior.getUnidadEducativa().getIdUe()
                         : null;
@@ -387,6 +391,9 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         Ambiente ambienteNuevo = ambienteAnterior;
         Integer nuevoCustodio = activo.getUsuarioCustodio();
         if (dto.getIdAmbiente() != null && (ambienteAnterior == null || !dto.getIdAmbiente().equals(ambienteAnterior.getIdAmbiente()))) {
+            if (usuarioEjecutor != null && usuarioEjecutor.getRol() != null && usuarioEjecutor.getRol() == 5) {
+                throw new IllegalArgumentException("La Secretaría debe solicitar el traslado de aula desde Movimiento interno; el Director lo aprueba.");
+            }
             ambienteNuevo = ambienteRepository.findById(dto.getIdAmbiente())
                     .orElseThrow(() -> new IllegalArgumentException("Ambiente destino no encontrado con ID: " + dto.getIdAmbiente()));
             TrasladoActivoValidator.validarTrasladoActivo(activo, ambienteNuevo);

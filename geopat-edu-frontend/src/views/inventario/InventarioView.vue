@@ -1179,8 +1179,8 @@
         </div>
 
         <form @submit.prevent="guardarGestionAula" class="p-5 space-y-4">
-          <!-- Ambiente / Aula Escolar (Reubicación interna) -->
-          <div>
+          <!-- Ambiente / Aula Escolar (Reubicación interna - Oculto para Secretaría) -->
+          <div v-if="!isSecretaria">
             <label class="block text-xs font-semibold text-slate-700 mb-1">Ambiente o Aula Asignada (Reubicación)</label>
             <SearchableSelect
               v-model="formGestionAula.idAmbiente"
@@ -1189,6 +1189,16 @@
               search-placeholder="Buscar aula o ambiente..."
               :allow-clear="false"
             />
+          </div>
+
+          <!-- Mensaje para Secretaría con enlace a Movimiento interno -->
+          <div v-else class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600">
+            <p>
+              La Secretaría debe solicitar el traslado de aula desde
+              <router-link to="/movimiento-interno" class="font-semibold text-indigo-600 hover:text-indigo-800 underline">
+                Movimiento interno
+              </router-link>; el Director lo aprueba.
+            </p>
           </div>
 
           <!-- Estado Físico -->

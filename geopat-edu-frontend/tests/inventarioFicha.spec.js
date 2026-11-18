@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
+import { useAuthStore } from '@/store/authStore'
 import router from '@/router/index.js'
 import InventarioView from '@/views/inventario/InventarioView.vue'
 
@@ -95,5 +96,48 @@ describe('InventarioView - Ficha Tecnica y Custodio Titular', () => {
     const texto = wrapper.text()
     expect(texto).not.toContain('Lic. René Gutiérrez Ramos')
     expect(texto).toContain('Prof. Carlos Mendoza Morales')
+  })
+
+  it('para Rol 5 (Secretaria) debe ocultar el selector de reubicacion y mostrar el enlace a /movimiento-interno', async () => {
+    const authStore = useAuthStore()
+    authStore.usuario = {
+      idUsuario: 5,
+      rol: 5,
+      nombreColegio: 'Colegio Nacional San Simón de Ayacucho'
+    }
+
+    const wrapper = mount(InventarioView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          SearchableSelect: true,
+          Code128Barcode: true,
+          BarcodeCameraScannerModal: true
+        }
+      }
+    })
+
+    const activo = {
+      idActivo: 50,
+      codigoPatrimonial: 'PAT-2026-TEST-50',
+      nombreBien: 'Pupitre Escolar',
+      idAmbiente: 1,
+      estadoFisico: 1,
+      esOperativo: true
+    }
+
+    wrapper.vm.abrirModalGestionAula(activo)
+    await wrapper.vm.$nextTick()
+
+    // El selector de reubicacion no debe estar visible para Secretaria
+    expect(wrapper.text()).not.toContain('Ambiente o Aula Asignada (Reubicación)')
+
+    // Debe contener el mensaje instructivo con enlace a Movimiento interno
+    expect(wrapper.text()).toContain('La Secretaría debe solicitar el traslado de aula desde')
+    expect(wrapper.text()).toContain('Movimiento interno')
+
+    const link = wrapper.findComponent({ name: 'RouterLink' })
+    expect(link.exists()).toBe(true)
+    expect(link.props('to')).toBe('/movimiento-interno')
   })
 })
