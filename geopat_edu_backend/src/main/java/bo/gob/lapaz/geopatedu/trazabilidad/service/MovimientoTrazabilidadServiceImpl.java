@@ -1667,6 +1667,15 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
                 .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
 
+        if (mov.getEstadoMovimiento() != null) {
+            if (mov.getEstadoMovimiento() == 3) {
+                throw new IllegalStateException("No es posible procesar el visto bueno: el trámite ya fue enviado y se encuentra en proceso de dictamen por la UBM");
+            }
+            if (mov.getEstadoMovimiento() == 4) {
+                throw new IllegalStateException("No es posible procesar el visto bueno: la baja patrimonial ya fue aprobada definitivamente por la UBM");
+            }
+        }
+
         ActivoFijo activo = mov.getActivoFijo();
         mov.setUsuarioAutorizador(dto.getIdUsuarioDirector());
         mov.setFechaAutorizacion(LocalDateTime.now());
@@ -1787,6 +1796,15 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
 
         HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
                 .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
+
+        if (mov.getEstadoMovimiento() != null) {
+            if (mov.getEstadoMovimiento() == 3) {
+                throw new IllegalStateException("No es posible modificar ni reemplazar el expediente PDF: el trámite ya fue enviado y se encuentra en proceso de dictamen por la UBM");
+            }
+            if (mov.getEstadoMovimiento() == 4) {
+                throw new IllegalStateException("No es posible modificar ni reemplazar el expediente PDF: la baja patrimonial ya fue aprobada definitivamente por la UBM");
+            }
+        }
 
         validarArchivoPdf(bytesPdf, nombreArchivo);
         String sha256 = calcularSha256(bytesPdf);

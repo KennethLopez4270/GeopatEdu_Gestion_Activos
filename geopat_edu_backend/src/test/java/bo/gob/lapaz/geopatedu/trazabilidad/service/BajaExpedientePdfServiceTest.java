@@ -555,4 +555,90 @@ class BajaExpedientePdfServiceTest {
         assertNotNull(descargado);
         assertArrayEquals(pdfValidoBytes, descargado);
     }
+
+    @Test
+    @DisplayName("Bloqueo de reemplazo en dictamen UBM (Estado 3): Lanza IllegalStateException")
+    void testReemplazoExpedienteBloqueadoEnDictamenUbm() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(70);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(3); // En dictamen UBM
+        mov.setExpedientePdf(pdfValidoBytes);
+
+        when(historialMovimientoRepository.findById(70)).thenReturn(Optional.of(mov));
+
+        byte[] nuevoPdf = "%PDF-1.4 Intento de reemplazo indebido".getBytes(StandardCharsets.UTF_8);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
+                service.adjuntarOReemplazarExpedientePdf(70, 4, nuevoPdf, "reemplazo_prohibido.pdf")
+        );
+
+        assertTrue(ex.getMessage().contains("en proceso de dictamen por la UBM"));
+    }
+
+    @Test
+    @DisplayName("Bloqueo de reemplazo en baja aprobada (Estado 4): Lanza IllegalStateException")
+    void testReemplazoExpedienteBloqueadoDespuesDeBajaAprobada() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(71);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(4); // Aprobada definitivamente
+        mov.setExpedientePdf(pdfValidoBytes);
+
+        when(historialMovimientoRepository.findById(71)).thenReturn(Optional.of(mov));
+
+        byte[] nuevoPdf = "%PDF-1.4 Intento de reemplazo tras aprobacion".getBytes(StandardCharsets.UTF_8);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
+                service.adjuntarOReemplazarExpedientePdf(71, 4, nuevoPdf, "reemplazo_prohibido.pdf")
+        );
+
+        assertTrue(ex.getMessage().contains("aprobada definitivamente por la UBM"));
+    }
+
+    @Test
+    @DisplayName("Bloqueo de Visto Bueno Director si ya fue enviado a UBM (Estado 3)")
+    void testVistoBuenoDirectorBloqueadoEnDictamenUbm() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(72);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(3);
+
+        when(historialMovimientoRepository.findById(72)).thenReturn(Optional.of(mov));
+
+        VistoBuenoDirectorDTO dto = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(4)
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Reintento de envío")
+                .build();
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
+                service.procesarVistoBuenoDirector(72, dto)
+        );
+
+        assertTrue(ex.getMessage().contains("en proceso de dictamen por la UBM"));
+    }
+
+    @Test
+    @DisplayName("Bloqueo de Visto Bueno Director si la baja ya fue aprobada (Estado 4)")
+    void testVistoBuenoDirectorBloqueadoEnBajaAprobada() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(73);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(4);
+
+        when(historialMovimientoRepository.findById(73)).thenReturn(Optional.of(mov));
+
+        VistoBuenoDirectorDTO dto = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(4)
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Reintento tras aprobacion")
+                .build();
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
+                service.procesarVistoBuenoDirector(73, dto)
+        );
+
+        assertTrue(ex.getMessage().contains("aprobada definitivamente por la UBM"));
+    }
 }
