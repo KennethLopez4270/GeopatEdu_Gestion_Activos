@@ -135,8 +135,8 @@
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <!-- Selector de Unidad Educativa y Director Custodio -->
-          <div>
+          <!-- Si es Nivel Central (Admin UBM / DME): Selector de todas las Unidades Educativas -->
+          <div v-if="esNivelCentral">
             <label class="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1.5">
               Seleccionar Unidad Educativa y Director Custodio *
             </label>
@@ -144,9 +144,23 @@
               v-model="idUeSeleccionada"
               :options="opcionesUesConDirector"
               placeholder="Seleccione Unidad Educativa y Director Custodio..."
-              :disabled="!esAdminUbm && opcionesUesConDirector.length <= 1"
               @update:modelValue="alCambiarUe"
             />
+          </div>
+
+          <!-- Si es Director de Unidad Educativa (Rol 4): Colegio Asignado Fijo e Inmutable (Sin selector desplegable) -->
+          <div v-else>
+            <label class="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1.5">
+              Unidad Educativa Asignada (Jurisdicción Titular)
+            </label>
+            <div class="h-[42px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-800">
+              <div class="flex items-center gap-2 truncate">
+                <School class="w-4 h-4 text-sky-600 shrink-0" />
+                <span class="font-bold text-slate-900 truncate">{{ ueActualNombre }}</span>
+                <span class="text-[11px] text-slate-500 font-mono shrink-0">SIE: {{ ueActualSie }}</span>
+              </div>
+              <span class="gp-badge gp-badge-success text-[10px] shrink-0">Establecimiento Fijo</span>
+            </div>
           </div>
 
           <!-- Selector de Gestión Escolar -->
@@ -1011,7 +1025,8 @@ import {
   Shield,
   AlertTriangle,
   Layers,
-  Eye
+  Eye,
+  School
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
@@ -1071,6 +1086,8 @@ const enviandoDictamenUbm = ref(false)
 
 // Roles
 const esAdminUbm = computed(() => authStore.usuario?.rol === 1)
+const esNivelCentral = computed(() => [1, 3].includes(authStore.usuario?.rol))
+const isDirector = computed(() => authStore.usuario?.rol === 4 || authStore.isDirector)
 
 // Opciones de Gestiones
 const opcionesGestiones = [
@@ -1156,7 +1173,11 @@ watch(
 
 // Opciones de UEs para SearchableSelect con Director Custodio
 const opcionesUesConDirector = computed(() => {
-  return ues.value.map(u => {
+  let listaUes = ues.value
+  if (!esNivelCentral.value && authStore.usuario?.idUe) {
+    listaUes = ues.value.filter(u => u.idUe === authStore.usuario.idUe)
+  }
+  return listaUes.map(u => {
     const dir = usuarios.value.find(usr => usr.rol === 4 && (usr.idUe === u.idUe || usr.unidadEducativa?.idUe === u.idUe))
     const directorTexto = dir ? `Prof. ${dir.nombres} ${dir.apellidos} (CI: ${dir.carnetIdentidad || 'S/N'})` : 'Director Escolar'
     return {
@@ -1330,13 +1351,11 @@ async function cargarDatosIniciales() {
     if (respEdificios.status === 'fulfilled') edificios.value = Array.isArray(respEdificios.value) ? respEdificios.value : []
     if (respRelevos.status === 'fulfilled') relevos.value = Array.isArray(respRelevos.value) ? respRelevos.value : []
 
-    // Preseleccionar UE
-    if (ues.value.length > 0) {
-      if (!esAdminUbm.value && authStore.usuario?.idUe) {
-        idUeSeleccionada.value = authStore.usuario.idUe
-      } else {
-        idUeSeleccionada.value = ues.value[0].idUe
-      }
+    // Preseleccionar UE (Para Director se fija estrictamente a su colegio asignado)
+    if (!esNivelCentral.value && authStore.usuario?.idUe) {
+      idUeSeleccionada.value = authStore.usuario.idUe
+    } else if (ues.value.length > 0) {
+      idUeSeleccionada.value = ues.value[0].idUe
     }
 
     // 3. Activos de la UE seleccionada
@@ -1359,8 +1378,11 @@ async function cargarDatosIniciales() {
 }
 
 async function cargarActivosUe(idUe) {
+  // Para directores y personal escolar, forzar exclusivamente su UE asignada
+  const idUeEfectivo = (!esNivelCentral.value && authStore.usuario?.idUe) ? authStore.usuario.idUe : idUe
+  if (!idUeEfectivo) return
   try {
-    const resp = await inventarioService.listarActivosPorUnidadEducativa(idUe)
+    const resp = await inventarioService.listarActivosPorUnidadEducativa(idUeEfectivo)
     activosDeLaUe.value = Array.isArray(resp) ? resp : []
   } catch (e) {
     console.warn('Aviso al cargar activos de la UE:', e)
@@ -1370,7 +1392,7 @@ async function cargarActivosUe(idUe) {
 
 async function cargarDeclaraciones() {
   try {
-    const idUeFiltro = esAdminUbm.value ? null : idUeSeleccionada.value
+    const idUeFiltro = esNivelCentral.value ? null : authStore.usuario?.idUe
     const resp = await declaracionService.listarDeclaraciones(idUeFiltro)
     declaracionesHistoricas.value = Array.isArray(resp) ? resp : []
   } catch (e) {
@@ -1380,6 +1402,7 @@ async function cargarDeclaraciones() {
 }
 
 async function alCambiarUe(idUe) {
+  if (!esNivelCentral.value) return // El director no puede cambiar de UE
   if (!idUe) return
   await Promise.allSettled([
     cargarActivosUe(idUe),
@@ -1451,8 +1474,9 @@ async function ejecutarGeneracionCierre() {
 
   generandoCierre.value = true
   try {
+    const idUeEmision = (!esNivelCentral.value && authStore.usuario?.idUe) ? authStore.usuario.idUe : idUeSeleccionada.value
     const payload = {
-      idUe: idUeSeleccionada.value,
+      idUe: idUeEmision,
       usuarioDirector: authStore.usuario?.idUsuario || 4,
       gestion: gestionSeleccionada.value,
       tipoAlcance: tipoAlcanceSeleccionado.value,
