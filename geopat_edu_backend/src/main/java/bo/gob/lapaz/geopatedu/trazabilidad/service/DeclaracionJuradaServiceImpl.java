@@ -55,7 +55,6 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
     private final NotificacionService notificacionService;
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
     private final GeneradorPdfService generadorPdfService;
-    private final bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
 
     @Override
     @Transactional
@@ -267,12 +266,6 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         SieInfraestructura infra = ue.getSieInfraestructura();
         if (infra == null) {
             throw new IllegalArgumentException("La Unidad Educativa no tiene asignado un predio escolar");
-        }
-
-        // Regla 5: Si una unidad educativa tiene un relevo de custodia abierto (PENDIENTE_FIRMA o EN_VALIDACION_UBM), no puede emitir acta anual
-        if (relevoCustodiaRepository != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
-                idUe, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
-            throw new IllegalArgumentException("La Unidad Educativa tiene un trámite de Relevo de Custodia en curso; no puede emitir Declaraciones Juradas de Cierre hasta que sea cerrado o aprobado.");
         }
 
         int gestion = (dto.getGestion() != null && dto.getGestion() > 0) ? dto.getGestion() : 2026;

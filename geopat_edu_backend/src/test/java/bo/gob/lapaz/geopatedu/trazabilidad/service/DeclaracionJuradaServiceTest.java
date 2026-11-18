@@ -67,9 +67,6 @@ class DeclaracionJuradaServiceTest {
     private GeneradorPdfService generadorPdfService;
 
     @Mock
-    private bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
-
-    @Mock
     private bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository ambienteRepository;
 
     @InjectMocks
@@ -325,8 +322,6 @@ class DeclaracionJuradaServiceTest {
                 .build();
 
         when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
-        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
-                .thenReturn(false);
         when(declaracionJuradaRepository.findByUnidadEducativa_IdUeAndGestion(10, 2026)).thenReturn(List.of());
         when(activoFijoRepository.findActivosExclusivosPorUe(10)).thenReturn(List.of(activoExclusivo));
         when(declaracionJuradaRepository.findBySieInfraestructura_IdSieInfraestructuraAndGestion(1, 2026)).thenReturn(List.of());
@@ -368,8 +363,6 @@ class DeclaracionJuradaServiceTest {
                 .build();
 
         when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
-        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
-                .thenReturn(false);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> declaracionJuradaService.generarCierreGestionAnual(dto));
@@ -397,38 +390,12 @@ class DeclaracionJuradaServiceTest {
                 .build();
 
         when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
-        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
-                .thenReturn(false);
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> declaracionJuradaService.generarCierreGestionAnual(dto));
         assertTrue(ex.getMessage().contains("responsable de bienes compartidos"));
     }
 
-    @Test
-    void testGenerarCierreGestionAnual_RelevoAbierto_LanzaExcepcion() {
-        SieInfraestructura infra = new SieInfraestructura();
-        infra.setIdSieInfraestructura(1);
-
-        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
-        ue.setIdUe(10);
-        ue.setSieInfraestructura(infra);
-
-        bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO.builder()
-                .idUe(10)
-                .usuarioDirector(4)
-                .gestion(2026)
-                .tipoAlcance(1)
-                .build();
-
-        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
-        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
-                .thenReturn(true);
-
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> declaracionJuradaService.generarCierreGestionAnual(dto));
-        assertTrue(ex.getMessage().contains("trámite de Relevo de Custodia en curso"));
-    }
 
     @Test
     void testGenerarCierreGestionAnual_Alcance3_ConActasPrevias_LanzaExcepcion() {
@@ -453,8 +420,6 @@ class DeclaracionJuradaServiceTest {
                 .build();
 
         when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
-        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
-                .thenReturn(false);
         when(declaracionJuradaRepository.findByUnidadEducativa_IdUeAndGestion(10, 2026))
                 .thenReturn(List.of(actaPrevia));
 
@@ -498,8 +463,6 @@ class DeclaracionJuradaServiceTest {
                 .build();
 
         when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
-        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
-                .thenReturn(false);
         when(declaracionJuradaRepository.findByUnidadEducativa_IdUeAndGestion(10, 2026)).thenReturn(List.of());
         when(activoFijoRepository.findActivosExclusivosPorUe(10)).thenReturn(List.of(activoSolapado));
         when(declaracionJuradaRepository.findBySieInfraestructura_IdSieInfraestructuraAndGestion(1, 2026))

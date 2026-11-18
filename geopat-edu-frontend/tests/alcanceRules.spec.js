@@ -9,17 +9,14 @@ import {
 
 describe('alcanceRules.spec.js - Reglas de Negocio de Responsable de lo Compartido y Alcances', () => {
   describe('determinarAlcancesPermitidos', () => {
-    it('bloquea todas las opciones si la U.E. tiene un trámite de relevo de custodia abierto', () => {
-      const opciones = determinarAlcancesPermitidos(true, [], true)
+    it('no bloquea la emisión de la Declaración Jurada por trámites de relevo de custodia', () => {
+      const opciones = determinarAlcancesPermitidos(true, [])
       expect(opciones).toHaveLength(3)
-      opciones.forEach(op => {
-        expect(op.permitido).toBe(false)
-        expect(op.motivoBloqueo).toBe('Trámite de Relevo de Custodia en curso')
-      })
+      expect(opciones.every(op => op.permitido)).toBe(true)
     })
 
     it('restringe Alcance 2 (Compartidos) y Alcance 3 (Completa) para una U.E. NO responsable', () => {
-      const opciones = determinarAlcancesPermitidos(false, [], false)
+      const opciones = determinarAlcancesPermitidos(false, [])
       expect(opciones[0].codigo).toBe(ALCANCES.SOLO_EXCLUSIVOS)
       expect(opciones[0].permitido).toBe(true)
 
@@ -33,7 +30,7 @@ describe('alcanceRules.spec.js - Reglas de Negocio de Responsable de lo Comparti
     })
 
     it('permite los tres alcances a una U.E. responsable sin declaraciones previas', () => {
-      const opciones = determinarAlcancesPermitidos(true, [], false)
+      const opciones = determinarAlcancesPermitidos(true, [])
       expect(opciones.every(op => op.permitido)).toBe(true)
     })
 
@@ -41,7 +38,7 @@ describe('alcanceRules.spec.js - Reglas de Negocio de Responsable de lo Comparti
       const declaraciones = [
         { idDeclaracion: 1, tipoAlcance: ALCANCES.COMPLETA, estadoDeclaracion: 1 }
       ]
-      const opciones = determinarAlcancesPermitidos(true, declaraciones, false)
+      const opciones = determinarAlcancesPermitidos(true, declaraciones)
       opciones.forEach(op => {
         expect(op.permitido).toBe(false)
         expect(op.motivoBloqueo).toContain('Acta Completa (Alcance 3)')
@@ -52,7 +49,7 @@ describe('alcanceRules.spec.js - Reglas de Negocio de Responsable de lo Comparti
       const declaraciones = [
         { idDeclaracion: 1, tipoAlcance: ALCANCES.SOLO_EXCLUSIVOS, estadoDeclaracion: 1 }
       ]
-      const opciones = determinarAlcancesPermitidos(true, declaraciones, false)
+      const opciones = determinarAlcancesPermitidos(true, declaraciones)
       expect(opciones[0].permitido).toBe(false)
       expect(opciones[0].motivoBloqueo).toContain('Ya emitió acta de bienes exclusivos')
 
@@ -66,7 +63,7 @@ describe('alcanceRules.spec.js - Reglas de Negocio de Responsable de lo Comparti
       const declaraciones = [
         { idDeclaracion: 1, tipoAlcance: ALCANCES.SOLO_COMPARTIDOS, estadoDeclaracion: 4 }
       ]
-      const opciones = determinarAlcancesPermitidos(true, declaraciones, false)
+      const opciones = determinarAlcancesPermitidos(true, declaraciones)
       expect(opciones[0].permitido).toBe(true)
 
       expect(opciones[1].permitido).toBe(false)
@@ -81,7 +78,7 @@ describe('alcanceRules.spec.js - Reglas de Negocio de Responsable de lo Comparti
         { idDeclaracion: 1, tipoAlcance: ALCANCES.COMPLETA, estadoDeclaracion: 5 }, // Devuelta / Observada
         { idDeclaracion: 2, tipoAlcance: ALCANCES.SOLO_EXCLUSIVOS, estado: 'ANULADA' }
       ]
-      const opciones = determinarAlcancesPermitidos(true, declaraciones, false)
+      const opciones = determinarAlcancesPermitidos(true, declaraciones)
       expect(opciones.every(op => op.permitido)).toBe(true)
     })
   })

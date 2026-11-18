@@ -20,26 +20,16 @@ export const LABELS_ALCANCE = {
  * 
  * @param {boolean} esResponsable Si la U.E. es la designada responsable de lo compartido del edificio
  * @param {Array} declaracionesGestion Lista de declaraciones existentes para la gestión fiscal
- * @param {boolean} tieneRelevoAbierto Si la U.E. tiene un trámite de relevo abierto (PENDIENTE_FIRMA o EN_VALIDACION_UBM)
  * @returns {Array<{ codigo: number, label: string, permitido: boolean, motivoBloqueo?: string|null }>}
  */
-export function determinarAlcancesPermitidos(esResponsable, declaracionesGestion = [], tieneRelevoAbierto = false) {
+export function determinarAlcancesPermitidos(esResponsable, declaracionesGestion = []) {
   const opciones = [
     { codigo: ALCANCES.SOLO_EXCLUSIVOS, label: LABELS_ALCANCE[ALCANCES.SOLO_EXCLUSIVOS], permitido: true, motivoBloqueo: null },
     { codigo: ALCANCES.SOLO_COMPARTIDOS, label: LABELS_ALCANCE[ALCANCES.SOLO_COMPARTIDOS], permitido: true, motivoBloqueo: null },
     { codigo: ALCANCES.COMPLETA, label: LABELS_ALCANCE[ALCANCES.COMPLETA], permitido: true, motivoBloqueo: null }
   ]
 
-  // Regla 1: Trámite de relevo de custodia abierto bloquea la emisión de actas anuales
-  if (tieneRelevoAbierto) {
-    opciones.forEach(op => {
-      op.permitido = false
-      op.motivoBloqueo = 'Trámite de Relevo de Custodia en curso'
-    })
-    return opciones
-  }
-
-  // Regla 2: Solo la U.E. responsable del edificio puede emitir Alcance 2 (Compartidos) o Alcance 3 (Completa)
+  // Regla 1: Solo la U.E. responsable del edificio puede emitir Alcance 2 (Compartidos) o Alcance 3 (Completa)
   if (!esResponsable) {
     opciones[1].permitido = false
     opciones[1].motivoBloqueo = 'Solo disponible para la Unidad Educativa responsable de lo compartido'

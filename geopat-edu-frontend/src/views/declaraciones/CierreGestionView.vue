@@ -264,17 +264,6 @@
             </div>
           </div>
         </div>
-
-        <!-- Alerta de Relevo Abierto -->
-        <div v-if="tieneRelevoAbierto" class="mt-3.5 p-3 rounded-xl bg-amber-50 border border-amber-300 flex items-start gap-2.5 text-xs text-amber-900">
-          <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-          <div>
-            <strong class="font-bold">Emisión Bloqueada por Relevo de Custodia en Curso:</strong>
-            <p class="mt-0.5">
-              Esta Unidad Educativa cuenta con un trámite de Relevo de Custodia pendiente de conclusión. Debe completarse la entrega-recepción formal antes de emitir el Cierre de Gestión Anual.
-            </p>
-          </div>
-        </div>
       </div>
 
       <!-- 4 Tarjetas de Balance en Vivo con Régimen de Uso -->
@@ -430,7 +419,7 @@
           <button
             type="button"
             @click="ejecutarGeneracionCierre"
-            :disabled="generandoCierre || activosFiltradosPorAlcance.length === 0 || !alcanceActualPermitido || tieneRelevoAbierto"
+            :disabled="generandoCierre || activosFiltradosPorAlcance.length === 0 || !alcanceActualPermitido"
             class="gp-btn gp-btn-primary shrink-0 font-bold flex items-center gap-2"
           >
             <Loader2 v-if="generandoCierre" class="w-4 h-4 animate-spin" />
@@ -1033,7 +1022,6 @@ import { useAuthStore } from '@/store/authStore'
 import infraestructuraService from '@/services/infraestructuraService'
 import inventarioService from '@/services/inventarioService'
 import declaracionService from '@/services/declaracionService'
-import trazabilidadService from '@/services/trazabilidadService'
 import { seguridadService } from '@/services/seguridadService'
 import { notifyExito, notifyError, notifyAdvertencia } from '@/utils/notify'
 import {
@@ -1053,7 +1041,6 @@ const cargando = ref(false)
 const ues = ref([])
 const usuarios = ref([])
 const edificios = ref([])
-const relevos = ref([])
 const declaracionesHistoricas = ref([])
 const activosDeLaUe = ref([])
 
@@ -1124,15 +1111,6 @@ const esUeResponsable = computed(() => {
   return edificioActual.value.idUeResponsable === idUeSeleccionada.value
 })
 
-// Determina si la UE tiene trámite de relevo de custodia abierto
-const tieneRelevoAbierto = computed(() => {
-  if (!idUeSeleccionada.value) return false
-  return relevos.value.some(r =>
-    (r.idUe === idUeSeleccionada.value || r.unidadEducativa?.idUe === idUeSeleccionada.value) &&
-    (r.estadoTramite === 2 || r.estadoTramite === 3 || r.estadoRelevo === 'PENDIENTE_FIRMA' || r.estadoRelevo === 'EN_VALIDACION_UBM')
-  )
-})
-
 // Declaraciones de esta gestión y UE
 const declaracionesDeLaGestion = computed(() => {
   if (!idUeSeleccionada.value) return []
@@ -1146,8 +1124,7 @@ const declaracionesDeLaGestion = computed(() => {
 const opcionesAlcancePermitidas = computed(() => {
   return determinarAlcancesPermitidos(
     esUeResponsable.value,
-    declaracionesDeLaGestion.value,
-    tieneRelevoAbierto.value
+    declaracionesDeLaGestion.value
   )
 })
 
@@ -1339,17 +1316,15 @@ function formatearFecha(f) {
 async function cargarDatosIniciales() {
   cargando.value = true
   try {
-    const [respUsuarios, respUes, respEdificios, respRelevos] = await Promise.allSettled([
+    const [respUsuarios, respUes, respEdificios] = await Promise.allSettled([
       seguridadService.listarUsuarios(),
       infraestructuraService.listarTodasUnidades(),
-      infraestructuraService.listarEdificios(),
-      trazabilidadService.listarRelevosCustodia()
+      infraestructuraService.listarEdificios()
     ])
 
     if (respUsuarios.status === 'fulfilled') usuarios.value = Array.isArray(respUsuarios.value) ? respUsuarios.value : []
     if (respUes.status === 'fulfilled') ues.value = Array.isArray(respUes.value) ? respUes.value : []
     if (respEdificios.status === 'fulfilled') edificios.value = Array.isArray(respEdificios.value) ? respEdificios.value : []
-    if (respRelevos.status === 'fulfilled') relevos.value = Array.isArray(respRelevos.value) ? respRelevos.value : []
 
     // Preseleccionar UE (Para Director se fija estrictamente a su colegio asignado)
     if (!esNivelCentral.value && authStore.usuario?.idUe) {
@@ -1459,11 +1434,6 @@ async function abrirModalCuadre() {
 async function ejecutarGeneracionCierre() {
   if (!idUeSeleccionada.value) {
     await notifyAdvertencia('Seleccione una Unidad Educativa.', 'Validación')
-    return
-  }
-
-  if (tieneRelevoAbierto.value) {
-    await notifyAdvertencia('No es posible emitir la declaración jurada mientras exista un trámite de relevo de custodia abierto.', 'Relevo en Curso')
     return
   }
 
