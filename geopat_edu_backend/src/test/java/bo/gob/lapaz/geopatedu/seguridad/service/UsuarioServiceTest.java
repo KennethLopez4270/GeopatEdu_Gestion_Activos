@@ -8,6 +8,7 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDemostracionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import io.jsonwebtoken.Claims;
@@ -334,6 +335,72 @@ class UsuarioServiceTest {
 
         assertEquals("$2a$10$hashedSecret", hash);
         verify(passwordEncoder).encode("secret123");
+    }
+
+    @Test
+    void testListarUsuariosDemostracion() {
+        UnidadEducativa ue1 = new UnidadEducativa();
+        ue1.setIdUe(1);
+        ue1.setNombreColegio("Colegio B");
+        ue1.setTurno(1);
+
+        UnidadEducativa ue2 = new UnidadEducativa();
+        ue2.setIdUe(2);
+        ue2.setNombreColegio("Colegio A");
+        ue2.setTurno(2);
+
+        Usuario u1 = new Usuario();
+        u1.setIdUsuario(1);
+        u1.setRol(4);
+        u1.setNombres("Carlos");
+        u1.setApellidos("Perez");
+        u1.setCarnetIdentidad("4001");
+        u1.setContrasenaHash("$2a$10$secretHash1");
+        u1.setUnidadEducativa(ue1);
+        u1.setMarcaBaja(false);
+
+        Usuario u2 = new Usuario();
+        u2.setIdUsuario(2);
+        u2.setRol(1);
+        u2.setNombres("Admin");
+        u2.setApellidos("General");
+        u2.setCarnetIdentidad("1001");
+        u2.setContrasenaHash("$2a$10$secretHash2");
+        u2.setUnidadEducativa(null);
+        u2.setMarcaBaja(false);
+
+        Usuario u3 = new Usuario();
+        u3.setIdUsuario(3);
+        u3.setRol(4);
+        u3.setNombres("Ana");
+        u3.setApellidos("Gomez");
+        u3.setCarnetIdentidad("4002");
+        u3.setContrasenaHash("$2a$10$secretHash3");
+        u3.setUnidadEducativa(ue2);
+        u3.setMarcaBaja(false);
+
+        when(usuarioRepository.findByMarcaBajaFalseOrderByApellidosAsc())
+                .thenReturn(List.of(u1, u2, u3));
+
+        List<UsuarioDemostracionDTO> resultado = usuarioService.listarUsuariosDemostracion();
+
+        assertNotNull(resultado);
+        assertEquals(3, resultado.size());
+        // Primer lugar: rol 1 (Admin)
+        assertEquals(1, resultado.get(0).getRol());
+        assertEquals("1001", resultado.get(0).getCarnetIdentidad());
+        org.junit.jupiter.api.Assertions.assertNull(resultado.get(0).getNombreColegio());
+        org.junit.jupiter.api.Assertions.assertNull(resultado.get(0).getTurno());
+
+        // Segundo lugar: rol 4, Colegio A
+        assertEquals(4, resultado.get(1).getRol());
+        assertEquals("Colegio A", resultado.get(1).getNombreColegio());
+        assertEquals("Tarde", resultado.get(1).getTurno());
+
+        // Tercer lugar: rol 4, Colegio B
+        assertEquals(4, resultado.get(2).getRol());
+        assertEquals("Colegio B", resultado.get(2).getNombreColegio());
+        assertEquals("Mañana", resultado.get(2).getTurno());
     }
 }
 

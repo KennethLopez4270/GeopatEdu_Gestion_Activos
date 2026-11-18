@@ -5,6 +5,7 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDemostracionDTO;
 
 import java.util.List;
 
@@ -29,5 +30,7 @@ public interface UsuarioService {
     TokenValidacionDTO validarToken(String token);
 
     String generarHashPassword(String password);
+
+    List<UsuarioDemostracionDTO> listarUsuariosDemostracion();
 }
 

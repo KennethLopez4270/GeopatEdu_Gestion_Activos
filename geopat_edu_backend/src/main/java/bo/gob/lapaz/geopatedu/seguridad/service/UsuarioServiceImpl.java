@@ -8,6 +8,7 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDemostracionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import io.jsonwebtoken.Claims;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
@@ -43,15 +45,19 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     @Transactional
     public AuthResponseDTO autenticar(LoginRequestDTO dto, String ipCliente) {
-        // Ignorar el campo ipOrigen provisto por el cliente para evitar spoofing; tomar la IP real de la petición HTTP.
-        // Nota técnica: Detrás de un reverse proxy / API Gateway (p. ej. NGINX, Cloudflare o AWS ALB)
-        // se debe configurar el manejo del header 'X-Forwarded-For' (o ForwardedHeaderFilter de Spring)
+        // Ignorar el campo ipOrigen provisto por el cliente para evitar spoofing; tomar
+        // la IP real de la petición HTTP.
+        // Nota técnica: Detrás de un reverse proxy / API Gateway (p. ej. NGINX,
+        // Cloudflare o AWS ALB)
+        // se debe configurar el manejo del header 'X-Forwarded-For' (o
+        // ForwardedHeaderFilter de Spring)
         // para extraer la IP pública original del cliente.
         String ipRegistro = (ipCliente != null && !ipCliente.isBlank()) ? ipCliente : "127.0.0.1";
         log.info("Intento de inicio de sesión para CI: {} desde IP real: {}", dto.getCarnetIdentidad(), ipRegistro);
         Usuario usuario = usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse(dto.getCarnetIdentidad())
                 .orElseThrow(() -> {
-                    log.warn("Autenticación fallida: usuario no encontrado o inactivo para CI: {}", dto.getCarnetIdentidad());
+                    log.warn("Autenticación fallida: usuario no encontrado o inactivo para CI: {}",
+                            dto.getCarnetIdentidad());
                     return new IllegalArgumentException("Credenciales inválidas");
                 });
 
@@ -67,7 +73,8 @@ public class UsuarioServiceImpl implements UsuarioService {
                 .build());
 
         String token = jwtService.generarToken(usuario);
-        log.info("Inicio de sesión exitoso para usuario ID: {} (rol: {}) con JWT generado", usuario.getIdUsuario(), usuario.getRol());
+        log.info("Inicio de sesión exitoso para usuario ID: {} (rol: {}) con JWT generado", usuario.getIdUsuario(),
+                usuario.getRol());
 
         return AuthResponseDTO.builder()
                 .idUsuario(usuario.getIdUsuario())
@@ -76,7 +83,8 @@ public class UsuarioServiceImpl implements UsuarioService {
                 .apellidos(usuario.getApellidos())
                 .rol(usuario.getRol())
                 .idUe(usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getIdUe() : null)
-                .nombreColegio(usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getNombreColegio() : null)
+                .nombreColegio(
+                        usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getNombreColegio() : null)
                 .token(token)
                 .build();
     }
@@ -87,7 +95,8 @@ public class UsuarioServiceImpl implements UsuarioService {
         log.info("Registrando nuevo usuario con CI: {}, rol: {}", dto.getCarnetIdentidad(), dto.getRol());
         if (usuarioRepository.existsByCarnetIdentidad(dto.getCarnetIdentidad())) {
             log.warn("Registro rechazado: carnet de identidad ya existente: {}", dto.getCarnetIdentidad());
-            throw new IllegalArgumentException("Ya existe un usuario con el carnet de identidad: " + dto.getCarnetIdentidad());
+            throw new IllegalArgumentException(
+                    "Ya existe un usuario con el carnet de identidad: " + dto.getCarnetIdentidad());
         }
 
         // Validación estricta de jurisdicción según el rol del creador
@@ -98,22 +107,28 @@ public class UsuarioServiceImpl implements UsuarioService {
                 if (rolCreador == 1) { // Admin UBM: solo rol 1 y rol 4
                     if (dto.getRol() != null && dto.getRol() != 1 && dto.getRol() != 4) {
                         log.warn("Jurisdicción violada: Admin UBM intentó registrar usuario con rol {}", dto.getRol());
-                        throw new IllegalArgumentException("El Administrador UBM solo puede registrar Administradores UBM (Rol 1) y Directores de Unidad Educativa (Rol 4).");
+                        throw new IllegalArgumentException(
+                                "El Administrador UBM solo puede registrar Administradores UBM (Rol 1) y Directores de Unidad Educativa (Rol 4).");
                     }
                 } else if (rolCreador == 3) { // DME: solo rol 3
                     if (dto.getRol() != null && dto.getRol() != 3) {
                         log.warn("Jurisdicción violada: DME intentó registrar usuario con rol {}", dto.getRol());
-                        throw new IllegalArgumentException("La Dirección Municipal de Educación (DME) solo puede registrar personal de su propia área (Rol 3).");
+                        throw new IllegalArgumentException(
+                                "La Dirección Municipal de Educación (DME) solo puede registrar personal de su propia área (Rol 3).");
                     }
                 } else if (rolCreador == 4) { // Director: solo rol 5 y rol 6 en su misma UE
                     if (dto.getRol() != null && dto.getRol() != 5 && dto.getRol() != 6) {
                         log.warn("Jurisdicción violada: Director intentó registrar usuario con rol {}", dto.getRol());
-                        throw new IllegalArgumentException("El Director solo puede registrar Secretaría (Rol 5) y Conserje (Rol 6) para su establecimiento.");
+                        throw new IllegalArgumentException(
+                                "El Director solo puede registrar Secretaría (Rol 5) y Conserje (Rol 6) para su establecimiento.");
                     }
-                    Integer ueCreador = creador.getUnidadEducativa() != null ? creador.getUnidadEducativa().getIdUe() : null;
+                    Integer ueCreador = creador.getUnidadEducativa() != null ? creador.getUnidadEducativa().getIdUe()
+                            : null;
                     if (dto.getIdUe() != null && !Objects.equals(dto.getIdUe(), ueCreador)) {
-                        log.warn("Jurisdicción violada: Director intentó registrar personal en otra UE {}", dto.getIdUe());
-                        throw new IllegalArgumentException("El Director solo puede registrar personal para su propia Unidad Educativa.");
+                        log.warn("Jurisdicción violada: Director intentó registrar personal en otra UE {}",
+                                dto.getIdUe());
+                        throw new IllegalArgumentException(
+                                "El Director solo puede registrar personal para su propia Unidad Educativa.");
                     }
                 }
             }
@@ -122,8 +137,10 @@ public class UsuarioServiceImpl implements UsuarioService {
         UnidadEducativa ue = null;
         if (dto.getRol() != null && dto.getRol() == 4) {
             // Regla de Directores (Rol 4):
-            // La fuente de verdad de la cabeza activa es unidades_educativas.usuario_director_titular_actual.
-            // Si viene con idUe, se busca la UE; si ya tiene titular, se permite crearlo como Director Entrante para relevo.
+            // La fuente de verdad de la cabeza activa es
+            // unidades_educativas.usuario_director_titular_actual.
+            // Si viene con idUe, se busca la UE; si ya tiene titular, se permite crearlo
+            // como Director Entrante para relevo.
             if (dto.getIdUe() == null) {
                 log.warn("Validación fallida: rol Director (4) sin idUe");
                 throw new IllegalArgumentException("El rol 4 requiere asociar una Unidad Educativa obligatoriamente.");
@@ -136,11 +153,14 @@ public class UsuarioServiceImpl implements UsuarioService {
         } else if (dto.getRol() != null && (dto.getRol() == 5 || dto.getRol() == 6)) {
             if (dto.getIdUe() == null) {
                 log.warn("Validación HU-02 fallida: rol escolar {} sin idUe", dto.getRol());
-                throw new IllegalArgumentException("El rol " + dto.getRol() + " requiere asociar una Unidad Educativa obligatoriamente.");
+                throw new IllegalArgumentException(
+                        "El rol " + dto.getRol() + " requiere asociar una Unidad Educativa obligatoriamente.");
             }
             if (usuarioRepository.existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(dto.getRol(), dto.getIdUe())) {
-                log.warn("Validación de cupo fallida: rol {} ya cuenta con funcionario activo en U.E. {}", dto.getRol(), dto.getIdUe());
-                throw new IllegalArgumentException("La Unidad Educativa ya cuenta con un funcionario activo en este cargo. Primero debe dar de baja lógica al funcionario saliente");
+                log.warn("Validación de cupo fallida: rol {} ya cuenta con funcionario activo en U.E. {}", dto.getRol(),
+                        dto.getIdUe());
+                throw new IllegalArgumentException(
+                        "La Unidad Educativa ya cuenta con un funcionario activo en este cargo. Primero debe dar de baja lógica al funcionario saliente");
             }
             ue = unidadEducativaRepository.findById(dto.getIdUe())
                     .orElseThrow(() -> {
@@ -168,11 +188,14 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         Usuario guardado = usuarioRepository.save(usuario);
 
-        // Si es Director (Rol 4) y la UE no tiene titular actual, se asigna como titular
+        // Si es Director (Rol 4) y la UE no tiene titular actual, se asigna como
+        // titular
         if (guardado.getRol() != null && guardado.getRol() == 4 && ue != null) {
             if (ue.getUsuarioDirectorTitularActual() == null) {
-                if (unidadEducativaRepository.existsByUsuarioDirectorTitularActualAndIdUeNotAndMarcaBajaFalse(guardado.getIdUsuario(), ue.getIdUe())) {
-                    throw new IllegalArgumentException("Un director no puede ser titular activo en dos unidades educativas simultáneamente.");
+                if (unidadEducativaRepository.existsByUsuarioDirectorTitularActualAndIdUeNotAndMarcaBajaFalse(
+                        guardado.getIdUsuario(), ue.getIdUe())) {
+                    throw new IllegalArgumentException(
+                            "Un director no puede ser titular activo en dos unidades educativas simultáneamente.");
                 }
                 ue.setUsuarioDirectorTitularActual(guardado.getIdUsuario());
                 unidadEducativaRepository.save(ue);
@@ -196,7 +219,8 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<UsuarioDTO> listarUsuariosPorJurisdiccion(Integer idUsuarioSolicitante, Integer rolSolicitante, Integer idUeSolicitante) {
+    public List<UsuarioDTO> listarUsuariosPorJurisdiccion(Integer idUsuarioSolicitante, Integer rolSolicitante,
+            Integer idUeSolicitante) {
         log.info("Listando usuarios por jurisdicción: solicitante={}, rol={}, idUe={}",
                 idUsuarioSolicitante, rolSolicitante, idUeSolicitante);
 
@@ -207,12 +231,13 @@ public class UsuarioServiceImpl implements UsuarioService {
         List<Usuario> list;
         switch (rolSolicitante) {
             case 1 -> // Admin UBM: Solo ve Administradores UBM (rol 1) y Directores (rol 4)
-                    list = usuarioRepository.findByRolInAndMarcaBajaFalseOrderByApellidosAsc(List.of(1, 4));
+                list = usuarioRepository.findByRolInAndMarcaBajaFalseOrderByApellidosAsc(List.of(1, 4));
             case 3 -> // DME: Solo ve Personal DME (rol 3)
-                    list = usuarioRepository.findByRolAndMarcaBajaFalseOrderByApellidosAsc(3);
+                list = usuarioRepository.findByRolAndMarcaBajaFalseOrderByApellidosAsc(3);
             case 4 -> { // Director: Solo ve Secretaría (5) y Conserje (6) de su misma UE
                 if (idUeSolicitante != null && idUeSolicitante > 0) {
-                    list = usuarioRepository.findByRolInAndUnidadEducativa_IdUeAndMarcaBajaFalseOrderByApellidosAsc(List.of(5, 6), idUeSolicitante);
+                    list = usuarioRepository.findByRolInAndUnidadEducativa_IdUeAndMarcaBajaFalseOrderByApellidosAsc(
+                            List.of(5, 6), idUeSolicitante);
                 } else {
                     list = Collections.emptyList();
                 }
@@ -238,7 +263,8 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     @Transactional
     public void darBajaLogica(Integer idUsuario, Integer usuarioModificacion) {
-        log.info("Ejecutando baja lógica para usuario ID: {} por usuarioModificacion: {}", idUsuario, usuarioModificacion);
+        log.info("Ejecutando baja lógica para usuario ID: {} por usuarioModificacion: {}", idUsuario,
+                usuarioModificacion);
         Usuario usuario = usuarioRepository.findById(idUsuario)
                 .orElseThrow(() -> {
                     log.warn("Baja lógica fallida: Usuario no encontrado con ID: {}", idUsuario);
@@ -254,23 +280,30 @@ public class UsuarioServiceImpl implements UsuarioService {
                 if (rolMod == 1) { // Admin UBM solo puede dar baja a rol 1 y rol 4
                     if (rolTarget != null && rolTarget != 1 && rolTarget != 4) {
                         log.warn("Violación de jurisdicción: Admin UBM no puede dar de baja a rol {}", rolTarget);
-                        throw new IllegalArgumentException("El Administrador UBM solo puede gestionar la baja lógica de Administradores UBM (Rol 1) y Directores de Unidad Educativa (Rol 4).");
+                        throw new IllegalArgumentException(
+                                "El Administrador UBM solo puede gestionar la baja lógica de Administradores UBM (Rol 1) y Directores de Unidad Educativa (Rol 4).");
                     }
                 } else if (rolMod == 3) { // DME solo puede dar baja a rol 3
                     if (rolTarget != null && rolTarget != 3) {
                         log.warn("Violación de jurisdicción: DME no puede dar de baja a rol {}", rolTarget);
-                        throw new IllegalArgumentException("La Dirección Municipal de Educación solo puede dar de baja lógica a personal de su propia área (Rol 3).");
+                        throw new IllegalArgumentException(
+                                "La Dirección Municipal de Educación solo puede dar de baja lógica a personal de su propia área (Rol 3).");
                     }
                 } else if (rolMod == 4) { // Director solo puede dar baja a rol 5 y 6 de su UE
                     if (rolTarget != null && rolTarget != 5 && rolTarget != 6) {
                         log.warn("Violación de jurisdicción: Director no puede dar de baja a rol {}", rolTarget);
-                        throw new IllegalArgumentException("El Director solo puede dar de baja a la Secretaría (Rol 5) y al Conserje (Rol 6) de su establecimiento.");
+                        throw new IllegalArgumentException(
+                                "El Director solo puede dar de baja a la Secretaría (Rol 5) y al Conserje (Rol 6) de su establecimiento.");
                     }
-                    Integer ueMod = modificador.getUnidadEducativa() != null ? modificador.getUnidadEducativa().getIdUe() : null;
-                    Integer ueTarget = usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getIdUe() : null;
+                    Integer ueMod = modificador.getUnidadEducativa() != null
+                            ? modificador.getUnidadEducativa().getIdUe()
+                            : null;
+                    Integer ueTarget = usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getIdUe()
+                            : null;
                     if (ueMod != null && ueTarget != null && !Objects.equals(ueMod, ueTarget)) {
                         log.warn("Violación de jurisdicción: Director intentó dar de baja a personal de otra UE");
-                        throw new IllegalArgumentException("El Director solo puede dar de baja a funcionarios de su propia Unidad Educativa.");
+                        throw new IllegalArgumentException(
+                                "El Director solo puede dar de baja a funcionarios de su propia Unidad Educativa.");
                     }
                 }
             }
@@ -300,7 +333,8 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     @Transactional
     public void reactivarUsuario(Integer idUsuario, Integer usuarioModificacion) {
-        log.info("Ejecutando reactivación para usuario ID: {} por usuarioModificacion: {}", idUsuario, usuarioModificacion);
+        log.info("Ejecutando reactivación para usuario ID: {} por usuarioModificacion: {}", idUsuario,
+                usuarioModificacion);
         Usuario usuario = usuarioRepository.findById(idUsuario)
                 .orElseThrow(() -> {
                     log.warn("Reactivación fallida: Usuario no encontrado con ID: {}", idUsuario);
@@ -316,23 +350,30 @@ public class UsuarioServiceImpl implements UsuarioService {
                 if (rolMod == 1) { // Admin UBM solo puede reactivar rol 1 y rol 4
                     if (rolTarget != null && rolTarget != 1 && rolTarget != 4) {
                         log.warn("Violación de jurisdicción: Admin UBM no puede reactivar a rol {}", rolTarget);
-                        throw new IllegalArgumentException("El Administrador UBM solo puede gestionar la reactivación de Administradores UBM (Rol 1) y Directores de Unidad Educativa (Rol 4).");
+                        throw new IllegalArgumentException(
+                                "El Administrador UBM solo puede gestionar la reactivación de Administradores UBM (Rol 1) y Directores de Unidad Educativa (Rol 4).");
                     }
                 } else if (rolMod == 3) { // DME solo puede reactivar rol 3
                     if (rolTarget != null && rolTarget != 3) {
                         log.warn("Violación de jurisdicción: DME no puede reactivar a rol {}", rolTarget);
-                        throw new IllegalArgumentException("La Dirección Municipal de Educación solo puede reactivar a personal de su propia área (Rol 3).");
+                        throw new IllegalArgumentException(
+                                "La Dirección Municipal de Educación solo puede reactivar a personal de su propia área (Rol 3).");
                     }
                 } else if (rolMod == 4) { // Director solo puede reactivar rol 5 y 6 de su UE
                     if (rolTarget != null && rolTarget != 5 && rolTarget != 6) {
                         log.warn("Violación de jurisdicción: Director no puede reactivar a rol {}", rolTarget);
-                        throw new IllegalArgumentException("El Director solo puede reactivar a la Secretaría (Rol 5) y al Conserje (Rol 6) de su establecimiento.");
+                        throw new IllegalArgumentException(
+                                "El Director solo puede reactivar a la Secretaría (Rol 5) y al Conserje (Rol 6) de su establecimiento.");
                     }
-                    Integer ueMod = modificador.getUnidadEducativa() != null ? modificador.getUnidadEducativa().getIdUe() : null;
-                    Integer ueTarget = usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getIdUe() : null;
+                    Integer ueMod = modificador.getUnidadEducativa() != null
+                            ? modificador.getUnidadEducativa().getIdUe()
+                            : null;
+                    Integer ueTarget = usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getIdUe()
+                            : null;
                     if (ueMod != null && ueTarget != null && !Objects.equals(ueMod, ueTarget)) {
                         log.warn("Violación de jurisdicción: Director intentó reactivar a personal de otra UE");
-                        throw new IllegalArgumentException("El Director solo puede reactivar a funcionarios de su propia Unidad Educativa.");
+                        throw new IllegalArgumentException(
+                                "El Director solo puede reactivar a funcionarios de su propia Unidad Educativa.");
                     }
                 }
             }
@@ -349,8 +390,10 @@ public class UsuarioServiceImpl implements UsuarioService {
                     case 6 -> "Conserje";
                     default -> "Rol " + rol;
                 };
-                log.warn("Reactivación rechazada: Ya existe un funcionario activo con el rol de {} en U.E. {}", nombreRol, idUe);
-                throw new IllegalArgumentException("Ya existe un funcionario activo con el rol de " + nombreRol + " en esta Unidad Educativa");
+                log.warn("Reactivación rechazada: Ya existe un funcionario activo con el rol de {} en U.E. {}",
+                        nombreRol, idUe);
+                throw new IllegalArgumentException(
+                        "Ya existe un funcionario activo con el rol de " + nombreRol + " en esta Unidad Educativa");
             }
         }
 
@@ -407,6 +450,59 @@ public class UsuarioServiceImpl implements UsuarioService {
         return passwordEncoder.encode(password);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<UsuarioDemostracionDTO> listarUsuariosDemostracion() {
+        log.info("Listando usuarios activos para acceso de demostración");
+        return usuarioRepository.findByMarcaBajaFalseOrderByApellidosAsc()
+                .stream()
+                .sorted(Comparator.comparing(
+                        (Usuario u) -> u.getRol() != null ? u.getRol() : Integer.MAX_VALUE
+                ).thenComparing(
+                        u -> u.getUnidadEducativa() != null && u.getUnidadEducativa().getNombreColegio() != null
+                                ? u.getUnidadEducativa().getNombreColegio()
+                                : "",
+                        String.CASE_INSENSITIVE_ORDER
+                ).thenComparing(
+                        u -> u.getApellidos() != null ? u.getApellidos() : "",
+                        String.CASE_INSENSITIVE_ORDER
+                ).thenComparing(
+                        u -> u.getNombres() != null ? u.getNombres() : "",
+                        String.CASE_INSENSITIVE_ORDER
+                ))
+                .map(this::mapToDemostracionDTO)
+                .toList();
+    }
+
+    private UsuarioDemostracionDTO mapToDemostracionDTO(Usuario u) {
+        String nombreColegio = null;
+        String turnoDesc = null;
+        if (u.getUnidadEducativa() != null) {
+            nombreColegio = u.getUnidadEducativa().getNombreColegio();
+            turnoDesc = formatearTurnoDemostracion(u.getUnidadEducativa().getTurno());
+        }
+        return UsuarioDemostracionDTO.builder()
+                .idUsuario(u.getIdUsuario())
+                .rol(u.getRol())
+                .nombres(u.getNombres())
+                .apellidos(u.getApellidos())
+                .carnetIdentidad(u.getCarnetIdentidad())
+                .nombreColegio(nombreColegio)
+                .turno(turnoDesc)
+                .build();
+    }
+
+    private String formatearTurnoDemostracion(Integer turno) {
+        if (turno == null) return null;
+        return switch (turno) {
+            case 1, 301 -> "Mañana";
+            case 2, 302 -> "Tarde";
+            case 3, 303 -> "Noche";
+            case 4, 304 -> "Continuo";
+            default -> "Turno " + turno;
+        };
+    }
+
     private UsuarioDTO mapToDTO(Usuario entity) {
         return UsuarioDTO.builder()
                 .idUsuario(entity.getIdUsuario())
@@ -415,7 +511,8 @@ public class UsuarioServiceImpl implements UsuarioService {
                 .apellidos(entity.getApellidos())
                 .rol(entity.getRol())
                 .idUe(entity.getUnidadEducativa() != null ? entity.getUnidadEducativa().getIdUe() : null)
-                .nombreColegio(entity.getUnidadEducativa() != null ? entity.getUnidadEducativa().getNombreColegio() : null)
+                .nombreColegio(
+                        entity.getUnidadEducativa() != null ? entity.getUnidadEducativa().getNombreColegio() : null)
                 .marcaBaja(entity.getMarcaBaja())
                 .build();
     }
