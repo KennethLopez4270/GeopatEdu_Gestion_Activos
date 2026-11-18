@@ -131,6 +131,7 @@
             <h3 class="font-bold text-slate-900 text-sm">Parámetros de Cierre y Custodia Responsable</h3>
           </div>
           <span v-if="esAdminUbm" class="gp-badge gp-badge-info text-[10px]">Supervisor UBM Municipal</span>
+          <span v-else-if="authStore.userRole === 3" class="gp-badge gp-badge-warning text-[10px]">Dirección Municipal (DME)</span>
           <span v-else class="gp-badge gp-badge-success text-[10px]">Unidad Educativa Asignada</span>
         </div>
 
