@@ -112,7 +112,7 @@
               <ShieldCheck :size="13" class="text-sky-400" />
               <span>Acceso Rápido de Prueba (Contraseña: 123456)</span>
             </span>
-            <span class="text-[10px] text-slate-400">
+            <span class="text-[10px] text-slate-400 font-mono">
               {{ usuariosFiltrados.length }} disponibles
             </span>
           </div>
@@ -122,50 +122,72 @@
             <input
               v-model.trim="busquedaUsuario"
               type="text"
-              placeholder="Filtrar usuario de prueba por nombre, CI o rol..."
+              placeholder="Filtrar por nombre, carnet o colegio..."
               class="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-all"
             />
             <Search :size="13" class="text-slate-400 absolute left-2.5 top-2.5" />
           </div>
 
-          <!-- Lista Vertical Compacta con Scroll Interno Inmutable -->
-          <div class="max-h-[210px] overflow-y-auto space-y-2 pr-1 custom-scrollbar">
-            <button
-              v-for="u in usuariosFiltrados"
-              :key="u.ci"
-              type="button"
-              @click="rellenar(u.ci, '123456')"
-              class="w-full p-2.5 rounded-xl bg-slate-800/70 hover:bg-slate-700/80 text-left text-slate-200 transition-all border border-slate-700/60 hover:border-sky-500/50 flex items-center justify-between gap-3 group"
-            >
-              <div class="flex items-center gap-2.5 min-w-0">
-                <div class="w-8 h-8 rounded-lg bg-slate-700/60 flex items-center justify-center shrink-0 text-slate-300 group-hover:text-sky-400 transition-colors">
-                  <component :is="u.icono" :size="16" />
-                </div>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="font-bold text-xs truncate text-white group-hover:text-sky-300 transition-colors">
-                      {{ u.nombre }}
-                    </span>
-                    <span class="text-[10px] px-1.5 py-0.2 rounded font-semibold border" :class="u.badgeClase">
-                      {{ u.rolNombre }}
-                    </span>
-                  </div>
-                  <p class="text-[10px] text-slate-400 truncate mt-0.5">
-                    <span class="font-mono text-slate-300 font-semibold">CI: {{ u.ci }}</span> &bull; {{ u.colegio }}
-                  </p>
-                </div>
+          <!-- Lista Vertical Agrupada por Rol con Scroll Interno -->
+          <div class="max-h-[220px] overflow-y-auto space-y-3 pr-1 custom-scrollbar">
+            <div v-for="grupo in gruposUsuarios" :key="grupo.rol" class="space-y-1.5">
+              <!-- Encabezado Oficial del Rol -->
+              <div class="flex items-center gap-2 pt-1 pb-0.5 px-1 sticky top-0 bg-slate-900/95 backdrop-blur-sm z-10">
+                <component :is="grupo.icono" :size="13" class="text-sky-400" />
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                  {{ grupo.nombre }}
+                </span>
+                <span class="text-[9px] px-1.5 py-0.2 rounded font-mono font-bold bg-slate-800 text-slate-400 border border-slate-700">
+                  {{ grupo.usuarios.length }}
+                </span>
               </div>
 
-              <span class="text-[10px] text-sky-400 font-mono px-2 py-1 rounded bg-slate-700/40 shrink-0 group-hover:bg-sky-500/20 transition-colors">
-                123456
-              </span>
-            </button>
+              <!-- Filas de Usuarios -->
+              <div class="space-y-1.5">
+                <button
+                  v-for="u in grupo.usuarios"
+                  :key="u.idUsuario || u.carnetIdentidad"
+                  type="button"
+                  @click="rellenar(u.carnetIdentidad, '123456')"
+                  class="w-full p-2.5 rounded-xl bg-slate-800/70 hover:bg-slate-700/80 text-left text-slate-200 transition-all border border-slate-700/60 hover:border-sky-500/50 flex items-center justify-between gap-3 group"
+                >
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-lg bg-slate-700/60 flex items-center justify-center shrink-0 text-slate-300 group-hover:text-sky-400 transition-colors">
+                      <component :is="grupo.icono" :size="16" />
+                    </div>
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-bold text-xs truncate text-white group-hover:text-sky-300 transition-colors">
+                          {{ u.nombres }} {{ u.apellidos }}
+                        </span>
+                      </div>
+                      <p class="text-[10px] text-slate-400 truncate mt-0.5">
+                        <span class="font-mono text-slate-300 font-semibold">CI: {{ u.carnetIdentidad }}</span>
+                        &bull; {{ u.nombreColegio || 'Nivel Central' }}
+                        <template v-if="u.turno">
+                          &bull; Turno {{ u.turno }}
+                        </template>
+                      </p>
+                    </div>
+                  </div>
+
+                  <span class="text-[10px] text-sky-400 font-mono px-2 py-1 rounded bg-slate-700/40 shrink-0 group-hover:bg-sky-500/20 transition-colors">
+                    123456
+                  </span>
+                </button>
+              </div>
+            </div>
 
             <!-- Mensaje cuando la búsqueda no coincide -->
             <div v-if="usuariosFiltrados.length === 0" class="py-4 text-center text-slate-500 text-xs">
               No se encontró ningún usuario con ese criterio de búsqueda.
             </div>
           </div>
+
+          <!-- Texto de Ayuda -->
+          <p class="text-[10px] text-slate-400 mt-2 italic border-t border-slate-800/80 pt-2">
+            Contraseña por defecto de los usuarios de prueba: 123456 (un usuario con otra contraseña no ingresará con el autocompletado)
+          </p>
         </div>
       </div>
     </div>
@@ -183,9 +205,10 @@
 </template>
 
 <script setup>
-import { reactive, ref, computed } from 'vue'
+import { reactive, ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
+import { seguridadService } from '@/services/seguridadService'
 import {
   Building2,
   ShieldCheck,
@@ -206,9 +229,14 @@ const authStore = useAuthStore()
 
 const showPassword = ref(false)
 const busquedaUsuario = ref('')
+const usuariosDemostracion = ref([])
+
+const esAmbienteDemo = computed(() => {
+  return import.meta.env.DEV === true || import.meta.env.VITE_MOSTRAR_USUARIOS_PRUEBA === 'true'
+})
 
 const mostrarUsuariosPrueba = computed(() => {
-  return import.meta.env.DEV === true || import.meta.env.VITE_MOSTRAR_USUARIOS_PRUEBA === 'true'
+  return esAmbienteDemo.value && usuariosDemostracion.value.length > 0
 })
 
 const credentials = reactive({
@@ -218,74 +246,74 @@ const credentials = reactive({
 
 const errorMessage = ref('')
 
-// Lista oficial de usuarios institucionales de prueba
-const usuariosPrueba = [
+const ROLES_OFICIALES = [
   {
-    ci: '1000001',
-    nombre: 'Gonzalo Alarcón Quiroga',
-    rolNumero: 1,
-    rolNombre: 'Rol 1 • Administrador UBM',
-    colegio: 'Nivel Central UBM',
-    badgeClase: 'text-purple-300 bg-purple-900/40 border-purple-700/50',
+    rol: 1,
+    nombre: '1 Administrador UBM',
     icono: ShieldCheck
   },
   {
-    ci: '3000003',
-    nombre: 'Miriam Flores Salcedo',
-    rolNumero: 3,
-    rolNombre: 'Rol 3 • Dirección Municipal de Educación (DME)',
-    colegio: 'Nivel Central DME',
-    badgeClase: 'text-amber-300 bg-amber-900/40 border-amber-700/50',
+    rol: 3,
+    nombre: '3 Dirección Municipal de Educación (DME)',
     icono: Building2
   },
   {
-    ci: '4000004',
-    nombre: 'Víctor Hugo Morales Mamani',
-    rolNumero: 4,
-    rolNombre: 'Rol 4 • Director de Unidad Educativa (Saliente)',
-    colegio: 'U.E. Copacabana "C" Secundaria',
-    badgeClase: 'text-emerald-300 bg-emerald-900/40 border-emerald-700/50',
+    rol: 4,
+    nombre: '4 Director de Unidad Educativa',
     icono: School
   },
   {
-    ci: '4000007',
-    nombre: 'Ramiro Quispe Mamani',
-    rolNumero: 4,
-    rolNombre: 'Rol 4 • Director de Unidad Educativa (Entrante)',
-    colegio: 'U.E. Copacabana "C" Secundaria',
-    badgeClase: 'text-emerald-300 bg-emerald-900/40 border-emerald-700/50',
-    icono: School
-  },
-  {
-    ci: '5000005',
-    nombre: 'Sonia Quispe Condori',
-    rolNumero: 5,
-    rolNombre: 'Rol 5 • Secretaría',
-    colegio: 'U.E. Copacabana "C" Secundaria',
-    badgeClase: 'text-teal-300 bg-teal-900/40 border-teal-700/50',
+    rol: 5,
+    nombre: '5 Secretaría',
     icono: ClipboardList
   },
   {
-    ci: '6000006',
-    nombre: 'Raúl Choque Huanca',
-    rolNumero: 6,
-    rolNombre: 'Rol 6 • Conserje',
-    colegio: 'U.E. Copacabana "C" Secundaria',
-    badgeClase: 'text-sky-300 bg-sky-900/40 border-sky-700/50',
+    rol: 6,
+    nombre: '6 Conserje',
     icono: Wrench
   }
 ]
 
 const usuariosFiltrados = computed(() => {
-  if (!busquedaUsuario.value) return usuariosPrueba
+  if (!busquedaUsuario.value) return usuariosDemostracion.value
   const q = busquedaUsuario.value.toLowerCase()
-  return usuariosPrueba.filter(u =>
-    u.ci.toLowerCase().includes(q) ||
-    u.nombre.toLowerCase().includes(q) ||
-    u.rolNombre.toLowerCase().includes(q) ||
-    u.colegio.toLowerCase().includes(q)
-  )
+  return usuariosDemostracion.value.filter(u => {
+    const nombreCompleto = `${u.nombres || ''} ${u.apellidos || ''}`.toLowerCase()
+    const ci = (u.carnetIdentidad || '').toLowerCase()
+    const colegio = (u.nombreColegio || '').toLowerCase()
+    return nombreCompleto.includes(q) || ci.includes(q) || colegio.includes(q)
+  })
 })
+
+const gruposUsuarios = computed(() => {
+  const filtrados = usuariosFiltrados.value
+  const grupos = []
+  for (const r of ROLES_OFICIALES) {
+    const enRol = filtrados.filter(u => u.rol === r.rol)
+    if (enRol.length > 0) {
+      grupos.push({
+        ...r,
+        usuarios: enRol
+      })
+    }
+  }
+  return grupos
+})
+
+async function cargarUsuariosDemostracion() {
+  if (!esAmbienteDemo.value) return
+  try {
+    const res = await seguridadService.obtenerUsuariosDemostracion()
+    if (Array.isArray(res) && res.length > 0) {
+      usuariosDemostracion.value = res
+    } else {
+      usuariosDemostracion.value = []
+    }
+  } catch (err) {
+    // Si el endpoint responde 404 o falla, el panel se oculta sin mostrar error
+    usuariosDemostracion.value = []
+  }
+}
 
 async function handleSubmit() {
   errorMessage.value = ''
@@ -308,6 +336,10 @@ function rellenar(ci, pass) {
   credentials.carnetIdentidad = ci
   credentials.password = pass
 }
+
+onMounted(() => {
+  cargarUsuariosDemostracion()
+})
 </script>
 
 <style scoped>

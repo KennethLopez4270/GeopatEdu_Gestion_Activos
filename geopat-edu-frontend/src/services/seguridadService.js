@@ -6,6 +6,14 @@ import api from '@/services/api'
  */
 export const seguridadService = {
   /**
+   * Obtiene la lista de usuarios activos para acceso de demostración en login (HU-01)
+   */
+  async obtenerUsuariosDemostracion() {
+    const response = await api.get('/seguridad/usuarios/acceso-demostracion')
+    return response.data
+  },
+
+  /**
    * Lista usuarios activos del sistema aplicando jurisdicción opcional
    * @param {object} params { idUsuarioSolicitante, rolSolicitante, idUeSolicitante }
    */
