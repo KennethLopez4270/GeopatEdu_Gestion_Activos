@@ -22,6 +22,27 @@
 
           <!-- Controles de Estado, Permisos y Alertas -->
           <div class="flex items-center gap-3">
+            <!-- Indicador de Doble Jurisdicción Directiva (Saliente vs Entrante) -->
+            <div
+              v-if="contextoDirectivo?.tieneDobleJurisdiccion"
+              class="hidden lg:flex items-center gap-2"
+            >
+              <span
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 border border-sky-300 text-[11px] font-semibold text-sky-800"
+                :title="'Gestión Plena en: ' + (contextoDirectivo.ueEntranteTitular?.nombreColegio || 'U.E. Entrante')"
+              >
+                <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+                <span>Entrante — Gestión plena ({{ contextoDirectivo.ueEntranteTitular?.nombreColegio }})</span>
+              </span>
+              <span
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-300 text-[11px] font-semibold text-amber-800"
+                :title="'Pendiente de Entrega en: ' + (contextoDirectivo.ueSalienteEnRelevo?.nombreColegio || 'U.E. Saliente')"
+              >
+                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                <span>Saliente — Pendiente de entrega ({{ contextoDirectivo.ueSalienteEnRelevo?.nombreColegio }})</span>
+              </span>
+            </div>
+
             <!-- Indicador de Nivel de Acceso y Permisos -->
             <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700">
               <span class="w-2 h-2 rounded-full" :class="permisoDotColor"></span>
@@ -70,14 +91,41 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import { Bell } from 'lucide-vue-next'
+import trazabilidadService from '@/services/trazabilidadService'
 
 const route = useRoute()
 const authStore = useAuthStore()
+
+const contextoDirectivo = ref(null)
+
+async function cargarContextoDirectivo() {
+  if (authStore.userRole === 4 && authStore.usuario?.idUsuario) {
+    try {
+      const ctx = await trazabilidadService.obtenerMiContextoDirectivo(authStore.usuario.idUsuario)
+      contextoDirectivo.value = ctx
+    } catch (err) {
+      contextoDirectivo.value = null
+    }
+  } else {
+    contextoDirectivo.value = null
+  }
+}
+
+onMounted(() => {
+  cargarContextoDirectivo()
+})
+
+watch(
+  () => authStore.usuario?.idUsuario,
+  () => {
+    cargarContextoDirectivo()
+  }
+)
 
 const avatarInitials = computed(() => {
   const name = authStore.nombreCompleto || 'U'

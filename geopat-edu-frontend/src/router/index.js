@@ -41,6 +41,7 @@ import InspeccionGpsView from '@/views/trazabilidad/InspeccionGpsView.vue'
 import CierreGestionView from '@/views/declaraciones/CierreGestionView.vue'
 import DeclaracionesView from '@/views/declaraciones/DeclaracionesView.vue'
 import BitacoraLogsView from '@/views/seguridad/BitacoraLogsView.vue'
+import ReasignacionDirectoresView from '@/views/ubm/ReasignacionDirectoresView.vue'
 
 const routes = [
   {
@@ -210,6 +211,12 @@ const routes = [
         name: 'usuarios',
         component: GestionUsuariosView,
         meta: { requiresAuth: true, title: 'Gestión de Usuarios', rolesPermitidos: [1, 3, 4] }
+      },
+      {
+        path: 'reasignacion-directores',
+        name: 'reasignacion-directores',
+        component: ReasignacionDirectoresView,
+        meta: { requiresAuth: true, title: 'Reasignación de Directores', rolesPermitidos: [1] }
       },
       {
         path: 'seguridad',

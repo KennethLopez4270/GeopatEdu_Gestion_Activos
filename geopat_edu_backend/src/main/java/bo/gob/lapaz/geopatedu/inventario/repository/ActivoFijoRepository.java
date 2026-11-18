@@ -69,6 +69,15 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
     List<ActivoFijo> findActivosExclusivosPorUe(@org.springframework.data.repository.query.Param("idUe") Integer idUe);
 
     @org.springframework.data.jpa.repository.Query("""
+        SELECT COUNT(a) FROM ActivoFijo a
+        WHERE a.usuarioCustodio = :usuarioCustodio
+          AND a.ambiente.unidadEducativa.idUe = :idUe
+          AND a.marcaBaja = false
+    """)
+    long contarActivosCustodioEnUe(@org.springframework.data.repository.query.Param("usuarioCustodio") Integer usuarioCustodio,
+                                  @org.springframework.data.repository.query.Param("idUe") Integer idUe);
+
+    @org.springframework.data.jpa.repository.Query("""
         SELECT a FROM ActivoFijo a
         LEFT JOIN FETCH a.catalogoBien
         LEFT JOIN FETCH a.ambiente amb

@@ -355,6 +355,21 @@ CREATE TABLE IF NOT EXISTS relevos_custodia (
     CONSTRAINT relevos_custodia_pk PRIMARY KEY (id_relevo)
 );
 
+-- 20B. Tabla: historial_asignacion_directores (Auditoría de rotación y reasignación directiva escolar)
+CREATE TABLE IF NOT EXISTS historial_asignacion_directores (
+    id_asignacion SERIAL NOT NULL,
+    id_ue int NOT NULL,
+    id_director_saliente int NULL,
+    id_director_entrante int NOT NULL,
+    id_usuario_ubm int NOT NULL,
+    fecha_asignacion timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    gestion int NOT NULL DEFAULT 2026,
+    tipo_asignacion varchar(50) NOT NULL,
+    id_relevo_generado int NULL,
+    observaciones text NULL,
+    CONSTRAINT historial_asignacion_directores_pk PRIMARY KEY (id_asignacion)
+);
+
 -- 21. Tabla: declaraciones_juradas (Actas periódicas y validaciones firmadas)
 CREATE TABLE IF NOT EXISTS declaraciones_juradas (
     id_declaracion SERIAL NOT NULL,
@@ -516,3 +531,19 @@ ALTER TABLE relevos_custodia
 ALTER TABLE relevos_custodia
     ADD CONSTRAINT fk_relevo_entrante
     FOREIGN KEY (id_director_entrante) REFERENCES usuarios (id_usuario);
+
+ALTER TABLE historial_asignacion_directores
+    ADD CONSTRAINT fk_historial_asig_ue
+    FOREIGN KEY (id_ue) REFERENCES unidades_educativas (id_ue);
+
+ALTER TABLE historial_asignacion_directores
+    ADD CONSTRAINT fk_historial_asig_saliente
+    FOREIGN KEY (id_director_saliente) REFERENCES usuarios (id_usuario);
+
+ALTER TABLE historial_asignacion_directores
+    ADD CONSTRAINT fk_historial_asig_entrante
+    FOREIGN KEY (id_director_entrante) REFERENCES usuarios (id_usuario);
+
+ALTER TABLE historial_asignacion_directores
+    ADD CONSTRAINT fk_historial_asig_ubm
+    FOREIGN KEY (id_usuario_ubm) REFERENCES usuarios (id_usuario);

@@ -292,6 +292,7 @@ const navModules = [
     roles: [1, 3, 4],
     subItems: [
       { title: 'Gestión de Usuarios', path: '/usuarios', roles: [1, 3, 4] },
+      { title: 'Reasignación de Directores', path: '/reasignacion-directores', roles: [1] },
       { title: 'Bitácora de Auditoría', path: '/logs', roles: [1] }
     ]
   }
