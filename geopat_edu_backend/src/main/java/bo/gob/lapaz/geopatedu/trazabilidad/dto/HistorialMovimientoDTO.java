@@ -119,5 +119,26 @@ public class HistorialMovimientoDTO {
 
     @Schema(description = "Indica si el activo sigue operativo en aula", example = "false")
     private Boolean esOperativo;
+
+    @Schema(description = "Indica si el trámite cuenta con expediente PDF escaneado adjunto", example = "true")
+    private Boolean tieneExpedientePdf;
+
+    @Schema(description = "Nombre original del archivo PDF del expediente escaneado", example = "expediente_siniestro_aula101.pdf")
+    private String expedienteNombreArchivo;
+
+    @Schema(description = "Tamaño en bytes del archivo PDF del expediente escaneado", example = "2048500")
+    private Long expedienteTamanoBytes;
+
+    @Schema(description = "Hash criptográfico SHA-256 del archivo PDF para auditoría forense", example = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+    private String expedienteHashSha256;
+
+    @Schema(description = "Fecha y hora en que se subió o reemplazó el expediente PDF", example = "2026-11-18T16:00:00")
+    private LocalDateTime expedienteFechaSubida;
+
+    @Schema(description = "ID del usuario que subió o reemplazó el expediente PDF", example = "4")
+    private Integer expedienteUsuarioSubida;
+
+    @Schema(description = "Nombre del usuario que subió o reemplazó el expediente PDF", example = "Prof. Kenneth Director")
+    private String expedienteNombreUsuarioSubida;
 }
 

@@ -30,5 +30,11 @@ public class ReporteDanoCreateDTO {
 
     @Schema(description = "Evidencia fotográfica obligatoria en formato DataURL o Base64", requiredMode = Schema.RequiredMode.REQUIRED)
     private String evidenciaFoto;
+
+    @Schema(description = "Contenido binario opcional del archivo PDF del expediente escaneado")
+    private byte[] archivoExpedientePdf;
+
+    @Schema(description = "Nombre original del archivo PDF del expediente escaneado", example = "informe_rotura.pdf")
+    private String nombreArchivoExpedientePdf;
 }
 

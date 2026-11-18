@@ -245,6 +245,17 @@
                   class="flex items-center justify-end gap-1.5"
                 >
                   <button
+                    v-if="exp.tieneExpedientePdf"
+                    type="button"
+                    @click="descargarExpedientePdf(exp)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-rose-700 hover:text-rose-800 border-rose-200 bg-rose-50 hover:bg-rose-100 flex items-center gap-1"
+                    :title="`Descargar Expediente PDF (${exp.expedienteNombreArchivo || 'expediente.pdf'})`"
+                  >
+                    <FileText class="w-3.5 h-3.5" />
+                    <span>PDF</span>
+                  </button>
+
+                  <button
                     type="button"
                     @click="abrirModalVistoBueno(exp)"
                     class="gp-btn gp-btn-danger py-1 px-2.5 text-xs font-bold flex items-center gap-1 shadow-xs"
@@ -267,6 +278,17 @@
 
                 <!-- Si ya fue dictaminado -->
                 <div v-else class="flex items-center justify-end gap-1.5">
+                  <button
+                    v-if="exp.tieneExpedientePdf"
+                    type="button"
+                    @click="descargarExpedientePdf(exp)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-rose-700 hover:text-rose-800 border-rose-200 bg-rose-50 hover:bg-rose-100 flex items-center gap-1"
+                    :title="`Descargar Expediente PDF (${exp.expedienteNombreArchivo || 'expediente.pdf'})`"
+                  >
+                    <FileText class="w-3.5 h-3.5" />
+                    <span>PDF</span>
+                  </button>
+
                   <button
                     type="button"
                     @click="abrirModalDetalle(exp)"
@@ -323,6 +345,129 @@
             </div>
           </div>
 
+          <!-- Expediente PDF Escaneado: Existente o Nuevo -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="gp-label mb-0 text-slate-700 flex items-center gap-1.5 font-bold">
+                <FileText class="w-4 h-4 text-slate-500" />
+                <span>Expediente Escaneado en PDF *</span>
+              </label>
+              <span
+                class="text-[11px] font-semibold px-2 py-0.5 rounded border"
+                :class="tieneExpedientePdfValido ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'"
+              >
+                {{ tieneExpedientePdfValido ? 'Expediente Adjunto' : 'Requerido para Baja UBM' }}
+              </span>
+            </div>
+
+            <!-- Caso A: Ya cuenta con PDF subido previamente -->
+            <div v-if="expedienteSeleccionado?.tieneExpedientePdf && !reemplazarPdfActivo" class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
+              <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="p-2 rounded-lg bg-rose-100 text-rose-700 shrink-0">
+                    <FileText class="w-5 h-5" />
+                  </div>
+                  <div class="min-w-0 text-xs">
+                    <p class="font-bold text-slate-900 truncate">{{ expedienteSeleccionado.expedienteNombreArchivo || 'expediente_baja.pdf' }}</p>
+                    <p class="text-[11px] text-slate-500 font-mono">
+                      {{ (expedienteSeleccionado.expedienteTamanoBytes / (1024 * 1024)).toFixed(2) }} MB
+                      <span v-if="expedienteSeleccionado.expedienteNombreUsuarioSubida" class="text-slate-400 ml-1">
+                        &bull; Subido por: {{ expedienteSeleccionado.expedienteNombreUsuarioSubida }}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    @click="descargarExpedientePdf(expedienteSeleccionado)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2.5 !text-xs flex items-center gap-1"
+                    title="Descargar PDF actual"
+                  >
+                    <Download class="w-3.5 h-3.5" />
+                    <span>Descargar</span>
+                  </button>
+                  <button
+                    type="button"
+                    @click="reemplazarPdfActivo = true"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2.5 !text-xs text-amber-700 hover:text-amber-800 border-amber-300 bg-amber-50"
+                    title="Reemplazar archivo"
+                  >
+                    <span>Reemplazar</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Caso B: No tiene PDF O el Director decidió reemplazarlo -->
+            <div v-else class="space-y-2">
+              <input
+                ref="inputPdfVistoBuenoRef"
+                type="file"
+                accept="application/pdf"
+                class="hidden"
+                @change="manejarSeleccionPdfVistoBueno"
+              />
+
+              <div v-if="!archivoPdfVistoBueno" class="space-y-2">
+                <div
+                  @click="$refs.inputPdfVistoBuenoRef.click()"
+                  class="border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-1.5"
+                  :class="expedienteSeleccionado?.tieneExpedientePdf
+                    ? 'border-amber-300 hover:border-amber-400 bg-amber-50/50'
+                    : 'border-rose-300 hover:border-rose-400 bg-rose-50/50'"
+                >
+                  <UploadCloud class="w-6 h-6 text-rose-600" />
+                  <p class="text-xs font-bold text-slate-800">
+                    {{ expedienteSeleccionado?.tieneExpedientePdf ? 'Seleccionar nuevo archivo PDF de reemplazo' : 'Cargar Expediente Técnico Escaneado en PDF' }}
+                  </p>
+                  <p class="text-[11px] text-slate-500">
+                    Formato PDF &bull; Máx. 15 MB
+                  </p>
+                </div>
+
+                <div v-if="expedienteSeleccionado?.tieneExpedientePdf" class="flex justify-end">
+                  <button
+                    type="button"
+                    @click="cancelarReemplazoPdf"
+                    class="text-xs text-slate-500 hover:text-slate-800 underline"
+                  >
+                    Conservar archivo PDF original
+                  </button>
+                </div>
+              </div>
+
+              <!-- Archivo nuevo seleccionado -->
+              <div v-else class="p-3 rounded-xl border border-emerald-300 bg-emerald-50/60 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="p-2 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
+                    <FileText class="w-4 h-4" />
+                  </div>
+                  <div class="min-w-0">
+                    <p class="text-xs font-bold text-emerald-950 truncate">{{ archivoPdfVistoBueno.name }}</p>
+                    <p class="text-[10px] text-emerald-700 font-mono">{{ (archivoPdfVistoBueno.size / (1024 * 1024)).toFixed(2) }} MB (Listo para adjuntar)</p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    @click="eliminarPdfVistoBueno"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-rose-700 hover:text-rose-800"
+                    title="Quitar archivo"
+                  >
+                    <X class="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Aviso de Bloqueo si falta el PDF -->
+            <p v-if="!tieneExpedientePdfValido" class="text-[11px] text-rose-600 font-semibold flex items-center gap-1.5 pt-1">
+              <AlertTriangle class="w-3.5 h-3.5 shrink-0" />
+              <span>Debe adjuntar el expediente escaneado en PDF para remitir la solicitud de baja a la UBM.</span>
+            </p>
+          </div>
+
           <!-- Justificación Directiva Obligatoria -->
           <div>
             <div class="flex items-center justify-between mb-1">
@@ -347,8 +492,9 @@
           <button
             type="button"
             @click="confirmarVistoBuenoUbm"
-            :disabled="justificacionDirectiva.trim().length < 10 || procesando"
+            :disabled="justificacionDirectiva.trim().length < 10 || !tieneExpedientePdfValido || procesando"
             class="gp-btn gp-btn-danger text-xs font-bold flex items-center gap-1.5"
+            :title="!tieneExpedientePdfValido ? 'Debe adjuntar el expediente escaneado en PDF para remitir la solicitud de baja a la UBM' : ''"
           >
             <Send class="w-3.5 h-3.5" :class="{ 'animate-pulse': procesando }" />
             <span>{{ procesando ? 'Remitiendo...' : 'Confirmar y Remitir a UBM' }}</span>
@@ -496,6 +642,35 @@
             </div>
           </div>
 
+          <!-- Expediente Escaneado en PDF de Respaldo -->
+          <div v-if="expedienteSeleccionado?.tieneExpedientePdf">
+            <label class="gp-label text-slate-700">Expediente Escaneado en PDF de Respaldo:</label>
+            <div class="p-3 rounded-xl border border-rose-200 bg-rose-50/50 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="p-2 rounded-lg bg-rose-100 text-rose-700 shrink-0">
+                  <FileText class="w-5 h-5" />
+                </div>
+                <div class="min-w-0 text-xs">
+                  <p class="font-bold text-slate-900 truncate">{{ expedienteSeleccionado.expedienteNombreArchivo || 'expediente_respaldo.pdf' }}</p>
+                  <p class="text-[11px] text-slate-500 font-mono">
+                    {{ (expedienteSeleccionado.expedienteTamanoBytes / (1024 * 1024)).toFixed(2) }} MB
+                    <span v-if="expedienteSeleccionado.expedienteNombreUsuarioSubida" class="text-slate-400 ml-1">
+                      &bull; Subido por: {{ expedienteSeleccionado.expedienteNombreUsuarioSubida }}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                @click="descargarExpedientePdf(expedienteSeleccionado)"
+                class="gp-btn gp-btn-danger !py-1.5 !px-3 !text-xs flex items-center gap-1.5 shrink-0"
+              >
+                <Download class="w-3.5 h-3.5" />
+                <span>Descargar PDF</span>
+              </button>
+            </div>
+          </div>
+
           <!-- Foto -->
           <div v-if="expedienteSeleccionado?.evidenciaFoto">
             <label class="gp-label text-slate-700">Fotografía de Evidencia:</label>
@@ -535,13 +710,15 @@ import {
   Eye,
   X,
   AlertTriangle,
-  Check
+  Check,
+  Download,
+  UploadCloud
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
-import { notifyExito, notifyError } from '@/utils/notify'
+import { notifyExito, notifyAdvertencia, notifyError } from '@/utils/notify'
 
 const authStore = useAuthStore()
 
@@ -569,6 +746,14 @@ const justificacionDirectiva = ref('')
 const instruccionReparacion = ref('')
 const fotoZoomUrl = ref('')
 const tituloZoom = ref('')
+const archivoPdfVistoBueno = ref(null)
+const inputPdfVistoBuenoRef = ref(null)
+const reemplazarPdfActivo = ref(false)
+
+// Validación de expediente escaneado PDF
+const tieneExpedientePdfValido = computed(() => {
+  return !!expedienteSeleccionado.value?.tieneExpedientePdf || !!archivoPdfVistoBueno.value
+})
 
 // KPIs Computados
 const totalPendientes = computed(() => {
@@ -652,6 +837,9 @@ async function cargarDatos() {
 function abrirModalVistoBueno(exp) {
   expedienteSeleccionado.value = exp
   justificacionDirectiva.value = ''
+  archivoPdfVistoBueno.value = null
+  reemplazarPdfActivo.value = false
+  if (inputPdfVistoBuenoRef.value) inputPdfVistoBuenoRef.value.value = ''
   mostrarModalVistoBueno.value = true
 }
 
@@ -659,23 +847,77 @@ function cerrarModalVistoBueno() {
   mostrarModalVistoBueno.value = false
   expedienteSeleccionado.value = null
   justificacionDirectiva.value = ''
+  archivoPdfVistoBueno.value = null
+  reemplazarPdfActivo.value = false
+  if (inputPdfVistoBuenoRef.value) inputPdfVistoBuenoRef.value.value = ''
+}
+
+function manejarSeleccionPdfVistoBueno(event) {
+  const file = event.target.files?.[0]
+  if (!file) return
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+    notifyAdvertencia('Solo se admiten documentos en formato PDF.', 'Formato no Válido')
+    return
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    notifyAdvertencia('El archivo PDF no debe exceder los 15 MB de tamaño.', 'Archivo Demasiado Grande')
+    return
+  }
+  archivoPdfVistoBueno.value = file
+}
+
+function eliminarPdfVistoBueno() {
+  archivoPdfVistoBueno.value = null
+  if (inputPdfVistoBuenoRef.value) inputPdfVistoBuenoRef.value.value = ''
+}
+
+function cancelarReemplazoPdf() {
+  eliminarPdfVistoBueno()
+  reemplazarPdfActivo.value = false
+}
+
+async function descargarExpedientePdf(exp) {
+  try {
+    await trazabilidadService.descargarExpedientePdf(
+      exp.idMovimiento,
+      exp.expedienteNombreArchivo,
+      authStore.usuario?.idUsuario
+    )
+  } catch (err) {
+    console.error('Error al descargar expediente PDF:', err)
+    notifyError('No se pudo descargar el expediente PDF. Verifique sus permisos.')
+  }
 }
 
 async function confirmarVistoBuenoUbm() {
   if (!expedienteSeleccionado.value || justificacionDirectiva.value.trim().length < 10) return
 
+  if (!tieneExpedientePdfValido.value) {
+    notifyAdvertencia('Debe adjuntar el expediente escaneado en PDF para remitir la solicitud de baja a la UBM.', 'Expediente PDF Requerido')
+    return
+  }
+
   procesando.value = true
   try {
-    const dto = {
-      idUsuarioDirector: authStore.usuario?.idUsuario || 4,
-      accion: 'SOLICITAR_BAJA_UBM',
-      observacionesDirectivas: justificacionDirectiva.value.trim()
+    if (archivoPdfVistoBueno.value) {
+      const formData = new FormData()
+      formData.append('idUsuarioDirector', authStore.usuario?.idUsuario || 4)
+      formData.append('accion', 'SOLICITAR_BAJA_UBM')
+      formData.append('observacionesDirectivas', justificacionDirectiva.value.trim())
+      formData.append('archivoExpedientePdf', archivoPdfVistoBueno.value)
+      await trazabilidadService.vistoBuenoDirector(expedienteSeleccionado.value.idMovimiento, formData)
+    } else {
+      const dto = {
+        idUsuarioDirector: authStore.usuario?.idUsuario || 4,
+        accion: 'SOLICITAR_BAJA_UBM',
+        observacionesDirectivas: justificacionDirectiva.value.trim()
+      }
+      await trazabilidadService.vistoBuenoDirector(expedienteSeleccionado.value.idMovimiento, dto)
     }
 
-    await trazabilidadService.vistoBuenoDirector(expedienteSeleccionado.value.idMovimiento, dto)
     cerrarModalVistoBueno()
     await cargarDatos()
-    await notifyExito('Visto Bueno registrado. La solicitud de baja ha sido remitida directamente a la UBM.', 'Visto Bueno Registrado')
+    await notifyExito('Visto Bueno registrado. La solicitud de baja ha sido remitida directamente a la UBM con su expediente en PDF.', 'Visto Bueno Registrado')
   } catch (error) {
     console.error('Error al emitir visto bueno directivo:', error)
     await notifyError('Error al remitir la solicitud a UBM. Intente nuevamente.')

@@ -87,5 +87,23 @@ public class HistorialMovimiento {
 
     @Column(name = "dictamen_ubm", columnDefinition = "TEXT")
     private String dictamenUbm;
+
+    @Column(name = "expediente_pdf", columnDefinition = "bytea")
+    private byte[] expedientePdf;
+
+    @Column(name = "expediente_nombre_archivo", length = 255)
+    private String expedienteNombreArchivo;
+
+    @Column(name = "expediente_tamano_bytes")
+    private Long expedienteTamanoBytes;
+
+    @Column(name = "expediente_hash_sha256", length = 64)
+    private String expedienteHashSha256;
+
+    @Column(name = "expediente_fecha_subida")
+    private LocalDateTime expedienteFechaSubida;
+
+    @Column(name = "expediente_usuario_subida")
+    private Integer expedienteUsuarioSubida;
 }
 

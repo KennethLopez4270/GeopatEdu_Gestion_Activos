@@ -45,6 +45,7 @@ public class MovimientoTrazabilidadController {
     private final MovimientoTrazabilidadService movimientoTrazabilidadService;
     private final GeneradorPdfService generadorPdfService;
     private final HistorialMovimientoRepository historialMovimientoRepository;
+    private final bo.gob.lapaz.geopatedu.seguridad.service.JwtService jwtService;
 
     @PostMapping("/inspeccion-gps")
     @Operation(summary = "Registrar inspección física in situ con Geofencing GPS", description = "Valida que el técnico se encuentre dentro de la geocerca perimetral escolar (HU-08) y actualiza el estado físico")
@@ -142,6 +143,42 @@ public class MovimientoTrazabilidadController {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"movimiento-" + idMovimiento + "-sellado.pdf\"")
+                .body(pdf);
+    }
+
+    @GetMapping("/{idMovimiento}/expediente-pdf")
+    @Operation(summary = "Descargar expediente PDF escaneado del movimiento de baja o siniestro", description = "Descarga autorizada solo para el reportante, el Director de la UE del activo y la UBM")
+    public ResponseEntity<byte[]> descargarExpedientePdf(
+            @Parameter(description = "ID del movimiento", example = "10")
+            @PathVariable Integer idMovimiento,
+            @Parameter(description = "ID del usuario solicitante (opcional si se envía Bearer token)")
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        log.info("REST: Solicitud de descarga de expediente PDF para movimiento ID: {}", idMovimiento);
+        Integer idTarget = idUsuario;
+        if (idTarget == null && authHeader != null && authHeader.startsWith("Bearer ")) {
+            try {
+                String token = authHeader.substring(7);
+                var claims = jwtService.extraerClaims(token);
+                Object idObj = claims.get("idUsuario");
+                if (idObj instanceof Number num) {
+                    idTarget = num.intValue();
+                } else if (idObj != null) {
+                    idTarget = Integer.parseInt(idObj.toString());
+                }
+            } catch (Exception e) {
+                log.warn("No se pudo extraer idUsuario del token JWT: {}", e.getMessage());
+            }
+        }
+
+        byte[] pdf = movimientoTrazabilidadService.descargarExpedientePdf(idMovimiento, idTarget);
+        HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento).orElse(null);
+        String filename = (mov != null && mov.getExpedienteNombreArchivo() != null && !mov.getExpedienteNombreArchivo().isBlank())
+                ? mov.getExpedienteNombreArchivo() : "expediente_baja_" + idMovimiento + ".pdf";
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
                 .body(pdf);
     }
 

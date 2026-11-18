@@ -327,6 +327,12 @@ CREATE TABLE IF NOT EXISTS historial_movimientos (
     documento_respaldo_sellado bytea NULL,
     evidencia_foto text NULL,
     dictamen_ubm text NULL,
+    expediente_pdf bytea NULL,
+    expediente_nombre_archivo varchar(255) NULL,
+    expediente_tamano_bytes bigint NULL,
+    expediente_hash_sha256 varchar(64) NULL,
+    expediente_fecha_subida timestamp NULL,
+    expediente_usuario_subida int NULL,
     CONSTRAINT historial_movimientos_pk PRIMARY KEY (id_movimiento)
 );
 
@@ -547,3 +553,7 @@ ALTER TABLE historial_asignacion_directores
 ALTER TABLE historial_asignacion_directores
     ADD CONSTRAINT fk_historial_asig_ubm
     FOREIGN KEY (id_usuario_ubm) REFERENCES usuarios (id_usuario);
+
+ALTER TABLE historial_movimientos
+    ADD CONSTRAINT fk_movimiento_expediente_usuario
+    FOREIGN KEY (expediente_usuario_subida) REFERENCES usuarios (id_usuario);

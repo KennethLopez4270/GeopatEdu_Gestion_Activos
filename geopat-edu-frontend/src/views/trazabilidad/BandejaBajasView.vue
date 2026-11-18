@@ -246,27 +246,40 @@
 
               <!-- Acción -->
               <td class="text-right">
-                <!-- Si es Admin UBM y está pendiente de aprobación (Estado 3) -->
-                <button
-                  v-if="authStore.isAdmin && (exp.estadoTramite || exp.estadoMovimiento) === 3"
-                  type="button"
-                  @click="abrirModalResolucion(exp)"
-                  class="gp-btn gp-btn-danger py-1 px-2.5 text-xs flex items-center gap-1.5 ml-auto"
-                >
-                  <Scale class="w-3.5 h-3.5" />
-                  <span>Emitir Dictamen UBM</span>
-                </button>
+                <div class="flex items-center justify-end gap-1.5 ml-auto">
+                  <button
+                    v-if="exp.tieneExpedientePdf"
+                    type="button"
+                    @click="descargarExpedientePdf(exp)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-rose-700 hover:text-rose-800 border-rose-200 bg-rose-50 hover:bg-rose-100 flex items-center gap-1"
+                    :title="`Descargar Expediente PDF (${exp.expedienteNombreArchivo || 'expediente.pdf'})`"
+                  >
+                    <FileText class="w-3.5 h-3.5" />
+                    <span>PDF</span>
+                  </button>
 
-                <!-- Si ya fue dictaminado o es consulta general -->
-                <button
-                  v-else
-                  type="button"
-                  @click="abrirModalDetalle(exp)"
-                  class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs flex items-center gap-1.5 ml-auto"
-                >
-                  <Eye class="w-3.5 h-3.5" />
-                  <span>Ver Expediente</span>
-                </button>
+                  <!-- Si es Admin UBM y está pendiente de aprobación (Estado 3) -->
+                  <button
+                    v-if="authStore.isAdmin && (exp.estadoTramite || exp.estadoMovimiento) === 3"
+                    type="button"
+                    @click="abrirModalResolucion(exp)"
+                    class="gp-btn gp-btn-danger py-1 px-2.5 text-xs flex items-center gap-1.5"
+                  >
+                    <Scale class="w-3.5 h-3.5" />
+                    <span>Emitir Dictamen UBM</span>
+                  </button>
+
+                  <!-- Si ya fue dictaminado o es consulta general -->
+                  <button
+                    v-else
+                    type="button"
+                    @click="abrirModalDetalle(exp)"
+                    class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs flex items-center gap-1.5"
+                  >
+                    <Eye class="w-3.5 h-3.5" />
+                    <span>Ver Expediente</span>
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -314,6 +327,38 @@
                 <label class="gp-label text-slate-700">Informe Técnico / Justificación del Director:</label>
                 <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed italic">
                   "{{ expedienteSeleccionado?.dictamenUbm || expedienteSeleccionado?.observaciones || 'Solicitud formal remitida para baja definitiva.' }}"
+                </div>
+              </div>
+
+              <!-- Expediente Escaneado de Respaldo PDF -->
+              <div v-if="expedienteSeleccionado?.tieneExpedientePdf">
+                <label class="gp-label text-slate-700">Expediente Escaneado en PDF de Respaldo:</label>
+                <div class="p-3 rounded-xl border border-rose-200 bg-rose-50/50 flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="p-2 rounded-lg bg-rose-100 text-rose-700 shrink-0">
+                      <FileText class="w-5 h-5" />
+                    </div>
+                    <div class="min-w-0 text-xs">
+                      <p class="font-bold text-slate-900 truncate">{{ expedienteSeleccionado.expedienteNombreArchivo || 'expediente_baja.pdf' }}</p>
+                      <p class="text-[11px] text-slate-500 font-mono">
+                        {{ (expedienteSeleccionado.expedienteTamanoBytes / (1024 * 1024)).toFixed(2) }} MB
+                        <span v-if="expedienteSeleccionado.expedienteNombreUsuarioSubida" class="text-slate-400 ml-1">
+                          &bull; {{ expedienteSeleccionado.expedienteNombreUsuarioSubida }}
+                        </span>
+                      </p>
+                      <p v-if="expedienteSeleccionado.expedienteHashSha256" class="text-[10px] text-slate-400 font-mono truncate" :title="expedienteSeleccionado.expedienteHashSha256">
+                        SHA-256: {{ expedienteSeleccionado.expedienteHashSha256 }}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    @click="descargarExpedientePdf(expedienteSeleccionado)"
+                    class="gp-btn gp-btn-danger !py-1.5 !px-2.5 !text-xs flex items-center gap-1.5 shrink-0"
+                  >
+                    <Download class="w-3.5 h-3.5" />
+                    <span>Descargar PDF</span>
+                  </button>
                 </div>
               </div>
 
@@ -464,6 +509,38 @@
             </div>
           </div>
 
+          <!-- Expediente Escaneado en PDF de Respaldo -->
+          <div v-if="expedienteSeleccionado?.tieneExpedientePdf">
+            <label class="gp-label text-slate-700">Expediente Escaneado en PDF de Respaldo:</label>
+            <div class="p-3 rounded-xl border border-rose-200 bg-rose-50/50 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="p-2 rounded-lg bg-rose-100 text-rose-700 shrink-0">
+                  <FileText class="w-5 h-5" />
+                </div>
+                <div class="min-w-0 text-xs">
+                  <p class="font-bold text-slate-900 truncate">{{ expedienteSeleccionado.expedienteNombreArchivo || 'expediente_respaldo.pdf' }}</p>
+                  <p class="text-[11px] text-slate-500 font-mono">
+                    {{ (expedienteSeleccionado.expedienteTamanoBytes / (1024 * 1024)).toFixed(2) }} MB
+                    <span v-if="expedienteSeleccionado.expedienteNombreUsuarioSubida" class="text-slate-400 ml-1">
+                      &bull; Subido por: {{ expedienteSeleccionado.expedienteNombreUsuarioSubida }}
+                    </span>
+                  </p>
+                  <p v-if="expedienteSeleccionado.expedienteHashSha256" class="text-[10px] text-slate-400 font-mono truncate" :title="expedienteSeleccionado.expedienteHashSha256">
+                    SHA-256: {{ expedienteSeleccionado.expedienteHashSha256 }}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                @click="descargarExpedientePdf(expedienteSeleccionado)"
+                class="gp-btn gp-btn-danger !py-1.5 !px-3 !text-xs flex items-center gap-1.5 shrink-0"
+              >
+                <Download class="w-3.5 h-3.5" />
+                <span>Descargar PDF</span>
+              </button>
+            </div>
+          </div>
+
           <!-- Foto -->
           <div v-if="expedienteSeleccionado?.evidenciaFoto">
             <label class="gp-label text-slate-700">Fotografía de Respaldo:</label>
@@ -497,6 +574,7 @@ import {
   AlertCircle,
   Search,
   FileText,
+  Download,
   Camera,
   ZoomIn,
   Eye,
@@ -666,6 +744,19 @@ function abrirZoomModal(url, titulo) {
 function abrirModalDetalle(exp) {
   expedienteSeleccionado.value = exp
   mostrarModalDetalle.value = true
+}
+
+async function descargarExpedientePdf(exp) {
+  try {
+    await trazabilidadService.descargarExpedientePdf(
+      exp.idMovimiento,
+      exp.expedienteNombreArchivo,
+      authStore.usuario?.idUsuario
+    )
+  } catch (err) {
+    console.error('Error al descargar expediente PDF:', err)
+    notifyError('No se pudo descargar el expediente PDF. Verifique sus permisos.')
+  }
 }
 
 // Helpers

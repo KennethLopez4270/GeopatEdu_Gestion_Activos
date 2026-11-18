@@ -164,20 +164,69 @@ export const trazabilidadService = {
 
   /**
    * Paso 1: Registra el reporte de daño en aula con evidencia fotográfica (Conserje, Secretaría o Director)
-   * @param {object} dto { idActivo, usuarioEmisor, estadoFisico, esOperativo, descripcionDano, evidenciaFoto }
+   * Acepta DTO JSON o FormData (multipart/form-data) con evidencia fotográfica y expediente PDF opcional.
+   * @param {object|FormData} data DTO o FormData
    */
-  async reportarDano(dto) {
-    const response = await api.post('/trazabilidad/danos/reportar', dto)
+  async reportarDano(data) {
+    const isFormData = typeof FormData !== 'undefined' && data instanceof FormData
+    const response = await api.post(
+      '/trazabilidad/danos/reportar',
+      data,
+      isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined
+    )
     return response.data
   },
 
   /**
    * Paso 2: Visto Bueno del Director Escolar (Solicitar baja UBM o derivar a reparación interna)
+   * Acepta DTO JSON o FormData (multipart/form-data) para adjuntar o reemplazar el expediente PDF.
    * @param {number} idMovimiento ID del movimiento de daño/baja
-   * @param {object} dto { usuarioDirector, accion, justificacionDirectiva }
+   * @param {object|FormData} data { usuarioDirector, accion, justificacionDirectiva } o FormData
    */
-  async vistoBuenoDirector(idMovimiento, dto) {
-    const response = await api.patch(`/trazabilidad/bajas/${idMovimiento}/visto-bueno-director`, dto)
+  async vistoBuenoDirector(idMovimiento, data) {
+    const isFormData = typeof FormData !== 'undefined' && data instanceof FormData
+    const response = await api.patch(
+      `/trazabilidad/bajas/${idMovimiento}/visto-bueno-director`,
+      data,
+      isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined
+    )
+    return response.data
+  },
+
+  /**
+   * Adjunta o reemplaza el expediente PDF escaneado de un trámite de daño/baja
+   * @param {number} idMovimiento ID del movimiento
+   * @param {number} idUsuario ID del usuario que sube el archivo
+   * @param {File} archivo Archivo PDF (máx 15MB)
+   */
+  async subirExpedientePdf(idMovimiento, idUsuario, archivo) {
+    const formData = new FormData()
+    formData.append('archivo', archivo)
+    const response = await api.post(
+      `/trazabilidad/bajas/${idMovimiento}/expediente-pdf`,
+      formData,
+      {
+        params: { idUsuario },
+        headers: { 'Content-Type': 'multipart/form-data' }
+      }
+    )
+    return response.data
+  },
+
+  /**
+   * Descarga el expediente escaneado PDF del trámite de baja o daño
+   * @param {number} idMovimiento ID del movimiento
+   * @param {string} [nombreSugerido] Nombre sugerido para guardar el archivo
+   * @param {number} [idUsuario] ID opcional del usuario solicitante
+   */
+  async descargarExpedientePdf(idMovimiento, nombreSugerido, idUsuario) {
+    const params = idUsuario ? { idUsuario } : {}
+    const response = await api.get(`/trazabilidad/movimientos/${idMovimiento}/expediente-pdf`, {
+      params,
+      responseType: 'blob'
+    })
+    const filename = nombreSugerido || `expediente_baja_${idMovimiento}.pdf`
+    triggerFileDownload(response.data, filename, 'application/pdf')
     return response.data
   },
 

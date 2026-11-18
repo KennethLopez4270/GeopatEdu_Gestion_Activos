@@ -50,6 +50,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -1403,6 +1404,14 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             nombreColegio = act.getAmbiente().getUnidadEducativa().getNombreColegio();
         }
 
+        String nombreSubioExp = null;
+        if (m.getExpedienteUsuarioSubida() != null) {
+            Usuario uSub = usuarioRepository.findById(m.getExpedienteUsuarioSubida()).orElse(null);
+            if (uSub != null) {
+                nombreSubioExp = ((uSub.getNombres() != null ? uSub.getNombres() : "") + " " + (uSub.getApellidos() != null ? uSub.getApellidos() : "")).trim();
+            }
+        }
+
         return HistorialMovimientoDTO.builder()
                 .idMovimiento(m.getIdMovimiento())
                 .idActivo(act != null ? act.getIdActivo() : null)
@@ -1439,7 +1448,44 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .dictamenUbm(m.getDictamenUbm())
                 .estadoFisico(act != null ? act.getEstadoFisico() : null)
                 .esOperativo(act != null ? act.getEsOperativo() : null)
+                .tieneExpedientePdf(m.getExpedientePdf() != null && m.getExpedientePdf().length > 0)
+                .expedienteNombreArchivo(m.getExpedienteNombreArchivo())
+                .expedienteTamanoBytes(m.getExpedienteTamanoBytes())
+                .expedienteHashSha256(m.getExpedienteHashSha256())
+                .expedienteFechaSubida(m.getExpedienteFechaSubida())
+                .expedienteUsuarioSubida(m.getExpedienteUsuarioSubida())
+                .expedienteNombreUsuarioSubida(nombreSubioExp)
                 .build();
+    }
+
+    private void validarArchivoPdf(byte[] bytes, String nombreArchivo) {
+        if (bytes == null || bytes.length < 4) {
+            throw new IllegalArgumentException("El archivo del expediente proporcionado está vacío o no es válido");
+        }
+        long maxBytes = 15L * 1024 * 1024; // 15 MB
+        if (bytes.length > maxBytes) {
+            throw new IllegalArgumentException("El archivo excede el tamaño máximo permitido de 15 MB");
+        }
+        // Verificar firma mágica %PDF- (hex: 25 50 44 46)
+        if (bytes[0] != 0x25 || bytes[1] != 0x50 || bytes[2] != 0x44 || bytes[3] != 0x46) {
+            throw new IllegalArgumentException("El archivo debe ser un documento PDF válido (cabecera %PDF no encontrada)");
+        }
+    }
+
+    private String calcularSha256(byte[] bytes) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] hash = md.digest(bytes);
+            StringBuilder hexString = new StringBuilder();
+            for (byte b : hash) {
+                String hex = Integer.toHexString(0xff & b);
+                if (hex.length() == 1) hexString.append('0');
+                hexString.append(hex);
+            }
+            return hexString.toString();
+        } catch (Exception e) {
+            throw new RuntimeException("Error al calcular hash SHA-256 del documento PDF", e);
+        }
     }
 
     @Override
@@ -1501,6 +1547,18 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         mov.setEvidenciaFoto(dto.getEvidenciaFoto());
         mov.setCodigoVerificacionUuid(uuid);
         mov.setFechaHoraMovimiento(LocalDateTime.now());
+
+        if (dto.getArchivoExpedientePdf() != null && dto.getArchivoExpedientePdf().length > 0) {
+            validarArchivoPdf(dto.getArchivoExpedientePdf(), dto.getNombreArchivoExpedientePdf());
+            String sha256 = calcularSha256(dto.getArchivoExpedientePdf());
+            mov.setExpedientePdf(dto.getArchivoExpedientePdf());
+            mov.setExpedienteNombreArchivo(dto.getNombreArchivoExpedientePdf() != null && !dto.getNombreArchivoExpedientePdf().isBlank()
+                    ? dto.getNombreArchivoExpedientePdf() : "expediente_reporte_dano.pdf");
+            mov.setExpedienteTamanoBytes((long) dto.getArchivoExpedientePdf().length);
+            mov.setExpedienteHashSha256(sha256);
+            mov.setExpedienteFechaSubida(LocalDateTime.now());
+            mov.setExpedienteUsuarioSubida(dto.getUsuarioReporto());
+        }
 
         HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
 
@@ -1585,6 +1643,18 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .codigoUuidRespaldo(uuid)
                 .build());
 
+        if (mov.getExpedientePdf() != null && mov.getExpedientePdf().length > 0) {
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(dto.getUsuarioReporto())
+                    .accionRealizada("SUBIDA_EXPEDIENTE_PDF_INICIAL")
+                    .tablaAfectada("historial_movimientos")
+                    .idRegistroAfectado(guardado.getIdMovimiento())
+                    .detalleCambio("Expediente PDF adjuntado en reporte inicial por usuario ID " + dto.getUsuarioReporto() +
+                            ". Archivo: " + mov.getExpedienteNombreArchivo() + " (" + mov.getExpedienteTamanoBytes() + " bytes, SHA256: " + mov.getExpedienteHashSha256() + ")")
+                    .codigoUuidRespaldo(uuid)
+                    .build());
+        }
+
         log.info("Reporte de daño registrado con éxito con UUID: {}", uuid);
         return mapToDTO(guardado, true);
     }
@@ -1630,6 +1700,51 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                         .build());
             }
         } else if ("SOLICITAR_BAJA_UBM".equalsIgnoreCase(dto.getAccion())) {
+            // Regla: Para solicitar la baja a UBM, el expediente PDF escaneado es OBLIGATORIO
+            if (dto.getArchivoExpedientePdf() != null && dto.getArchivoExpedientePdf().length > 0) {
+                validarArchivoPdf(dto.getArchivoExpedientePdf(), dto.getNombreArchivoExpedientePdf());
+                String sha256 = calcularSha256(dto.getArchivoExpedientePdf());
+                boolean esReemplazo = mov.getExpedientePdf() != null && mov.getExpedientePdf().length > 0;
+                String detalleBitacora;
+                if (esReemplazo) {
+                    detalleBitacora = String.format("Expediente PDF reemplazado por Director ID %d. Archivo previo: %s (%d bytes, SHA256: %s) -> Nuevo archivo: %s (%d bytes, SHA256: %s)",
+                            dto.getIdUsuarioDirector(),
+                            mov.getExpedienteNombreArchivo(),
+                            mov.getExpedienteTamanoBytes(),
+                            mov.getExpedienteHashSha256(),
+                            dto.getNombreArchivoExpedientePdf(),
+                            dto.getArchivoExpedientePdf().length,
+                            sha256);
+                } else {
+                    detalleBitacora = String.format("Expediente PDF adjuntado en Visto Bueno por Director ID %d. Archivo: %s (%d bytes, SHA256: %s)",
+                            dto.getIdUsuarioDirector(),
+                            dto.getNombreArchivoExpedientePdf(),
+                            dto.getArchivoExpedientePdf().length,
+                            sha256);
+                }
+
+                mov.setExpedientePdf(dto.getArchivoExpedientePdf());
+                mov.setExpedienteNombreArchivo(dto.getNombreArchivoExpedientePdf() != null && !dto.getNombreArchivoExpedientePdf().isBlank()
+                        ? dto.getNombreArchivoExpedientePdf() : "expediente_baja.pdf");
+                mov.setExpedienteTamanoBytes((long) dto.getArchivoExpedientePdf().length);
+                mov.setExpedienteHashSha256(sha256);
+                mov.setExpedienteFechaSubida(LocalDateTime.now());
+                mov.setExpedienteUsuarioSubida(dto.getIdUsuarioDirector());
+
+                bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                        .idUsuario(dto.getIdUsuarioDirector())
+                        .accionRealizada(esReemplazo ? "REEMPLAZO_EXPEDIENTE_PDF" : "SUBIDA_EXPEDIENTE_PDF")
+                        .tablaAfectada("historial_movimientos")
+                        .idRegistroAfectado(mov.getIdMovimiento())
+                        .detalleCambio(detalleBitacora)
+                        .codigoUuidRespaldo(mov.getCodigoVerificacionUuid())
+                        .build());
+            } else {
+                if (mov.getExpedientePdf() == null || mov.getExpedientePdf().length == 0) {
+                    throw new IllegalArgumentException("El expediente PDF escaneado es obligatorio para solicitar la baja patrimonial ante la UBM. Debe adjuntar el documento de respaldo.");
+                }
+            }
+
             mov.setEstadoMovimiento(3); // 3 = PENDIENTE_APROBACION_UBM
             if (activo != null) {
                 activo.setEstadoLegal(3); // Congelado por trámite de baja
@@ -1663,6 +1778,99 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .build());
 
         return mapToDTO(guardado, guardado.getEvidenciaFoto() != null);
+    }
+
+    @Override
+    @Transactional
+    public HistorialMovimientoDTO adjuntarOReemplazarExpedientePdf(Integer idMovimiento, Integer idUsuario, byte[] bytesPdf, String nombreArchivo) {
+        log.info("Adjuntando o reemplazando expediente PDF para movimiento ID: {} por usuario ID: {}", idMovimiento, idUsuario);
+
+        HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
+                .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
+
+        validarArchivoPdf(bytesPdf, nombreArchivo);
+        String sha256 = calcularSha256(bytesPdf);
+
+        boolean esReemplazo = mov.getExpedientePdf() != null && mov.getExpedientePdf().length > 0;
+        String detalleBitacora;
+        if (esReemplazo) {
+            detalleBitacora = String.format("Expediente PDF reemplazado por Usuario ID %d. Archivo previo: %s (%d bytes, SHA256: %s) -> Nuevo archivo: %s (%d bytes, SHA256: %s)",
+                    idUsuario,
+                    mov.getExpedienteNombreArchivo(),
+                    mov.getExpedienteTamanoBytes(),
+                    mov.getExpedienteHashSha256(),
+                    nombreArchivo,
+                    bytesPdf.length,
+                    sha256);
+        } else {
+            detalleBitacora = String.format("Expediente PDF subido por Usuario ID %d. Archivo: %s (%d bytes, SHA256: %s)",
+                    idUsuario,
+                    nombreArchivo,
+                    bytesPdf.length,
+                    sha256);
+        }
+
+        mov.setExpedientePdf(bytesPdf);
+        mov.setExpedienteNombreArchivo(nombreArchivo != null && !nombreArchivo.isBlank() ? nombreArchivo : "expediente_baja.pdf");
+        mov.setExpedienteTamanoBytes((long) bytesPdf.length);
+        mov.setExpedienteHashSha256(sha256);
+        mov.setExpedienteFechaSubida(LocalDateTime.now());
+        mov.setExpedienteUsuarioSubida(idUsuario);
+
+        HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
+
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(idUsuario)
+                .accionRealizada(esReemplazo ? "REEMPLAZO_EXPEDIENTE_PDF" : "SUBIDA_EXPEDIENTE_PDF")
+                .tablaAfectada("historial_movimientos")
+                .idRegistroAfectado(mov.getIdMovimiento())
+                .detalleCambio(detalleBitacora)
+                .codigoUuidRespaldo(mov.getCodigoVerificacionUuid())
+                .build());
+
+        return mapToDTO(guardado, guardado.getEvidenciaFoto() != null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] descargarExpedientePdf(Integer idMovimiento, Integer idUsuarioSolicitante) {
+        log.info("Descargando expediente PDF para movimiento ID: {} por usuario ID: {}", idMovimiento, idUsuarioSolicitante);
+
+        HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
+                .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
+
+        if (mov.getExpedientePdf() == null || mov.getExpedientePdf().length == 0) {
+            throw new IllegalArgumentException("El trámite no cuenta con expediente PDF escaneado adjunto");
+        }
+
+        if (idUsuarioSolicitante == null) {
+            throw new SecurityException("No se pudo identificar al usuario que solicita la descarga del expediente");
+        }
+
+        Usuario usuario = usuarioRepository.findById(idUsuarioSolicitante)
+                .orElseThrow(() -> new SecurityException("Usuario solicitante no encontrado con ID: " + idUsuarioSolicitante));
+
+        boolean esUbm = usuario.getRol() != null && usuario.getRol() == 1;
+        boolean esReportante = mov.getUsuarioEmisor() != null && mov.getUsuarioEmisor().equals(idUsuarioSolicitante);
+
+        Integer idUeActivo = null;
+        if (mov.getActivoFijo() != null && mov.getActivoFijo().getAmbiente() != null
+                && mov.getActivoFijo().getAmbiente().getUnidadEducativa() != null) {
+            idUeActivo = mov.getActivoFijo().getAmbiente().getUnidadEducativa().getIdUe();
+        } else if (mov.getAmbienteOrigen() != null && mov.getAmbienteOrigen().getUnidadEducativa() != null) {
+            idUeActivo = mov.getAmbienteOrigen().getUnidadEducativa().getIdUe();
+        }
+
+        boolean esDirectorDeLaUe = usuario.getRol() != null && usuario.getRol() == 4
+                && usuario.getUnidadEducativa() != null
+                && idUeActivo != null
+                && usuario.getUnidadEducativa().getIdUe().equals(idUeActivo);
+
+        if (!esUbm && !esReportante && !esDirectorDeLaUe) {
+            throw new SecurityException("Acceso denegado: Solo el reportante, el Director de la Unidad Educativa o la UBM pueden descargar este expediente");
+        }
+
+        return mov.getExpedientePdf();
     }
 
     @Override

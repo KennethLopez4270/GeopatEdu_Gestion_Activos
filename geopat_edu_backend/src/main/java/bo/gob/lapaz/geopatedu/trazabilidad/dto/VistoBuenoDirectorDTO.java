@@ -21,5 +21,11 @@ public class VistoBuenoDirectorDTO {
 
     @Schema(description = "Observaciones o justificativo técnico del Director", example = "Verificado in situ; daño estructural irreversible no reparable con recursos escolares.")
     private String observacionesDirectivas;
+
+    @Schema(description = "Contenido binario opcional del archivo PDF del expediente escaneado a adjuntar o reemplazar")
+    private byte[] archivoExpedientePdf;
+
+    @Schema(description = "Nombre original del archivo PDF del expediente escaneado", example = "expediente_baja_final.pdf")
+    private String nombreArchivoExpedientePdf;
 }
 

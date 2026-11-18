@@ -413,6 +413,59 @@
             </div>
           </div>
 
+          <!-- 7. Expediente Escaneado en PDF (Opcional) -->
+          <div class="pt-1">
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="font-bold text-slate-700 text-xs flex items-center gap-1.5">
+                <FileText class="w-3.5 h-3.5 text-slate-500" />
+                <span>7. Expediente Escaneado en PDF (Opcional)</span>
+              </label>
+              <span class="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                Máx. 15 MB
+              </span>
+            </div>
+
+            <div v-if="!archivoPdfSeleccionado" class="space-y-2">
+              <input
+                ref="inputPdfRef"
+                type="file"
+                accept="application/pdf"
+                class="hidden"
+                @change="manejarSeleccionPdf"
+              />
+              <div
+                @click="$refs.inputPdfRef.click()"
+                class="border-2 border-dashed rounded-xl p-3 text-center cursor-pointer hover:border-slate-400 bg-slate-50/70 hover:bg-slate-50 transition-all flex items-center justify-center gap-2 border-slate-300"
+              >
+                <FileText class="w-5 h-5 text-rose-600" />
+                <div class="text-left">
+                  <p class="text-xs font-semibold text-slate-700">Adjuntar informe o antecedentes (PDF)</p>
+                  <p class="text-[10px] text-slate-500">Solo PDF &bull; Máx 15 MB (Obligatorio luego para baja UBM)</p>
+                </div>
+              </div>
+            </div>
+
+            <div v-else class="p-3 rounded-xl border border-rose-200 bg-rose-50/50 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="p-2 rounded-lg bg-rose-100 text-rose-700 shrink-0">
+                  <FileText class="w-4 h-4" />
+                </div>
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-slate-800 truncate">{{ archivoPdfSeleccionado.name }}</p>
+                  <p class="text-[10px] text-slate-500 font-mono">{{ (archivoPdfSeleccionado.size / (1024 * 1024)).toFixed(2) }} MB</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                @click="eliminarPdf"
+                class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-rose-700 hover:text-rose-800 shrink-0"
+                title="Quitar archivo PDF"
+              >
+                <Trash2 class="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
           <!-- Mensaje Informativo y Botón de Envío -->
           <div class="space-y-3 pt-2">
             <div class="p-3.5 rounded-xl border border-sky-200 bg-sky-50 text-xs text-sky-900 flex items-start gap-2.5">
@@ -535,6 +588,15 @@
                     <span>Ver</span>
                   </button>
                   <button
+                    v-if="rep.tieneExpedientePdf"
+                    type="button"
+                    @click="descargarExpedientePdf(rep)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-rose-700 hover:text-rose-800 border-rose-200 bg-rose-50 hover:bg-rose-100"
+                    :title="`Descargar Expediente PDF (${rep.expedienteNombreArchivo || 'expediente.pdf'})`"
+                  >
+                    <FileText class="w-3.5 h-3.5" />
+                  </button>
+                  <button
                     v-if="rep.evidenciaFoto"
                     type="button"
                     @click="abrirZoomModal(rep.evidenciaFoto, `Foto del Activo: ${rep.codigoPatrimonial}`)"
@@ -647,6 +709,35 @@
             </div>
           </div>
 
+          <!-- Expediente Escaneado en PDF de Respaldo -->
+          <div v-if="reporteSeleccionado?.tieneExpedientePdf">
+            <label class="font-bold text-slate-700 text-xs block mb-1">Expediente Escaneado de Respaldo (PDF):</label>
+            <div class="p-3 rounded-xl border border-rose-200 bg-rose-50/50 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="p-2 rounded-lg bg-rose-100 text-rose-700 shrink-0">
+                  <FileText class="w-5 h-5" />
+                </div>
+                <div class="min-w-0 text-xs">
+                  <p class="font-bold text-slate-900 truncate">{{ reporteSeleccionado.expedienteNombreArchivo || 'expediente_respaldo.pdf' }}</p>
+                  <p class="text-[11px] text-slate-500 font-mono">
+                    {{ (reporteSeleccionado.expedienteTamanoBytes / (1024 * 1024)).toFixed(2) }} MB
+                    <span v-if="reporteSeleccionado.expedienteNombreUsuarioSubida" class="text-slate-400 ml-1">
+                      &bull; Subido por: {{ reporteSeleccionado.expedienteNombreUsuarioSubida }}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                @click="descargarExpedientePdf(reporteSeleccionado)"
+                class="gp-btn gp-btn-danger !py-1.5 !px-3 !text-xs flex items-center gap-1.5 shrink-0"
+              >
+                <Download class="w-3.5 h-3.5" />
+                <span>Descargar PDF</span>
+              </button>
+            </div>
+          </div>
+
           <!-- Evidencia Fotográfica -->
           <div v-if="reporteSeleccionado?.evidenciaFoto">
             <label class="font-bold text-slate-700 text-xs block mb-1">Fotografía de Evidencia:</label>
@@ -688,6 +779,7 @@ import {
   Clock,
   Eye,
   FileText,
+  Download,
   Info,
   RefreshCw,
   Search,
@@ -735,6 +827,8 @@ const evidenciaFotoBase64 = ref('')
 const zonaArrastreActiva = ref(false)
 const inputFotoRef = ref(null)
 const inputCamaraDirectaRef = ref(null)
+const archivoPdfSeleccionado = ref(null)
+const inputPdfRef = ref(null)
 
 // Filtros de la Bandeja
 const filtroTexto = ref('')
@@ -892,6 +986,42 @@ function eliminarFoto() {
   if (inputCamaraDirectaRef.value) inputCamaraDirectaRef.value.value = ''
 }
 
+// Manejo de expediente escaneado PDF
+function manejarSeleccionPdf(event) {
+  const file = event.target.files?.[0]
+  if (file) procesarArchivoPdf(file)
+}
+
+function procesarArchivoPdf(file) {
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+    notifyAdvertencia('Solo se admiten documentos en formato PDF.', 'Formato no Válido')
+    return
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    notifyAdvertencia('El archivo PDF no debe exceder los 15 MB de tamaño.', 'Archivo Demasiado Grande')
+    return
+  }
+  archivoPdfSeleccionado.value = file
+}
+
+function eliminarPdf() {
+  archivoPdfSeleccionado.value = null
+  if (inputPdfRef.value) inputPdfRef.value.value = ''
+}
+
+async function descargarExpedientePdf(rep) {
+  try {
+    await trazabilidadService.descargarExpedientePdf(
+      rep.idMovimiento,
+      rep.expedienteNombreArchivo,
+      authStore.usuario?.idUsuario
+    )
+  } catch (err) {
+    console.error('Error al descargar expediente PDF:', err)
+    notifyError('No se pudo descargar el expediente PDF. Verifique sus permisos.')
+  }
+}
+
 function abrirZoomModal(url, titulo) {
   fotoZoomUrl.value = url
   tituloZoom.value = titulo || 'Evidencia Fotográfica'
@@ -946,21 +1076,35 @@ async function enviarReporteDano() {
 
   enviando.value = true
   try {
-    const dto = {
-      idActivo: idActivoSeleccionado.value,
-      usuarioReporto: authStore.usuario?.idUsuario || 4,
-      nuevoEstadoFisico: nuevoEstadoFisico.value,
-      esOperativo: esOperativo.value,
-      observacion: descripcionDano.value.trim(),
-      evidenciaFoto: evidenciaFotoBase64.value
+    if (archivoPdfSeleccionado.value) {
+      const formData = new FormData()
+      formData.append('idActivo', idActivoSeleccionado.value)
+      formData.append('usuarioReporto', authStore.usuario?.idUsuario || 4)
+      formData.append('nuevoEstadoFisico', nuevoEstadoFisico.value)
+      formData.append('esOperativo', esOperativo.value)
+      formData.append('observacion', descripcionDano.value.trim())
+      if (evidenciaFotoBase64.value) {
+        formData.append('evidenciaFoto', evidenciaFotoBase64.value)
+      }
+      formData.append('archivoExpedientePdf', archivoPdfSeleccionado.value)
+      await trazabilidadService.reportarDano(formData)
+    } else {
+      const dto = {
+        idActivo: idActivoSeleccionado.value,
+        usuarioReporto: authStore.usuario?.idUsuario || 4,
+        nuevoEstadoFisico: nuevoEstadoFisico.value,
+        esOperativo: esOperativo.value,
+        observacion: descripcionDano.value.trim(),
+        evidenciaFoto: evidenciaFotoBase64.value
+      }
+      await trazabilidadService.reportarDano(dto)
     }
-
-    await trazabilidadService.reportarDano(dto)
 
     // Limpiar formulario
     idActivoSeleccionado.value = null
     descripcionDano.value = ''
     eliminarFoto()
+    eliminarPdf()
     nuevoEstadoFisico.value = 3
     esOperativo.value = false
 

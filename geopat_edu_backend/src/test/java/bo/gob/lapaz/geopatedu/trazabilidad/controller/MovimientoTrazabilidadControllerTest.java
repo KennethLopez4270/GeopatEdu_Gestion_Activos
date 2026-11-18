@@ -47,6 +47,9 @@ class MovimientoTrazabilidadControllerTest {
     @MockitoBean
     private bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository historialMovimientoRepository;
 
+    @MockitoBean
+    private bo.gob.lapaz.geopatedu.seguridad.service.JwtService jwtService;
+
     @Test
     void testRegistrarInspeccionInSitu() throws Exception {
         InspeccionGpsCreateDTO req = InspeccionGpsCreateDTO.builder()

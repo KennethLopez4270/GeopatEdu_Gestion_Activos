@@ -133,6 +133,12 @@ public class DatabaseSeeder implements CommandLineRunner {
             jdbcTemplate.execute("ALTER TABLE IF EXISTS registro_historico_custodio ADD COLUMN IF NOT EXISTS estado_lote integer DEFAULT 1");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS evidencia_foto text NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS dictamen_ubm text NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_pdf bytea NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_nombre_archivo varchar(255) NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_tamano_bytes bigint NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_hash_sha256 varchar(64) NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_fecha_subida timestamp NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_usuario_subida integer NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS id_ue integer NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS gestion integer DEFAULT 2026");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS estado_declaracion integer DEFAULT 1");
@@ -615,6 +621,12 @@ public class DatabaseSeeder implements CommandLineRunner {
             jdbcTemplate.execute("ALTER TABLE IF EXISTS registro_historico_custodio ADD COLUMN IF NOT EXISTS estado_lote integer DEFAULT 1");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS evidencia_foto text NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS dictamen_ubm text NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_pdf bytea NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_nombre_archivo varchar(255) NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_tamano_bytes bigint NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_hash_sha256 varchar(64) NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_fecha_subida timestamp NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_usuario_subida integer NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS id_ue integer NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS gestion integer DEFAULT 2026");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS estado_declaracion integer DEFAULT 1");
