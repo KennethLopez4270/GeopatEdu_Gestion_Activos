@@ -1449,11 +1449,11 @@
               </div>
               <div>
                 <span class="text-slate-500 font-medium block">Cédula de Identidad (CI):</span>
-                <span class="font-bold text-slate-800 font-mono">{{ activoSeleccionado.ciCustodio || '2345678 LP' }}</span>
+                <span class="font-bold text-slate-800 font-mono">{{ activoSeleccionado.nombreCustodio ? (activoSeleccionado.ciCustodio || '—') : '—' }}</span>
               </div>
               <div>
                 <span class="text-slate-500 font-medium block">Cargo Institucional:</span>
-                <span class="font-medium text-slate-700">{{ activoSeleccionado.cargoCustodio || 'Director de Unidad Educativa' }}</span>
+                <span class="font-medium text-slate-700">{{ activoSeleccionado.nombreCustodio ? (activoSeleccionado.cargoCustodio || '—') : '—' }}</span>
               </div>
             </div>
 

@@ -68,6 +68,38 @@ describe('InventarioView - Ficha Tecnica y Custodio Titular', () => {
     const texto = wrapper.text()
     expect(texto).not.toContain('Lic. René Gutiérrez Ramos')
     expect(texto).toContain('Sin custodio asignado')
+    expect(texto).not.toContain('2345678 LP')
+    expect(texto).toContain('—')
+  })
+
+  it('cuando no hay custodio asignado, debe mostrar "—" en CI y Cargo sin valores por omisión inventados', async () => {
+    const wrapper = mount(InventarioView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          SearchableSelect: true,
+          Code128Barcode: true,
+          BarcodeCameraScannerModal: true
+        }
+      }
+    })
+
+    const activoSinCustodio = {
+      idActivo: 100,
+      codigoPatrimonial: 'PAT-2026-TEST-00',
+      nombreBien: 'Mesa de Computación',
+      nombreCustodio: null,
+      ciCustodio: null,
+      cargoCustodio: null
+    }
+
+    await wrapper.vm.verFichaTecnica(activoSinCustodio)
+
+    const texto = wrapper.text()
+    expect(texto).not.toContain('2345678 LP')
+    expect(texto).not.toContain('Director de Unidad Educativa')
+    expect(texto).toContain('Sin custodio asignado')
+    expect(texto).toContain('—')
   })
 
   it('debe mostrar el nombre del custodio cuando el activo tiene custodio asignado', async () => {
