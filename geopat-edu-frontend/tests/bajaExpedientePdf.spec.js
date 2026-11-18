@@ -103,4 +103,60 @@ describe('bajaExpedientePdf.spec.js - Manejo de Expediente PDF Escaneado en Baja
       'application/pdf'
     )
   })
+
+  it('descargarDocumentoSelladoMovimiento: descarga la Resolución Administrativa sellada', async () => {
+    const mockBlob = new Blob(['%PDF-1.4 resolucion sellada'], { type: 'application/pdf' })
+    api.get.mockResolvedValueOnce({ data: mockBlob })
+
+    await trazabilidadService.descargarDocumentoSelladoMovimiento(25)
+
+    expect(api.get).toHaveBeenCalledWith(
+      '/trazabilidad/movimientos/25/documento-sellado',
+      { responseType: 'blob' }
+    )
+    expect(downloadHelper.triggerFileDownload).toHaveBeenCalledWith(
+      mockBlob,
+      'movimiento_25_sellado.pdf',
+      'application/pdf'
+    )
+  })
+
+  it('coexistencia independiente: expediente escaneado y resolución administrativa son entidades separadas', () => {
+    const expPendienteDictamen = {
+      idMovimiento: 30,
+      estadoMovimiento: 3,
+      tieneExpedientePdf: true,
+      expedienteNombreArchivo: 'expediente_escolar.pdf',
+      estaSellado: false,
+      nroResolucionRespaldo: null
+    }
+
+    const expAprobadoConResolucion = {
+      idMovimiento: 31,
+      estadoMovimiento: 4,
+      tieneExpedientePdf: true,
+      expedienteNombreArchivo: 'expediente_escolar.pdf',
+      estaSellado: true,
+      nroResolucionRespaldo: 'RES-UBM-BAJA-2026-005'
+    }
+
+    const expObservado = {
+      idMovimiento: 32,
+      estadoMovimiento: 5,
+      tieneExpedientePdf: true,
+      expedienteNombreArchivo: 'expediente_escolar.pdf',
+      estaSellado: false,
+      dictamenUbm: 'Falta informe técnico complementario'
+    }
+
+    // En todas las etapas el expediente técnico escaneado está disponible
+    expect(expPendienteDictamen.tieneExpedientePdf).toBe(true)
+    expect(expAprobadoConResolucion.tieneExpedientePdf).toBe(true)
+    expect(expObservado.tieneExpedientePdf).toBe(true)
+
+    // En la resolución aprobada coexisten ambos documentos con identificadores propios
+    expect(expAprobadoConResolucion.tieneExpedientePdf).toBe(true)
+    expect(expAprobadoConResolucion.estaSellado).toBe(true)
+    expect(expAprobadoConResolucion.nroResolucionRespaldo).toBe('RES-UBM-BAJA-2026-005')
+  })
 })

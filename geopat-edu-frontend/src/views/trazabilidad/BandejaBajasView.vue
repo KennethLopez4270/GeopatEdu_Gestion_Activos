@@ -252,10 +252,21 @@
                     type="button"
                     @click="descargarExpedientePdf(exp)"
                     class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-rose-700 hover:text-rose-800 border-rose-200 bg-rose-50 hover:bg-rose-100 flex items-center gap-1"
-                    :title="`Descargar Expediente PDF (${exp.expedienteNombreArchivo || 'expediente.pdf'})`"
+                    :title="`Descargar Expediente escaneado (${exp.expedienteNombreArchivo || 'expediente.pdf'})`"
                   >
                     <FileText class="w-3.5 h-3.5" />
-                    <span>PDF</span>
+                    <span>Expediente</span>
+                  </button>
+
+                  <button
+                    v-if="exp.estaSellado"
+                    type="button"
+                    @click="descargarResolucionSellada(exp)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-amber-700 hover:text-amber-800 border-amber-200 bg-amber-50 hover:bg-amber-100 flex items-center gap-1"
+                    :title="`Descargar Resolución Administrativa (${exp.nroResolucionRespaldo || 'sellada'})`"
+                  >
+                    <ShieldCheck class="w-3.5 h-3.5" />
+                    <span>Resolución</span>
                   </button>
 
                   <!-- Si es Admin UBM y está pendiente de aprobación (Estado 3) -->
@@ -332,7 +343,7 @@
 
               <!-- Expediente Escaneado de Respaldo PDF -->
               <div v-if="expedienteSeleccionado?.tieneExpedientePdf">
-                <label class="gp-label text-slate-700">Expediente Escaneado en PDF de Respaldo:</label>
+                <label class="gp-label text-slate-700">Expediente escaneado:</label>
                 <div class="p-3 rounded-xl border border-rose-200 bg-rose-50/50 flex items-center justify-between gap-3">
                   <div class="flex items-center gap-2.5 min-w-0">
                     <div class="p-2 rounded-lg bg-rose-100 text-rose-700 shrink-0">
@@ -355,6 +366,7 @@
                     type="button"
                     @click="descargarExpedientePdf(expedienteSeleccionado)"
                     class="gp-btn gp-btn-danger !py-1.5 !px-2.5 !text-xs flex items-center gap-1.5 shrink-0"
+                    :title="`Descargar Expediente escaneado (${expedienteSeleccionado.expedienteNombreArchivo || 'expediente.pdf'})`"
                   >
                     <Download class="w-3.5 h-3.5" />
                     <span>Descargar PDF</span>
@@ -511,7 +523,7 @@
 
           <!-- Expediente Escaneado en PDF de Respaldo -->
           <div v-if="expedienteSeleccionado?.tieneExpedientePdf">
-            <label class="gp-label text-slate-700">Expediente Escaneado en PDF de Respaldo:</label>
+            <label class="gp-label text-slate-700">Expediente escaneado:</label>
             <div class="p-3 rounded-xl border border-rose-200 bg-rose-50/50 flex items-center justify-between gap-3">
               <div class="flex items-center gap-2.5 min-w-0">
                 <div class="p-2 rounded-lg bg-rose-100 text-rose-700 shrink-0">
@@ -534,9 +546,38 @@
                 type="button"
                 @click="descargarExpedientePdf(expedienteSeleccionado)"
                 class="gp-btn gp-btn-danger !py-1.5 !px-3 !text-xs flex items-center gap-1.5 shrink-0"
+                :title="`Descargar Expediente escaneado (${expedienteSeleccionado.expedienteNombreArchivo || 'expediente.pdf'})`"
               >
                 <Download class="w-3.5 h-3.5" />
                 <span>Descargar PDF</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Resolución Administrativa Oficial -->
+          <div v-if="expedienteSeleccionado?.nroResolucionRespaldo || expedienteSeleccionado?.estaSellado">
+            <label class="gp-label text-slate-700">Resolución Administrativa:</label>
+            <div class="p-3 rounded-xl border border-amber-200 bg-amber-50/50 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="p-2 rounded-lg bg-amber-100 text-amber-700 shrink-0">
+                  <ShieldCheck class="w-5 h-5" />
+                </div>
+                <div class="min-w-0 text-xs">
+                  <p class="font-bold text-slate-900 font-mono">{{ expedienteSeleccionado.nroResolucionRespaldo || 'Resolución Administrativa UBM' }}</p>
+                  <p class="text-[11px] text-slate-500">
+                    Dictamen formal emitido por la Unidad de Bienes Municipales
+                  </p>
+                </div>
+              </div>
+              <button
+                v-if="expedienteSeleccionado?.estaSellado"
+                type="button"
+                @click="descargarResolucionSellada(expedienteSeleccionado)"
+                class="gp-btn gp-btn-secondary border-amber-300 text-amber-700 hover:bg-amber-100 !py-1.5 !px-3 !text-xs flex items-center gap-1.5 shrink-0"
+                title="Descargar documento de Resolución Administrativa"
+              >
+                <Download class="w-3.5 h-3.5" />
+                <span>Descargar Resolución</span>
               </button>
             </div>
           </div>
@@ -582,7 +623,8 @@ import {
   Scale,
   Ban,
   Check,
-  AlertTriangle
+  AlertTriangle,
+  ShieldCheck
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
@@ -756,6 +798,15 @@ async function descargarExpedientePdf(exp) {
   } catch (err) {
     console.error('Error al descargar expediente PDF:', err)
     notifyError('No se pudo descargar el expediente PDF. Verifique sus permisos.')
+  }
+}
+
+async function descargarResolucionSellada(exp) {
+  try {
+    await trazabilidadService.descargarDocumentoSelladoMovimiento(exp.idMovimiento)
+  } catch (err) {
+    console.error('Error al descargar resolución sellada:', err)
+    notifyError('No se pudo descargar la resolución administrativa.')
   }
 }
 

@@ -1536,6 +1536,30 @@
                       <span class="font-medium text-slate-700">{{ mov.nombreUsuario || 'Funcionario Oficial' }}</span>
                     </div>
                   </div>
+
+                  <!-- Documentos de Respaldo adjuntos al evento -->
+                  <div v-if="mov.tieneExpedientePdf || mov.estaSellado" class="flex items-center gap-2 pt-1 border-t border-slate-100 flex-wrap">
+                    <button
+                      v-if="mov.tieneExpedientePdf"
+                      type="button"
+                      @click="descargarExpedienteHistorial(mov)"
+                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
+                      :title="`Descargar Expediente escaneado (${mov.expedienteNombreArchivo || 'expediente.pdf'})`"
+                    >
+                      <FileText class="w-3 h-3" />
+                      <span>Expediente escaneado</span>
+                    </button>
+                    <button
+                      v-if="mov.estaSellado"
+                      type="button"
+                      @click="descargarSelladoHistorial(mov)"
+                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100"
+                      title="Descargar documento sellado / resolución"
+                    >
+                      <ShieldCheck class="w-3 h-3" />
+                      <span>Resolución Administrativa</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1672,6 +1696,7 @@ import {
   Package,
   Search,
   Scan,
+  FileText,
   Filter,
   CheckCircle2,
   XCircle,
@@ -2884,6 +2909,28 @@ async function verFichaTecnica(item) {
 
 function abrirZoomFoto(url) {
   fotoZoomUrl.value = url
+}
+
+async function descargarExpedienteHistorial(mov) {
+  try {
+    await trazabilidadService.descargarExpedientePdf(
+      mov.idMovimiento || mov.idHistorial,
+      mov.expedienteNombreArchivo,
+      authStore.usuario?.idUsuario
+    )
+  } catch (err) {
+    console.error('Error al descargar expediente del historial:', err)
+    notifyError('No se pudo descargar el expediente PDF del historial.')
+  }
+}
+
+async function descargarSelladoHistorial(mov) {
+  try {
+    await trazabilidadService.descargarDocumentoSelladoMovimiento(mov.idMovimiento || mov.idHistorial)
+  } catch (err) {
+    console.error('Error al descargar documento sellado del historial:', err)
+    notifyError('No se pudo descargar la resolución administrativa sellada.')
+  }
 }
 
 // Catálogo nuevo ítem

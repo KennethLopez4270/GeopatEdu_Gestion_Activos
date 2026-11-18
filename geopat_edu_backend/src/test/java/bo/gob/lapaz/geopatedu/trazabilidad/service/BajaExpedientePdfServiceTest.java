@@ -15,6 +15,7 @@ import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.HistorialMovimientoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ReporteDanoCreateDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionBajaUbmDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.VistoBuenoDirectorDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.DeclaracionJuradaRepository;
@@ -30,7 +31,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDateTime;
+import java.util.HexFormat;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -398,5 +401,158 @@ class BajaExpedientePdfServiceTest {
         );
 
         assertTrue(ex.getMessage().contains("Acceso denegado: Solo el reportante, el Director de la Unidad Educativa o la UBM pueden descargar este expediente"));
+    }
+
+    @Test
+    @DisplayName("Descarga UBM antes del dictamen (Estado 3): UBM puede descargar expediente en revisión")
+    void testDescargaExpedientePdfPorUbmAntesDeDictamen() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(60);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(3); // 3 = Pendiente Dictamen UBM
+        mov.setExpedientePdf(pdfValidoBytes);
+        mov.setExpedienteNombreArchivo("dossier_revision.pdf");
+
+        when(historialMovimientoRepository.findById(60)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+
+        byte[] descargado = service.descargarExpedientePdf(60, 1);
+
+        assertNotNull(descargado);
+        assertArrayEquals(pdfValidoBytes, descargado);
+    }
+
+    @Test
+    @DisplayName("Descarga UBM después de admitir baja (Estado 4): Expediente permanece intacto y descargable")
+    void testDescargaExpedientePdfPorUbmDespuesDeAceptarBaja() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(61);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(4); // 4 = Baja Aprobada UBM
+        mov.setNroResolucionRespaldo("RES-UBM-BAJA-2026-001");
+        mov.setExpedientePdf(pdfValidoBytes);
+        mov.setExpedienteNombreArchivo("dossier_baja_aprobada.pdf");
+
+        when(historialMovimientoRepository.findById(61)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+
+        byte[] descargado = service.descargarExpedientePdf(61, 1);
+
+        assertNotNull(descargado);
+        assertArrayEquals(pdfValidoBytes, descargado);
+    }
+
+    @Test
+    @DisplayName("Descarga UBM después de rechazar/observar baja (Estado 5): Expediente permanece accesible")
+    void testDescargaExpedientePdfPorUbmDespuesDeRechazarBaja() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(62);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(5); // 5 = Observado / Rechazado UBM
+        mov.setDictamenUbm("Se deriva a mantenimiento especializado");
+        mov.setExpedientePdf(pdfValidoBytes);
+        mov.setExpedienteNombreArchivo("dossier_observado.pdf");
+
+        when(historialMovimientoRepository.findById(62)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+
+        byte[] descargado = service.descargarExpedientePdf(62, 1);
+
+        assertNotNull(descargado);
+        assertArrayEquals(pdfValidoBytes, descargado);
+    }
+
+    @Test
+    @DisplayName("Integridad criptográfica: El hash SHA-256 del PDF descargado coincide byte a byte con expediente_hash_sha256")
+    void testDescargaCoincideConHashSha256() throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        byte[] hashCalculadoBytes = md.digest(pdfValidoBytes);
+        String hashEsperadoHex = HexFormat.of().formatHex(hashCalculadoBytes);
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(63);
+        mov.setActivoFijo(activo);
+        mov.setExpedientePdf(pdfValidoBytes);
+        mov.setExpedienteHashSha256(hashEsperadoHex);
+
+        when(historialMovimientoRepository.findById(63)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+
+        byte[] descargado = service.descargarExpedientePdf(63, 1);
+
+        MessageDigest mdDescargado = MessageDigest.getInstance("SHA-256");
+        String hashDescargadoHex = HexFormat.of().formatHex(mdDescargado.digest(descargado));
+
+        assertEquals(mov.getExpedienteHashSha256(), hashDescargadoHex);
+    }
+
+    @Test
+    @DisplayName("Inmutabilidad del expediente: Al emitir Resolución Administrativa el expediente_pdf no se modifica ni se borra")
+    void testResolucionAdministrativaNoModificaExpedientePdf() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(64);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(3);
+        mov.setExpedientePdf(pdfValidoBytes);
+        mov.setExpedienteNombreArchivo("expediente_escolar_original.pdf");
+        mov.setExpedienteTamanoBytes((long) pdfValidoBytes.length);
+        mov.setExpedienteHashSha256("sha256_inmutable_abc123");
+        mov.setExpedienteFechaSubida(LocalDateTime.now().minusDays(2));
+        mov.setExpedienteUsuarioSubida(4);
+
+        when(historialMovimientoRepository.findById(64)).thenReturn(Optional.of(mov));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ResolucionBajaUbmDTO resolucionDTO = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(true)
+                .nroResolucion("RES-UBM-BAJA-2026-999")
+                .dictamenUbm("Baja admitida por destrucción total irreparable.")
+                .build();
+
+        HistorialMovimientoDTO dtoResultado = service.resolverBajaUbm(64, resolucionDTO);
+
+        assertNotNull(dtoResultado);
+        assertEquals(4, dtoResultado.getEstadoMovimiento());
+        assertEquals("RES-UBM-BAJA-2026-999", dtoResultado.getNroResolucionRespaldo());
+        assertTrue(Boolean.TRUE.equals(dtoResultado.getTieneExpedientePdf()));
+        assertEquals("expediente_escolar_original.pdf", dtoResultado.getExpedienteNombreArchivo());
+        assertEquals((long) pdfValidoBytes.length, dtoResultado.getExpedienteTamanoBytes());
+        assertEquals("sha256_inmutable_abc123", dtoResultado.getExpedienteHashSha256());
+        assertArrayEquals(pdfValidoBytes, mov.getExpedientePdf());
+    }
+
+    @Test
+    @DisplayName("Acceso multi-UE de UBM: UBM puede descargar expediente de un colegio distinto sin pertenecer a él")
+    void testUbmPuedeDescargarExpedienteDeCualquierUe() {
+        UnidadEducativa ueDistinta = new UnidadEducativa();
+        ueDistinta.setIdUe(888);
+        ueDistinta.setNombreColegio("U.E. Franz Tamayo Distante");
+
+        Ambiente ambienteDistinto = new Ambiente();
+        ambienteDistinto.setIdAmbiente(99);
+        ambienteDistinto.setUnidadEducativa(ueDistinta);
+
+        ActivoFijo activoDistinto = new ActivoFijo();
+        activoDistinto.setIdActivo(999);
+        activoDistinto.setAmbiente(ambienteDistinto);
+
+        HistorialMovimiento movDistinto = new HistorialMovimiento();
+        movDistinto.setIdMovimiento(65);
+        movDistinto.setActivoFijo(activoDistinto);
+        movDistinto.setExpedientePdf(pdfValidoBytes);
+
+        Usuario ubmGlobal = new Usuario();
+        ubmGlobal.setIdUsuario(1);
+        ubmGlobal.setRol(1);
+        ubmGlobal.setUnidadEducativa(null);
+
+        when(historialMovimientoRepository.findById(65)).thenReturn(Optional.of(movDistinto));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubmGlobal));
+
+        byte[] descargado = service.descargarExpedientePdf(65, 1);
+
+        assertNotNull(descargado);
+        assertArrayEquals(pdfValidoBytes, descargado);
     }
 }
