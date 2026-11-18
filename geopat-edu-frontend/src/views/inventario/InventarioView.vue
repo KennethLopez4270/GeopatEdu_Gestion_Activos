@@ -1179,6 +1179,18 @@
         </div>
 
         <form @submit.prevent="guardarGestionAula" class="p-5 space-y-4">
+          <!-- Ambiente / Aula Escolar (Reubicación interna) -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Ambiente o Aula Asignada (Reubicación)</label>
+            <SearchableSelect
+              v-model="formGestionAula.idAmbiente"
+              :options="opcionesAmbientesEdicion"
+              placeholder="Mantener ambiente actual o seleccionar nuevo..."
+              search-placeholder="Buscar aula o ambiente..."
+              :allow-clear="false"
+            />
+          </div>
+
           <!-- Estado Físico -->
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1">Nuevo Estado Físico del Bien <span class="text-rose-500">*</span></label>
@@ -1423,7 +1435,7 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1 text-xs">
               <div>
                 <span class="text-slate-500 font-medium block">Custodio Titular:</span>
-                <span class="font-bold text-slate-900">{{ activoSeleccionado.nombreCustodio || 'Lic. René Gutiérrez Ramos' }}</span>
+                <span class="font-bold text-slate-900">{{ activoSeleccionado.nombreCustodio || 'Sin custodio asignado' }}</span>
               </div>
               <div>
                 <span class="text-slate-500 font-medium block">Cédula de Identidad (CI):</span>
@@ -1645,7 +1657,7 @@ import {
   esModoSalienteFila as esModoSalienteFilaPura,
   evaluarPermisosOperacionActivo
 } from '@/utils/filtrosInventario'
-import { notifyExito, notifyAdvertencia, toast } from '@/utils/notify'
+import { notifyExito, notifyError, notifyAdvertencia, toast } from '@/utils/notify'
 import {
   Package,
   Search,
@@ -1861,8 +1873,9 @@ function manejarCodigoEscaneado(codigo) {
 const historialActivo = ref([])
 const cargandoHistorial = ref(false)
 
-// Formulario de actualización de estado físico (modal lapicito)
+// Formulario de actualización de estado físico y gestión de aula (modal lapicito)
 const formGestionAula = ref({
+  idAmbiente: null,
   estadoFisico: 1,
   esOperativo: true,
   observacion: '',
@@ -2091,6 +2104,23 @@ const opcionesAmbientes = computed(() => {
     }
   }
 
+  return Array.from(map.values())
+})
+
+const opcionesAmbientesEdicion = computed(() => {
+  const map = new Map()
+  for (const a of ambientes.value) {
+    const id = Number(a?.idAmbiente ?? a?.id_ambiente)
+    if (id && !map.has(id)) {
+      const tUso = Number(a.tipoUso ?? a.tipo_uso)
+      const tipo = tUso === 1 ? 'EXCLUSIVO' : (tUso === 2 ? 'COMPARTIDO' : '')
+      const nombre = a.nombreAmbiente || a.nombre_ambiente || `Ambiente #${id}`
+      map.set(id, {
+        value: id,
+        label: tipo ? `${nombre} (${tipo})` : nombre
+      })
+    }
+  }
   return Array.from(map.values())
 })
 
@@ -2768,6 +2798,7 @@ function abrirModalGestionAula(item) {
   if (ef === 704) ef = 4
 
   formGestionAula.value = {
+    idAmbiente: item.idAmbiente ?? item.id_ambiente ?? null,
     estadoFisico: ef,
     esOperativo: (ef === 3 || ef === 4) ? false : (item.esOperativo !== false),
     observacion: '',
@@ -2782,6 +2813,7 @@ async function guardarGestionAula() {
   const usuarioId = authStore.usuario?.idUsuario || 1
 
   const payload = {
+    idAmbiente: formGestionAula.value.idAmbiente,
     estadoFisico: formGestionAula.value.estadoFisico,
     esOperativo: formGestionAula.value.esOperativo,
     observacion: formGestionAula.value.observacion,
@@ -2790,11 +2822,15 @@ async function guardarGestionAula() {
   }
 
   try {
-    const resp = await inventarioService.actualizarEstadoActivo(activoSeleccionado.value.idActivo, payload)
+    const resp = await inventarioService.gestionarActivoEnAula(activoSeleccionado.value.idActivo, payload)
     activoSeleccionado.value.estadoFisico = resp.estadoFisico
     activoSeleccionado.value.esOperativo = resp.esOperativo
     activoSeleccionado.value.nombreEstadoFisico = resp.nombreEstadoFisico
     activoSeleccionado.value.evidenciaFoto = resp.evidenciaFoto
+    if (resp.idAmbiente) activoSeleccionado.value.idAmbiente = resp.idAmbiente
+    if (resp.nombreAmbiente) activoSeleccionado.value.nombreAmbiente = resp.nombreAmbiente
+    if (resp.usuarioCustodio) activoSeleccionado.value.usuarioCustodio = resp.usuarioCustodio
+    if (resp.nombreCustodio) activoSeleccionado.value.nombreCustodio = resp.nombreCustodio
 
     const idx = activos.value.findIndex(a => a.idActivo === activoSeleccionado.value.idActivo)
     if (idx !== -1) {
@@ -2802,11 +2838,18 @@ async function guardarGestionAula() {
       activos.value[idx].esOperativo = resp.esOperativo
       activos.value[idx].nombreEstadoFisico = resp.nombreEstadoFisico
       activos.value[idx].evidenciaFoto = resp.evidenciaFoto
+      if (resp.idAmbiente) activos.value[idx].idAmbiente = resp.idAmbiente
+      if (resp.nombreAmbiente) activos.value[idx].nombreAmbiente = resp.nombreAmbiente
+      if (resp.usuarioCustodio) activos.value[idx].usuarioCustodio = resp.usuarioCustodio
+      if (resp.nombreCustodio) activos.value[idx].nombreCustodio = resp.nombreCustodio
     }
 
+    notifyExito('Activo gestionado exitosamente en el inventario escolar.', 'Operación Exitosa')
     mostrarModalGestionAula.value = false
   } catch (err) {
-    console.error('Error al actualizar estado físico del activo:', err)
+    console.error('Error al gestionar o reubicar activo en aula:', err)
+    const mensaje = err.response?.data?.mensaje || err.response?.data?.message || err.message || 'Error al procesar la operación'
+    notifyError(mensaje, 'Reubicación / Operación Denegada')
   } finally {
     guardandoGestion.value = false
   }
