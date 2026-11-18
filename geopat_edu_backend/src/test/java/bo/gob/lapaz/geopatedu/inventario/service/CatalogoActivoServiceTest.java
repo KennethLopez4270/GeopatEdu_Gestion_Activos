@@ -12,6 +12,7 @@ import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DeficitMobiliarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DenunciaPublicaCreateDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
@@ -497,6 +498,137 @@ class CatalogoActivoServiceTest {
                 Integer.valueOf(8).equals(mov.getUsuarioReceptor()) &&
                 mov.getAmbienteDestino().equals(destino)
         ));
+    }
+
+    @Test
+    void testGestionarActivoEnAula_NivelIncompatible_Rechazado() {
+        Ambiente origen = new Ambiente();
+        origen.setIdAmbiente(1);
+
+        Ambiente destinoSecundaria = new Ambiente();
+        destinoSecundaria.setIdAmbiente(2);
+        destinoSecundaria.setNivelEscolar(3); // 3 = Secundaria
+
+        CatalogoBien catInicial = new CatalogoBien();
+        catInicial.setIdCatalogo(10);
+        catInicial.setNivelRecomendado(1); // 1 = Inicial
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(15);
+        activo.setCodigoPatrimonial("PAT-INI-001");
+        activo.setAmbiente(origen);
+        activo.setCatalogoBien(catInicial);
+
+        GestionAulaDTO dto = GestionAulaDTO.builder()
+                .idUsuario(4)
+                .idAmbiente(2)
+                .observacion("Traslado a aula de secundaria")
+                .build();
+
+        when(activoFijoRepository.findById(15)).thenReturn(Optional.of(activo));
+        when(ambienteRepository.findById(2)).thenReturn(Optional.of(destinoSecundaria));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> catalogoActivoService.gestionarActivoEnAula(15, dto));
+
+        assertTrue(ex.getMessage().contains("Incompatibilidad de nivel"));
+    }
+
+    @Test
+    void testGestionarActivoEnAula_ActivoCongelado_Rechazado() {
+        Ambiente origen = new Ambiente();
+        origen.setIdAmbiente(1);
+
+        Ambiente destino = new Ambiente();
+        destino.setIdAmbiente(2);
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(16);
+        activo.setCodigoPatrimonial("PAT-FROZEN-001");
+        activo.setAmbiente(origen);
+        activo.setEstadoLegal(3); // 3 = En tramite de baja / congelado
+
+        GestionAulaDTO dto = GestionAulaDTO.builder()
+                .idUsuario(4)
+                .idAmbiente(2)
+                .observacion("Intento de traslado de activo congelado")
+                .build();
+
+        when(activoFijoRepository.findById(16)).thenReturn(Optional.of(activo));
+        when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> catalogoActivoService.gestionarActivoEnAula(16, dto));
+
+        assertTrue(ex.getMessage().contains("congelado por trámite de baja") || ex.getMessage().contains("congelado por tramite de baja"));
+    }
+
+    @Test
+    void testGestionarActivoEnAula_ActivoDadoDeBaja_Rechazado() {
+        Ambiente origen = new Ambiente();
+        origen.setIdAmbiente(1);
+
+        Ambiente destino = new Ambiente();
+        destino.setIdAmbiente(2);
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(17);
+        activo.setCodigoPatrimonial("PAT-BAJA-001");
+        activo.setAmbiente(origen);
+        activo.setMarcaBaja(true); // dado de baja logica
+
+        GestionAulaDTO dto = GestionAulaDTO.builder()
+                .idUsuario(4)
+                .idAmbiente(2)
+                .observacion("Intento de reubicar activo con baja logica")
+                .build();
+
+        when(activoFijoRepository.findById(17)).thenReturn(Optional.of(activo));
+        when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> catalogoActivoService.gestionarActivoEnAula(17, dto));
+
+        assertTrue(ex.getMessage().contains("congelado por trámite de baja") || ex.getMessage().contains("congelado por tramite de baja"));
+    }
+
+    @Test
+    void testGestionarActivoEnAula_CambioEstadoSinMover_Permitido() {
+        Ambiente ambienteActual = new Ambiente();
+        ambienteActual.setIdAmbiente(1);
+        ambienteActual.setNivelEscolar(3); // Secundaria
+
+        CatalogoBien catInicial = new CatalogoBien();
+        catInicial.setIdCatalogo(10);
+        catInicial.setNivelRecomendado(1); // Inicial
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(18);
+        activo.setCodigoPatrimonial("PAT-ACT-018");
+        activo.setAmbiente(ambienteActual);
+        activo.setCatalogoBien(catInicial);
+        activo.setEstadoFisico(1);
+        activo.setEsOperativo(true);
+        activo.setEstadoLegal(3); // Congelado
+
+        GestionAulaDTO dto = GestionAulaDTO.builder()
+                .idUsuario(4)
+                .idAmbiente(1) // Mismo ambiente
+                .estadoFisico(3) // Cambia a Malo
+                .esOperativo(false)
+                .observacion("Ajuste de deterioro fisico sin mover ambiente")
+                .build();
+
+        when(activoFijoRepository.findById(18)).thenReturn(Optional.of(activo));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+
+        ActivoFijoDTO res = catalogoActivoService.gestionarActivoEnAula(18, dto);
+
+        assertNotNull(res);
+        assertEquals(3, activo.getEstadoFisico());
+        assertEquals(false, activo.getEsOperativo());
+        assertEquals(ambienteActual, activo.getAmbiente());
+        verify(activoFijoRepository).save(activo);
     }
 }
 
