@@ -39,7 +39,7 @@ describe('authStore - Gestión de Autenticación y RBAC', () => {
     expect(store.isDme).toBe(true)
     expect(store.isNivelCentral).toBe(true)
     expect(store.isCustodioEscolar).toBe(false)
-    expect(store.rolNombre).toBe('Dirección Municipal de Educación')
+    expect(store.rolNombre).toBe('Dirección Municipal de Educación (DME)')
   })
 
   it('debe computar correctamente los getters para Roles Escolares (4=Director, 5=Secretaría, 6=Conserje)', () => {

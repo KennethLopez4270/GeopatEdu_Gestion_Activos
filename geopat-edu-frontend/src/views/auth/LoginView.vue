@@ -224,7 +224,7 @@ const usuariosPrueba = [
     ci: '1000001',
     nombre: 'Gonzalo Alarcón Quiroga',
     rolNumero: 1,
-    rolNombre: 'Rol 1 • Admin UBM',
+    rolNombre: 'Rol 1 • Administrador UBM',
     colegio: 'Nivel Central UBM',
     badgeClase: 'text-purple-300 bg-purple-900/40 border-purple-700/50',
     icono: ShieldCheck
@@ -233,7 +233,7 @@ const usuariosPrueba = [
     ci: '3000003',
     nombre: 'Miriam Flores Salcedo',
     rolNumero: 3,
-    rolNombre: 'Rol 3 • DME Municipal',
+    rolNombre: 'Rol 3 • Dirección Municipal de Educación (DME)',
     colegio: 'Nivel Central DME',
     badgeClase: 'text-amber-300 bg-amber-900/40 border-amber-700/50',
     icono: Building2
@@ -242,7 +242,7 @@ const usuariosPrueba = [
     ci: '4000004',
     nombre: 'Víctor Hugo Morales Mamani',
     rolNumero: 4,
-    rolNombre: 'Rol 4 • Director Saliente U.E.',
+    rolNombre: 'Rol 4 • Director de Unidad Educativa (Saliente)',
     colegio: 'U.E. Copacabana "C" Secundaria',
     badgeClase: 'text-emerald-300 bg-emerald-900/40 border-emerald-700/50',
     icono: School
@@ -251,7 +251,7 @@ const usuariosPrueba = [
     ci: '4000007',
     nombre: 'Ramiro Quispe Mamani',
     rolNumero: 4,
-    rolNombre: 'Rol 4 • Director Entrante U.E.',
+    rolNombre: 'Rol 4 • Director de Unidad Educativa (Entrante)',
     colegio: 'U.E. Copacabana "C" Secundaria',
     badgeClase: 'text-emerald-300 bg-emerald-900/40 border-emerald-700/50',
     icono: School
@@ -260,7 +260,7 @@ const usuariosPrueba = [
     ci: '5000005',
     nombre: 'Sonia Quispe Condori',
     rolNumero: 5,
-    rolNombre: 'Rol 5 • Secretaría U.E.',
+    rolNombre: 'Rol 5 • Secretaría',
     colegio: 'U.E. Copacabana "C" Secundaria',
     badgeClase: 'text-teal-300 bg-teal-900/40 border-teal-700/50',
     icono: ClipboardList
@@ -269,7 +269,7 @@ const usuariosPrueba = [
     ci: '6000006',
     nombre: 'Raúl Choque Huanca',
     rolNumero: 6,
-    rolNombre: 'Rol 6 • Conserje U.E.',
+    rolNombre: 'Rol 6 • Conserje',
     colegio: 'U.E. Copacabana "C" Secundaria',
     badgeClase: 'text-sky-300 bg-sky-900/40 border-sky-700/50',
     icono: Wrench

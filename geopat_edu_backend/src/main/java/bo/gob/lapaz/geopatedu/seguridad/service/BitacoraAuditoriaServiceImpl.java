@@ -95,9 +95,10 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
                     nombreUsuario = u.getNombres() + " " + u.getApellidos();
                     rol = u.getRol();
                     rolDesc = switch (u.getRol() != null ? u.getRol() : 0) {
-                        case 1 -> "Admin UBM";
-                        case 3 -> "DME";
-                        case 4 -> "Director U.E.";
+                        case 1 -> "Administrador UBM";
+                        case 2 -> "Rol 2 (histórico, inactivo)";
+                        case 3 -> "Dirección Municipal de Educación (DME)";
+                        case 4 -> "Director de Unidad Educativa";
                         case 5 -> "Secretaría";
                         case 6 -> "Conserje";
                         default -> "Usuario";

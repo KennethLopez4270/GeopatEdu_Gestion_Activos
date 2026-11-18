@@ -374,7 +374,7 @@
                 </button>
               </div>
             </div>
-            <p class="text-[10px] text-slate-400 text-center">Permite a los inspectores UBM homologar el bien con precisión.</p>
+            <p class="text-[10px] text-slate-400 text-center">Permite al Administrador UBM homologar el bien con precisión.</p>
           </div>
         </div>
 
@@ -666,7 +666,7 @@
                 <!-- Observación -->
                 <td>
                   <div class="text-xs text-slate-600 max-w-xs truncate" :title="sol.observacion">
-                    {{ sol.observacion || 'En espera de revisión técnica por inspector UBM' }}
+                    {{ sol.observacion || 'En espera de revisión por Administrador UBM' }}
                   </div>
                 </td>
 

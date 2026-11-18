@@ -27,7 +27,7 @@ public class BitacoraDTO {
     @Schema(description = "Rol del usuario ejecutor (1..6)", example = "1")
     private Integer rolUsuario;
 
-    @Schema(description = "Descripción del rol ejecutor", example = "Administrador Central UBM")
+    @Schema(description = "Descripción del rol ejecutor", example = "Administrador UBM")
     private String rolDescripcion;
 
     @Schema(description = "Tipo de acción estandarizada", example = "RESOLUCION_UBM")

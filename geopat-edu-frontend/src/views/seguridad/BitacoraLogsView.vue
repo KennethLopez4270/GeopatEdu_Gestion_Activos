@@ -582,12 +582,12 @@ const logSeleccionado = ref(null)
 // Opciones de Roles para SearchableSelect
 const opcionesRoles = [
   { value: 0, label: 'Todos los Roles Institucionales', badge: 'Global' },
-  { value: 1, label: 'Administrador Central UBM', sublabel: 'Rol 1', badge: 'UBM' },
-  { value: 2, label: 'Técnico de Inventarios UBM', sublabel: 'Rol 2', badge: 'UBM' },
-  { value: 3, label: 'Director Municipal de Educación (DME)', sublabel: 'Rol 3', badge: 'DME' },
+  { value: 1, label: 'Administrador UBM', sublabel: 'Rol 1', badge: 'UBM' },
+  { value: 2, label: 'Rol 2 (histórico, inactivo)', sublabel: 'Rol 2', badge: 'Histórico' },
+  { value: 3, label: 'Dirección Municipal de Educación (DME)', sublabel: 'Rol 3', badge: 'DME' },
   { value: 4, label: 'Director de Unidad Educativa', sublabel: 'Rol 4', badge: 'Colegio' },
-  { value: 5, label: 'Secretaría de Colegio', sublabel: 'Rol 5', badge: 'Colegio' },
-  { value: 6, label: 'Personal de Apoyo / Conserje', sublabel: 'Rol 6', badge: 'Colegio' }
+  { value: 5, label: 'Secretaría', sublabel: 'Rol 5', badge: 'Colegio' },
+  { value: 6, label: 'Conserje', sublabel: 'Rol 6', badge: 'Colegio' }
 ]
 
 // Opciones de Tablas para SearchableSelect
@@ -774,15 +774,15 @@ function obtenerNombreRol(rol) {
     case 1:
       return 'Administrador UBM'
     case 2:
-      return 'Técnico Inventarios UBM'
+      return 'Rol 2 (histórico, inactivo)'
     case 3:
-      return 'Director DME'
+      return 'Dirección Municipal de Educación (DME)'
     case 4:
-      return 'Director Unidad Educativa'
+      return 'Director de Unidad Educativa'
     case 5:
-      return 'Secretaría de Colegio'
+      return 'Secretaría'
     case 6:
-      return 'Personal de Apoyo'
+      return 'Conserje'
     default:
       return 'Servidor GAMLP'
   }

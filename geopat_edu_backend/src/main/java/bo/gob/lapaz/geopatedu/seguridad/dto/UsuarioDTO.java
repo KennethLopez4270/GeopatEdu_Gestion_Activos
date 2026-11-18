@@ -25,7 +25,7 @@ public class UsuarioDTO {
     @Schema(description = "Apellidos", example = "Gómez Flores")
     private String apellidos;
 
-    @Schema(description = "Código del rol", example = "4")
+    @Schema(description = "Código del rol (1: Administrador UBM, 3: Dirección Municipal de Educación (DME), 4: Director de Unidad Educativa, 5: Secretaría, 6: Conserje)", example = "4")
     private Integer rol;
 
     @Schema(description = "ID de la Unidad Educativa vinculada", example = "10")

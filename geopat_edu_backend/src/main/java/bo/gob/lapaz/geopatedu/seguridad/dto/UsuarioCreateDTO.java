@@ -37,7 +37,7 @@ public class UsuarioCreateDTO {
     private String password;
 
     @NotNull(message = "El rol es obligatorio")
-    @Schema(description = "Código del rol (1: Admin, 3: DME, 4: Director, 5: Secretaría, 6: Conserje)", example = "4")
+    @Schema(description = "Código del rol (1: Administrador UBM, 3: Dirección Municipal de Educación (DME), 4: Director de Unidad Educativa, 5: Secretaría, 6: Conserje)", example = "4")
     private Integer rol;
 
     @Schema(description = "ID de la Unidad Educativa (obligatorio para Director y Secretaría)", example = "10")

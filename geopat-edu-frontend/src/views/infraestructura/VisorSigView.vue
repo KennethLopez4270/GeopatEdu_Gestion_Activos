@@ -541,15 +541,15 @@
           <!-- Firmas Técnicas -->
           <div class="pt-8 grid grid-cols-3 gap-6 text-center text-xs text-slate-500">
             <div class="border-t border-slate-300 pt-2">
-              <span class="font-bold text-slate-700 block">Técnico Inspector UBM</span>
+              <span class="font-bold text-slate-700 block">Administrador UBM</span>
               <span>Revisión de Padrón</span>
             </div>
             <div class="border-t border-slate-300 pt-2">
-              <span class="font-bold text-slate-700 block">Director de U.E.</span>
+              <span class="font-bold text-slate-700 block">Director de Unidad Educativa</span>
               <span>Custodio Institucional</span>
             </div>
             <div class="border-t border-slate-300 pt-2">
-              <span class="font-bold text-slate-700 block">DME - GAMLP</span>
+              <span class="font-bold text-slate-700 block">Dirección Municipal de Educación (DME)</span>
               <span>Planificación Educativa</span>
             </div>
           </div>
