@@ -171,9 +171,20 @@
                     </div>
                   </div>
 
-                  <span class="text-[10px] text-sky-400 font-mono px-2 py-1 rounded bg-slate-700/40 shrink-0 group-hover:bg-sky-500/20 transition-colors">
-                    123456
-                  </span>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="text-[10px] text-sky-400 font-mono px-2 py-0.5 rounded bg-slate-700/40 group-hover:bg-sky-500/20 transition-colors">
+                      123456
+                    </span>
+                    <button
+                      type="button"
+                      @click.stop="iniciarSesionDirecta(u.carnetIdentidad, '123456')"
+                      class="text-[10px] font-bold px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white transition-all shadow-sm flex items-center gap-1"
+                      title="Iniciar sesión inmediatamente con este usuario"
+                    >
+                      <span>Entrar</span>
+                      <ArrowRight :size="11" />
+                    </button>
+                  </div>
                 </button>
               </div>
             </div>
@@ -229,13 +240,82 @@ const authStore = useAuthStore()
 
 const showPassword = ref(false)
 const busquedaUsuario = ref('')
-const usuariosDemostracion = ref([])
+
+// Usuarios institucionales de prueba por defecto (disponibles inmediatamente en pantalla)
+const USUARIOS_DEMO_DEFAULT = [
+  {
+    idUsuario: 1,
+    rol: 1,
+    nombres: 'Gonzalo',
+    apellidos: 'Alarcón Quiroga',
+    carnetIdentidad: '1000001',
+    nombreColegio: 'Nivel Central UBM',
+    turno: null
+  },
+  {
+    idUsuario: 2,
+    rol: 3,
+    nombres: 'Miriam',
+    apellidos: 'Flores Salcedo',
+    carnetIdentidad: '3000003',
+    nombreColegio: 'Nivel Central DME',
+    turno: null
+  },
+  {
+    idUsuario: 3,
+    rol: 4,
+    nombres: 'Víctor Hugo',
+    apellidos: 'Morales Mamani',
+    carnetIdentidad: '4000004',
+    nombreColegio: 'U.E. Copacabana "C" Secundaria',
+    turno: 'Tarde'
+  },
+  {
+    idUsuario: 4,
+    rol: 4,
+    nombres: 'Ramiro',
+    apellidos: 'Quispe Mamani',
+    carnetIdentidad: '4000007',
+    nombreColegio: 'U.E. Copacabana "C" Secundaria',
+    turno: 'Mañana'
+  },
+  {
+    idUsuario: 5,
+    rol: 4,
+    nombres: 'Elena',
+    apellidos: 'Choque Flores',
+    carnetIdentidad: '4000008',
+    nombreColegio: 'U.E. República de Canadá',
+    turno: 'Mañana'
+  },
+  {
+    idUsuario: 6,
+    rol: 5,
+    nombres: 'Sonia',
+    apellidos: 'Quispe Condori',
+    carnetIdentidad: '5000005',
+    nombreColegio: 'U.E. Copacabana "C" Secundaria',
+    turno: 'Mañana'
+  },
+  {
+    idUsuario: 7,
+    rol: 6,
+    nombres: 'Raúl',
+    apellidos: 'Choque Huanca',
+    carnetIdentidad: '6000006',
+    nombreColegio: 'U.E. Copacabana "C" Secundaria',
+    turno: 'Mañana'
+  }
+]
+
+const usuariosDemostracion = ref([...USUARIOS_DEMO_DEFAULT])
 
 const esAmbienteDemo = computed(() => {
   return import.meta.env.DEV === true || import.meta.env.VITE_MOSTRAR_USUARIOS_PRUEBA === 'true'
 })
 
 const mostrarUsuariosPrueba = computed(() => {
+  if (import.meta.env.VITE_MOSTRAR_USUARIOS_PRUEBA === 'false') return false
   return esAmbienteDemo.value && usuariosDemostracion.value.length > 0
 })
 
@@ -335,6 +415,11 @@ async function handleSubmit() {
 function rellenar(ci, pass) {
   credentials.carnetIdentidad = ci
   credentials.password = pass
+}
+
+async function iniciarSesionDirecta(ci, pass) {
+  rellenar(ci, pass)
+  await handleSubmit()
 }
 
 onMounted(() => {
