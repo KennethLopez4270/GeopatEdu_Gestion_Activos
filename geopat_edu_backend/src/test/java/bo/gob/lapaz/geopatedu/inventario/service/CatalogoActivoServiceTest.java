@@ -286,6 +286,34 @@ class CatalogoActivoServiceTest {
     }
 
     @Test
+    void testCalcularDeficitPorInfraestructura_ExcluyeOtrasCategoriasYMarcadosBaja() {
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(2);
+        infra.setCodigoSieInfraestructura("SIE-002");
+        infra.setNombreEdificio("Colegio B");
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setCantidadEstudiantes(250);
+
+        when(sieInfraestructuraRepository.findById(2)).thenReturn(Optional.of(infra));
+        when(unidadEducativaRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(2))
+                .thenReturn(List.of(ue));
+        // El repositorio filtra estrictamente por categoria = 1 (Mobiliario), operativo = true y marcaBaja = false.
+        // Si existen 80 computadoras (Cat 2) y 30 activos dados de baja, no se cuentan aquí:
+        when(activoFijoRepository.countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndCatalogoBien_Categoria(2, 1))
+                .thenReturn(200L);
+
+        DeficitMobiliarioDTO res = catalogoActivoService.calcularDeficitPorInfraestructura(2);
+
+        assertNotNull(res);
+        assertEquals(250, res.getMatriculaMaximaTurno());
+        assertEquals(200L, res.getTotalMobiliarioOperativo());
+        assertEquals(-50L, res.getDiferenciaDeficitSuperavit());
+        assertEquals("DEFICIT_CRITICO", res.getEstadoSemaforo());
+        verify(activoFijoRepository).countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndCatalogoBien_Categoria(2, 1);
+    }
+
+    @Test
     void testListarActivosParaDirector_FusionSinDuplicados() {
         bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura sie2 = new bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura();
         sie2.setIdSieInfraestructura(50);

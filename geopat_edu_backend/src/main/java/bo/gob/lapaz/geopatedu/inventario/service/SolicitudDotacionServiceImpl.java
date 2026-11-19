@@ -232,14 +232,14 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
     @Override
     @Transactional
     public SolicitudDotacionDTO rechazarSolicitudDotacion(Integer idSolicitudDotacion, DotacionRechazoDTO dto) {
-        log.info("Rechazando solicitud de dotación ID: {} por UBM con motivo: {}", idSolicitudDotacion, dto.getMotivoRechazo());
+        log.info("Rechazando solicitud de dotación ID: {} por UBM con motivo: {}", idSolicitudDotacion, dto != null ? dto.getMotivoRechazo() : null);
+
+        if (dto == null || dto.getMotivoRechazo() == null || dto.getMotivoRechazo().trim().isBlank()) {
+            throw new IllegalArgumentException("El motivo u observaciones técnicas de rechazo son obligatorios");
+        }
 
         SolicitudDotacion dotacion = solicitudDotacionRepository.findById(idSolicitudDotacion)
                 .orElseThrow(() -> new IllegalArgumentException("Solicitud de dotación no encontrada con ID: " + idSolicitudDotacion));
-
-        if (dto.getMotivoRechazo() == null || dto.getMotivoRechazo().trim().isBlank()) {
-            throw new IllegalArgumentException("El motivo u observaciones técnicas de rechazo son obligatorios");
-        }
 
         dotacion.setUsuarioUbm(dto.getUsuarioUbm() != null ? dto.getUsuarioUbm() : 1);
         dotacion.setFechaDictamen(LocalDateTime.now());

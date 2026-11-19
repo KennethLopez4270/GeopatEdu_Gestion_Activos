@@ -250,5 +250,202 @@ class SolicitudDotacionServiceTest {
                 Integer.valueOf(8).equals(a.getUsuarioCustodio())
         ));
     }
+
+    @Test
+    void testCrearSolicitudDotacion_DirectorResueltoDesdeUnidad_IgnoraValorDeCliente() {
+        SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
+                .idUe(1)
+                .idCatalogo(10)
+                .usuarioDirector(999) // Cliente envía 999
+                .usuarioSolicitante(4)
+                .descripcionPedido("Requerimiento de mesas")
+                .cantidad(25)
+                .build();
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(1);
+        ue.setNombreColegio("Colegio Franz Tamayo");
+        ue.setUsuarioDirectorTitularActual(15); // Titular real en BD es 15
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(10);
+        cat.setNombreBien("Mesa Escolar Grupal");
+        cat.setCategoria(1);
+
+        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
+        when(catalogoBienRepository.findById(10)).thenReturn(Optional.of(cat));
+        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> {
+            SolicitudDotacion s = i.getArgument(0);
+            s.setIdSolicitudDotacion(12);
+            return s;
+        });
+
+        SolicitudDotacionDTO res = solicitudDotacionService.crearSolicitudDotacion(dto);
+
+        assertNotNull(res);
+        assertEquals(15, res.getUsuarioDirector());
+        verify(solicitudDotacionRepository).save(org.mockito.ArgumentMatchers.argThat(s ->
+                Integer.valueOf(15).equals(s.getUsuarioDirector())
+        ));
+    }
+
+    @Test
+    void testCrearSolicitudDotacion_SinDirectorTitular_LanzaIllegalStateException() {
+        SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
+                .idUe(1)
+                .idCatalogo(10)
+                .descripcionPedido("Requerimiento")
+                .cantidad(25)
+                .build();
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(1);
+        ue.setNombreColegio("Colegio Sin Director");
+        ue.setUsuarioDirectorTitularActual(null); // Sin titular
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(10);
+
+        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
+        when(catalogoBienRepository.findById(10)).thenReturn(Optional.of(cat));
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> solicitudDotacionService.crearSolicitudDotacion(dto));
+
+        org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("no cuenta con un Director Titular"));
+    }
+
+    @Test
+    void testRechazarSolicitudDotacion_SinMotivo_LanzaIllegalArgumentException() {
+        bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO dtoVacio =
+                bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO.builder()
+                        .usuarioUbm(1)
+                        .motivoRechazo("")
+                        .build();
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> solicitudDotacionService.rechazarSolicitudDotacion(5, dtoVacio));
+
+        org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("rechazo son obligatorios") || ex.getMessage().contains("motivo"));
+    }
+
+    @Test
+    void testRechazarSolicitudDotacion_ConMotivo_RegistraFechaDictamenYAuditoria() {
+        SolicitudDotacion dotacion = new SolicitudDotacion();
+        dotacion.setIdSolicitudDotacion(5);
+        dotacion.setEstadoFlujo(2);
+        dotacion.setUsuarioDirector(10);
+
+        bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO dto =
+                bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO.builder()
+                        .usuarioUbm(1)
+                        .motivoRechazo("Falta de disponibilidad presupuestaria para el ítem")
+                        .build();
+
+        when(solicitudDotacionRepository.findById(5)).thenReturn(Optional.of(dotacion));
+        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+
+        SolicitudDotacionDTO res = solicitudDotacionService.rechazarSolicitudDotacion(5, dto);
+
+        assertNotNull(res);
+        assertEquals(4, res.getEstadoFlujo());
+        assertEquals("Falta de disponibilidad presupuestaria para el ítem", res.getMotivoRechazo());
+        assertEquals("Falta de disponibilidad presupuestaria para el ítem", res.getMotivoDictamen());
+        assertNotNull(res.getFechaDictamen());
+        verify(bitacoraAuditoriaService).registrarEvento(any(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class));
+    }
+
+    @Test
+    void testRegistrarFechasEtapas_CicloCompleto() {
+        // 1. Derivar
+        SolicitudDotacion dotacion = new SolicitudDotacion();
+        dotacion.setIdSolicitudDotacion(8);
+        dotacion.setEstadoFlujo(1);
+
+        when(solicitudDotacionRepository.findById(8)).thenReturn(Optional.of(dotacion));
+        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+
+        SolicitudDotacionDTO resDerivada = solicitudDotacionService.derivarAUbm(8, 3);
+        assertNotNull(resDerivada.getFechaDerivacion());
+        assertEquals(2, resDerivada.getEstadoFlujo());
+
+        // 2. Dictaminar
+        SolicitudDotacionDTO resDictamen = solicitudDotacionService.dictaminarPorUbm(8, 1, true);
+        assertNotNull(resDictamen.getFechaDictamen());
+        assertEquals(3, resDictamen.getEstadoFlujo());
+
+        // 3. Confirmar Recepcion
+        bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO recDto =
+                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO.builder()
+                        .usuarioDirector(10)
+                        .actaFirmadaBase64("data:application/pdf;base64,JVBERi0xLjQK...")
+                        .build();
+
+        SolicitudDotacionDTO resRecepcion = solicitudDotacionService.confirmarRecepcionDirector(8, recDto);
+        assertNotNull(resRecepcion.getFechaRecepcion());
+        assertNotNull(resRecepcion.getFechaRecepcionDirector());
+        assertEquals(5, resRecepcion.getEstadoFlujo());
+    }
+
+    @Test
+    void testAprobarYRegistrarDotacion_CreaActivosConCatalogoBienYVinculoASolicitud() {
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(1);
+        ue.setNombreColegio("Colegio Simón Bolívar");
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(7);
+        cat.setNombreBien("Pupitre Escolar Bipersonal");
+        cat.setCategoria(1);
+
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(20);
+        sol.setUnidadEducativa(ue);
+        sol.setCatalogoBien(cat);
+        sol.setUsuarioDirector(10);
+        sol.setCantidad(3);
+        sol.setEstadoFlujo(2);
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(15);
+        amb.setTipoUso(1);
+
+        DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
+                .usuarioUbm(1)
+                .idCatalogo(7)
+                .idAmbienteDestino(15)
+                .cantidad(3)
+                .marca("Industria Nacional")
+                .modelo("2026")
+                .color("Madera/Azul")
+                .observaciones("Dotación aprobada")
+                .build();
+
+        when(solicitudDotacionRepository.findById(20)).thenReturn(Optional.of(sol));
+        when(ambienteRepository.findById(15)).thenReturn(Optional.of(amb));
+        when(catalogoBienRepository.findById(7)).thenReturn(Optional.of(cat));
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 10)).thenReturn(10);
+        when(activoFijoRepository.count()).thenReturn(500L);
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+        when(activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacion(20)).thenReturn(3L);
+
+        SolicitudDotacionDTO res = solicitudDotacionService.aprobarYRegistrarDotacion(20, dto);
+
+        assertNotNull(res);
+        assertEquals(3, res.getCantidadEntregada());
+        assertEquals(7, res.getIdCatalogo());
+        assertEquals("Pupitre Escolar Bipersonal", res.getNombreBien());
+
+        // Verificar que cada activo creado tiene el catalogo bien y el vínculo a la solicitud
+        verify(activoFijoRepository, org.mockito.Mockito.times(3)).save(org.mockito.ArgumentMatchers.argThat(a ->
+                a.getCatalogoBien() != null &&
+                Integer.valueOf(7).equals(a.getCatalogoBien().getIdCatalogo()) &&
+                a.getSolicitudDotacion() != null &&
+                Integer.valueOf(20).equals(a.getSolicitudDotacion().getIdSolicitudDotacion()) &&
+                a.getCodigoPatrimonial() != null &&
+                a.getCodigoPatrimonial().length() == 15
+        ));
+    }
 }
 
