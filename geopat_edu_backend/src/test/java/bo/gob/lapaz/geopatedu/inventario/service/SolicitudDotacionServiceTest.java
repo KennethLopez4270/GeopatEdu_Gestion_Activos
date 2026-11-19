@@ -28,8 +28,12 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -445,6 +449,154 @@ class SolicitudDotacionServiceTest {
                 Integer.valueOf(20).equals(a.getSolicitudDotacion().getIdSolicitudDotacion()) &&
                 a.getCodigoPatrimonial() != null &&
                 a.getCodigoPatrimonial().length() == 15
+        ));
+    }
+
+    @Test
+    void testCrearDotacionOficio_UeSinDirectorTitular_GuardaConDirectorNullYSinActivos() {
+        SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
+                .idUe(5)
+                .idCatalogo(3)
+                .descripcionPedido("Dotación de Oficio de Emergencia")
+                .cantidad(10)
+                .usuarioSolicitante(3) // Funcionario DME
+                .build();
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(5);
+        ue.setNombreColegio("Colegio Franz Tamayo");
+        ue.setUsuarioDirectorTitularActual(null); // U.E. acéfala sin director titular
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(3);
+        cat.setNombreBien("Silla Universitaria");
+        cat.setCategoria(1);
+
+        when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
+        when(catalogoBienRepository.findById(3)).thenReturn(Optional.of(cat));
+        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> {
+            SolicitudDotacion s = i.getArgument(0);
+            s.setIdSolicitudDotacion(55);
+            return s;
+        });
+
+        SolicitudDotacionDTO res = solicitudDotacionService.crearDotacionOficio(dto);
+
+        assertNotNull(res);
+        assertEquals(55, res.getIdSolicitudDotacion());
+        assertEquals(2, res.getTipoOrigen()); // 2 = De Oficio (DME)
+        assertEquals(2, res.getEstadoFlujo()); // 2 = Derivado directamente a UBM
+        assertNull(res.getUsuarioDirector(), "El usuarioDirector debe quedar null cuando la U.E. está acéfala");
+
+        // Verificar que la solicitud fue guardada con usuarioDirector = null y origen = 2
+        verify(solicitudDotacionRepository).save(org.mockito.ArgumentMatchers.argThat(s ->
+                s.getUsuarioDirector() == null &&
+                Integer.valueOf(2).equals(s.getTipoOrigen()) &&
+                Integer.valueOf(2).equals(s.getEstadoFlujo())
+        ));
+
+        // Verificar que NO se insertó ninguna fila en activos_fijos al crear el trámite de oficio
+        verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
+    }
+
+    @Test
+    void testAprobarYRegistrarDotacion_UeSigueSinDirectorTitular_FallaConIllegalStateExceptionSinCrearActivos() {
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(5);
+        ue.setNombreColegio("Colegio Franz Tamayo");
+        ue.setUsuarioDirectorTitularActual(null); // Sigue sin director titular
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(3);
+        cat.setNombreBien("Silla Universitaria");
+        cat.setCategoria(1);
+
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(55);
+        sol.setUnidadEducativa(ue);
+        sol.setCatalogoBien(cat);
+        sol.setUsuarioDirector(null); // Dotación registrada cuando la UE estaba acéfala
+        sol.setCantidad(10);
+        sol.setEstadoFlujo(2); // Derivado a UBM
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(12);
+        amb.setTipoUso(1); // Exclusivo
+
+        DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
+                .usuarioUbm(1)
+                .idCatalogo(3)
+                .idAmbienteDestino(12)
+                .cantidad(10)
+                .build();
+
+        when(solicitudDotacionRepository.findById(55)).thenReturn(Optional.of(sol));
+        when(ambienteRepository.findById(12)).thenReturn(Optional.of(amb));
+        when(usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, 5)).thenReturn(List.of());
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, null)).thenReturn(null);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> solicitudDotacionService.aprobarYRegistrarDotacion(55, dto));
+
+        assertTrue(ex.getMessage().contains("debe tener un Director Titular asignado antes de que la UBM registre"),
+                "El mensaje debe indicar claramente que la U.E. debe tener Director Titular asignado: " + ex.getMessage());
+
+        // Verificar que NO se crearon activos fijos
+        verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
+    }
+
+    @Test
+    void testAprobarYRegistrarDotacion_UeAsignoDirectorTitularPosterior_CreaActivosConEseCustodioYActualizaSolicitud() {
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(5);
+        ue.setNombreColegio("Colegio Franz Tamayo");
+        ue.setUsuarioDirectorTitularActual(18); // Se asignó director titular (ID 18) posteriormente
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(3);
+        cat.setNombreBien("Silla Universitaria");
+        cat.setCategoria(1);
+
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(55);
+        sol.setUnidadEducativa(ue);
+        sol.setCatalogoBien(cat);
+        sol.setUsuarioDirector(null); // Solicitud original tenía usuarioDirector = null
+        sol.setCantidad(2);
+        sol.setEstadoFlujo(2);
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(12);
+        amb.setTipoUso(1);
+
+        DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
+                .usuarioUbm(1)
+                .idCatalogo(3)
+                .idAmbienteDestino(12)
+                .cantidad(2)
+                .build();
+
+        when(solicitudDotacionRepository.findById(55)).thenReturn(Optional.of(sol));
+        when(ambienteRepository.findById(12)).thenReturn(Optional.of(amb));
+        when(catalogoBienRepository.findById(3)).thenReturn(Optional.of(cat));
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 18)).thenReturn(18);
+        when(activoFijoRepository.count()).thenReturn(200L);
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+        when(activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacion(55)).thenReturn(2L);
+
+        SolicitudDotacionDTO res = solicitudDotacionService.aprobarYRegistrarDotacion(55, dto);
+
+        assertNotNull(res);
+        assertEquals(18, res.getUsuarioDirector(), "El usuarioDirector de la solicitud debió actualizarse con el nuevo titular");
+        assertEquals(18, sol.getUsuarioDirector(), "La entidad SolicitudDotacion debe tener usuarioDirector actualizado a 18");
+        assertEquals(2, res.getCantidadEntregada());
+
+        // Verificar que los 2 activos creados tienen el custodio resuelto (18) y vinculación a la solicitud (55)
+        verify(activoFijoRepository, times(2)).save(org.mockito.ArgumentMatchers.argThat(a ->
+                Integer.valueOf(18).equals(a.getUsuarioCustodio()) &&
+                a.getSolicitudDotacion() != null &&
+                Integer.valueOf(55).equals(a.getSolicitudDotacion().getIdSolicitudDotacion())
         ));
     }
 }

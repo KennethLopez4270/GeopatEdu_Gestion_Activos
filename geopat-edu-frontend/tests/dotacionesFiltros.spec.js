@@ -220,6 +220,21 @@ describe('dotacionesFiltros - Utilidades puras de filtrado y línea de tiempo', 
     it('debe retornar arreglo vacío para entrada nula', () => {
       expect(obtenerEtapasLineaTiempo(null)).toEqual([])
     })
+
+    it('debe mostrar "Sin director titular asignado" en la etapa de recepción cuando usuarioDirector es null', () => {
+      const dotacionAcefala = {
+        idSolicitudDotacion: 105,
+        idUe: 5,
+        tipoOrigen: 2,
+        usuarioDirector: null,
+        estadoFlujo: 2,
+        fechaSolicitud: '2026-03-20T10:00:00'
+      }
+      const etapas = obtenerEtapasLineaTiempo(dotacionAcefala)
+      const etapaRecepcion = etapas.find(e => e.codigo === 'RECEPCION')
+      expect(etapaRecepcion.responsable).toBe('Sin director titular asignado')
+      expect(etapaRecepcion.detalle).toContain('sin director titular asignado')
+    })
   })
 
   describe('formatearOrigenDotacion y obtenerBadgeOrigen', () => {
