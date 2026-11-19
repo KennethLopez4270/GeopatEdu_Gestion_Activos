@@ -183,6 +183,9 @@ public class FlujoPatrimonialIntegrationTest {
             director.setMarcaBaja(false);
             usuarioDirector = usuarioRepository.save(director);
 
+            ueBase.setUsuarioDirectorTitularActual(usuarioDirector.getIdUsuario());
+            ueBase = unidadEducativaRepository.save(ueBase);
+
             dataInitialized = true;
         }
     }
@@ -312,6 +315,7 @@ public class FlujoPatrimonialIntegrationTest {
     void test04_FlujoDotacion_CrearDerivarAprobar() throws Exception {
         SolicitudDotacionCreateDTO dotReq = SolicitudDotacionCreateDTO.builder()
                 .idUe(ueBase.getIdUe())
+                .idCatalogo(catalogoBase.getIdCatalogo())
                 .usuarioDirector(usuarioDirector.getIdUsuario())
                 .descripcionPedido("Dotación urgente de 40 mesas para primaria")
                 .cantidad(40)

@@ -273,7 +273,7 @@ class CatalogoActivoServiceTest {
         when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
         when(unidadEducativaRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(1))
                 .thenReturn(List.of(ue));
-        when(activoFijoRepository.countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalse(1))
+        when(activoFijoRepository.countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndCatalogoBien_Categoria(1, 1))
                 .thenReturn(350L);
 
         DeficitMobiliarioDTO res = catalogoActivoService.calcularDeficitPorInfraestructura(1);

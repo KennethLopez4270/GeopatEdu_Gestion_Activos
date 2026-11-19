@@ -319,9 +319,9 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 .max(Integer::compareTo)
                 .orElse(0);
 
-        // Activos mobiliarios operativos y sin marca de baja
+        // Activos mobiliarios operativos, sin marca de baja, de categoría Mobiliario Escolar (1)
         long totalMobiliarioOperativo = activoFijoRepository
-                .countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalse(idSieInfraestructura);
+                .countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndCatalogoBien_Categoria(idSieInfraestructura, 1);
 
         long diferencia = totalMobiliarioOperativo - matriculaMaximaTurno;
 

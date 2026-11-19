@@ -73,6 +73,7 @@ class SolicitudDotacionServiceTest {
     void testCrearSolicitudDotacion_Success() {
         SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
                 .idUe(1)
+                .idCatalogo(1)
                 .usuarioDirector(10)
                 .descripcionPedido("50 Pupitres")
                 .cantidad(50)
@@ -81,8 +82,15 @@ class SolicitudDotacionServiceTest {
         UnidadEducativa ue = new UnidadEducativa();
         ue.setIdUe(1);
         ue.setNombreColegio("Colegio Bolivar");
+        ue.setUsuarioDirectorTitularActual(10);
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(1);
+        cat.setNombreBien("Pupitre Unipersonal Escolar");
+        cat.setCategoria(1);
 
         when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
+        when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
         when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> {
             SolicitudDotacion s = i.getArgument(0);
             s.setIdSolicitudDotacion(5);
@@ -95,6 +103,7 @@ class SolicitudDotacionServiceTest {
         assertEquals(5, res.getIdSolicitudDotacion());
         assertEquals(1, res.getEstadoFlujo()); // 1 = Solicitado
         assertEquals(50, res.getCantidad());
+        assertEquals(1, res.getTipoOrigen());
         verify(solicitudDotacionRepository).save(any(SolicitudDotacion.class));
     }
 
@@ -172,11 +181,22 @@ class SolicitudDotacionServiceTest {
     void testCrearSolicitudDotacion_DirectorSalienteBloqueado() {
         SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
                 .idUe(1)
+                .idCatalogo(1)
                 .usuarioDirector(4)
                 .descripcionPedido("Pupitres")
                 .cantidad(20)
                 .build();
 
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(1);
+        ue.setNombreColegio("Colegio Bolivar");
+        ue.setUsuarioDirectorTitularActual(4);
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(1);
+
+        when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
+        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
         when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
                 org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(4), any())).thenReturn(true);
 

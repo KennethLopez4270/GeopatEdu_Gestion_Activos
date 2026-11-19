@@ -24,6 +24,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 @Slf4j
@@ -111,10 +114,35 @@ public class SolicitudDotacionController {
     }
 
     @GetMapping
-    @Operation(summary = "Listar todas las solicitudes de dotación", description = "Retorna el historial completo de solicitudes de dotación escolar para DME y UBM")
-    public ResponseEntity<List<SolicitudDotacionDTO>> listarTodas() {
-        log.info("REST: Solicitud para listar todas las dotaciones");
-        return ResponseEntity.ok(solicitudDotacionService.listarTodas());
+    @Operation(summary = "Listar todas las solicitudes de dotación con filtros opcionales", description = "Retorna el historial completo de solicitudes filtrado por solicitante, origen, estado, UE, SIE y rango de fechas")
+    public ResponseEntity<List<SolicitudDotacionDTO>> listarTodas(
+            @RequestParam(required = false) Integer usuarioSolicitante,
+            @RequestParam(required = false) Integer tipoOrigen,
+            @RequestParam(required = false) Integer estado,
+            @RequestParam(required = false) Integer idUe,
+            @RequestParam(required = false) Integer idSie,
+            @RequestParam(required = false) String desde,
+            @RequestParam(required = false) String hasta
+    ) {
+        log.info("REST: Solicitud para listar dotaciones con filtros: solicitante={}, origen={}, estado={}, idUe={}, idSie={}, desde={}, hasta={}",
+                usuarioSolicitante, tipoOrigen, estado, idUe, idSie, desde, hasta);
+        LocalDateTime fDesde = parsearFechaFlexible(desde, false);
+        LocalDateTime fHasta = parsearFechaFlexible(hasta, true);
+        return ResponseEntity.ok(solicitudDotacionService.listarConFiltros(usuarioSolicitante, tipoOrigen, estado, idUe, idSie, fDesde, fHasta));
+    }
+
+    private LocalDateTime parsearFechaFlexible(String fechaStr, boolean esFinalDelDia) {
+        if (fechaStr == null || fechaStr.isBlank()) return null;
+        try {
+            if (fechaStr.length() == 10) {
+                LocalDate date = LocalDate.parse(fechaStr);
+                return esFinalDelDia ? date.atTime(LocalTime.MAX) : date.atStartOfDay();
+            }
+            return LocalDateTime.parse(fechaStr);
+        } catch (Exception e) {
+            log.warn("Formato de fecha no reconocido: {}", fechaStr);
+            return null;
+        }
     }
 
     @PostMapping("/oficio")

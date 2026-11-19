@@ -18,8 +18,10 @@ import bo.gob.lapaz.geopatedu.inventario.repository.SolicitudDotacionRepository;
 import bo.gob.lapaz.geopatedu.inventario.util.CodigoPatrimonialGenerator;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
+import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.service.GeneradorPdfService;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 @Slf4j
 @Service
@@ -46,6 +49,40 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
     private final GeneradorPdfService generadorPdfService;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
     private final ResolutorCustodioService resolutorCustodioService;
+    private final BitacoraAuditoriaService bitacoraAuditoriaService;
+
+    private Integer calcularSaldoDeficit(UnidadEducativa ue) {
+        if (ue == null || ue.getSieInfraestructura() == null) {
+            return null;
+        }
+        Integer idSie = ue.getSieInfraestructura().getIdSieInfraestructura();
+        List<UnidadEducativa> ues = unidadEducativaRepository
+                .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(idSie);
+        int matriculaMaximaTurno = ues.stream()
+                .map(UnidadEducativa::getCantidadEstudiantes)
+                .filter(Objects::nonNull)
+                .max(Integer::compareTo)
+                .orElse(0);
+        long totalMobiliarioOperativo = activoFijoRepository
+                .countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndCatalogoBien_Categoria(idSie, 1);
+        return (int) (totalMobiliarioOperativo - matriculaMaximaTurno);
+    }
+
+    private void registrarEventoBitacora(Integer idUsuario, String accion, Integer idRegistro, String detalle) {
+        if (bitacoraAuditoriaService == null) return;
+        try {
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(idUsuario != null ? idUsuario : 1)
+                    .accion(accion)
+                    .accionRealizada(accion)
+                    .tablaAfectada("solicitudes_dotacion")
+                    .idRegistroAfectado(idRegistro)
+                    .detalleCambio(detalle)
+                    .build());
+        } catch (Exception e) {
+            log.warn("Aviso al registrar evento en bitácora para dotación ID {}: {}", idRegistro, e.getMessage());
+        }
+    }
 
     @Override
     @Transactional
@@ -57,28 +94,49 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
             throw new IllegalArgumentException("La cantidad de dotación solicitada debe ser mayor a cero");
         }
 
-        // Restricción de funciones mínimas para Director Saliente en relevo
-        if (relevoCustodiaRepository != null && dto.getUsuarioDirector() != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                dto.getIdUe(), dto.getUsuarioDirector(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
-            throw new IllegalStateException("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
+        if (dto.getIdCatalogo() == null) {
+            throw new IllegalArgumentException("Debe seleccionar un bien del catálogo municipal para la dotación");
         }
+
+        CatalogoBien catalogoBien = catalogoBienRepository.findById(dto.getIdCatalogo())
+                .orElseThrow(() -> new IllegalArgumentException("Bien del catálogo no encontrado con ID: " + dto.getIdCatalogo()));
 
         UnidadEducativa ue = unidadEducativaRepository.findById(dto.getIdUe())
                 .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada con ID: " + dto.getIdUe()));
 
+        // Decisión 2: El director de la solicitud lo resuelve el servidor desde la unidad (usuario_director_titular_actual), nunca el cliente
+        Integer idDirectorTitular = ue.getUsuarioDirectorTitularActual();
+        if (idDirectorTitular == null) {
+            throw new IllegalStateException("La Unidad Educativa " + ue.getNombreColegio() + " no cuenta con un Director Titular asignado");
+        }
+
+        // Restricción de funciones mínimas para Director Saliente en relevo
+        if (relevoCustodiaRepository != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                dto.getIdUe(), idDirectorTitular, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+            throw new IllegalStateException("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
+        }
+
+        Integer saldoAlSolicitar = calcularSaldoDeficit(ue);
+
         SolicitudDotacion dotacion = new SolicitudDotacion();
         dotacion.setUnidadEducativa(ue);
-        dotacion.setUsuarioDirector(dto.getUsuarioDirector() != null ? dto.getUsuarioDirector() : 1);
-        dotacion.setUsuarioSolicitante(dto.getUsuarioSolicitante() != null ? dto.getUsuarioSolicitante() : (dto.getUsuarioDirector() != null ? dto.getUsuarioDirector() : 1));
-        dotacion.setTipoOrigen(dto.getTipoOrigen() != null ? dto.getTipoOrigen() : 1);
-        dotacion.setJustificacion(dto.getJustificacion() != null ? dto.getJustificacion() : dto.getDescripcionPedido());
-        dotacion.setDescripcionPedido(dto.getDescripcionPedido().trim());
+        dotacion.setUsuarioDirector(idDirectorTitular);
+        dotacion.setUsuarioSolicitante(dto.getUsuarioSolicitante() != null ? dto.getUsuarioSolicitante() : idDirectorTitular);
+        dotacion.setTipoOrigen(1); // 1 = Solicitud del Director
+        dotacion.setCatalogoBien(catalogoBien);
+        dotacion.setDescripcionPedido(dto.getDescripcionPedido() != null ? dto.getDescripcionPedido().trim() : catalogoBien.getNombreBien());
+        dotacion.setJustificacion(dto.getJustificacion() != null ? dto.getJustificacion().trim() : dotacion.getDescripcionPedido());
         dotacion.setCantidad(dto.getCantidad());
+        dotacion.setSaldoAlSolicitar(saldoAlSolicitar);
         dotacion.setEstadoFlujo(1); // 1 = Solicitado por Director
         dotacion.setFechaSolicitud(LocalDateTime.now());
 
         SolicitudDotacion guardada = solicitudDotacionRepository.save(dotacion);
         log.info("Solicitud de dotación registrada con ID: {}", guardada.getIdSolicitudDotacion());
+
+        // Bitácora de Auditoría
+        registrarEventoBitacora(guardada.getUsuarioSolicitante(), "CREAR_SOLICITUD_DOTACION", guardada.getIdSolicitudDotacion(),
+                "Solicitud de dotación creada: " + guardada.getCantidad() + " unidades de " + catalogoBien.getNombreBien() + " para " + ue.getNombreColegio());
 
         // Notificar a la Dirección Municipal de Educación (DME institucional)
         try {
@@ -106,10 +164,15 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
                 .orElseThrow(() -> new IllegalArgumentException("Solicitud de dotación no encontrada con ID: " + idSolicitudDotacion));
 
         dotacion.setUsuarioDirEducacion(usuarioDirEducacion);
+        dotacion.setFechaDerivacion(LocalDateTime.now());
         dotacion.setEstadoFlujo(2); // 2 = Derivado a UBM
 
         SolicitudDotacion derivada = solicitudDotacionRepository.save(dotacion);
         log.info("Solicitud #{} derivada a UBM exitosamente", idSolicitudDotacion);
+
+        // Bitácora de Auditoría
+        registrarEventoBitacora(usuarioDirEducacion, "DERIVAR_DOTACION_UBM", idSolicitudDotacion,
+                "Solicitud de dotación #" + idSolicitudDotacion + " derivada a UBM por funcionario DME ID: " + usuarioDirEducacion);
 
         // Notificar a la Unidad de Bienes Municipales (UBM institucional)
         try {
@@ -139,9 +202,15 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
 
         int nuevoEstado = aprobado ? 3 : 4; // 3 = Aprobado/Atendido, 4 = Rechazado
         dotacion.setUsuarioUbm(usuarioUbm);
+        dotacion.setFechaDictamen(LocalDateTime.now());
+        dotacion.setMotivoDictamen(aprobado ? "Dictamen técnico favorable emitido por UBM" : "Dictamen técnico desfavorable emitido por UBM");
         dotacion.setEstadoFlujo(nuevoEstado);
 
         SolicitudDotacion dictaminada = solicitudDotacionRepository.save(dotacion);
+
+        // Bitácora de Auditoría
+        registrarEventoBitacora(usuarioUbm, aprobado ? "DICTAMINAR_APROBAR_DOTACION" : "DICTAMINAR_RECHAZAR_DOTACION", idSolicitudDotacion,
+                "Dictamen UBM para dotación #" + idSolicitudDotacion + ": " + (aprobado ? "APROBADO" : "RECHAZADO"));
 
         // Notificar al director solicitante
         String titulo = aprobado ? "Solicitud de Dotación Aprobada" : "Solicitud de Dotación Rechazada";
@@ -173,10 +242,16 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
         }
 
         dotacion.setUsuarioUbm(dto.getUsuarioUbm() != null ? dto.getUsuarioUbm() : 1);
+        dotacion.setFechaDictamen(LocalDateTime.now());
         dotacion.setMotivoRechazo(dto.getMotivoRechazo().trim());
+        dotacion.setMotivoDictamen(dto.getMotivoRechazo().trim());
         dotacion.setEstadoFlujo(4); // 4 = Rechazado por UBM
 
         SolicitudDotacion rechazada = solicitudDotacionRepository.save(dotacion);
+
+        // Bitácora de Auditoría
+        registrarEventoBitacora(dotacion.getUsuarioUbm(), "RECHAZAR_SOLICITUD_DOTACION", idSolicitudDotacion,
+                "Solicitud de dotación #" + idSolicitudDotacion + " rechazada por UBM. Motivo: " + dotacion.getMotivoRechazo());
 
         // Notificar a Dirección Municipal de Educación (DME rol 3) y al Director (rol 4)
         String colegio = dotacion.getUnidadEducativa() != null ? dotacion.getUnidadEducativa().getNombreColegio() : "U.E.";
@@ -224,20 +299,30 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
         if (dto.getIdCatalogo() != null) {
             catalogoBien = catalogoBienRepository.findById(dto.getIdCatalogo()).orElse(null);
         }
+        if (catalogoBien == null && dotacion.getCatalogoBien() != null) {
+            catalogoBien = dotacion.getCatalogoBien();
+        }
         if (catalogoBien == null) {
+            log.warn("Solicitud de dotación ID: {} no tiene ítem de catálogo asignado; usando primer bien disponible por compatibilidad histórica", idSolicitudDotacion);
             List<CatalogoBien> catalogoDisponible = catalogoBienRepository.findByMarcaBajaFalseOrderByNombreBienAsc();
             catalogoBien = !catalogoDisponible.isEmpty() ? catalogoDisponible.get(0) : null;
         }
 
         int cantidad = (dto.getCantidad() != null && dto.getCantidad() > 0) ? dto.getCantidad() : dotacion.getCantidad();
         dotacion.setCantidad(cantidad);
+        if (dotacion.getCatalogoBien() == null && catalogoBien != null) {
+            dotacion.setCatalogoBien(catalogoBien);
+        }
 
         // Director Custodio de la Unidad Educativa beneficiada
         Integer idDirectorCustodio = dotacion.getUsuarioDirector();
         if (idDirectorCustodio == null && dotacion.getUnidadEducativa() != null) {
-            List<Usuario> directores = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, dotacion.getUnidadEducativa().getIdUe());
-            if (!directores.isEmpty()) {
-                idDirectorCustodio = directores.get(0).getIdUsuario();
+            idDirectorCustodio = dotacion.getUnidadEducativa().getUsuarioDirectorTitularActual();
+            if (idDirectorCustodio == null) {
+                List<Usuario> directores = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, dotacion.getUnidadEducativa().getIdUe());
+                if (!directores.isEmpty()) {
+                    idDirectorCustodio = directores.get(0).getIdUsuario();
+                }
             }
         }
 
@@ -267,7 +352,8 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
             activo.setEstadoFisico(1); // 1 = Bueno
             activo.setEsOperativo(true);
             activo.setEstadoLegal(1); // 1 = Activo Vigente
-            activo.setUsuarioCustodio(idDirectorCustodioFinal);
+            activo.setUsuarioCustodio(idDirectorCustodioFinal != null ? idDirectorCustodioFinal : 1);
+            activo.setSolicitudDotacion(dotacion); // Decisión 4: vinculado a la dotación
             activo.setUsuarioCreacion(dto.getUsuarioUbm() != null ? dto.getUsuarioUbm() : 1);
             activo.setFechaCreacion(LocalDateTime.now());
             activo.setMarcaBaja(false);
@@ -282,9 +368,15 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
         dotacion.setCodigosGenerados(String.join(", ", codigosCreados));
         dotacion.setIdAmbienteDestino(dto.getIdAmbienteDestino());
         dotacion.setUsuarioUbm(dto.getUsuarioUbm() != null ? dto.getUsuarioUbm() : 1);
+        dotacion.setFechaDictamen(LocalDateTime.now());
+        dotacion.setMotivoDictamen("Dotación aprobada y activos patrimoniales generados.");
         dotacion.setEstadoFlujo(3); // 3 = Aceptada por UBM - Activos Registrados y Acta de Asignación Emitida
 
         SolicitudDotacion actualizada = solicitudDotacionRepository.save(dotacion);
+
+        // Bitácora de Auditoría
+        registrarEventoBitacora(actualizada.getUsuarioUbm(), "APROBAR_REGISTRAR_DOTACION", idSolicitudDotacion,
+                "Dotación #" + idSolicitudDotacion + " aprobada: se generaron " + cantidad + " activos vinculados.");
 
         // Notificar al Director de la Unidad Educativa
         try {
@@ -321,6 +413,7 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
         }
 
         dotacion.setActaFirmadaBase64(dto.getActaFirmadaBase64().trim());
+        dotacion.setFechaRecepcion(LocalDateTime.now());
         dotacion.setFechaRecepcionDirector(LocalDateTime.now());
         if (dto.getUsuarioDirector() != null) {
             dotacion.setUsuarioDirector(dto.getUsuarioDirector());
@@ -328,6 +421,10 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
         dotacion.setEstadoFlujo(5); // 5 = Recepcionada y Firmada por el Director en la Unidad Educativa
 
         SolicitudDotacion confirmada = solicitudDotacionRepository.save(dotacion);
+
+        // Bitácora de Auditoría
+        registrarEventoBitacora(confirmada.getUsuarioDirector(), "RECEPCIONAR_DOTACION_DIRECTOR", idSolicitudDotacion,
+                "Acta firmada subida y recepción física confirmada para dotación #" + idSolicitudDotacion);
 
         // Notificar a UBM (rol 1) y a DME (rol 3)
         try {
@@ -398,12 +495,29 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<SolicitudDotacionDTO> listarTodas() {
-        log.info("Listando todas las solicitudes de dotación registradas");
-        return solicitudDotacionRepository.findAllByOrderByFechaSolicitudDesc()
-                .stream()
+    public List<SolicitudDotacionDTO> listarConFiltros(Integer usuarioSolicitante, Integer tipoOrigen, Integer estado, Integer idUe, Integer idSie, LocalDateTime desde, LocalDateTime hasta) {
+        return solicitudDotacionRepository.findAll().stream()
+                .filter(d -> usuarioSolicitante == null || Objects.equals(d.getUsuarioSolicitante(), usuarioSolicitante))
+                .filter(d -> tipoOrigen == null || Objects.equals(d.getTipoOrigen(), tipoOrigen))
+                .filter(d -> estado == null || Objects.equals(d.getEstadoFlujo(), estado))
+                .filter(d -> idUe == null || (d.getUnidadEducativa() != null && Objects.equals(d.getUnidadEducativa().getIdUe(), idUe)))
+                .filter(d -> idSie == null || (d.getUnidadEducativa() != null && d.getUnidadEducativa().getSieInfraestructura() != null && Objects.equals(d.getUnidadEducativa().getSieInfraestructura().getIdSieInfraestructura(), idSie)))
+                .filter(d -> desde == null || (d.getFechaSolicitud() != null && !d.getFechaSolicitud().isBefore(desde)))
+                .filter(d -> hasta == null || (d.getFechaSolicitud() != null && !d.getFechaSolicitud().isAfter(hasta)))
+                .sorted((a, b) -> {
+                    LocalDateTime fa = a.getFechaSolicitud() != null ? a.getFechaSolicitud() : LocalDateTime.MIN;
+                    LocalDateTime fb = b.getFechaSolicitud() != null ? b.getFechaSolicitud() : LocalDateTime.MIN;
+                    return fb.compareTo(fa);
+                })
                 .map(this::mapToDTO)
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SolicitudDotacionDTO> listarTodas() {
+        log.info("Listando todas las solicitudes de dotación registradas");
+        return listarConFiltros(null, null, null, null, null, null, null);
     }
 
     @Override
@@ -415,22 +529,44 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
             throw new IllegalArgumentException("La cantidad de dotación de oficio debe ser mayor a cero");
         }
 
+        if (dto.getIdCatalogo() == null) {
+            throw new IllegalArgumentException("Debe seleccionar un bien del catálogo municipal para la dotación de oficio");
+        }
+
+        CatalogoBien catalogoBien = catalogoBienRepository.findById(dto.getIdCatalogo())
+                .orElseThrow(() -> new IllegalArgumentException("Bien del catálogo no encontrado con ID: " + dto.getIdCatalogo()));
+
         UnidadEducativa ue = unidadEducativaRepository.findById(dto.getIdUe())
                 .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada con ID: " + dto.getIdUe()));
 
+        // Decisión 2: El director de la solicitud lo resuelve el servidor desde la unidad (usuario_director_titular_actual), nunca el cliente
+        Integer idDirectorTitular = ue.getUsuarioDirectorTitularActual();
+        if (idDirectorTitular == null) {
+            throw new IllegalStateException("La Unidad Educativa " + ue.getNombreColegio() + " no cuenta con un Director Titular asignado");
+        }
+
+        Integer saldoAlSolicitar = calcularSaldoDeficit(ue);
+
         SolicitudDotacion dotacion = new SolicitudDotacion();
         dotacion.setUnidadEducativa(ue);
-        dotacion.setTipoOrigen(2);
+        dotacion.setTipoOrigen(2); // 2 = De Oficio (DME)
         dotacion.setUsuarioSolicitante(dto.getUsuarioSolicitante() != null ? dto.getUsuarioSolicitante() : (dto.getUsuarioDirector() != null ? dto.getUsuarioDirector() : 3));
-        dotacion.setUsuarioDirector(null); // Dotación de oficio sin pedido inicial del director
-        dotacion.setUsuarioDirEducacion(dto.getUsuarioDirector() != null ? dto.getUsuarioDirector() : 3);
-        dotacion.setJustificacion(dto.getJustificacion() != null ? dto.getJustificacion() : dto.getDescripcionPedido());
-        dotacion.setDescripcionPedido(dto.getDescripcionPedido() != null ? dto.getDescripcionPedido().trim() : "Dotación de Oficio por DME");
+        dotacion.setUsuarioDirector(idDirectorTitular); // Resuelto desde la unidad
+        dotacion.setUsuarioDirEducacion(dto.getUsuarioSolicitante() != null ? dto.getUsuarioSolicitante() : (dto.getUsuarioDirector() != null ? dto.getUsuarioDirector() : 3));
+        dotacion.setCatalogoBien(catalogoBien);
+        dotacion.setDescripcionPedido(dto.getDescripcionPedido() != null ? dto.getDescripcionPedido().trim() : ("Dotación de Oficio por DME: " + catalogoBien.getNombreBien()));
+        dotacion.setJustificacion(dto.getJustificacion() != null ? dto.getJustificacion().trim() : dotacion.getDescripcionPedido());
         dotacion.setCantidad(dto.getCantidad());
+        dotacion.setSaldoAlSolicitar(saldoAlSolicitar);
         dotacion.setEstadoFlujo(2); // 2 = Derivado directamente a UBM para despacho
         dotacion.setFechaSolicitud(LocalDateTime.now());
+        dotacion.setFechaDerivacion(LocalDateTime.now());
 
         SolicitudDotacion guardada = solicitudDotacionRepository.save(dotacion);
+
+        // Bitácora de Auditoría
+        registrarEventoBitacora(guardada.getUsuarioSolicitante(), "CREAR_DOTACION_OFICIO", guardada.getIdSolicitudDotacion(),
+                "Dotación de oficio por DME creada: " + guardada.getCantidad() + " unidades de " + catalogoBien.getNombreBien() + " para " + ue.getNombreColegio());
 
         // Notificar a Administrador UBM
         notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
@@ -441,19 +577,16 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
                         + dto.getCantidad() + " unidades para " + ue.getNombreColegio() + " (Solicitud #" + guardada.getIdSolicitudDotacion() + ").")
                 .build());
 
-        // Notificar nominalmente al Director de la Unidad Educativa beneficiada
+        // Notificar nominalmente al Director Titular de la Unidad Educativa beneficiada
         try {
-            List<Usuario> directores = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, ue.getIdUe());
-            for (Usuario dir : directores) {
-                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
-                        .usuarioDestino(dir.getIdUsuario())
-                        .rolDestino(4)
-                        .tipoNotificacion(5)
-                        .tituloAlerta("Dotación de Oficio Asignada por DME")
-                        .mensajeAlerta("La Dirección Municipal de Educación ha dispuesto una dotación directa de "
-                                + dto.getCantidad() + " unidades para su establecimiento (" + ue.getNombreColegio() + ").")
-                        .build());
-            }
+            notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                    .usuarioDestino(idDirectorTitular)
+                    .rolDestino(4)
+                    .tipoNotificacion(5)
+                    .tituloAlerta("Dotación de Oficio Asignada por DME")
+                    .mensajeAlerta("La Dirección Municipal de Educación ha dispuesto una dotación directa de "
+                            + dto.getCantidad() + " unidades para su establecimiento (" + ue.getNombreColegio() + ").")
+                    .build());
         } catch (Exception e) {
             log.warn("Aviso al notificar director sobre dotación de oficio: {}", e.getMessage());
         }

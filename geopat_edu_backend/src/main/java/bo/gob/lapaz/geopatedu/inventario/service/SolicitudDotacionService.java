@@ -30,6 +30,8 @@ public interface SolicitudDotacionService {
 
     List<SolicitudDotacionDTO> listarTodas();
 
+    List<SolicitudDotacionDTO> listarConFiltros(Integer usuarioSolicitante, Integer tipoOrigen, Integer estado, Integer idUe, Integer idSie, java.time.LocalDateTime desde, java.time.LocalDateTime hasta);
+
     SolicitudDotacionDTO crearDotacionOficio(SolicitudDotacionCreateDTO dto);
 }
 
