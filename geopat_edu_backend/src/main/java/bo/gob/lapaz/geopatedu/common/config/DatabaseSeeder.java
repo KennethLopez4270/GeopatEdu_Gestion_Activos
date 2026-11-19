@@ -4,6 +4,7 @@ import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.inventario.util.CodigoPatrimonialGenerator;
 import bo.gob.lapaz.geopatedu.parametros.repository.ConceptoRepository;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
@@ -80,32 +81,38 @@ public class DatabaseSeeder implements CommandLineRunner {
         // 3. Sincronización de Edificios Escolares SIE, Unidades Educativas y Notificaciones realistas
         sincronizarEdificiosUnidadesYNotificaciones();
 
-        // 4. Sincronización de llave foránea id_ue en ambientes y configuración de ambientes semilla
+        // 4. Sincronización de ambientes semilla exclusivos y compartidos
         sincronizarEsquemaYAmbientes();
 
         // 5. Estandarización de roles oficiales en conceptos (Grupo 1)
         estandarizarRolesConceptos();
 
-        // 6. Estandarización de códigos (1..4) por grupo en catálogo, activos y movimientos de trazabilidad
+        // 6. Estandarización de códigos y movimientos de trazabilidad
         estandarizarCodigosYMovimientos();
 
-        // 6.1 Asegurar catálogo completo de bienes y padrón con activos vigentes y de baja
+        // 7. Catálogo completo de bienes (13 ítems) y 52 activos patrimoniales (Luhn 15 dígitos)
         asegurarCatalogoYActivosSemilla();
 
-        // 6.2 Asegurar Lote #1 de migración histórica con 5 ítems reales y códigos heredados
+        // 8. Solicitudes de dotación semilla (Director y De Oficio DME)
+        asegurarDotacionesSemilla();
+
+        // 9. Lote #1 de migración histórica con 5 ítems reales y códigos heredados
         asegurarLoteHistoricoSemilla();
 
-        // 7. Verificación de tablas finales (Declaraciones Juradas) en caso de cargas parciales previas
+        // 10. Declaraciones Juradas y Cierre de Gestión
         asegurarDeclaracionesJuradasSemilla();
 
-        // 7.1 Asegurar bitácora inmutable de auditoría con al menos 14 registros detallados
+        // 11. Bitácora inmutable de auditoría con eventos representativos
         asegurarBitacoraAuditoriaSemilla();
 
-        // 8. Verificación y reparación idempotente de usuarios institucionales y contraseñas BCrypt
+        // 12. Verificación y reparación idempotente de usuarios institucionales y titularidad 1-a-1
         verificarYRepararUsuarios();
 
-        // 9. Generación y actualización de documentos PDF reales en tamaño Carta (OpenPDF)
+        // 13. Generación y actualización de documentos PDF reales en tamaño Carta (OpenPDF)
         generarPdfsRealesParaSemillas();
+
+        // 14. Reconciliación automática y universal de TODAS las secuencias SERIAL/IDENTITY en PostgreSQL
+        reconciliarSecuenciasPostgresql();
 
         log.info("=== DIAGNÓSTICO Y CARGA DE DATOS COMPLETADA CON ÉXITO ===");
     }
@@ -124,15 +131,58 @@ public class DatabaseSeeder implements CommandLineRunner {
 
     private void asegurarColumnasEsquema() {
         try {
-            jdbcTemplate.execute("ALTER TABLE ambientes ADD COLUMN IF NOT EXISTS id_ue integer NULL");
-            jdbcTemplate.execute("ALTER TABLE solicitudes_incorporacion ADD COLUMN IF NOT EXISTS estado_fisico integer DEFAULT 1");
-            jdbcTemplate.execute("ALTER TABLE solicitudes_incorporacion ADD COLUMN IF NOT EXISTS costo_estimado numeric(12,2) DEFAULT 0");
-            jdbcTemplate.execute("ALTER TABLE solicitudes_incorporacion ADD COLUMN IF NOT EXISTS evidencia_foto text NULL");
-            jdbcTemplate.execute("ALTER TABLE activos_fijos ADD COLUMN IF NOT EXISTS evidencia_foto text NULL");
-            jdbcTemplate.execute("ALTER TABLE detalle_activos_incorporacion ADD COLUMN IF NOT EXISTS evidencia_foto text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS registro_historico_custodio ADD COLUMN IF NOT EXISTS estado_lote integer DEFAULT 1");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS evidencia_foto text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS dictamen_ubm text NULL");
+            // Asegurar columna id_ue_responsable en sie_infraestructura
+            jdbcTemplate.execute("ALTER TABLE sie_infraestructura ADD COLUMN IF NOT EXISTS id_ue_responsable integer NULL");
+            jdbcTemplate.execute("ALTER TABLE sie_infraestructura DROP CONSTRAINT IF EXISTS fk_sie_ue_responsable");
+            jdbcTemplate.execute("""
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_constraint WHERE conname = 'fk_sie_ue_responsable'
+                    ) THEN
+                        ALTER TABLE sie_infraestructura ADD CONSTRAINT fk_sie_ue_responsable
+                            FOREIGN KEY (id_ue_responsable) REFERENCES unidades_educativas(id_ue);
+                    END IF;
+                END $$;
+            """);
+
+            // Asegurar columna usuario_director_titular_actual en unidades_educativas
+            jdbcTemplate.execute("ALTER TABLE unidades_educativas ADD COLUMN IF NOT EXISTS usuario_director_titular_actual integer NULL");
+            jdbcTemplate.execute("ALTER TABLE unidades_educativas DROP CONSTRAINT IF EXISTS fk_ue_director_titular");
+            jdbcTemplate.execute("""
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_constraint WHERE conname = 'fk_ue_director_titular'
+                    ) THEN
+                        ALTER TABLE unidades_educativas ADD CONSTRAINT fk_ue_director_titular
+                            FOREIGN KEY (usuario_director_titular_actual) REFERENCES usuarios(id_usuario);
+                    END IF;
+                END $$;
+            """);
+
+            // Asegurar columna tipo_alcance en relevos_custodia (1: EXCLUSIVO, 2: COMPARTIDO, 3: TOTAL)
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS relevos_custodia ADD COLUMN IF NOT EXISTS tipo_alcance integer NOT NULL DEFAULT 1");
+
+            // Asegurar columnas de auditoría en bitacora_auditoria
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS bitacora_auditoria ADD COLUMN IF NOT EXISTS tabla_afectada varchar(100) NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS bitacora_auditoria ADD COLUMN IF NOT EXISTS id_registro_afectado integer NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS bitacora_auditoria ADD COLUMN IF NOT EXISTS detalle_cambio text NULL");
+
+            // Asegurar columnas de solicitudes_dotacion
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS id_catalogo integer NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS tipo_origen integer NOT NULL DEFAULT 1");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS usuario_solicitante integer NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS justificacion text NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS saldo_al_solicitar integer NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS fecha_derivacion timestamp NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS fecha_dictamen timestamp NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS fecha_recepcion timestamp NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS motivo_dictamen text NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS motivo_rechazo text NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS id_ue integer NULL");
+
+            // Asegurar columnas de trazabilidad de expediente PDF en historial_movimientos
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_pdf bytea NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_nombre_archivo varchar(255) NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_tamano_bytes bigint NULL");
@@ -140,54 +190,23 @@ public class DatabaseSeeder implements CommandLineRunner {
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_fecha_subida timestamp NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_usuario_subida integer NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS fecha_observacion_ubm timestamp NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS id_ue integer NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS gestion integer DEFAULT 2026");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS estado_declaracion integer DEFAULT 1");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS observacion text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS dictamen_ubm text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS total_operativos integer DEFAULT 0");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS total_no_operativos integer DEFAULT 0");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS total_bajas integer DEFAULT 0");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS bitacora_auditoria ADD COLUMN IF NOT EXISTS tabla_afectada varchar(100) NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS bitacora_auditoria ADD COLUMN IF NOT EXISTS id_registro_afectado integer NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS bitacora_auditoria ADD COLUMN IF NOT EXISTS detalle_cambio text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS motivo_rechazo text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS id_ambiente_destino integer NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS numero_acta_asignacion varchar(50) NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS codigos_generados text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS acta_firmada_base64 text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS fecha_recepcion_director timestamp NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS unidades_educativas ADD COLUMN IF NOT EXISTS usuario_director_titular_actual integer NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS sie_infraestructura ADD COLUMN IF NOT EXISTS id_ue_responsable integer NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS tipo_alcance integer NOT NULL DEFAULT 1");
-            jdbcTemplate.execute("""
-                CREATE TABLE IF NOT EXISTS relevos_custodia (
-                    id_relevo SERIAL PRIMARY KEY,
-                    id_ue INT NOT NULL REFERENCES unidades_educativas(id_ue),
-                    id_director_saliente INT NOT NULL REFERENCES usuarios(id_usuario),
-                    id_director_entrante INT NOT NULL REFERENCES usuarios(id_usuario),
-                    estado_relevo VARCHAR(50) NOT NULL DEFAULT 'PENDIENTE_FIRMA',
-                    tipo_alcance INT NOT NULL DEFAULT 1,
-                    fecha_inicio_proceso TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    fecha_limite_estimada TIMESTAMP NULL,
-                    fecha_resolucion_aprobacion TIMESTAMP NULL,
-                    documento_acta BYTEA NULL
-                )
-            """);
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS relevos_custodia ADD COLUMN IF NOT EXISTS tipo_alcance integer NOT NULL DEFAULT 1");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS dictamen_ubm text NULL");
 
-            // Nuevas columnas para Módulo de Dotaciones Escolares (HU-14)
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS id_catalogo integer NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS tipo_origen integer NOT NULL DEFAULT 1");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS usuario_solicitante integer NULL");
-            jdbcTemplate.execute("UPDATE solicitudes_dotacion SET usuario_solicitante = COALESCE(usuario_director, 1) WHERE usuario_solicitante IS NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS justificacion text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS saldo_al_solicitar integer NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS fecha_derivacion timestamp NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS fecha_dictamen timestamp NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS fecha_recepcion timestamp NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS motivo_dictamen text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS activos_fijos ADD COLUMN IF NOT EXISTS id_solicitud_dotacion integer NULL");
+            // Tabla historial_asignacion_directores
+            jdbcTemplate.execute("""
+                CREATE TABLE IF NOT EXISTS historial_asignacion_directores (
+                    id_historial_asignacion SERIAL PRIMARY KEY,
+                    id_ue INTEGER NOT NULL REFERENCES unidades_educativas(id_ue),
+                    id_usuario_director INTEGER NOT NULL REFERENCES usuarios(id_usuario),
+                    fecha_asignacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    fecha_cese TIMESTAMP NULL,
+                    motivo_cambio VARCHAR(255) NULL,
+                    id_usuario_registro INTEGER NOT NULL REFERENCES usuarios(id_usuario),
+                    id_relevo_asociado INTEGER NULL REFERENCES relevos_custodia(id_relevo)
+                );
+            """);
+
+            log.info("Estructura de columnas del esquema PostgreSQL asegurada exitosamente.");
         } catch (Exception e) {
             log.warn("Aviso al asegurar columnas del esquema: {}", e.getMessage());
         }
@@ -195,48 +214,42 @@ public class DatabaseSeeder implements CommandLineRunner {
 
     private void sincronizarEdificiosUnidadesYNotificaciones() {
         try {
-            // Asegurar Subalcaldías oficiales de La Paz (Macrodistritos)
+            // Asegurar Subalcaldías oficiales de La Paz
             jdbcTemplate.execute("""
                 INSERT INTO subalcaldias (id_subalcaldia, nombre_subalcaldia)
                 VALUES
                 (1, 'Macrodistrito San Antonio'),
-                (2, 'Macrodistrito Periférica'),
-                (3, 'Macrodistrito Max Paredes'),
-                (4, 'Macrodistrito Centro'),
-                (5, 'Macrodistrito Cotahuma'),
+                (2, 'Macrodistrito Centro'),
+                (3, 'Macrodistrito Cotahuma'),
+                (4, 'Macrodistrito Max Paredes'),
+                (5, 'Macrodistrito Periférica'),
                 (6, 'Macrodistrito Sur'),
                 (7, 'Macrodistrito Mallasa')
                 ON CONFLICT (id_subalcaldia) DO UPDATE SET
                     nombre_subalcaldia = EXCLUDED.nombre_subalcaldia;
             """);
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('subalcaldias', 'id_subalcaldia'), COALESCE((SELECT MAX(id_subalcaldia) FROM subalcaldias), 7), true)");
 
-            // Asegurar Distritos Municipales oficiales para los 5 Macrodistritos (San Antonio, Centro, Cotahuma, Max Paredes, Sur)
+            // Asegurar Distritos Municipales
             jdbcTemplate.execute("""
                 INSERT INTO distritos_municipales (id_distrito, numero_distrito, id_subalcaldia)
                 VALUES
                 (1, 14, 1),
-                (2, 15, 1),
-                (3, 11, 2),
-                (4, 3, 3),
-                (5, 1, 4),
-                (6, 7, 5),
-                (7, 18, 6)
+                (2, 1, 2),
+                (3, 7, 3),
+                (4, 3, 4)
                 ON CONFLICT (id_distrito) DO UPDATE SET
                     numero_distrito = EXCLUDED.numero_distrito,
                     id_subalcaldia = EXCLUDED.id_subalcaldia;
             """);
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('distritos_municipales', 'id_distrito'), COALESCE((SELECT MAX(id_distrito) FROM distritos_municipales), 7), true)");
 
-            // 1. Asegurar 5 Edificios Escolares SIE en 5 Macrodistritos de La Paz
+            // Exactamente 2 Edificios Escolares SIE en La Paz con polígonos WKT válidos
+            // Edificio 1: Módulo Educativo Copacabana (San Antonio)
+            // Edificio 2: Complejo Escolar Simón Bolívar (Centro)
             jdbcTemplate.execute("""
                 INSERT INTO sie_infraestructura (id_sie_infraestructura, codigo_sie_infraestructura, nombre_edificio, area_poligono_gps, id_distrito, marca_baja, fecha_creacion, usuario_creacion)
                 VALUES
                 (1, '80730099', 'Módulo Educativo Copacabana', 'POLYGON((-68.1195 -16.4950, -68.1185 -16.4950, -68.1185 -16.4960, -68.1195 -16.4960, -68.1195 -16.4950))', 1, false, CURRENT_TIMESTAMP, 1),
-                (2, '80730100', 'Complejo Escolar Simón Bolívar', 'POLYGON((-68.1350 -16.5020, -68.1340 -16.5020, -68.1340 -16.5030, -68.1350 -16.5030, -68.1350 -16.5020))', 5, false, CURRENT_TIMESTAMP, 1),
-                (3, '80730101', 'Módulo Educativo República del Perú', 'POLYGON((-68.1450 -16.4880, -68.1440 -16.4880, -68.1440 -16.4890, -68.1450 -16.4890, -68.1450 -16.4880))', 4, false, CURRENT_TIMESTAMP, 1),
-                (4, '80730102', 'Unidad Educativa Holanda', 'POLYGON((-68.1600 -16.4900, -68.1590 -16.4900, -68.1590 -16.4910, -68.1600 -16.4910, -68.1600 -16.4900))', 6, false, CURRENT_TIMESTAMP, 1),
-                (5, '80730103', 'Módulo Educativo Los Pinos', 'POLYGON((-68.0850 -16.5400, -68.0840 -16.5400, -68.0840 -16.5410, -68.0850 -16.5410, -68.0850 -16.5400))', 7, false, CURRENT_TIMESTAMP, 1)
+                (2, '80730100', 'Complejo Escolar Simón Bolívar', 'POLYGON((-68.1350 -16.5020, -68.1340 -16.5020, -68.1340 -16.5030, -68.1350 -16.5030, -68.1350 -16.5020))', 2, false, CURRENT_TIMESTAMP, 1)
                 ON CONFLICT (id_sie_infraestructura) DO UPDATE SET
                     codigo_sie_infraestructura = EXCLUDED.codigo_sie_infraestructura,
                     nombre_edificio = EXCLUDED.nombre_edificio,
@@ -244,22 +257,17 @@ public class DatabaseSeeder implements CommandLineRunner {
                     id_distrito = EXCLUDED.id_distrito,
                     marca_baja = false;
             """);
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('sie_infraestructura', 'id_sie_infraestructura'), COALESCE((SELECT MAX(id_sie_infraestructura) FROM sie_infraestructura), 5), true)");
 
-            // 2. Asegurar 10 Unidades Educativas co-habitando en turnos mañana, tarde y noche
+            // Exactamente 4 Unidades Educativas reales:
+            // Edificio 1 (Copacabana): 3 turnos (Secundaria Mañana, Primaria Tarde, CEA Noche)
+            // Edificio 2 (Simón Bolívar): Turno Mañana (Matrícula 30 para contraste en semáforo de déficit)
             jdbcTemplate.execute("""
                 INSERT INTO unidades_educativas (id_ue, id_sie_infraestructura, nombre_colegio, codigo_sie_academico, turno, nivel_educativo, cantidad_estudiantes, marca_baja, fecha_creacion, usuario_creacion)
                 VALUES
                 (1, 1, 'U.E. Copacabana "C" Secundaria', '80730091', 1, 3, 420, false, CURRENT_TIMESTAMP, 1),
                 (2, 1, 'U.E. Copacabana Primaria', '80730092', 2, 2, 380, false, CURRENT_TIMESTAMP, 1),
                 (3, 1, 'CEA Copacabana Nocturno', '80730093', 3, 5, 190, false, CURRENT_TIMESTAMP, 1),
-                (4, 2, 'U.E. Simón Bolívar Mañana', '80730101', 1, 3, 510, false, CURRENT_TIMESTAMP, 1),
-                (5, 2, 'U.E. Simón Bolívar Tarde', '80730102', 2, 2, 480, false, CURRENT_TIMESTAMP, 1),
-                (6, 3, 'U.E. República del Perú Mañana', '80730105', 1, 4, 340, false, CURRENT_TIMESTAMP, 1),
-                (7, 3, 'U.E. República del Perú Tarde', '80730106', 2, 2, 310, false, CURRENT_TIMESTAMP, 1),
-                (8, 4, 'U.E. Holanda Max Paredes Mañana', '80730110', 1, 3, 450, false, CURRENT_TIMESTAMP, 1),
-                (9, 4, 'U.E. Holanda Max Paredes Tarde', '80730111', 2, 2, 390, false, CURRENT_TIMESTAMP, 1),
-                (10, 5, 'U.E. Los Pinos Sur', '80730120', 1, 4, 520, false, CURRENT_TIMESTAMP, 1)
+                (4, 2, 'U.E. Simón Bolívar Central', '80730101', 1, 3, 30, false, CURRENT_TIMESTAMP, 1)
                 ON CONFLICT (id_ue) DO UPDATE SET
                     id_sie_infraestructura = EXCLUDED.id_sie_infraestructura,
                     nombre_colegio = EXCLUDED.nombre_colegio,
@@ -269,16 +277,23 @@ public class DatabaseSeeder implements CommandLineRunner {
                     cantidad_estudiantes = EXCLUDED.cantidad_estudiantes,
                     marca_baja = false;
             """);
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('unidades_educativas', 'id_ue'), COALESCE((SELECT MAX(id_ue) FROM unidades_educativas), 10), true)");
 
-            // 2.1 Designar Unidad Educativa responsable de lo compartido por edificio (Turno Mañana por defecto)
+            // Designar Unidad Educativa responsable de lo compartido en cada predio
             jdbcTemplate.execute("UPDATE sie_infraestructura SET id_ue_responsable = 1 WHERE id_sie_infraestructura = 1");
             jdbcTemplate.execute("UPDATE sie_infraestructura SET id_ue_responsable = 4 WHERE id_sie_infraestructura = 2");
-            jdbcTemplate.execute("UPDATE sie_infraestructura SET id_ue_responsable = 6 WHERE id_sie_infraestructura = 3");
-            jdbcTemplate.execute("UPDATE sie_infraestructura SET id_ue_responsable = 8 WHERE id_sie_infraestructura = 4");
-            jdbcTemplate.execute("UPDATE sie_infraestructura SET id_ue_responsable = 10 WHERE id_sie_infraestructura = 5");
 
-            // 3. Notificaciones descriptivas realistas para los 5 roles
+            // Depuración de UEs y edificios sobrantes si venían de semillas antiguas
+            try {
+                jdbcTemplate.execute("UPDATE sie_infraestructura SET id_ue_responsable = NULL WHERE id_sie_infraestructura > 2");
+                jdbcTemplate.execute("UPDATE ambientes SET id_ue = NULL WHERE id_ambiente > 10 OR id_sie_infraestructura > 2");
+                jdbcTemplate.execute("DELETE FROM ambientes WHERE id_ambiente > 10 OR id_sie_infraestructura > 2");
+                jdbcTemplate.execute("DELETE FROM unidades_educativas WHERE id_ue > 4");
+                jdbcTemplate.execute("DELETE FROM sie_infraestructura WHERE id_sie_infraestructura > 2");
+            } catch (Exception ex) {
+                log.debug("Aviso al depurar registros heredados mayores a las metas de diseño: {}", ex.getMessage());
+            }
+
+            // Notificaciones representativas para los roles del sistema
             jdbcTemplate.execute("""
                 INSERT INTO notificaciones (id_notificacion, usuario_destino, rol_destino, tipo_notificacion, titulo_alerta, mensaje_alerta, leido, fecha_emision, fecha_leido)
                 VALUES
@@ -297,9 +312,8 @@ public class DatabaseSeeder implements CommandLineRunner {
                     mensaje_alerta = EXCLUDED.mensaje_alerta,
                     leido = EXCLUDED.leido;
             """);
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('notificaciones', 'id_notificacion'), COALESCE((SELECT MAX(id_notificacion) FROM notificaciones), 7), true)");
 
-            log.info("Edificios, Unidades Educativas y Notificaciones realistas sincronizadas exitosamente.");
+            log.info("Edificios SIE (2 predios), Unidades Educativas (4 colegios) y Notificaciones sincronizadas exitosamente.");
         } catch (Exception e) {
             log.warn("Aviso al sincronizar edificios, unidades y notificaciones: {}", e.getMessage());
         }
@@ -307,7 +321,7 @@ public class DatabaseSeeder implements CommandLineRunner {
 
     private void sincronizarEsquemaYAmbientes() {
         try {
-            // Asegurar columna id_ue y su foreign key a unidades_educativas
+            // Asegurar columna id_ue y foreign key
             jdbcTemplate.execute("ALTER TABLE ambientes ADD COLUMN IF NOT EXISTS id_ue integer NULL");
             jdbcTemplate.execute("ALTER TABLE ambientes DROP CONSTRAINT IF EXISTS fk_ambientes_unidades_educativas");
             jdbcTemplate.execute("""
@@ -322,498 +336,188 @@ public class DatabaseSeeder implements CommandLineRunner {
                 END $$;
             """);
 
-            // 1. Dirección y Secretaría - Turno Mañana Secundaria: tipoUso = 1, categoriaEspacio = 2, idUe = 1
+            // EDIFICIO 1 (Copacabana, id_sie = 1):
+            // 1. Dirección Secundaria (Exclusivo UE 1)
             jdbcTemplate.execute("""
                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (1, 1, 1, 'Dirección y Secretaría - Turno Mañana Secundaria', 1, 2, 203, 10, false, CURRENT_TIMESTAMP, 1)
+                VALUES (1, 1, 1, 'Dirección y Secretaría Secundaria', 1, 2, 203, 10, false, CURRENT_TIMESTAMP, 1)
                 ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 1,
-                    id_ue = 1,
-                    nombre_ambiente = 'Dirección y Secretaría - Turno Mañana Secundaria',
-                    tipo_uso = 1,
-                    categoria_espacio = 2,
-                    nivel_escolar = 203,
-                    capacidad_alumnos = 10,
-                    marca_baja = false;
+                    id_sie_infraestructura = 1, id_ue = 1, nombre_ambiente = EXCLUDED.nombre_ambiente,
+                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 203, capacidad_alumnos = 10, marca_baja = false;
             """);
 
-            // 2. Aula 101 - Secundaria Productiva: tipoUso = 2, categoriaEspacio = 1, idUe = NULL
+            // 2. Aula 101 (Compartida, id_ue = NULL)
             jdbcTemplate.execute("""
                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (2, 1, NULL, 'Aula 101 - Secundaria Productiva', 2, 1, 203, 35, false, CURRENT_TIMESTAMP, 1)
+                VALUES (2, 1, NULL, 'Aula 101 - Multiuso Secundaria y Primaria', 2, 1, 203, 35, false, CURRENT_TIMESTAMP, 1)
                 ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 1,
-                    id_ue = NULL,
-                    nombre_ambiente = 'Aula 101 - Secundaria Productiva',
-                    tipo_uso = 2,
-                    categoria_espacio = 1,
-                    nivel_escolar = 203,
-                    capacidad_alumnos = 35,
-                    marca_baja = false;
+                    id_sie_infraestructura = 1, id_ue = NULL, nombre_ambiente = EXCLUDED.nombre_ambiente,
+                    tipo_uso = 2, categoria_espacio = 1, nivel_escolar = 203, capacidad_alumnos = 35, marca_baja = false;
             """);
 
-            // 3. Aula 102 - Inicial y Primaria Vocacional: tipoUso = 2, categoriaEspacio = 1, idUe = NULL
+            // 3. Aula 102 (Compartida, id_ue = NULL)
             jdbcTemplate.execute("""
                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (3, 1, NULL, 'Aula 102 - Inicial y Primaria Vocacional', 2, 1, 202, 30, false, CURRENT_TIMESTAMP, 1)
+                VALUES (3, 1, NULL, 'Aula 102 - Multiuso Pedagógico', 2, 1, 202, 30, false, CURRENT_TIMESTAMP, 1)
                 ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 1,
-                    id_ue = NULL,
-                    nombre_ambiente = 'Aula 102 - Inicial y Primaria Vocacional',
-                    tipo_uso = 2,
-                    categoria_espacio = 1,
-                    nivel_escolar = 202,
-                    capacidad_alumnos = 30,
-                    marca_baja = false;
+                    id_sie_infraestructura = 1, id_ue = NULL, nombre_ambiente = EXCLUDED.nombre_ambiente,
+                    tipo_uso = 2, categoria_espacio = 1, nivel_escolar = 202, capacidad_alumnos = 30, marca_baja = false;
             """);
 
-            // 4. Laboratorio de Computación: tipoUso = 2, categoriaEspacio = 1, idUe = NULL
+            // 4. Laboratorio de Computación (Compartido, id_ue = NULL)
             jdbcTemplate.execute("""
                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (4, 1, NULL, 'Laboratorio de Computación', 2, 1, 203, 25, false, CURRENT_TIMESTAMP, 1)
+                VALUES (4, 1, NULL, 'Laboratorio de Computación e Informática', 2, 1, 203, 25, false, CURRENT_TIMESTAMP, 1)
                 ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 1,
-                    id_ue = NULL,
-                    nombre_ambiente = 'Laboratorio de Computación',
-                    tipo_uso = 2,
-                    categoria_espacio = 1,
-                    nivel_escolar = 203,
-                    capacidad_alumnos = 25,
-                    marca_baja = false;
+                    id_sie_infraestructura = 1, id_ue = NULL, nombre_ambiente = EXCLUDED.nombre_ambiente,
+                    tipo_uso = 2, categoria_espacio = 1, nivel_escolar = 203, capacidad_alumnos = 25, marca_baja = false;
             """);
 
-            // 5. Depósito Exclusivo Secundaria: tipoUso = 1, categoriaEspacio = 2, idUe = 1
+            // 5. Depósito Exclusivo Secundaria (Exclusivo UE 1)
             jdbcTemplate.execute("""
                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
                 VALUES (5, 1, 1, 'Depósito Exclusivo Secundaria', 1, 2, 203, 15, false, CURRENT_TIMESTAMP, 1)
                 ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 1,
-                    id_ue = 1,
-                    nombre_ambiente = 'Depósito Exclusivo Secundaria',
-                    tipo_uso = 1,
-                    categoria_espacio = 2,
-                    nivel_escolar = 203,
-                    capacidad_alumnos = 15,
-                    marca_baja = false;
+                    id_sie_infraestructura = 1, id_ue = 1, nombre_ambiente = EXCLUDED.nombre_ambiente,
+                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 203, capacidad_alumnos = 15, marca_baja = false;
             """);
 
-            // 6. Dirección y Secretaría - Turno Tarde Primaria: tipoUso = 1, categoriaEspacio = 2, idUe = 2
+            // 6. Dirección Primaria (Exclusivo UE 2)
             jdbcTemplate.execute("""
                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (6, 1, 2, 'Dirección y Secretaría - Turno Tarde Primaria', 1, 2, 202, 10, false, CURRENT_TIMESTAMP, 1)
+                VALUES (6, 1, 2, 'Dirección y Secretaría Primaria', 1, 2, 202, 10, false, CURRENT_TIMESTAMP, 1)
                 ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 1,
-                    id_ue = 2,
-                    nombre_ambiente = 'Dirección y Secretaría - Turno Tarde Primaria',
-                    tipo_uso = 1,
-                    categoria_espacio = 2,
-                    nivel_escolar = 202,
-                    capacidad_alumnos = 10,
-                    marca_baja = false
+                    id_sie_infraestructura = 1, id_ue = 2, nombre_ambiente = EXCLUDED.nombre_ambiente,
+                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 202, capacidad_alumnos = 10, marca_baja = false;
             """);
 
-            // 7. Edificio 2 (Simón Bolívar) - Aula 201 - Secundaria y Primaria (Compartida)
+            // 7. Dirección CEA Nocturno (Exclusivo UE 3)
             jdbcTemplate.execute("""
                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (7, 2, NULL, 'Aula 201 - Multiuso Simón Bolívar', 2, 1, 203, 35, false, CURRENT_TIMESTAMP, 1)
+                VALUES (7, 1, 3, 'Dirección y Kárdex CEA Nocturno', 1, 2, 203, 10, false, CURRENT_TIMESTAMP, 1)
                 ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 2,
-                    id_ue = NULL,
-                    nombre_ambiente = 'Aula 201 - Multiuso Simón Bolívar',
-                    tipo_uso = 2,
-                    marca_baja = false
+                    id_sie_infraestructura = 1, id_ue = 3, nombre_ambiente = EXCLUDED.nombre_ambiente,
+                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 203, capacidad_alumnos = 10, marca_baja = false;
             """);
 
-            // 8. Edificio 2 (Simón Bolívar) - Laboratorio de Física y Química (Compartido)
+            // EDIFICIO 2 (Simón Bolívar, id_sie = 2):
+            // 8. Dirección Simón Bolívar (Exclusivo UE 4)
             jdbcTemplate.execute("""
                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (8, 2, NULL, 'Laboratorio de Física y Química Simón Bolívar', 2, 1, 203, 30, false, CURRENT_TIMESTAMP, 1)
+                VALUES (8, 2, 4, 'Dirección y Secretaría Simón Bolívar', 1, 2, 203, 10, false, CURRENT_TIMESTAMP, 1)
                 ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 2,
-                    id_ue = NULL,
-                    nombre_ambiente = 'Laboratorio de Física y Química Simón Bolívar',
-                    tipo_uso = 2,
-                    marca_baja = false
+                    id_sie_infraestructura = 2, id_ue = 4, nombre_ambiente = EXCLUDED.nombre_ambiente,
+                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 203, capacidad_alumnos = 10, marca_baja = false;
             """);
 
-            // 9. Edificio 2 (Simón Bolívar) - Dirección Mañana (Exclusivo UE 4)
+            // 9. Aula 201 Simón Bolívar (Exclusivo UE 4)
             jdbcTemplate.execute("""
                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (9, 2, 4, 'Dirección y Secretaría - Simón Bolívar Mañana', 1, 2, 203, 10, false, CURRENT_TIMESTAMP, 1)
+                VALUES (9, 2, 4, 'Aula 201 - Simón Bolívar Central', 1, 1, 203, 35, false, CURRENT_TIMESTAMP, 1)
                 ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 2,
-                    id_ue = 4,
-                    nombre_ambiente = 'Dirección y Secretaría - Simón Bolívar Mañana',
-                    tipo_uso = 1,
-                    marca_baja = false
+                    id_sie_infraestructura = 2, id_ue = 4, nombre_ambiente = EXCLUDED.nombre_ambiente,
+                    tipo_uso = 1, categoria_espacio = 1, nivel_escolar = 203, capacidad_alumnos = 35, marca_baja = false;
             """);
 
-            // 10. Edificio 2 (Simón Bolívar) - Dirección Tarde (Exclusivo UE 5)
+            // 10. Aula 202 Simón Bolívar (Exclusivo UE 4)
             jdbcTemplate.execute("""
                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (10, 2, 5, 'Dirección y Kárdex - Simón Bolívar Tarde', 1, 2, 202, 10, false, CURRENT_TIMESTAMP, 1)
+                VALUES (10, 2, 4, 'Aula 202 - Simón Bolívar Central', 1, 1, 203, 35, false, CURRENT_TIMESTAMP, 1)
                 ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 2,
-                    id_ue = 5,
-                    nombre_ambiente = 'Dirección y Kárdex - Simón Bolívar Tarde',
-                    tipo_uso = 1,
-                    marca_baja = false
+                    id_sie_infraestructura = 2, id_ue = 4, nombre_ambiente = EXCLUDED.nombre_ambiente,
+                    tipo_uso = 1, categoria_espacio = 1, nivel_escolar = 203, capacidad_alumnos = 35, marca_baja = false;
             """);
 
-            // 11. Edificio 3 (República del Perú) - Aula 301 (Compartida)
-            jdbcTemplate.execute("""
-                INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (11, 3, NULL, 'Aula 301 - República del Perú', 2, 1, 202, 30, false, CURRENT_TIMESTAMP, 1)
-                ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 3,
-                    id_ue = NULL,
-                    nombre_ambiente = 'Aula 301 - República del Perú',
-                    tipo_uso = 2,
-                    marca_baja = false
-            """);
-
-            // 12. Edificio 3 (República del Perú) - Sala de Cómputo (Compartida)
-            jdbcTemplate.execute("""
-                INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (12, 3, NULL, 'Sala de Cómputo e Informática Perú', 2, 1, 203, 25, false, CURRENT_TIMESTAMP, 1)
-                ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 3,
-                    id_ue = NULL,
-                    nombre_ambiente = 'Sala de Cómputo e Informática Perú',
-                    tipo_uso = 2,
-                    marca_baja = false
-            """);
-
-            // 13. Edificio 3 (República del Perú) - Dirección General (Exclusivo UE 6)
-            jdbcTemplate.execute("""
-                INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (13, 3, 6, 'Dirección General República del Perú', 1, 2, 202, 10, false, CURRENT_TIMESTAMP, 1)
-                ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 3,
-                    id_ue = 6,
-                    nombre_ambiente = 'Dirección General República del Perú',
-                    tipo_uso = 1,
-                    marca_baja = false
-            """);
-
-            // 14. Edificio 4 (Holanda Max Paredes) - Aula 401 Multiuso (Compartida)
-            jdbcTemplate.execute("""
-                INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (14, 4, NULL, 'Aula 401 - Multiuso Holanda', 2, 1, 203, 35, false, CURRENT_TIMESTAMP, 1)
-                ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 4,
-                    id_ue = NULL,
-                    nombre_ambiente = 'Aula 401 - Multiuso Holanda',
-                    tipo_uso = 2,
-                    marca_baja = false
-            """);
-
-            // 15. Edificio 4 (Holanda Max Paredes) - Laboratorio de Computación Holanda (Compartido)
-            jdbcTemplate.execute("""
-                INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (15, 4, NULL, 'Laboratorio de Computación Holanda', 2, 1, 203, 30, false, CURRENT_TIMESTAMP, 1)
-                ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 4,
-                    id_ue = NULL,
-                    nombre_ambiente = 'Laboratorio de Computación Holanda',
-                    tipo_uso = 2,
-                    marca_baja = false
-            """);
-
-            // 16. Edificio 4 (Holanda Max Paredes) - Dirección Mañana (Exclusivo UE 8)
-            jdbcTemplate.execute("""
-                INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (16, 4, 8, 'Dirección y Kárdex - Holanda Mañana', 1, 2, 203, 10, false, CURRENT_TIMESTAMP, 1)
-                ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 4,
-                    id_ue = 8,
-                    nombre_ambiente = 'Dirección y Kárdex - Holanda Mañana',
-                    tipo_uso = 1,
-                    marca_baja = false
-            """);
-
-            // 17. Edificio 4 (Holanda Max Paredes) - Dirección Tarde (Exclusivo UE 9)
-            jdbcTemplate.execute("""
-                INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (17, 4, 9, 'Dirección y Secretaría - Holanda Tarde', 1, 2, 202, 10, false, CURRENT_TIMESTAMP, 1)
-                ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 4,
-                    id_ue = 9,
-                    nombre_ambiente = 'Dirección y Secretaría - Holanda Tarde',
-                    tipo_uso = 1,
-                    marca_baja = false
-            """);
-
-            // 18. Edificio 5 (Los Pinos Sur) - Aula 501 (Compartida)
-            jdbcTemplate.execute("""
-                INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (18, 5, NULL, 'Aula 501 - Primaria y Secundaria Los Pinos', 2, 1, 203, 40, false, CURRENT_TIMESTAMP, 1)
-                ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 5,
-                    id_ue = NULL,
-                    nombre_ambiente = 'Aula 501 - Primaria y Secundaria Los Pinos',
-                    tipo_uso = 2,
-                    marca_baja = false
-            """);
-
-            // 19. Edificio 5 (Los Pinos Sur) - Taller de Robótica y Ciencias (Compartido)
-            jdbcTemplate.execute("""
-                INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (19, 5, NULL, 'Taller de Robótica y Ciencias Los Pinos', 2, 1, 203, 25, false, CURRENT_TIMESTAMP, 1)
-                ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 5,
-                    id_ue = NULL,
-                    nombre_ambiente = 'Taller de Robótica y Ciencias Los Pinos',
-                    tipo_uso = 2,
-                    marca_baja = false
-            """);
-
-            // 20. Edificio 5 (Los Pinos Sur) - Dirección General (Exclusivo UE 10)
-            jdbcTemplate.execute("""
-                INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES (20, 5, 10, 'Dirección General y Administración Los Pinos', 1, 2, 203, 12, false, CURRENT_TIMESTAMP, 1)
-                ON CONFLICT (id_ambiente) DO UPDATE SET
-                    id_sie_infraestructura = 5,
-                    id_ue = 10,
-                    nombre_ambiente = 'Dirección General y Administración Los Pinos',
-                    tipo_uso = 1,
-                    marca_baja = false
-            """);
-
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('ambientes', 'id_ambiente'), COALESCE((SELECT MAX(id_ambiente) FROM ambientes), 20), true)");
-
-            log.info("Relación id_ue en ambientes y los 20 ambientes de los 5 edificios escolares sincronizados exitosamente.");
+            log.info("Ambientes (10 dependencias oficiales en 2 edificios) sincronizados exitosamente.");
         } catch (Exception e) {
-            log.warn("Aviso al sincronizar ambientes en DatabaseSeeder: {}", e.getMessage());
+            log.warn("Aviso al sincronizar ambientes: {}", e.getMessage());
         }
     }
 
     private void estandarizarRolesConceptos() {
         try {
-            // Eliminar concepto Rol 2 Técnico Inspector UBM del Grupo 1
-            jdbcTemplate.execute("DELETE FROM conceptos WHERE grupo_id = 1 AND codigo = 2");
-            // Desactivar usuario legado 2000002 si existe
-            jdbcTemplate.execute("UPDATE usuarios SET marca_baja = true WHERE carnet_identidad = '2000002'");
-
-            // Sincronizar descripciones oficiales de los 5 roles en Grupo 1
-            jdbcTemplate.execute("UPDATE conceptos SET descripcion = 'Administrador UBM' WHERE grupo_id = 1 AND codigo = 1");
-            jdbcTemplate.execute("UPDATE conceptos SET descripcion = 'Dirección Municipal de Educación' WHERE grupo_id = 1 AND codigo = 3");
-            jdbcTemplate.execute("UPDATE conceptos SET descripcion = 'Director de Unidad Educativa' WHERE grupo_id = 1 AND codigo = 4");
-            jdbcTemplate.execute("UPDATE conceptos SET descripcion = 'Secretaría de Unidad Educativa' WHERE grupo_id = 1 AND codigo = 5");
-            jdbcTemplate.execute("INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES (6, 1, 6, 'Conserje de Unidad Educativa', false, CURRENT_TIMESTAMP, 1) ON CONFLICT (concepto_id) DO UPDATE SET codigo = 6, descripcion = 'Conserje de Unidad Educativa', marca_baja = false");
-
-            // Sincronizar descripciones oficiales del Grupo 11 (Estados de Trámite)
-            jdbcTemplate.execute("UPDATE conceptos SET descripcion = 'PENDIENTE / EN_REVISION_DIRECTOR' WHERE grupo_id = 11 AND codigo = 1");
-            jdbcTemplate.execute("UPDATE conceptos SET descripcion = 'PENDIENTE_FIRMA_ENTRANTE' WHERE grupo_id = 11 AND codigo = 2");
-            jdbcTemplate.execute("UPDATE conceptos SET descripcion = 'PENDIENTE_APROBACION_UBM' WHERE grupo_id = 11 AND codigo = 3");
-            jdbcTemplate.execute("UPDATE conceptos SET descripcion = 'APROBADO_UBM' WHERE grupo_id = 11 AND codigo = 4");
-            jdbcTemplate.execute("UPDATE conceptos SET descripcion = 'OBSERVADO / RECHAZADO' WHERE grupo_id = 11 AND codigo = 5");
-
-            // Sincronizar Grupo 15 (Tipos de Alcance de Acta y Relevo)
-            jdbcTemplate.execute("INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES (75, 15, 1, 'Solo Exclusivos', false, CURRENT_TIMESTAMP, 1) ON CONFLICT (concepto_id) DO UPDATE SET grupo_id = 15, codigo = 1, descripcion = 'Solo Exclusivos', marca_baja = false");
-            jdbcTemplate.execute("INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES (76, 15, 2, 'Solo Compartidos', false, CURRENT_TIMESTAMP, 1) ON CONFLICT (concepto_id) DO UPDATE SET grupo_id = 15, codigo = 2, descripcion = 'Solo Compartidos', marca_baja = false");
-            jdbcTemplate.execute("INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES (77, 15, 3, 'Completa', false, CURRENT_TIMESTAMP, 1) ON CONFLICT (concepto_id) DO UPDATE SET grupo_id = 15, codigo = 3, descripcion = 'Completa', marca_baja = false");
-
-            // Sincronizar Tipo de Movimiento 9 en Grupo 10 (Transferencia por Cambio de Responsable de Edificio)
-            jdbcTemplate.execute("INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES (78, 10, 9, 'Transferencia por Cambio de Responsable de Edificio', false, CURRENT_TIMESTAMP, 1) ON CONFLICT (concepto_id) DO UPDATE SET grupo_id = 10, codigo = 9, descripcion = 'Transferencia por Cambio de Responsable de Edificio', marca_baja = false");
-
-            // Sincronizar Grupo 16 (Tipos de Origen de Dotación: 1 = Solicitud del Director, 2 = De Oficio DME)
-            jdbcTemplate.execute("INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES (79, 16, 1, 'Solicitud del Director', false, CURRENT_TIMESTAMP, 1) ON CONFLICT (concepto_id) DO UPDATE SET grupo_id = 16, codigo = 1, descripcion = 'Solicitud del Director', marca_baja = false");
-            jdbcTemplate.execute("INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES (80, 16, 2, 'De Oficio (DME)', false, CURRENT_TIMESTAMP, 1) ON CONFLICT (concepto_id) DO UPDATE SET grupo_id = 16, codigo = 2, descripcion = 'De Oficio (DME)', marca_baja = false");
-
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('conceptos', 'concepto_id'), COALESCE((SELECT MAX(concepto_id) FROM conceptos), 80), true)");
-
-            log.info("Roles oficiales (1, 3, 4, 5, 6), Grupo 11, Grupo 15, Grupo 16 y Grupo 10 código 9 estandarizados exitosamente.");
+            jdbcTemplate.execute("""
+                INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion)
+                VALUES
+                (1, 1, 1, 'ADMIN_UBM', false, CURRENT_TIMESTAMP, 1),
+                (2, 1, 2, 'INSPECTOR_GAMLP', false, CURRENT_TIMESTAMP, 1),
+                (3, 1, 3, 'DIRECTOR_DME', false, CURRENT_TIMESTAMP, 1),
+                (4, 1, 4, 'DIRECTOR_UNIDAD_EDUCATIVA', false, CURRENT_TIMESTAMP, 1),
+                (5, 1, 5, 'SECRETARIA', false, CURRENT_TIMESTAMP, 1),
+                (6, 1, 6, 'CONSERJE', false, CURRENT_TIMESTAMP, 1)
+                ON CONFLICT (concepto_id) DO UPDATE SET
+                    grupo_id = EXCLUDED.grupo_id,
+                    codigo = EXCLUDED.codigo,
+                    descripcion = EXCLUDED.descripcion,
+                    marca_baja = false;
+            """);
+            log.info("Roles de conceptos estandarizados (1..6).");
         } catch (Exception e) {
-            log.warn("Aviso al estandarizar roles y estados en conceptos: {}", e.getMessage());
+            log.warn("Aviso al estandarizar conceptos de roles: {}", e.getMessage());
         }
     }
 
     private void estandarizarCodigosYMovimientos() {
         try {
-            // 1. Columnas adicionales para Solicitudes de Incorporación y Activos Fijos
-            jdbcTemplate.execute("ALTER TABLE solicitudes_incorporacion ADD COLUMN IF NOT EXISTS estado_fisico integer DEFAULT 1");
-            jdbcTemplate.execute("ALTER TABLE solicitudes_incorporacion ADD COLUMN IF NOT EXISTS costo_estimado numeric(12,2) DEFAULT 0");
-            jdbcTemplate.execute("ALTER TABLE solicitudes_incorporacion ADD COLUMN IF NOT EXISTS evidencia_foto text NULL");
-            jdbcTemplate.execute("ALTER TABLE activos_fijos ADD COLUMN IF NOT EXISTS evidencia_foto text NULL");
-            jdbcTemplate.execute("ALTER TABLE detalle_activos_incorporacion ADD COLUMN IF NOT EXISTS evidencia_foto text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS registro_historico_custodio ADD COLUMN IF NOT EXISTS estado_lote integer DEFAULT 1");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS evidencia_foto text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS dictamen_ubm text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_pdf bytea NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_nombre_archivo varchar(255) NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_tamano_bytes bigint NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_hash_sha256 varchar(64) NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_fecha_subida timestamp NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_usuario_subida integer NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS fecha_observacion_ubm timestamp NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS id_ue integer NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS gestion integer DEFAULT 2026");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS estado_declaracion integer DEFAULT 1");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS observacion text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS dictamen_ubm text NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS total_operativos integer DEFAULT 0");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS total_no_operativos integer DEFAULT 0");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS total_bajas integer DEFAULT 0");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS bitacora_auditoria ADD COLUMN IF NOT EXISTS tabla_afectada varchar(100) NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS bitacora_auditoria ADD COLUMN IF NOT EXISTS id_registro_afectado integer NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS bitacora_auditoria ADD COLUMN IF NOT EXISTS detalle_cambio text NULL");
-
-            // 1.5 Asegurar que ningún ítem del catálogo tenga marca_baja en NULL
-            jdbcTemplate.execute("UPDATE catalogo_bienes SET marca_baja = false WHERE marca_baja IS NULL");
-
-            // 2. Estandarización de Categoría en catalogo_bienes (1..4)
+            // Estandarización de categorías y estados
             jdbcTemplate.execute("UPDATE catalogo_bienes SET categoria = 1 WHERE categoria = 501");
             jdbcTemplate.execute("UPDATE catalogo_bienes SET categoria = 2 WHERE categoria = 502");
             jdbcTemplate.execute("UPDATE catalogo_bienes SET categoria = 3 WHERE categoria = 503");
             jdbcTemplate.execute("UPDATE catalogo_bienes SET categoria = 4 WHERE categoria = 504");
 
-            // 3. Estandarización de Estado Físico en activos_fijos (1..4)
             jdbcTemplate.execute("UPDATE activos_fijos SET estado_fisico = 1 WHERE estado_fisico = 701 OR estado_fisico IS NULL");
             jdbcTemplate.execute("UPDATE activos_fijos SET estado_fisico = 2 WHERE estado_fisico = 702");
             jdbcTemplate.execute("UPDATE activos_fijos SET estado_fisico = 3 WHERE estado_fisico = 703");
             jdbcTemplate.execute("UPDATE activos_fijos SET estado_fisico = 4 WHERE estado_fisico = 704");
 
-            // 4. Estandarización de Estado Legal en activos_fijos (1..3)
             jdbcTemplate.execute("UPDATE activos_fijos SET estado_legal = 1 WHERE estado_legal = 801 OR estado_legal IS NULL");
             jdbcTemplate.execute("UPDATE activos_fijos SET estado_legal = 2 WHERE estado_legal = 802");
             jdbcTemplate.execute("UPDATE activos_fijos SET estado_legal = 3 WHERE estado_legal = 803");
 
-            // 5. Estandarización de Origen de Adquisición en activos_fijos (1..3)
             jdbcTemplate.execute("UPDATE activos_fijos SET origen_adquisicion = 1 WHERE origen_adquisicion = 601 OR origen_adquisicion IS NULL");
             jdbcTemplate.execute("UPDATE activos_fijos SET origen_adquisicion = 2 WHERE origen_adquisicion = 602");
             jdbcTemplate.execute("UPDATE activos_fijos SET origen_adquisicion = 3 WHERE origen_adquisicion IN (603, 604)");
 
-            // 6. Estandarización de conceptos grupo 6 de forma segura (sin violar uq_conceptos_grupo_codigo)
-            try {
-                jdbcTemplate.execute("UPDATE conceptos SET codigo = 1 WHERE grupo_id = 6 AND codigo = 501 AND NOT EXISTS (SELECT 1 FROM conceptos c2 WHERE c2.grupo_id = 6 AND c2.codigo = 1)");
-                jdbcTemplate.execute("UPDATE conceptos SET codigo = 2 WHERE grupo_id = 6 AND codigo = 502 AND NOT EXISTS (SELECT 1 FROM conceptos c2 WHERE c2.grupo_id = 6 AND c2.codigo = 2)");
-                jdbcTemplate.execute("UPDATE conceptos SET codigo = 3 WHERE grupo_id = 6 AND codigo = 503 AND NOT EXISTS (SELECT 1 FROM conceptos c2 WHERE c2.grupo_id = 6 AND c2.codigo = 3)");
-                jdbcTemplate.execute("UPDATE conceptos SET codigo = 4 WHERE grupo_id = 6 AND codigo = 504 AND NOT EXISTS (SELECT 1 FROM conceptos c2 WHERE c2.grupo_id = 6 AND c2.codigo = 4)");
-            } catch (Exception ex) {
-                log.debug("Aviso al homologar códigos de conceptos grupo 6: {}", ex.getMessage());
-            }
+            // Historial de movimientos coherente con los activos semilla
+            jdbcTemplate.execute("""
+                INSERT INTO historial_movimientos (
+                    id_movimiento, id_activo, tipo_movimiento, estado_movimiento, usuario_emisor, usuario_receptor,
+                    usuario_autorizador, id_ambiente_origen, id_ambiente_destino, fecha_hora_movimiento, fecha_autorizacion,
+                    codigo_verificacion_uuid, observaciones, esta_sellado, evidencia_foto, dictamen_ubm, nro_resolucion_respaldo
+                ) VALUES
+                -- Movimiento 1: Alta inicial activo 1
+                (1, 1, 1, 4, 1, 7, 1, NULL, 1, CURRENT_TIMESTAMP - INTERVAL '60 days', CURRENT_TIMESTAMP - INTERVAL '60 days', 'a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d', 'Alta patrimonial inicial. Dotación municipal GAMLP.', false, NULL, NULL, NULL),
+                -- Movimiento 2: Relevo de custodia en proceso (Activo 4 en Aula 101 compartida)
+                (2, 4, 3, 2, 4, 7, NULL, 2, 2, CURRENT_TIMESTAMP - INTERVAL '2 days', NULL, 'relevo11-2222-3333-4444-555555555555', 'Trámite de relevo de custodia abierto. Entrega de activo compartido por Director Saliente.', false, NULL, NULL, NULL),
+                -- Movimiento 3: Relevo de custodia en proceso (Activo 5 en Aula 101 compartida)
+                (3, 5, 3, 2, 4, 7, NULL, 2, 2, CURRENT_TIMESTAMP - INTERVAL '2 days', NULL, 'relevo11-2222-3333-4444-555555555556', 'Trámite de relevo de custodia abierto. Entrega de activo compartido por Director Saliente.', false, NULL, NULL, NULL),
+                -- Movimiento 4: Trámite de BAJA EN PROCESO (Activo 10 en Depósito, estadoLegal=3, marcaBaja=false)
+                (4, 10, 6, 3, 7, NULL, NULL, 5, 5, CURRENT_TIMESTAMP - INTERVAL '3 days', NULL, 'danos-0001-aaaa-bbbb-cccccccccccc', 'Pizarra acrílica con rajadura severa y marco desprendido. Derivada por Director a UBM para dictamen de baja.', false, NULL, 'V°B° DIRECTIVO: Remitido a UBM para evaluación técnica.', NULL),
+                -- Movimiento 5: Trámite de BAJA DEFINITIVA APROBADA (Activo 11 en Depósito, estadoLegal=3, marcaBaja=true)
+                (5, 11, 6, 4, 4, NULL, 1, 5, 5, CURRENT_TIMESTAMP - INTERVAL '15 days', CURRENT_TIMESTAMP - INTERVAL '12 days', 'danos-0002-aaaa-bbbb-cccccccccccc', 'Estante metálico con corrosión profunda y colapso de bandejas.', true, NULL, 'DICTAMEN UBM FAVORABLE: Bien no apto para uso escolar.', 'RES-UBM-BAJA-2026-001'),
+                -- Movimiento 6: Traslado interno
+                (6, 2, 2, 4, 7, 7, 7, 1, 2, CURRENT_TIMESTAMP - INTERVAL '10 days', CURRENT_TIMESTAMP - INTERVAL '10 days', 'traslado-0001-bbbb-cccc-dddddddddddd', 'Reasignación de silla ergonómica para refuerzo pedagógico en Aula 101.', false, NULL, NULL, NULL)
+                ON CONFLICT (id_movimiento) DO UPDATE SET
+                    id_activo = EXCLUDED.id_activo,
+                    tipo_movimiento = EXCLUDED.tipo_movimiento,
+                    estado_movimiento = EXCLUDED.estado_movimiento,
+                    observaciones = EXCLUDED.observaciones,
+                    fecha_hora_movimiento = EXCLUDED.fecha_hora_movimiento,
+                    dictamen_ubm = EXCLUDED.dictamen_ubm,
+                    nro_resolucion_respaldo = EXCLUDED.nro_resolucion_respaldo;
+            """);
 
-            // 7. Enriquecimiento de historial_movimientos para activos semilla (Timeline del Ojito, Relevos, Daños y Bajas)
-            try {
-                jdbcTemplate.execute("""
-                    INSERT INTO historial_movimientos (id_movimiento, id_activo, tipo_movimiento, estado_movimiento, usuario_emisor, usuario_receptor, usuario_autorizador, id_ambiente_origen, id_ambiente_destino, fecha_hora_movimiento, fecha_autorizacion, codigo_verificacion_uuid, observaciones, esta_sellado, evidencia_foto, dictamen_ubm, nro_resolucion_respaldo)
-                    VALUES
-                    (11, 1, 1, 4, 1, 4, 1, NULL, 2, CURRENT_TIMESTAMP - INTERVAL '60 days', CURRENT_TIMESTAMP - INTERVAL '60 days', 'a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d', 'Alta inicial de activo en estado BUENO. Dotación institucional GAMLP', false, NULL, NULL, NULL),
-                    (12, 1, 2, 4, 4, 4, 4, 2, 4, CURRENT_TIMESTAMP - INTERVAL '30 days', CURRENT_TIMESTAMP - INTERVAL '30 days', 'b2c3d4e5-f6a7-8b9c-0d1e-2f3a4b5c6d7e', 'Traslado interno autorizado hacia el Laboratorio de Computación para prácticas multigrado', false, NULL, NULL, NULL),
-                    (13, 1, 8, 4, 4, NULL, 1, 4, 4, CURRENT_TIMESTAMP - INTERVAL '15 days', CURRENT_TIMESTAMP - INTERVAL '15 days', 'c3d4e5f6-a7b8-9c0d-1e2f-3a4b5c6d7e8f', 'Inspección técnica física in situ: Estado físico constatado BUENO, plenamente operativo', false, NULL, NULL, NULL),
-                    (14, 1, 7, 4, 5, NULL, 4, 4, 4, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP - INTERVAL '3 days', 'd4e5f6a7-b8c9-0d1e-2f3a-4b5c6d7e8f9a', 'Mantenimiento preventivo escolar y ajuste de estructura metálica. Permanece en servicio', false, NULL, NULL, NULL),
-                    (15, 2, 1, 4, 1, 4, 1, NULL, 2, CURRENT_TIMESTAMP - INTERVAL '45 days', CURRENT_TIMESTAMP - INTERVAL '45 days', 'e5f6a7b8-c9d0-1e2f-3a4b-5c6d7e8f9a0b', 'Alta inicial de activo en estado BUENO. Dotación inicial del predio', false, NULL, NULL, NULL),
-                    (16, 2, 7, 4, 4, NULL, 4, 2, 2, CURRENT_TIMESTAMP - INTERVAL '10 days', CURRENT_TIMESTAMP - INTERVAL '10 days', 'f6a7b8c9-d0e1-2f3a-4b5c-6d7e8f9a0b1c', 'Constatación de desgaste leve de uso pedagógico. Estado clasificado en REGULAR', false, NULL, NULL, NULL),
-                    -- Traslados de aula:
-                    (17, 3, 2, 1, 5, NULL, NULL, 2, 4, CURRENT_TIMESTAMP - INTERVAL '4 hours', NULL, '11111111-2222-3333-4444-555555555555', 'Solicitud de traslado de mobiliario pedagógico para refuerzo en laboratorio de computación', false, NULL, NULL, NULL),
-                    (18, 4, 2, 4, 4, NULL, 4, 2, 4, CURRENT_TIMESTAMP - INTERVAL '2 days', CURRENT_TIMESTAMP - INTERVAL '2 days', '22222222-3333-4444-5555-666666666666', 'Reubicación definitiva autorizada por Dirección hacia Laboratorio', false, NULL, NULL, NULL),
-                    (19, 5, 2, 4, 4, NULL, 4, 4, 2, CURRENT_TIMESTAMP - INTERVAL '5 days', CURRENT_TIMESTAMP - INTERVAL '5 days', '33333333-4444-5555-6666-777777777777', 'Retorno de proyector a Dirección para resguardo de corte de semana', false, NULL, NULL, NULL),
-                    -- Trámites de relevo de custodia directiva (tipo 3):
-                    -- Relevo 1: Etapa 2 (esperando firma / PDF del director entrante CI 4000007 / ID 7):
-                    (20, 1, 3, 2, 4, 7, NULL, 2, 2, CURRENT_TIMESTAMP - INTERVAL '1 day', NULL, 'relevo11-2222-3333-4444-555555555555', 'Corte de gestión directiva y entrega formal de inventario pedagógico. Pendiente firma y sello de Director Entrante.', false, NULL, NULL, NULL),
-                    (21, 2, 3, 2, 4, 7, NULL, 2, 2, CURRENT_TIMESTAMP - INTERVAL '1 day', NULL, 'relevo11-2222-3333-4444-555555555555', 'Corte de gestión directiva y entrega formal de inventario pedagógico. Pendiente firma y sello de Director Entrante.', false, NULL, NULL, NULL),
-                    -- Relevo 2: Etapa 3 (con PDF firmado simulado listo para evaluación UBM):
-                    (22, 4, 3, 3, 4, 7, NULL, 4, 4, CURRENT_TIMESTAMP - INTERVAL '12 hours', NULL, 'relevo22-3333-4444-5555-666666666666', 'Acta formal suscrita y firmada por ambas autoridades escolares. Remitida a la UBM para homologación definitiva.', true, NULL, NULL, NULL),
-                    -- Trámites de Daños y Bajas Patrimoniales (tipo 6):
-                    -- 31: Paso 1 - Reportado por Conserje (ID 6), Estado 1 (EN_REVISION_DIRECTOR)
-                    (31, 6, 6, 1, 6, NULL, NULL, 4, 4, CURRENT_TIMESTAMP - INTERVAL '3 hours', NULL, 'danos-0001-aaaa-bbbb-cccccccccccc', 'Reporte de daño severo: la computadora sufrió una sobretensión eléctrica durante la lluvia. Humo en la fuente y no enciende.', false, 'data:image/svg+xml;utf8,<svg xmlns=''http://www.w3.org/2000/svg'' width=''400'' height=''300'' viewBox=''0 0 400 300''><rect width=''400'' height=''300'' fill=''%231e293b''/><rect x=''80'' y=''60'' width=''240'' height=''150'' rx=''8'' fill=''%23334155'' stroke=''%23ef4444'' stroke-width=''4''/><path d=''M100 80 L180 180 M180 180 L220 120 M220 120 L300 190'' stroke=''%23ef4444'' stroke-width=''3'' stroke-dasharray=''4''/><rect x=''170'' y=''210'' width=''60'' height=''30'' fill=''%23475569''/><rect x=''130'' y=''240'' width=''140'' height=''10'' rx=''4'' fill=''%2364748b''/><text x=''200'' y=''280'' fill=''%23f87171'' font-size=''14'' font-family=''sans-serif'' text-anchor=''middle''>Falla critica en fuente y placa madre</text></svg>', NULL, NULL),
-                    -- 32: Paso 2 - Visto Bueno Director (ID 4) remitido a UBM, Estado 3 (PENDIENTE_APROBACION_UBM)
-                    (32, 7, 6, 3, 5, NULL, 4, 4, 4, CURRENT_TIMESTAMP - INTERVAL '1 day', CURRENT_TIMESTAMP - INTERVAL '18 hours', 'danos-0002-aaaa-bbbb-cccccccccccc', 'Proyector con caída accidental: lente quebrado y lámpara de alta presión estallada. Costo de repuesto supera el 80% del valor residual.', false, 'data:image/svg+xml;utf8,<svg xmlns=''http://www.w3.org/2000/svg'' width=''400'' height=''300'' viewBox=''0 0 400 300''><rect width=''400'' height=''300'' fill=''%231e293b''/><rect x=''70'' y=''90'' width=''260'' height=''100'' rx=''12'' fill=''%23334155'' stroke=''%23f59e0b'' stroke-width=''4''/><circle cx=''140'' cy=''140'' r=''30'' fill=''%230f172a'' stroke=''%23f59e0b'' stroke-width=''3''/><path d=''M130 130 L150 150 M150 130 L130 150'' stroke=''%23ef4444'' stroke-width=''3''/><text x=''200'' y=''250'' fill=''%23fbbf24'' font-size=''14'' font-family=''sans-serif'' text-anchor=''middle''>Lampara quemada y optica quebrada</text></svg>', 'V°B° DIRECTIVO: Se solicita formalmente a la UBM la baja definitiva por daño irreparable e inviabilidad de reparación técnica.', NULL),
-                    -- 33: Paso 3 - Baja Aprobada por UBM (ID 1), Estado 4 (BAJA_APROBADA_UBM) con Resolución
-                    (33, 9, 6, 4, 4, NULL, 1, 5, 5, CURRENT_TIMESTAMP - INTERVAL '7 days', CURRENT_TIMESTAMP - INTERVAL '5 days', 'danos-0003-aaaa-bbbb-cccccccccccc', 'Pupitre escolar con fractura en largueros y tablero destruido. Sin viabilidad técnica para reciclaje.', false, 'data:image/svg+xml;utf8,<svg xmlns=''http://www.w3.org/2000/svg'' width=''400'' height=''300'' viewBox=''0 0 400 300''><rect width=''400'' height=''300'' fill=''%231e293b''/><rect x=''80'' y=''90'' width=''240'' height=''30'' rx=''4'' fill=''%2378350f''/><line x1=''100'' y1=''120'' x2=''90'' y2=''240'' stroke=''%2394a3b8'' stroke-width=''8''/><line x1=''300'' y1=''120'' x2=''330'' y2=''240'' stroke=''%23ef4444'' stroke-width=''8''/><path d=''M190 90 L210 120'' stroke=''%23ef4444'' stroke-width=''4''/><text x=''200'' y=''270'' fill=''%23ef4444'' font-size=''14'' font-family=''sans-serif'' text-anchor=''middle''>Pupitre colapsado / Estructura partida</text></svg>', 'RESOLUCIÓN ADMINISTRATIVA UBM N° 014/2026: Visto el informe técnico y fotografías presentadas por la Dirección de la UE República de Cuba, se aprueba la BAJA DEFINITIVA del activo 100000000000091 por destrucción total.', 'RES-UBM-BAJA-2026-001'),
-                    -- 34: Paso Alternativo - Desestimado / Reparación Interna en Colegio (ID 4), Estado 5 (REPARACION_INTERNA)
-                    (34, 3, 6, 5, 6, NULL, 4, 2, 2, CURRENT_TIMESTAMP - INTERVAL '4 days', CURRENT_TIMESTAMP - INTERVAL '3 days', 'danos-0004-aaaa-bbbb-cccccccccccc', 'Silla con soldadura inferior desprendida y pernos sueltos en el respaldo.', false, 'data:image/svg+xml;utf8,<svg xmlns=''http://www.w3.org/2000/svg'' width=''400'' height=''300'' viewBox=''0 0 400 300''><rect width=''400'' height=''300'' fill=''%231e293b''/><rect x=''130'' y=''80'' width=''140'' height=''60'' rx=''6'' fill=''%231e3a8a''/><rect x=''130'' y=''145'' width=''140'' height=''20'' rx=''4'' fill=''%231e3a8a''/><line x1=''145'' y1=''165'' x2=''140'' y2=''240'' stroke=''%2310b981'' stroke-width=''6''/><line x1=''255'' y1=''165'' x2=''260'' y2=''240'' stroke=''%2310b981'' stroke-width=''6''/><text x=''200'' y=''270'' fill=''%2334d399'' font-size=''14'' font-family=''sans-serif'' text-anchor=''middle''>Perno flojo y soldadura desprendida</text></svg>', 'INSTRUCCIÓN DIRECTIVA: Desestimar baja patrimonial. Se instruye la reparación y refuerzo de soldadura con el equipo de mantenimiento de la unidad educativa.', NULL),
-                    -- Inspecciones Físicas In Situ Georreferenciadas (tipo 4):
-                    (35, 1, 4, 4, 4, NULL, 4, 2, 2, CURRENT_TIMESTAMP - INTERVAL '1 day', CURRENT_TIMESTAMP - INTERVAL '1 day', 'insp-gps-0001-aaaa-bbbb-cccccccccccc', 'Inspección física in situ en Aula 101 - Primaria. Total activos verificados: 5. Verificación conforme dentro del predio Copacabana.', false, NULL, NULL, NULL),
-                    (36, 4, 4, 4, 5, NULL, 4, 4, 4, CURRENT_TIMESTAMP - INTERVAL '2 days', CURRENT_TIMESTAMP - INTERVAL '2 days', 'insp-gps-0002-aaaa-bbbb-cccccccccccc', 'Inspección física in situ en Laboratorio de Computación. Total activos verificados: 6 (Con novedades: 1). Sobretensión reportada.', false, NULL, NULL, NULL),
-                    (37, 8, 4, 4, 6, NULL, 4, 3, 3, CURRENT_TIMESTAMP - INTERVAL '5 days', CURRENT_TIMESTAMP - INTERVAL '5 days', 'insp-gps-0003-aaaa-bbbb-cccccccccccc', 'Inspección física in situ en Dirección. Total activos verificados: 4. Estructura y cerraduras en buen estado.', false, NULL, NULL, NULL)
-                    ON CONFLICT (id_movimiento) DO UPDATE SET
-                        id_activo = EXCLUDED.id_activo,
-                        tipo_movimiento = EXCLUDED.tipo_movimiento,
-                        estado_movimiento = EXCLUDED.estado_movimiento,
-                        observaciones = EXCLUDED.observaciones,
-                        fecha_hora_movimiento = EXCLUDED.fecha_hora_movimiento,
-                        evidencia_foto = EXCLUDED.evidencia_foto,
-                        dictamen_ubm = EXCLUDED.dictamen_ubm,
-                        nro_resolucion_respaldo = EXCLUDED.nro_resolucion_respaldo;
-                """);
-                jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('historial_movimientos', 'id_movimiento'), COALESCE((SELECT MAX(id_movimiento) FROM historial_movimientos), 37), true)");
-            } catch (Exception ex) {
-                log.warn("Aviso al sembrar movimientos de prueba: {}", ex.getMessage());
-            }
-
-            log.info("Estandarización de códigos (1..4) e historial de movimientos sincronizados con éxito.");
+            log.info("Estandarización de códigos e historial de movimientos sincronizados exitosamente.");
         } catch (Exception e) {
-            log.warn("Aviso en estandarización de códigos e historial de movimientos: {}", e.getMessage());
+            log.warn("Aviso al estandarizar movimientos: {}", e.getMessage());
         }
     }
 
     private void asegurarCatalogoYActivosSemilla() {
         try {
-            log.info("Asegurando catálogo completo de bienes (13 ítems oficiales GAMLP en 4 categorías) y 45 activos patrimoniales (15 dígitos Code 128)...");
-            
-            // Migración automática de códigos antiguos (PAT-, GAMLP-, 2026...) al formato puro de 15 dígitos numéricos (Prefijo 10 + 12 dígitos secuencia + Luhn)
-            try {
-                jdbcTemplate.execute("""
-                    UPDATE activos_fijos
-                    SET codigo_patrimonial = CASE id_activo
-                        WHEN 1 THEN '100000000000017'
-                        WHEN 2 THEN '100000000000025'
-                        WHEN 3 THEN '100000000000033'
-                        WHEN 4 THEN '100000000000041'
-                        WHEN 5 THEN '100000000000059'
-                        WHEN 6 THEN '100000000000067'
-                        WHEN 7 THEN '100000000000075'
-                        WHEN 8 THEN '100000000000083'
-                        WHEN 9 THEN '100000000000091'
-                        WHEN 10 THEN '100000000000108'
-                        WHEN 11 THEN '100000000000116'
-                        WHEN 12 THEN '100000000000124'
-                        WHEN 13 THEN '100000000000132'
-                        WHEN 14 THEN '100000000000140'
-                        WHEN 15 THEN '100000000000158'
-                        WHEN 16 THEN '100000000000166'
-                        WHEN 17 THEN '100000000000174'
-                        WHEN 18 THEN '100000000000182'
-                        WHEN 19 THEN '100000000000190'
-                        WHEN 20 THEN '100000000000207'
-                        WHEN 21 THEN '100000000000215'
-                        WHEN 22 THEN '100000000000223'
-                        WHEN 23 THEN '100000000000231'
-                        WHEN 24 THEN '100000000000249'
-                        WHEN 25 THEN '100000000000257'
-                        WHEN 26 THEN '100000000000265'
-                        WHEN 27 THEN '100000000000273'
-                        WHEN 28 THEN '100000000000281'
-                        WHEN 29 THEN '100000000000299'
-                        WHEN 30 THEN '100000000000306'
-                        WHEN 31 THEN '100000000000314'
-                        WHEN 32 THEN '100000000000322'
-                        WHEN 33 THEN '100000000000330'
-                        WHEN 34 THEN '100000000000348'
-                        WHEN 35 THEN '100000000000356'
-                        WHEN 36 THEN '100000000000364'
-                        WHEN 37 THEN '100000000000372'
-                        WHEN 38 THEN '100000000000380'
-                        WHEN 39 THEN '100000000000398'
-                        WHEN 40 THEN '100000000000405'
-                        WHEN 41 THEN '100000000000413'
-                        WHEN 42 THEN '100000000000421'
-                        WHEN 43 THEN '100000000000439'
-                        WHEN 44 THEN '100000000000447'
-                        WHEN 45 THEN '100000000000455'
-                        ELSE '10' || LPAD(id_activo::text, 12, '0') || '0'
-                    END
-                    WHERE codigo_patrimonial LIKE 'PAT-%' 
-                       OR codigo_patrimonial LIKE 'GAMLP-%' 
-                       OR codigo_patrimonial LIKE '2026%' 
-                       OR codigo_patrimonial LIKE '0000%'
-                """);
-            } catch (Exception ex) {
-                log.debug("Aviso en normalización de códigos antiguos: {}", ex.getMessage());
-            }
+            log.info("Asegurando catálogo municipal oficial (13 ítems) y 52 activos patrimoniales (Luhn 15 dígitos)...");
 
+            // 1. Catálogo de Bienes Estandarizado (Categorías 1: Mobiliario, 2: Equipos, 3: Maquinaria, 4: Otros)
             String sqlCatalogo = """
                 INSERT INTO catalogo_bienes (id_catalogo, codigo_clasificador, nombre_bien, categoria, nivel_recomendado, descripcion, marca_baja, fecha_creacion, usuario_creacion)
                 VALUES
@@ -839,65 +543,59 @@ public class DatabaseSeeder implements CommandLineRunner {
                     marca_baja = false;
             """;
             jdbcTemplate.execute(sqlCatalogo);
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('catalogo_bienes', 'id_catalogo'), COALESCE((SELECT MAX(id_catalogo) FROM catalogo_bienes), 13), true)");
 
-            String sqlActivos = """
-                INSERT INTO activos_fijos (id_activo, codigo_patrimonial, origen_adquisicion, estado_fisico, es_operativo, usuario_custodio, estado_legal, id_ambiente, id_catalogo, marca_baja, fecha_creacion, usuario_creacion)
-                VALUES
-                -- EDIFICIO 1: Copacabana (San Antonio - Ambientes 1 a 6)
-                (1, '100000000000017', 1, 1, true, 4, 1, 2, 1, false, CURRENT_TIMESTAMP, 1),
-                (2, '100000000000025', 1, 1, true, 4, 1, 2, 1, false, CURRENT_TIMESTAMP, 1),
-                (3, '100000000000033', 1, 2, true, 4, 1, 2, 1, false, CURRENT_TIMESTAMP, 1),
-                (4, '100000000000041', 1, 1, true, 4, 1, 2, 2, false, CURRENT_TIMESTAMP, 1),
-                (5, '100000000000059', 1, 1, true, 4, 1, 2, 5, false, CURRENT_TIMESTAMP, 1),
-                (6, '100000000000067', 2, 1, true, 4, 1, 4, 6, false, CURRENT_TIMESTAMP, 1),
-                (7, '100000000000075', 1, 4, false, 4, 3, 4, 7, true, CURRENT_TIMESTAMP, 1),
-                (8, '100000000000083', 3, 1, true, 4, 1, 3, 3, false, CURRENT_TIMESTAMP, 1),
-                (9, '100000000000091', 1, 1, true, 4, 1, 1, 2, false, CURRENT_TIMESTAMP, 1),
-                (10, '100000000000108', 1, 3, false, 4, 1, 5, 10, false, CURRENT_TIMESTAMP, 1),
-                (11, '100000000000116', 1, 1, true, 4, 1, 6, 2, false, CURRENT_TIMESTAMP, 1),
+            // 2. Activos Fijos con Códigos Luhn de 15 Dígitos
+            // EDIFICIO 1 (Copacabana): Activos 1 a 15 (10 operativos de Cat. 1 -> Déficit Crítico con matrícula 420: Saldo = -410)
+            // EDIFICIO 2 (Simón Bolívar): Activos 16 a 52 (36 operativos de Cat. 1 -> Equilibrado/Superávit con matrícula 30: Saldo = +6)
+            StringBuilder sqlActivos = new StringBuilder();
+            sqlActivos.append("INSERT INTO activos_fijos (id_activo, codigo_patrimonial, origen_adquisicion, estado_fisico, es_operativo, usuario_custodio, estado_legal, id_ambiente, id_catalogo, marca_baja, fecha_creacion, usuario_creacion) VALUES\n");
 
-                -- EDIFICIO 2: Simón Bolívar (Centro - Ambientes 7 a 10)
-                (12, '100000000000124', 1, 1, true, 4, 1, 7, 1, false, CURRENT_TIMESTAMP, 1),
-                (13, '100000000000132', 1, 2, true, 4, 1, 7, 5, false, CURRENT_TIMESTAMP, 1),
-                (14, '100000000000140', 1, 1, true, 4, 1, 8, 9, false, CURRENT_TIMESTAMP, 1),
-                (15, '100000000000158', 1, 3, false, 4, 1, 8, 9, false, CURRENT_TIMESTAMP, 1),
-                (16, '100000000000166', 1, 1, true, 4, 1, 9, 2, false, CURRENT_TIMESTAMP, 1),
-                (17, '100000000000174', 2, 1, true, 4, 1, 9, 6, false, CURRENT_TIMESTAMP, 1),
-                (18, '100000000000182', 1, 1, true, 4, 1, 10, 2, false, CURRENT_TIMESTAMP, 1),
-                (19, '100000000000190', 1, 4, false, 4, 3, 10, 10, true, CURRENT_TIMESTAMP, 1),
+            // Edificio 1 - Copacabana (Ambientes 1 a 7)
+            // Activo 1: Ambiente 1 (Dirección Sec.), Cat 2 (Escritorio), Custodio 7 (Ramiro Quispe, titular)
+            sqlActivos.append(String.format("(1, '%s', 1, 1, true, 7, 1, 1, 2, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(1)));
+            // Activo 2: Ambiente 1 (Dirección Sec.), Cat 3 (Silla), Custodio 7
+            sqlActivos.append(String.format("(2, '%s', 1, 1, true, 7, 1, 1, 3, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(2)));
+            // Activo 3: Ambiente 1 (Dirección Sec.), Cat 6 (Computadora i7 - Cat 2), Custodio 7
+            sqlActivos.append(String.format("(3, '%s', 1, 1, true, 7, 1, 1, 6, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(3)));
+            // Activos 4 a 6: Ambiente 2 (Aula 101 compartida), Custodio 4 (Víctor Hugo Morales, saliente en relevo)
+            sqlActivos.append(String.format("(4, '%s', 1, 1, true, 4, 1, 2, 1, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(4)));
+            sqlActivos.append(String.format("(5, '%s', 1, 1, true, 4, 1, 2, 1, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(5)));
+            sqlActivos.append(String.format("(6, '%s', 1, 1, true, 4, 1, 2, 5, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(6)));
+            // Activos 7 y 8: Ambiente 3 (Aula 102 compartida), Custodio 4
+            sqlActivos.append(String.format("(7, '%s', 1, 1, true, 4, 1, 3, 1, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(7)));
+            sqlActivos.append(String.format("(8, '%s', 1, 1, true, 4, 1, 3, 1, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(8)));
+            // Activo 9: Ambiente 4 (Lab Computación compartido), Cat 6 (Computadora i7 - Cat 2), Custodio 4
+            sqlActivos.append(String.format("(9, '%s', 1, 1, true, 4, 1, 4, 6, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(9)));
+            // Activo 10: Ambiente 5 (Depósito), Pizarra rajada (Cat 1), estado_legal = 3 (Baja en trámite), es_operativo = false, marca_baja = false, Custodio 7
+            sqlActivos.append(String.format("(10, '%s', 1, 3, false, 7, 3, 5, 5, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(10)));
+            // Activo 11: Ambiente 5 (Depósito), Estante destruido (Cat 4), estado_legal = 3, es_operativo = false, marca_baja = true (Baja definitiva aprobada), Custodio 7
+            sqlActivos.append(String.format("(11, '%s', 1, 4, false, 7, 3, 5, 10, true, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(11)));
+            // Activos 12 y 13: Ambiente 6 (Dirección Primaria), Custodio 4 (Víctor Hugo Morales, titular UE 2)
+            sqlActivos.append(String.format("(12, '%s', 1, 1, true, 4, 1, 6, 2, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(12)));
+            sqlActivos.append(String.format("(13, '%s', 1, 1, true, 4, 1, 6, 3, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(13)));
+            // Activos 14 y 15: Ambiente 7 (Dirección CEA), Custodio 8 (Elena Choque, titular UE 3)
+            sqlActivos.append(String.format("(14, '%s', 1, 1, true, 8, 1, 7, 2, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(14)));
+            sqlActivos.append(String.format("(15, '%s', 1, 1, true, 8, 1, 7, 10, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(15)));
 
-                -- EDIFICIO 3: República del Perú (Cotahuma - Ambientes 11 a 13)
-                (20, '100000000000207', 1, 1, true, 4, 1, 11, 4, false, CURRENT_TIMESTAMP, 1),
-                (21, '100000000000215', 1, 2, true, 4, 1, 11, 3, false, CURRENT_TIMESTAMP, 1),
-                (22, '100000000000223', 1, 1, true, 4, 1, 12, 6, false, CURRENT_TIMESTAMP, 1),
-                (23, '100000000000231', 2, 1, true, 4, 1, 12, 8, false, CURRENT_TIMESTAMP, 1),
-                (24, '100000000000249', 1, 1, true, 4, 1, 13, 2, false, CURRENT_TIMESTAMP, 1),
-                (25, '100000000000257', 1, 3, false, 4, 1, 13, 10, false, CURRENT_TIMESTAMP, 1),
-                (26, '100000000000265', 1, 1, true, 4, 1, 11, 1, false, CURRENT_TIMESTAMP, 1),
-                (27, '100000000000273', 1, 4, false, 4, 3, 12, 6, true, CURRENT_TIMESTAMP, 1),
+            // Edificio 2 - Simón Bolívar (Ambientes 8 a 10), Custodio 9 (Carlos Mendoza, titular UE 4)
+            // Activos 16 al 18: Ambiente 8 (Dirección)
+            sqlActivos.append(String.format("(16, '%s', 1, 1, true, 9, 1, 8, 2, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(16)));
+            sqlActivos.append(String.format("(17, '%s', 1, 1, true, 9, 1, 8, 3, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(17)));
+            sqlActivos.append(String.format("(18, '%s', 1, 1, true, 9, 1, 8, 6, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(18)));
 
-                -- EDIFICIO 4: Holanda (Max Paredes - Ambientes 14 a 17)
-                (28, '100000000000281', 1, 1, true, 4, 1, 14, 1, false, CURRENT_TIMESTAMP, 1),
-                (29, '100000000000299', 1, 1, true, 4, 1, 14, 5, false, CURRENT_TIMESTAMP, 1),
-                (30, '100000000000306', 1, 2, true, 4, 1, 14, 3, false, CURRENT_TIMESTAMP, 1),
-                (31, '100000000000314', 2, 1, true, 4, 1, 15, 6, false, CURRENT_TIMESTAMP, 1),
-                (32, '100000000000322', 2, 1, true, 4, 1, 15, 7, false, CURRENT_TIMESTAMP, 1),
-                (33, '100000000000330', 1, 4, false, 4, 3, 15, 8, true, CURRENT_TIMESTAMP, 1),
-                (34, '100000000000348', 1, 1, true, 4, 1, 16, 2, false, CURRENT_TIMESTAMP, 1),
-                (35, '100000000000356', 1, 1, true, 4, 1, 16, 10, false, CURRENT_TIMESTAMP, 1),
-                (36, '100000000000364', 1, 2, true, 4, 1, 17, 2, false, CURRENT_TIMESTAMP, 1),
+            // Activos 19 al 35 (17 pupitres) y 36 (pizarra) en Ambiente 9 (Aula 201)
+            for (int i = 19; i <= 35; i++) {
+                sqlActivos.append(String.format("(%d, '%s', 1, 1, true, 9, 1, 9, 1, false, CURRENT_TIMESTAMP, 1),\n", i, CodigoPatrimonialGenerator.generarCodigo15Digitos(i)));
+            }
+            sqlActivos.append(String.format("(36, '%s', 1, 1, true, 9, 1, 9, 5, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(36)));
 
-                -- EDIFICIO 5: Los Pinos (Sur - Ambientes 18 a 20)
-                (37, '100000000000372', 1, 1, true, 4, 1, 18, 1, false, CURRENT_TIMESTAMP, 1),
-                (38, '100000000000380', 1, 1, true, 4, 1, 18, 1, false, CURRENT_TIMESTAMP, 1),
-                (39, '100000000000398', 1, 1, true, 4, 1, 18, 5, false, CURRENT_TIMESTAMP, 1),
-                (40, '100000000000405', 1, 2, true, 4, 1, 18, 4, false, CURRENT_TIMESTAMP, 1),
-                (41, '100000000000414', 2, 1, true, 4, 1, 19, 6, false, CURRENT_TIMESTAMP, 1),
-                (42, '100000000000421', 2, 1, true, 4, 1, 19, 7, false, CURRENT_TIMESTAMP, 1),
-                (43, '100000000000439', 1, 4, false, 4, 3, 19, 9, true, CURRENT_TIMESTAMP, 1),
-                (44, '100000000000447', 1, 1, true, 4, 1, 20, 2, false, CURRENT_TIMESTAMP, 1),
-                (45, '100000000000455', 1, 1, true, 4, 1, 20, 10, false, CURRENT_TIMESTAMP, 1)
+            // Activos 37 al 51 (15 pupitres) y 52 (pizarra) en Ambiente 10 (Aula 202)
+            for (int i = 37; i <= 51; i++) {
+                sqlActivos.append(String.format("(%d, '%s', 1, 1, true, 9, 1, 10, 1, false, CURRENT_TIMESTAMP, 1),\n", i, CodigoPatrimonialGenerator.generarCodigo15Digitos(i)));
+            }
+            sqlActivos.append(String.format("(52, '%s', 1, 1, true, 9, 1, 10, 5, false, CURRENT_TIMESTAMP, 1)\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(52)));
+
+            sqlActivos.append("""
                 ON CONFLICT (id_activo) DO UPDATE SET
                     codigo_patrimonial = EXCLUDED.codigo_patrimonial,
                     origen_adquisicion = EXCLUDED.origen_adquisicion,
@@ -908,12 +606,65 @@ public class DatabaseSeeder implements CommandLineRunner {
                     id_ambiente = EXCLUDED.id_ambiente,
                     id_catalogo = EXCLUDED.id_catalogo,
                     marca_baja = EXCLUDED.marca_baja;
-            """;
-            jdbcTemplate.execute(sqlActivos);
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('activos_fijos', 'id_activo'), COALESCE((SELECT MAX(id_activo) FROM activos_fijos), 45), true)");
-            log.info("Catálogo (13 ítems en 4 categorías) y activos patrimoniales (45 ítems con código 15 dígitos Code 128) asegurados con éxito en los 5 edificios escolares.");
+            """);
+
+            jdbcTemplate.execute(sqlActivos.toString());
+
+            // Depuración de activos obsoletos mayores a 52 si venían de cargas anteriores
+            try {
+                jdbcTemplate.execute("DELETE FROM activo_historico WHERE id_activo > 52");
+                jdbcTemplate.execute("DELETE FROM detalle_declaracion_activos WHERE id_activo > 52");
+                jdbcTemplate.execute("DELETE FROM historial_movimientos WHERE id_activo > 52");
+                jdbcTemplate.execute("DELETE FROM activos_fijos WHERE id_activo > 52");
+            } catch (Exception ex) {
+                log.debug("Aviso en limpieza de activos heredados: {}", ex.getMessage());
+            }
+
+            log.info("Catálogo (13 ítems) y activos patrimoniales (52 ítems con código Luhn de 15 dígitos) asegurados con éxito.");
         } catch (Exception e) {
             log.warn("Aviso al asegurar catálogo y activos: {}", e.getMessage());
+        }
+    }
+
+    private void asegurarDotacionesSemilla() {
+        try {
+            log.info("Asegurando trámites de dotación escolar semilla coherentes...");
+            String sqlDotaciones = """
+                INSERT INTO solicitudes_dotacion (
+                    id_solicitud_dotacion, id_ue, id_catalogo, tipo_origen, descripcion_pedido,
+                    justificacion, cantidad, saldo_al_solicitar, estado_flujo, fecha_solicitud,
+                    fecha_derivacion, usuario_solicitante, usuario_director, usuario_dir_educacion, usuario_ubm
+                ) VALUES
+                -- Dotación 1: Solicitud del Director Ramiro Quispe para UE 1 (Derivada a UBM)
+                (1, 1, 1, 1, 'Dotación de 50 pupitres unipersonales para mitigación de déficit crítico',
+                 'Déficit severo por incremento de matrícula en secundaria primer grado',
+                 50, -410, 2, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP - INTERVAL '2 days',
+                 7, 7, 3, 1),
+                -- Dotación 2: De Oficio DME por Miriam Flores para UE 2 (Borrador / Solicitado)
+                (2, 2, 2, 2, 'Dotación de oficio por DME: 10 escritorios para aulas pedagógicas',
+                 'Asignación programada en el Plan Operativo Anual (POA) de la DME',
+                 10, -410, 1, CURRENT_TIMESTAMP - INTERVAL '1 day', NULL,
+                 3, 4, 3, NULL)
+                ON CONFLICT (id_solicitud_dotacion) DO UPDATE SET
+                    id_ue = EXCLUDED.id_ue,
+                    id_catalogo = EXCLUDED.id_catalogo,
+                    tipo_origen = EXCLUDED.tipo_origen,
+                    descripcion_pedido = EXCLUDED.descripcion_pedido,
+                    justificacion = EXCLUDED.justificacion,
+                    cantidad = EXCLUDED.cantidad,
+                    saldo_al_solicitar = EXCLUDED.saldo_al_solicitar,
+                    estado_flujo = EXCLUDED.estado_flujo,
+                    fecha_solicitud = EXCLUDED.fecha_solicitud,
+                    fecha_derivacion = EXCLUDED.fecha_derivacion,
+                    usuario_solicitante = EXCLUDED.usuario_solicitante,
+                    usuario_director = EXCLUDED.usuario_director,
+                    usuario_dir_educacion = EXCLUDED.usuario_dir_educacion,
+                    usuario_ubm = EXCLUDED.usuario_ubm;
+            """;
+            jdbcTemplate.execute(sqlDotaciones);
+            log.info("Trámites de dotación semilla asegurados exitosamente (1 Solicitud Director, 1 De Oficio DME).");
+        } catch (Exception e) {
+            log.warn("Aviso al sembrar dotaciones: {}", e.getMessage());
         }
     }
 
@@ -967,9 +718,6 @@ public class DatabaseSeeder implements CommandLineRunner {
             """;
             jdbcTemplate.execute(sqlCodigos);
 
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('registro_historico_custodio', 'id_historico_custodio'), COALESCE((SELECT MAX(id_historico_custodio) FROM registro_historico_custodio), 1), true)");
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('registro_historico_activo', 'id_historico_activo'), COALESCE((SELECT MAX(id_historico_activo) FROM registro_historico_activo), 5), true)");
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('codigos_antiguos_activo', 'id_codigo_antiguo'), COALESCE((SELECT MAX(id_codigo_antiguo) FROM codigos_antiguos_activo), 7), true)");
             log.info("Lote #1 de migración histórica con 5 ítems y códigos asegurado con éxito.");
         } catch (Exception e) {
             log.warn("Aviso al asegurar lote histórico semilla: {}", e.getMessage());
@@ -988,17 +736,17 @@ public class DatabaseSeeder implements CommandLineRunner {
                 ) VALUES
                 (1, '550e8400-e29b-41d4-a716-446655440001', 1001, 10, CURRENT_TIMESTAMP - INTERVAL '5 days', false,
                  decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), NULL, NULL,
-                 1, 4, 1, 2026, 1,
+                 1, 7, 1, 2026, 1,
                  'Cierre anual preliminar generado por Dirección. Pendiente de firma y sello físico.', NULL, 8, 2, 1),
                 (2, '550e8400-e29b-41d4-a716-446655440002', 1001, 10, CURRENT_TIMESTAMP - INTERVAL '2 days', true,
                  decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'),
                  CURRENT_TIMESTAMP - INTERVAL '1 days',
-                 1, 4, 1, 2026, 3,
-                 'Acta y declaración jurada firmada y sellada por Dirección de la UE Copacabana. Remitida a la UBM para verificación y consolidación patrimonial.', NULL, 9, 1, 0),
+                 1, 7, 1, 2026, 3,
+                 'Acta y declaración jurada firmada y sellada por Dirección de la UE Copacabana C Secundaria. Remitida a la UBM para consolidación patrimonial.', NULL, 9, 1, 0),
                 (3, '550e8400-e29b-41d4-a716-446655440003', 1001, 12, CURRENT_TIMESTAMP - INTERVAL '60 days', true,
                  decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'),
                  CURRENT_TIMESTAMP - INTERVAL '58 days',
-                 2, 8, 2, 2025, 4,
+                 2, 9, 4, 2025, 4,
                  'Cierre de gestión escolar 2025 debidamente sustentado y verificado.',
                  'APROBADO Y CONSOLIDADO. Inventario físico coincide con registros del padrón municipal de bienes de la UBM.', 11, 1, 0)
                 ON CONFLICT (id_declaracion) DO UPDATE SET
@@ -1034,17 +782,15 @@ public class DatabaseSeeder implements CommandLineRunner {
                 (7, 2, 1, true, 2),
                 (8, 2, 1, true, 4),
                 (9, 2, 1, true, 10),
-                (10, 3, 1, true, 6),
-                (11, 3, 1, true, 7),
-                (12, 3, 1, true, 8),
-                (13, 3, 1, true, 9)
+                (10, 3, 1, true, 16),
+                (11, 3, 1, true, 17),
+                (12, 3, 1, true, 18),
+                (13, 3, 1, true, 19)
                 ON CONFLICT (id_detalle_declaracion) DO NOTHING;
             """;
             jdbcTemplate.execute(sqlDetalles);
 
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('declaraciones_juradas', 'id_declaracion'), COALESCE((SELECT MAX(id_declaracion) FROM declaraciones_juradas), 3), true)");
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('detalle_declaracion_activos', 'id_detalle_declaracion'), COALESCE((SELECT MAX(id_detalle_declaracion) FROM detalle_declaracion_activos), 13), true)");
-            log.info("Declaraciones juradas semilla insertadas y secuencias calibradas.");
+            log.info("Declaraciones juradas semilla aseguradas.");
         } catch (Exception e) {
             log.warn("Aviso al asegurar declaraciones juradas: {}", e.getMessage());
         }
@@ -1067,38 +813,38 @@ public class DatabaseSeeder implements CommandLineRunner {
                 (3, 1, 'MIGRACION_EXCEL', 'registro_historico_custodio', 1,
                  'Procesamiento y consolidación de lote de migración Excel #1 con 5 bienes muebles heredados.',
                  '192.168.1.10', NULL, '550e8400-e29b-41d4-a716-446655440012', CURRENT_TIMESTAMP - INTERVAL '8 days'),
-                (4, 4, 'CREACION', 'solicitudes_incorporacion', 1,
-                 'Declaración jurada de alta por donación de 10 equipos de computación para laboratorio.',
+                (4, 7, 'CREACION', 'solicitudes_dotacion', 1,
+                 'Solicitud de dotación escolar por incremento de alumnado remitida a la DME.',
                  '192.168.2.14', '-16.4955,-68.1190', '550e8400-e29b-41d4-a716-446655440013', CURRENT_TIMESTAMP - INTERVAL '7 days'),
-                (5, 1, 'RESOLUCION_UBM', 'solicitudes_incorporacion', 1,
-                 'Aprobación definitiva de alta y asignación de códigos patrimoniales oficiales PAT-2026-00001 a 00010.',
-                 '192.168.1.10', NULL, '550e8400-e29b-41d4-a716-446655440014', CURRENT_TIMESTAMP - INTERVAL '6 days'),
-                (6, 5, 'TRASLADO_AULA', 'historial_movimientos', 1,
-                 'Solicitud de traslado de 15 pupitres unipersonales desde Aula 101 hacia Laboratorio de Computación.',
+                (5, 3, 'DERIVACION_UBM', 'solicitudes_dotacion', 1,
+                 'Derivación formal de solicitud de dotación #1 hacia la Unidad de Bienes Municipales (UBM).',
+                 '192.168.1.25', NULL, '550e8400-e29b-41d4-a716-446655440014', CURRENT_TIMESTAMP - INTERVAL '6 days'),
+                (6, 5, 'TRASLADO_AULA', 'historial_movimientos', 6,
+                 'Solicitud de traslado de mobiliario pedagógico desde Dirección hacia Aula 101.',
                  '192.168.2.18', '-16.4956,-68.1189', '550e8400-e29b-41d4-a716-446655440015', CURRENT_TIMESTAMP - INTERVAL '5 days'),
-                (7, 4, 'TRASLADO_AULA', 'historial_movimientos', 1,
-                 'Visto Bueno directivo confirmando traslado interno de pupitres; ambiente de uso exclusivo.',
+                (7, 7, 'TRASLADO_AULA', 'historial_movimientos', 6,
+                 'Visto Bueno directivo confirmando traslado interno de silla ergonómica.',
                  '192.168.2.14', '-16.4955,-68.1190', '550e8400-e29b-41d4-a716-446655440016', CURRENT_TIMESTAMP - INTERVAL '4 days'),
-                (8, 6, 'SOLICITUD_BAJA', 'historial_movimientos', 3,
-                 'Reporte de daño severo en activo PAT-2026-00007 (Mesa de profesor con fractura estructural) con fotografía in situ.',
+                (8, 6, 'REPORTE_DANO', 'historial_movimientos', 4,
+                 'Reporte de daño severo en pizarra acrílica (rajadura y deformación de marco).',
                  '192.168.2.22', '-16.4957,-68.1191', '550e8400-e29b-41d4-a716-446655440017', CURRENT_TIMESTAMP - INTERVAL '3 days'),
-                (9, 4, 'ACTUALIZACION_ESTADO', 'historial_movimientos', 3,
-                 'Derivación directiva de reporte de daño a la UBM para trámite formal de baja definitiva.',
+                (9, 7, 'DERIVACION_BAJA', 'historial_movimientos', 4,
+                 'Derivación directiva de solicitud de baja a la UBM para dictamen técnico.',
                  '192.168.2.14', '-16.4955,-68.1190', '550e8400-e29b-41d4-a716-446655440018', CURRENT_TIMESTAMP - INTERVAL '2 days'),
-                (10, 1, 'RESOLUCION_UBM', 'activos_fijos', 7,
-                 'Emisión de Resolución Administrativa UBM #084/2026 autorizando baja definitiva de bien irreparable.',
+                (10, 1, 'RESOLUCION_UBM', 'activos_fijos', 11,
+                 'Emisión de Resolución Administrativa UBM RES-UBM-BAJA-2026-001 autorizando baja definitiva de estante metálico.',
                  '192.168.1.10', NULL, '550e8400-e29b-41d4-a716-446655440019', CURRENT_TIMESTAMP - INTERVAL '36 hours'),
-                (11, 4, 'RELEVO_CUSTODIA', 'historial_movimientos', 22,
-                 'Generación de Acta Oficial Carta de Relevo de Custodia Directiva hacia el Director Entrante Lic. Ramiro Quispe.',
+                (11, 4, 'INICIO_RELEVO', 'relevos_custodia', 1,
+                 'Apertura de proceso de Relevo de Custodia Directiva por cambio de titularidad en UE Copacabana C Secundaria.',
                  '192.168.2.14', '-16.4955,-68.1190', '550e8400-e29b-41d4-a716-446655440020', CURRENT_TIMESTAMP - INTERVAL '24 hours'),
-                (12, 4, 'CIERRE_GESTION', 'declaraciones_juradas', 1,
-                 'Emisión de Declaración Jurada Anual de Cierre Fiscal 2026 con balance de 10 activos (8 operativos, 2 mantenimiento).',
+                (12, 7, 'CIERRE_GESTION', 'declaraciones_juradas', 1,
+                 'Emisión de Declaración Jurada Anual de Cierre Fiscal 2026 con balance de 10 activos.',
                  '192.168.2.14', '-16.4955,-68.1190', '550e8400-e29b-41d4-a716-446655440001', CURRENT_TIMESTAMP - INTERVAL '18 hours'),
-                (13, 1, 'CIERRE_GESTION', 'declaraciones_juradas', 3,
-                 'Homologación definitiva y archivo formal de cierre anual gestión 2025 UE Simón Bolívar (Dictamen conforme).',
+                (13, 1, 'HOMOLOGACION_CIERRE', 'declaraciones_juradas', 3,
+                 'Homologación definitiva y archivo formal de cierre anual gestión 2025 UE Simón Bolívar Central.',
                  '192.168.1.10', NULL, '550e8400-e29b-41d4-a716-446655440003', CURRENT_TIMESTAMP - INTERVAL '6 hours'),
-                (14, 6, 'ACTUALIZACION_ESTADO', 'historial_movimientos', 35,
-                 'Auditoría física in situ con geocerca perimetral PostGIS Ray-Casting en Aula 101 (Distancia: 8.2m al centroide).',
+                (14, 6, 'INSPECCION_FISICA', 'historial_movimientos', 1,
+                 'Auditoría física in situ con geocerca perimetral PostGIS en Aula 101.',
                  '192.168.2.22', '-16.4955,-68.1190', '550e8400-e29b-41d4-a716-446655440021', CURRENT_TIMESTAMP - INTERVAL '1 hour')
                 ON CONFLICT (id_log) DO UPDATE SET
                     id_usuario = EXCLUDED.id_usuario,
@@ -1112,10 +858,9 @@ public class DatabaseSeeder implements CommandLineRunner {
                     fecha_hora = EXCLUDED.fecha_hora;
             """;
             jdbcTemplate.execute(sqlBitacora);
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('bitacora_auditoria', 'id_log'), COALESCE((SELECT MAX(id_log) FROM bitacora_auditoria), 14), true)");
-            log.info("Registros de bitácora de auditoría sembrados y secuencia sincronizada.");
+            log.info("Bitácora de auditoría sembrada con 14 registros representativos.");
         } catch (Exception e) {
-            log.warn("Aviso al asegurar bitácora de auditoría semilla: {}", e.getMessage());
+            log.warn("Aviso al asegurar bitácora de auditoría: {}", e.getMessage());
         }
     }
 
@@ -1123,12 +868,14 @@ public class DatabaseSeeder implements CommandLineRunner {
         // [CI, Nombres, Apellidos, Rol, idUe]
         String[][] seeds = {
             {"1000001", "Gonzalo", "Alarcón Quiroga", "1", null},
+            {"2000002", "Marcelo", "Vargas Luna", "2", null},
             {"3000003", "Miriam", "Flores Salcedo", "3", null},
             {"4000004", "Víctor Hugo", "Morales Mamani", "4", "2"},
             {"5000005", "Sonia", "Quispe Condori", "5", "1"},
             {"6000006", "Raúl", "Choque Huanca", "6", "1"},
             {"4000007", "Ramiro", "Quispe Mamani", "4", "1"},
-            {"4000008", "Elena", "Choque Flores", "4", "3"}
+            {"4000008", "Elena", "Choque Flores", "4", "3"},
+            {"4000009", "Carlos", "Mendoza Aliaga", "4", "4"}
         };
 
         String rawPass = "123456";
@@ -1151,7 +898,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                     u.setContrasenaHash(passwordEncoder.encode(rawPass));
                     u.setMarcaBaja(false);
                     u.setRol(rol);
-                    if (idUe != null && u.getUnidadEducativa() == null) {
+                    if (idUe != null) {
                         unidadEducativaRepository.findById(idUe).ifPresent(u::setUnidadEducativa);
                     }
                     usuarioRepository.save(u);
@@ -1183,7 +930,13 @@ public class DatabaseSeeder implements CommandLineRunner {
             Optional<Usuario> victorHugo = usuarioRepository.findByCarnetIdentidad("4000004");
             Optional<Usuario> ramiro = usuarioRepository.findByCarnetIdentidad("4000007");
             Optional<Usuario> elenaChoque = usuarioRepository.findByCarnetIdentidad("4000008");
+            Optional<Usuario> carlosMendoza = usuarioRepository.findByCarnetIdentidad("4000009");
 
+            // Sincronización estricta 1-a-1 de Titularidad Actual:
+            // UE 1 -> Ramiro Quispe (ID 7, entrante y titular)
+            // UE 2 -> Víctor Hugo Morales (ID 4, titular UE 2, saliente en UE 1)
+            // UE 3 -> Elena Choque (ID 8, titular UE 3)
+            // UE 4 -> Carlos Mendoza (ID 9, titular UE 4)
             if (ramiro.isPresent()) {
                 jdbcTemplate.update("UPDATE unidades_educativas SET usuario_director_titular_actual = ? WHERE id_ue = 1", ramiro.get().getIdUsuario());
                 jdbcTemplate.update("UPDATE usuarios SET id_ue = 1 WHERE id_usuario = ?", ramiro.get().getIdUsuario());
@@ -1196,24 +949,33 @@ public class DatabaseSeeder implements CommandLineRunner {
                 jdbcTemplate.update("UPDATE unidades_educativas SET usuario_director_titular_actual = ? WHERE id_ue = 3", elenaChoque.get().getIdUsuario());
                 jdbcTemplate.update("UPDATE usuarios SET id_ue = 3 WHERE id_usuario = ?", elenaChoque.get().getIdUsuario());
             }
-
-            // Asegurar director titular activo para las UEs responsables de los edificios 2, 3, 4 y 5
-            if (victorHugo.isPresent()) {
-                jdbcTemplate.update("UPDATE unidades_educativas SET usuario_director_titular_actual = ? WHERE id_ue IN (4, 6, 8, 10) AND usuario_director_titular_actual IS NULL", victorHugo.get().getIdUsuario());
+            if (carlosMendoza.isPresent()) {
+                jdbcTemplate.update("UPDATE unidades_educativas SET usuario_director_titular_actual = ? WHERE id_ue = 4", carlosMendoza.get().getIdUsuario());
+                jdbcTemplate.update("UPDATE usuarios SET id_ue = 4 WHERE id_usuario = ?", carlosMendoza.get().getIdUsuario());
             }
 
+            // Escenario oficial de Relevo de Custodia Abierto (Doble Jurisdicción)
+            // UE 1: Saliente = Víctor Hugo Morales (4), Entrante = Ramiro Quispe (7)
+            // Estado: PENDIENTE_FIRMA, Tipo Alcance: 3 (Total Predio, porque UE 1 es responsable de Copacabana)
             if (victorHugo.isPresent() && ramiro.isPresent()) {
                 jdbcTemplate.update("""
-                    INSERT INTO relevos_custodia (id_relevo, id_ue, id_director_saliente, id_director_entrante, estado_relevo, fecha_inicio_proceso, fecha_limite_estimada)
-                    VALUES (1, 1, ?, ?, 'PENDIENTE_FIRMA', CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '12 days')
+                    INSERT INTO relevos_custodia (
+                        id_relevo, id_ue, id_director_saliente, id_director_entrante,
+                        estado_relevo, tipo_alcance, fecha_inicio_proceso, fecha_limite_estimada, observaciones
+                    ) VALUES (
+                        1, 1, ?, ?,
+                        'PENDIENTE_FIRMA', 3, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '12 days',
+                        'Relevo de custodia por designación de nuevo Director Titular en U.E. Copacabana C Secundaria'
+                    )
                     ON CONFLICT (id_relevo) DO UPDATE SET
                         id_ue = EXCLUDED.id_ue,
                         id_director_saliente = EXCLUDED.id_director_saliente,
                         id_director_entrante = EXCLUDED.id_director_entrante,
-                        estado_relevo = EXCLUDED.estado_relevo
+                        estado_relevo = EXCLUDED.estado_relevo,
+                        tipo_alcance = EXCLUDED.tipo_alcance,
+                        observaciones = EXCLUDED.observaciones;
                 """, victorHugo.get().getIdUsuario(), ramiro.get().getIdUsuario());
-                jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('relevos_custodia', 'id_relevo'), COALESCE((SELECT MAX(id_relevo) FROM relevos_custodia), 1), true)");
-                log.info("Expediente maestro de Relevo de Custodia semilla asegurado en relevos_custodia (Víctor Hugo saliente en UE 1, entrante/titular en UE 2).");
+                log.info("Expediente maestro de Relevo de Custodia semilla asegurado en relevos_custodia (Víctor Hugo saliente en UE 1, Ramiro entrante/titular).");
             }
         } catch (Exception e) {
             log.warn("Aviso al sincronizar directores titulares y expediente de relevo semilla: {}", e.getMessage());
@@ -1236,30 +998,30 @@ public class DatabaseSeeder implements CommandLineRunner {
                             dec.setDocumentoSellado(pdfReal);
                         }
                         declaracionJuradaRepository.save(dec);
-                        log.info("Documento PDF oficial en tamaño Carta generado para Declaración Jurada ID: {}", dec.getIdDeclaracion());
+                        log.info("Documento PDF oficial generado para Declaración Jurada ID: {}", dec.getIdDeclaracion());
                     }
                 } catch (Exception ex) {
                     log.warn("No se pudo generar PDF para declaración ID {}: {}", dec.getIdDeclaracion(), ex.getMessage());
                 }
             }
 
-            // 2. Historial de Movimientos (Movimiento 4: Resolución de Baja Definitiva)
-            historialMovimientoRepository.findById(4).ifPresent(mov -> {
+            // 2. Historial de Movimientos (Movimiento 5: Resolución de Baja Definitiva)
+            historialMovimientoRepository.findById(5).ifPresent(mov -> {
                 try {
                     byte[] pdfMov = generadorPdfService.generarPdfActaMovimiento(mov);
                     if (pdfMov != null && pdfMov.length > 500) {
                         mov.setDocumentoRespaldoSellado(pdfMov);
                         mov.setEstaSellado(true);
                         historialMovimientoRepository.save(mov);
-                        log.info("Acta oficial PDF de movimiento en tamaño Carta generada para Movimiento ID: 4");
+                        log.info("Acta oficial PDF de movimiento generada para Movimiento ID: 5");
                     }
                 } catch (Exception ex) {
-                    log.warn("No se pudo generar PDF para movimiento ID 4: {}", ex.getMessage());
+                    log.warn("No se pudo generar PDF para movimiento ID 5: {}", ex.getMessage());
                 }
             });
 
-            // 3. Relevo de Custodia en Etapa 3 (Movimiento 22 con acta firmada para revisión UBM)
-            historialMovimientoRepository.findById(22).ifPresent(mov -> {
+            // 3. Relevo de Custodia en Etapa 2
+            historialMovimientoRepository.findById(2).ifPresent(mov -> {
                 try {
                     Usuario saliente = usuarioRepository.findById(4).orElse(null);
                     Usuario entrante = usuarioRepository.findById(7).orElse(null);
@@ -1270,14 +1032,94 @@ public class DatabaseSeeder implements CommandLineRunner {
                         mov.setDocumentoRespaldoSellado(pdfRelevo);
                         mov.setEstaSellado(true);
                         historialMovimientoRepository.save(mov);
-                        log.info("Acta oficial PDF de relevo generada para Movimiento ID: 22");
+                        log.info("Acta oficial PDF de relevo generada para Movimiento ID: 2");
                     }
                 } catch (Exception ex) {
-                    log.warn("No se pudo generar PDF para relevo ID 22: {}", ex.getMessage());
+                    log.warn("No se pudo generar PDF para relevo ID 2: {}", ex.getMessage());
                 }
             });
         } catch (Exception e) {
             log.warn("Aviso en generación de PDFs para datos semilla: {}", e.getMessage());
+        }
+    }
+
+    private void reconciliarSecuenciasPostgresql() {
+        try {
+            log.info("Reconciliando secuencias SERIAL e IDENTITY de PostgreSQL para todas las tablas...");
+
+            // 1. Reconciliación explícita tabla por tabla para las 24 entidades del sistema
+            String[] tablasConPk = {
+                "conceptos:concepto_id",
+                "notificaciones:id_notificacion",
+                "subalcaldias:id_subalcaldia",
+                "distritos_municipales:id_distrito",
+                "sie_infraestructura:id_sie_infraestructura",
+                "unidades_educativas:id_ue",
+                "ambientes:id_ambiente",
+                "usuarios:id_usuario",
+                "bitacora_auditoria:id_log",
+                "catalogo_bienes:id_catalogo",
+                "activos_fijos:id_activo",
+                "solicitudes_dotacion:id_solicitud_dotacion",
+                "solicitudes_incorporacion:id_solicitud_inc",
+                "detalle_activos_incorporacion:id_detalle_inc",
+                "registro_historico_custodio:id_historico_custodio",
+                "registro_historico_activo:id_historico_activo",
+                "codigos_antiguos_activo:id_codigo_antiguo",
+                "activo_historico:id_activo_historico",
+                "historial_movimientos:id_movimiento",
+                "evidencias_digitales:id_evidencia",
+                "relevos_custodia:id_relevo",
+                "historial_asignacion_directores:id_historial_asignacion",
+                "declaraciones_juradas:id_declaracion",
+                "detalle_declaracion_activos:id_detalle_declaracion"
+            };
+
+            for (String par : tablasConPk) {
+                String[] partes = par.split(":");
+                String tabla = partes[0];
+                String columna = partes[1];
+                try {
+                    String sql = String.format(
+                        "SELECT setval(pg_get_serial_sequence('%s', '%s'), COALESCE((SELECT MAX(%s) FROM %s), 1), true)",
+                        tabla, columna, columna, tabla
+                    );
+                    jdbcTemplate.execute(sql);
+                } catch (Exception ex) {
+                    log.debug("Aviso al calibrar secuencia explícita para {}.{}: {}", tabla, columna, ex.getMessage());
+                }
+            }
+
+            // 2. Bloque PL/pgSQL dinámico universal para asegurar cualquier secuencia restante en el esquema public
+            jdbcTemplate.execute("""
+                DO $$
+                DECLARE
+                    r RECORD;
+                    seq_name TEXT;
+                    max_id BIGINT;
+                BEGIN
+                    FOR r IN (
+                        SELECT table_name, column_name
+                        FROM information_schema.columns
+                        WHERE table_schema = 'public'
+                          AND (column_default LIKE 'nextval(%' OR is_identity = 'YES')
+                    ) LOOP
+                        BEGIN
+                            seq_name := pg_get_serial_sequence(r.table_name, r.column_name);
+                            IF seq_name IS NOT NULL THEN
+                                EXECUTE format('SELECT COALESCE(MAX(%I), 1) FROM %I', r.column_name, r.table_name) INTO max_id;
+                                EXECUTE format('SELECT setval(%L, %s, true)', seq_name, max_id);
+                            END IF;
+                        EXCEPTION WHEN OTHERS THEN
+                            -- Continuar si alguna tabla está bloqueada o en transición
+                        END;
+                    END LOOP;
+                END $$;
+            """);
+
+            log.info("Secuencias de PostgreSQL reconciliadas exitosamente por encima del MAX(id) en todas las tablas.");
+        } catch (Exception e) {
+            log.warn("Aviso en reconciliación general de secuencias: {}", e.getMessage());
         }
     }
 }
