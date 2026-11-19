@@ -82,22 +82,42 @@
     <!-- PESTAÑA 1: BANDEJA Y TRÁMITES DE DOTACIÓN                                 -->
     <!-- ========================================================================= -->
     <div v-if="pestanaActiva === 'dotaciones'" class="space-y-4">
-      <!-- Filtros Dinámicos con SearchableSelect -->
+      <!-- Filtros Dinámicos con SearchableSelect y Rango de Fechas -->
       <div class="gp-card bg-slate-50/60 border border-slate-200">
-        <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-200/70">
+        <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-200/70 flex-wrap gap-2">
           <div class="flex items-center gap-2">
             <Filter class="w-4 h-4 text-sky-600" />
             <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">Filtros de Trámites de Dotación</span>
           </div>
-          <button
-            v-if="filtroBusqueda || filtroUe || filtroCategoria || filtroEstadoFlujo !== null"
-            @click="limpiarFiltros"
-            type="button"
-            class="text-xs text-sky-600 hover:text-sky-800 font-semibold flex items-center gap-1"
-          >
-            <RotateCcw class="w-3.5 h-3.5" />
-            <span>Limpiar Filtros</span>
-          </button>
+
+          <div class="flex items-center gap-2">
+            <!-- Pestaña rápida / Botón DME: Mis dotaciones de oficio -->
+            <button
+              v-if="isDme"
+              type="button"
+              @click="toggleSoloOficio"
+              class="gp-btn text-xs py-1 px-3 transition-colors flex items-center gap-1.5"
+              :class="filtroSoloOficio ? 'bg-purple-700 text-white shadow-sm' : 'bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100'"
+              title="Filtrar exclusivamente trámites iniciados de oficio por DME"
+            >
+              <Truck class="w-3.5 h-3.5" />
+              <span>Mis dotaciones de oficio</span>
+              <span v-if="conteoOficio > 0" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-purple-200 text-purple-900 font-bold">
+                {{ conteoOficio }}
+              </span>
+            </button>
+
+            <!-- Botón Limpiar Filtros -->
+            <button
+              v-if="filtroBusqueda || filtroUe || filtroEdificio || filtroCategoria || filtroEstadoFlujo !== null || filtroTipoOrigen !== null || filtroFechaDesde || filtroFechaHasta || filtroSoloOficio"
+              @click="limpiarFiltros"
+              type="button"
+              class="text-xs text-sky-600 hover:text-sky-800 font-semibold flex items-center gap-1"
+            >
+              <RotateCcw class="w-3.5 h-3.5" />
+              <span>Limpiar Filtros</span>
+            </button>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -127,6 +147,30 @@
             />
           </div>
 
+          <!-- Selector de Edificio / Predio SIE (Nivel Central) -->
+          <div v-if="isNivelCentral">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Edificio / Predio SIE</label>
+            <SearchableSelect
+              v-model="filtroEdificio"
+              :options="opcionesEdificios"
+              placeholder="Todos los predios"
+              search-placeholder="Buscar predio escolar..."
+              :allow-clear="true"
+            />
+          </div>
+
+          <!-- Selector de Origen del Trámite -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Origen del Trámite</label>
+            <SearchableSelect
+              v-model="filtroTipoOrigen"
+              :options="opcionesTiposOrigen"
+              placeholder="Todos los orígenes"
+              search-placeholder="Buscar origen..."
+              :allow-clear="true"
+            />
+          </div>
+
           <!-- Selector de Categoría -->
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1">Categoría de Bien</label>
@@ -150,6 +194,30 @@
               :allow-clear="true"
             />
           </div>
+
+          <!-- Rango de Fechas: Desde -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Fecha Desde</label>
+            <div class="relative">
+              <input
+                v-model="filtroFechaDesde"
+                type="date"
+                class="gp-input"
+              />
+            </div>
+          </div>
+
+          <!-- Rango de Fechas: Hasta -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Fecha Hasta</label>
+            <div class="relative">
+              <input
+                v-model="filtroFechaHasta"
+                type="date"
+                class="gp-input"
+              />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -171,39 +239,64 @@
           <table class="gp-table">
             <thead>
               <tr>
-                <th>Nro / Fecha</th>
+                <th>Nro / Origen</th>
+                <th>Solicitante</th>
+                <th>Fecha</th>
                 <th>Unidad Educativa</th>
-                <th>Bien Solicitado</th>
-                <th>Cantidad</th>
-                <th>Detalles / Observaciones</th>
+                <th>Bien y Categoría</th>
+                <th>Cantidad (Pedida / Entregada)</th>
                 <th>Estado del Flujo</th>
+                <th>Detalles / Motivo</th>
                 <th class="text-right">Acciones</th>
               </tr>
             </thead>
             <tbody>
               <tr v-if="cargando">
-                <td colspan="7" class="text-center py-10 text-slate-400">
+                <td colspan="9" class="text-center py-10 text-slate-400">
                   <Loader2 class="w-6 h-6 animate-spin text-sky-600 mx-auto mb-2" />
                   <span>Cargando registro de dotaciones escolares...</span>
                 </td>
               </tr>
               <tr v-else-if="dotacionesFiltradas.length === 0">
-                <td colspan="7" class="text-center py-10 text-slate-400">
+                <td colspan="9" class="text-center py-10 text-slate-400">
                   <Truck class="w-8 h-8 text-slate-300 mx-auto mb-2" />
                   <span>No se registran trámites de dotación con los filtros aplicados.</span>
                 </td>
               </tr>
               <tr v-for="d in dotacionesFiltradas" :key="d.idSolicitudDotacion" class="hover:bg-slate-50/70 transition-colors">
-                <!-- Nro / Fecha -->
+                <!-- 1. Nro / Origen -->
                 <td>
                   <div class="font-mono font-bold text-sky-700 text-xs">#DOT-{{ d.idSolicitudDotacion }}</div>
-                  <div class="text-[10px] text-slate-400">{{ formatearFecha(d.fechaSolicitud) }}</div>
+                  <span
+                    class="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold border"
+                    :class="obtenerBadgeOrigen(d.tipoOrigen)"
+                  >
+                    {{ formatearOrigenDotacion(d.tipoOrigen) }}
+                  </span>
                   <div v-if="d.numeroActaAsignacion" class="text-[10px] font-mono text-emerald-700 font-bold mt-0.5">
                     {{ d.numeroActaAsignacion }}
                   </div>
                 </td>
 
-                <!-- Unidad Educativa -->
+                <!-- 2. Solicitante -->
+                <td>
+                  <div class="font-bold text-slate-800 text-xs">
+                    {{ d.nombreUsuarioSolicitante || (d.tipoOrigen === 2 ? 'Dirección DME' : 'Director Titular') }}
+                  </div>
+                  <div class="text-[10px] text-slate-500">
+                    {{ d.tipoOrigen === 2 ? 'Gestión Central DME' : 'Director de Unidad' }}
+                  </div>
+                </td>
+
+                <!-- 3. Fecha -->
+                <td>
+                  <div class="text-xs font-semibold text-slate-700">{{ formatearFecha(d.fechaSolicitud) }}</div>
+                  <div v-if="d.fechaDictamen" class="text-[10px] text-slate-400">
+                    Dictamen: {{ formatearFecha(d.fechaDictamen) }}
+                  </div>
+                </td>
+
+                <!-- 4. Unidad Educativa -->
                 <td>
                   <div class="font-bold text-slate-800 text-xs">{{ d.nombreColegio || 'Unidad Educativa' }}</div>
                   <div class="text-[10px] text-slate-500">{{ d.turno || 'Regular' }} &bull; SIE: {{ d.codigoSie || '-' }}</div>
@@ -212,34 +305,29 @@
                   </div>
                 </td>
 
-                <!-- Bien Solicitado -->
+                <!-- 5. Bien y Categoría -->
                 <td>
                   <div class="font-bold text-slate-800 text-xs">{{ d.nombreBien || 'Mobiliario Escolar' }}</div>
-                  <div class="text-[10px] text-slate-500">{{ d.nombreCategoria || d.categoria || 'Catálogo Oficial' }}</div>
+                  <span class="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                    {{ d.nombreCategoria || (d.categoria === 1 ? 'Mobiliario Escolar' : 'Catálogo Oficial') }}
+                  </span>
                 </td>
 
-                <!-- Cantidad -->
+                <!-- 6. Cantidad (Pedida / Entregada) -->
                 <td>
-                  <span class="font-bold text-sky-700 text-sm">{{ d.cantidadSolicitada || d.cantidad || 1 }}</span>
-                  <span class="text-xs text-slate-500 ml-1">uds.</span>
-                </td>
-
-                <!-- Justificativo / Motivo de Rechazo -->
-                <td class="max-w-xs">
-                  <div v-if="d.estadoFlujo === 4" class="p-2 rounded bg-rose-50 border border-rose-200 text-rose-800 text-xs leading-relaxed">
-                    <span class="font-bold block text-[10px] uppercase text-rose-700">Motivo Rechazo UBM:</span>
-                    {{ d.motivoRechazo || 'Sin detalle de rechazo registrado' }}
+                  <div class="text-xs">
+                    <span class="font-bold text-sky-800">{{ d.cantidadSolicitada || d.cantidad || 0 }}</span>
+                    <span class="text-slate-500 ml-1">pedidas</span>
                   </div>
-                  <div v-else-if="d.estadoFlujo === 5" class="p-2 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
-                    <span class="font-bold block text-[10px] uppercase text-emerald-700">Acta Firmada y Recepcionada:</span>
-                    <span class="font-mono text-[10px]">{{ d.numeroActaAsignacion || 'Acta Oficial' }}</span>
-                  </div>
-                  <div v-else class="text-xs text-slate-600 truncate" :title="d.justificativo">
-                    {{ d.justificativo || 'Sin justificativo registrado' }}
+                  <div class="text-[11px] mt-0.5">
+                    <span class="font-bold" :class="(d.cantidadEntregada || 0) > 0 ? 'text-emerald-700' : 'text-slate-400'">
+                      {{ d.cantidadEntregada || 0 }}
+                    </span>
+                    <span class="text-slate-500 ml-1">entregadas</span>
                   </div>
                 </td>
 
-                <!-- Estado del Flujo (1 a 5) -->
+                <!-- 7. Estado del Flujo (1 a 5) -->
                 <td>
                   <span class="gp-badge" :class="obtenerBadgeFlujo(d.estadoFlujo)">
                     <Clock v-if="d.estadoFlujo === 1" class="w-3 h-3" />
@@ -251,9 +339,39 @@
                   </span>
                 </td>
 
-                <!-- Acciones según Rol y Estado -->
+                <!-- 8. Justificativo / Motivo de Rechazo o Dictamen -->
+                <td class="max-w-xs">
+                  <div v-if="d.estadoFlujo === 4" class="p-2 rounded bg-rose-50 border border-rose-200 text-rose-800 text-xs leading-relaxed">
+                    <span class="font-bold block text-[10px] uppercase text-rose-700">Motivo Rechazo UBM:</span>
+                    {{ d.motivoRechazo || d.motivoDictamen || 'Sin detalle de rechazo registrado' }}
+                  </div>
+                  <div v-else-if="d.estadoFlujo === 5" class="p-2 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
+                    <span class="font-bold block text-[10px] uppercase text-emerald-700">Acta Firmada y Recepcionada:</span>
+                    <span class="font-mono text-[10px]">{{ d.numeroActaAsignacion || 'Acta Oficial' }}</span>
+                  </div>
+                  <div v-else-if="d.motivoDictamen" class="p-2 rounded bg-sky-50 border border-sky-200 text-sky-800 text-xs leading-relaxed">
+                    <span class="font-bold block text-[10px] uppercase text-sky-700">Dictamen UBM:</span>
+                    {{ d.motivoDictamen }}
+                  </div>
+                  <div v-else class="text-xs text-slate-600 truncate" :title="d.descripcionPedido || d.justificacion || d.justificativo">
+                    {{ d.descripcionPedido || d.justificacion || d.justificativo || 'Sin justificativo registrado' }}
+                  </div>
+                </td>
+
+                <!-- 9. Acciones según Rol y Estado -->
                 <td class="text-right">
                   <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                    <!-- Botón Ver Detalle / Línea de Tiempo -->
+                    <button
+                      type="button"
+                      @click="abrirModalDetalle(d)"
+                      class="gp-btn gp-btn-secondary text-xs py-1 px-2.5"
+                      title="Ver trazabilidad de etapas y detalle de dotación"
+                    >
+                      <History class="w-3.5 h-3.5 text-sky-700" />
+                      <span>Línea de Tiempo</span>
+                    </button>
+
                     <!-- DME: Derivar a UBM (si estadoFlujo === 1) -->
                     <button
                       v-if="isDme && d.estadoFlujo === 1"
@@ -944,6 +1062,133 @@
         </form>
       </div>
     </div>
+    <!-- MODAL 6: LÍNEA DE TIEMPO Y DETALLE DE DOTACIÓN -->
+    <div v-if="mostrarModalDetalle && dotacionSeleccionada" class="gp-modal-backdrop" @click.self="mostrarModalDetalle = false">
+      <div class="gp-modal !max-w-3xl">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-mono font-bold text-sky-700 text-sm">#DOT-{{ dotacionSeleccionada.idSolicitudDotacion }}</span>
+            <span
+              class="px-2 py-0.5 rounded text-xs font-bold border"
+              :class="obtenerBadgeOrigen(dotacionSeleccionada.tipoOrigen)"
+            >
+              {{ formatearOrigenDotacion(dotacionSeleccionada.tipoOrigen) }}
+            </span>
+            <span class="gp-badge" :class="obtenerBadgeFlujo(dotacionSeleccionada.estadoFlujo)">
+              {{ obtenerTextoFlujo(dotacionSeleccionada.estadoFlujo) }}
+            </span>
+          </div>
+          <button @click="mostrarModalDetalle = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600">
+            <XCircle class="w-5 h-5" />
+          </button>
+        </div>
+
+        <div class="p-5 space-y-5 max-h-[75vh] overflow-y-auto">
+          <!-- Resumen de Datos Clave -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+            <div>
+              <span class="text-[10px] uppercase font-bold text-slate-500 block">Unidad Educativa</span>
+              <span class="font-bold text-slate-800">{{ dotacionSeleccionada.nombreColegio || 'U.E.' }}</span>
+              <span class="text-[10px] text-slate-500 block">SIE: {{ dotacionSeleccionada.codigoSie || '-' }}</span>
+            </div>
+            <div>
+              <span class="text-[10px] uppercase font-bold text-slate-500 block">Bien Solicitado</span>
+              <span class="font-bold text-slate-800">{{ dotacionSeleccionada.nombreBien || 'Mobiliario' }}</span>
+              <span class="text-[10px] text-slate-500 block">{{ dotacionSeleccionada.nombreCategoria || 'Categoría 1' }}</span>
+            </div>
+            <div>
+              <span class="text-[10px] uppercase font-bold text-slate-500 block">Cant. Solicitada / Entregada</span>
+              <span class="font-bold text-sky-700 text-sm">{{ dotacionSeleccionada.cantidadSolicitada || dotacionSeleccionada.cantidad || 0 }}</span>
+              <span class="text-slate-600 font-semibold"> / {{ dotacionSeleccionada.cantidadEntregada || 0 }} uds.</span>
+            </div>
+            <div>
+              <span class="text-[10px] uppercase font-bold text-slate-500 block">Saldo al Solicitar</span>
+              <span class="font-mono font-bold" :class="(dotacionSeleccionada.saldoAlSolicitar ?? 0) < 0 ? 'text-rose-600' : 'text-emerald-700'">
+                {{ dotacionSeleccionada.saldoAlSolicitar !== null && dotacionSeleccionada.saldoAlSolicitar !== undefined ? dotacionSeleccionada.saldoAlSolicitar : 'N/A' }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Línea de Tiempo de Etapas -->
+          <div>
+            <div class="flex items-center gap-2 mb-3">
+              <History class="w-4 h-4 text-sky-600" />
+              <h4 class="font-bold text-slate-900 text-xs uppercase tracking-wider">Línea de Tiempo del Trámite</h4>
+            </div>
+
+            <div class="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+              <div
+                v-for="etapa in etapasLineaTiempo"
+                :key="etapa.codigo"
+                class="relative flex items-start gap-3"
+              >
+                <!-- Indicador de Punto -->
+                <div
+                  class="absolute -left-6 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold border-2 bg-white"
+                  :class="{
+                    'border-emerald-500 text-emerald-600 bg-emerald-50': etapa.completado && !etapa.rechazado,
+                    'border-rose-500 text-rose-600 bg-rose-50': etapa.rechazado,
+                    'border-sky-500 text-sky-600 bg-sky-50 animate-pulse': etapa.actual,
+                    'border-slate-300 text-slate-400': !etapa.completado && !etapa.actual
+                  }"
+                >
+                  <CheckCircle2 v-if="etapa.completado && !etapa.rechazado" class="w-3.5 h-3.5" />
+                  <XCircle v-else-if="etapa.rechazado" class="w-3.5 h-3.5" />
+                  <Clock v-else-if="etapa.actual" class="w-3.5 h-3.5" />
+                  <span v-else>{{ etapa.numeroPaso }}</span>
+                </div>
+
+                <!-- Contenido de la Etapa -->
+                <div class="flex-1 bg-white p-3 rounded-xl border border-slate-200/80 shadow-xs">
+                  <div class="flex items-center justify-between flex-wrap gap-1">
+                    <span class="font-bold text-xs text-slate-900">{{ etapa.etiqueta }}</span>
+                    <span v-if="etapa.fecha" class="text-[10px] font-mono text-slate-500">
+                      {{ formatearFechaHora(etapa.fecha) }}
+                    </span>
+                    <span v-else class="text-[10px] font-medium text-slate-400 italic">Fecha pendiente</span>
+                  </div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">
+                    Responsable: <span class="font-semibold text-slate-700">{{ etapa.responsable }}</span>
+                  </div>
+                  <div
+                    class="text-xs mt-1.5 p-2 rounded-lg"
+                    :class="etapa.rechazado ? 'bg-rose-50 text-rose-800 border border-rose-100' : 'bg-slate-50 text-slate-700'"
+                  >
+                    {{ etapa.detalle }}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Información de Códigos Patrimoniales Generados -->
+          <div v-if="dotacionSeleccionada.codigosGenerados" class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+            <span class="text-xs font-bold text-slate-800 block">Códigos Patrimoniales Asignados (15 Dígitos Luhn):</span>
+            <div class="text-[11px] font-mono bg-white p-2 rounded border border-slate-200 text-sky-800 break-all leading-relaxed max-h-24 overflow-y-auto">
+              {{ dotacionSeleccionada.codigosGenerados }}
+            </div>
+          </div>
+        </div>
+
+        <div class="p-4 border-t border-slate-100 flex items-center justify-between">
+          <button
+            v-if="dotacionSeleccionada.estadoFlujo === 3 || dotacionSeleccionada.estadoFlujo === 5"
+            type="button"
+            @click="descargarActaPdf(dotacionSeleccionada)"
+            :disabled="descargandoPdfId === dotacionSeleccionada.idSolicitudDotacion"
+            class="gp-btn gp-btn-secondary text-xs"
+          >
+            <FileDown class="w-3.5 h-3.5 text-rose-600" />
+            <span>Descargar Acta PDF</span>
+          </button>
+          <div v-else></div>
+
+          <button type="button" @click="mostrarModalDetalle = false" class="gp-btn gp-btn-primary text-xs">
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -987,8 +1232,15 @@ import {
   FileDown,
   UploadCloud,
   FileSpreadsheet,
-  Info
+  Info,
+  History
 } from 'lucide-vue-next'
+import {
+  filtrarDotaciones,
+  obtenerEtapasLineaTiempo,
+  formatearOrigenDotacion,
+  obtenerBadgeOrigen
+} from '@/utils/dotacionesFiltros'
 
 const authStore = useAuthStore()
 
@@ -1025,8 +1277,13 @@ const ambientesBeneficiaria = ref([])
 // Filtros de bandeja
 const filtroBusqueda = ref('')
 const filtroUe = ref(null)
+const filtroEdificio = ref(null)
 const filtroCategoria = ref(null)
 const filtroEstadoFlujo = ref(null)
+const filtroTipoOrigen = ref(null)
+const filtroFechaDesde = ref('')
+const filtroFechaHasta = ref('')
+const filtroSoloOficio = ref(false)
 
 // Modales
 const mostrarModalSolicitud = ref(false)
@@ -1034,6 +1291,7 @@ const mostrarModalOficio = ref(false)
 const mostrarModalRechazo = ref(false)
 const mostrarModalAprobacion = ref(false)
 const mostrarModalFirma = ref(false)
+const mostrarModalDetalle = ref(false)
 const dotacionSeleccionada = ref(null)
 
 const formSolicitud = ref({
@@ -1083,6 +1341,19 @@ const opcionesEstadoFlujo = [
   { value: 5, label: 'Recepcionado y Firmado', badge: 'Finalizado' }
 ]
 
+const opcionesTiposOrigen = [
+  { value: 1, label: 'Solicitud del Director', badge: 'Director' },
+  { value: 2, label: 'De Oficio (DME)', badge: 'DME Central' }
+]
+
+const opcionesEdificios = computed(() => {
+  return (edificios.value || []).map(e => ({
+    value: e.idSieInfraestructura,
+    label: e.nombreEdificio,
+    badge: e.codigoSieInfraestructura || 'Predio'
+  }))
+})
+
 const opcionesUes = computed(() => {
   return todasUnidades.value.map(u => ({
     value: u.idUe,
@@ -1107,52 +1378,69 @@ const opcionesCatalogoModal = computed(() => {
   }))
 })
 
-// Dotaciones filtradas
+// Conteo de trámites de oficio para la pestaña DME
+const conteoOficio = computed(() => {
+  return (dotaciones.value || []).filter(d => d.tipoOrigen === 2).length
+})
+
+// Dotaciones filtradas mediante utilidades puras
 const dotacionesFiltradas = computed(() => {
-  return dotaciones.value.filter(d => {
-    // 1. Búsqueda por texto
-    if (filtroBusqueda.value.trim()) {
-      const q = filtroBusqueda.value.toLowerCase().trim()
-      const nro = `#dot-${d.idSolicitudDotacion}`.toLowerCase()
-      const col = (d.nombreColegio || '').toLowerCase()
-      const bien = (d.nombreBien || '').toLowerCase()
-      const acta = (d.numeroActaAsignacion || '').toLowerCase()
-      if (!nro.includes(q) && !col.includes(q) && !bien.includes(q) && !acta.includes(q)) {
-        return false
-      }
-    }
-
-    // 2. Filtro por UE
-    if (filtroUe.value !== null) {
-      if (d.idUe !== filtroUe.value) return false
-    }
-
-    // 3. Filtro por Categoría
-    if (filtroCategoria.value !== null) {
-      const catCode = d.idCategoria || d.categoria
-      if (catCode !== filtroCategoria.value) {
-        const mapping = { 1: 'Mobiliario', 2: 'Tecnológico', 3: 'Laboratorio', 4: 'Deportivo' }
-        const esperado = mapping[filtroCategoria.value]
-        if (!d.nombreCategoria?.includes(esperado) && !d.categoria?.includes?.(esperado)) {
-          return false
-        }
-      }
-    }
-
-    // 4. Filtro por Estado de Flujo
-    if (filtroEstadoFlujo.value !== null) {
-      if (d.estadoFlujo !== filtroEstadoFlujo.value) return false
-    }
-
-    return true
+  return filtrarDotaciones(dotaciones.value, {
+    busqueda: filtroBusqueda.value,
+    idUe: filtroUe.value,
+    idSie: filtroEdificio.value,
+    categoria: filtroCategoria.value,
+    estadoFlujo: filtroEstadoFlujo.value,
+    tipoOrigen: filtroTipoOrigen.value,
+    fechaDesde: filtroFechaDesde.value,
+    fechaHasta: filtroFechaHasta.value,
+    soloOficio: filtroSoloOficio.value
   })
+})
+
+// Etapas cronológicas calculadas para el modal de detalle
+const etapasLineaTiempo = computed(() => {
+  return dotacionSeleccionada.value ? obtenerEtapasLineaTiempo(dotacionSeleccionada.value) : []
 })
 
 function limpiarFiltros() {
   filtroBusqueda.value = ''
   filtroUe.value = null
+  filtroEdificio.value = null
   filtroCategoria.value = null
   filtroEstadoFlujo.value = null
+  filtroTipoOrigen.value = null
+  filtroFechaDesde.value = ''
+  filtroFechaHasta.value = ''
+  filtroSoloOficio.value = false
+}
+
+function toggleSoloOficio() {
+  filtroSoloOficio.value = !filtroSoloOficio.value
+  if (filtroSoloOficio.value) {
+    filtroTipoOrigen.value = null
+  }
+}
+
+function abrirModalDetalle(d) {
+  dotacionSeleccionada.value = d
+  mostrarModalDetalle.value = true
+}
+
+function formatearFechaHora(fechaStr) {
+  if (!fechaStr) return '-'
+  try {
+    const f = new Date(fechaStr)
+    return f.toLocaleString('es-BO', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  } catch {
+    return fechaStr
+  }
 }
 
 // Balance de Semáforo para Director
