@@ -24,5 +24,11 @@ public class SolicitudDotacionCreateDTO {
 
     @Schema(description = "Cantidad de unidades requeridas", example = "50", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer cantidad;
+
+    @Schema(description = "ID del bien del catálogo solicitado", example = "2")
+    private Integer idCatalogo;
+
+    @Schema(description = "ID del usuario solicitante que inicia el trámite", example = "3")
+    private Integer usuarioSolicitante;
 }
 

@@ -964,6 +964,10 @@ import {
   obtenerClaseBalance
 } from '@/utils/deficitMobiliario'
 import {
+  construirPayloadDotacionOficio,
+  construirPayloadSolicitudDotacion
+} from '@/utils/dotacionesPayload'
+import {
   BarChart3,
   AlertTriangle,
   CheckCircle2,
@@ -1258,13 +1262,8 @@ async function enviarSolicitudDirector() {
   const idUsuario = authStore.usuario?.idUsuario || 4
 
   try {
-    const nueva = await inventarioService.crearSolicitudDotacion({
-      idUe,
-      idCatalogo: formSolicitud.value.idCatalogo,
-      cantidadSolicitada: formSolicitud.value.cantidadSolicitada,
-      justificativo: formSolicitud.value.justificativo,
-      usuarioSolicitante: idUsuario
-    })
+    const payload = construirPayloadSolicitudDotacion(formSolicitud.value, idUe, idUsuario)
+    const nueva = await inventarioService.crearSolicitudDotacion(payload)
     dotaciones.value.unshift(nueva)
     mostrarModalSolicitud.value = false
     formSolicitud.value = { idCatalogo: null, cantidadSolicitada: 30, justificativo: '' }
@@ -1283,13 +1282,8 @@ async function enviarDotacionOficio() {
   const idUsuario = authStore.usuario?.idUsuario || 3
 
   try {
-    const nueva = await inventarioService.crearDotacionOficio({
-      idUe: formOficio.value.idUe,
-      idCatalogo: formOficio.value.idCatalogo,
-      cantidadSolicitada: formOficio.value.cantidadSolicitada,
-      justificativo: formOficio.value.justificativo,
-      usuarioSolicitante: idUsuario
-    })
+    const payload = construirPayloadDotacionOficio(formOficio.value, idUsuario)
+    const nueva = await inventarioService.crearDotacionOficio(payload)
     dotaciones.value.unshift(nueva)
     mostrarModalOficio.value = false
     formOficio.value = { idUe: null, idCatalogo: null, cantidadSolicitada: 50, justificativo: '' }

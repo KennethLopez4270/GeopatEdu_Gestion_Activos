@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -126,6 +127,42 @@ class SolicitudDotacionControllerTest {
         mockMvc.perform(get("/api/inventario/dotaciones/estado/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].estadoFlujo").value(1));
+    }
+
+    @Test
+    void testCrearDotacionOficioConJsonExactoDeInterfazCantidad50() throws Exception {
+        String jsonPayload = """
+            {
+                "idUe": 1,
+                "idCatalogo": 2,
+                "cantidad": 50,
+                "descripcionPedido": "Dotación planificada por DME para cobertura de déficit en el predio San Antonio.",
+                "usuarioDirector": 3,
+                "usuarioSolicitante": 3
+            }
+            """;
+
+        SolicitudDotacionDTO res = SolicitudDotacionDTO.builder()
+                .idSolicitudDotacion(10)
+                .idUe(1)
+                .cantidad(50)
+                .estadoFlujo(2)
+                .build();
+
+        when(solicitudDotacionService.crearDotacionOficio(any(SolicitudDotacionCreateDTO.class))).thenReturn(res);
+
+        mockMvc.perform(post("/api/inventario/dotaciones/oficio")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonPayload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.idSolicitudDotacion").value(10))
+                .andExpect(jsonPath("$.cantidad").value(50));
+
+        verify(solicitudDotacionService).crearDotacionOficio(argThat(dto ->
+                dto.getCantidad() != null && dto.getCantidad() == 50 &&
+                dto.getIdUe() == 1 &&
+                "Dotación planificada por DME para cobertura de déficit en el predio San Antonio.".equals(dto.getDescripcionPedido())
+        ));
     }
 }
 
