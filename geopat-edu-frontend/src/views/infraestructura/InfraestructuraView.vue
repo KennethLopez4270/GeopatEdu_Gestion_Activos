@@ -537,9 +537,12 @@
                 <input
                   v-model.trim="formEdificio.codigoSieInfraestructura"
                   type="text"
+                  inputmode="numeric"
+                  pattern="[0-9]*"
                   required
-                  placeholder="Ej. SIE-80730099"
+                  placeholder="Ej. 80730099"
                   class="gp-input"
+                  @input="formEdificio.codigoSieInfraestructura = formEdificio.codigoSieInfraestructura.replace(/\D/g, '')"
                 />
               </div>
 
@@ -663,9 +666,12 @@
                 <input
                   v-model.trim="formUnidad.codigoSieAcademico"
                   type="text"
+                  inputmode="numeric"
+                  pattern="[0-9]*"
                   required
                   placeholder="Ej. 80730091"
                   class="gp-input"
+                  @input="formUnidad.codigoSieAcademico = formUnidad.codigoSieAcademico.replace(/\D/g, '')"
                 />
               </div>
 
@@ -1328,7 +1334,7 @@ const formEdificio = reactive({
 })
 
 function abrirModalNuevoEdificio() {
-  formEdificio.codigoSieInfraestructura = `SIE-${Math.floor(10000000 + Math.random() * 90000000)}`
+  formEdificio.codigoSieInfraestructura = ''
   formEdificio.nombreEdificio = ''
   formEdificio.idDistrito = distritosTodos.value[0]?.idDistrito || null
   formEdificio.areaPoligonoGps = ''
@@ -1379,7 +1385,7 @@ const formUnidad = reactive({
 
 function abrirModalNuevaUnidad() {
   formUnidad.idSieInfraestructura = idEdificioActivo.value || 1
-  formUnidad.codigoSieAcademico = `8073${Math.floor(1000 + Math.random() * 9000)}`
+  formUnidad.codigoSieAcademico = ''
   formUnidad.nombreColegio = ''
   formUnidad.turno = 1
   formUnidad.nivelEducativo = 3

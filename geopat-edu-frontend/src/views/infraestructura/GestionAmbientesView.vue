@@ -112,7 +112,7 @@
             <div>
               <div class="flex items-center gap-2 mb-1 flex-wrap">
                 <span class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200">
-                  {{ miEdificio?.codigoSieInfraestructura || 'SIE-INFRAESTRUCTURA' }}
+                  {{ miEdificio?.codigoSieInfraestructura ? `SIE: ${miEdificio.codigoSieInfraestructura}` : 'Sin código SIE' }}
                 </span>
                 <span class="text-xs text-slate-500 font-medium">Predio Físico Oficial</span>
               </div>
@@ -762,9 +762,12 @@
                 <input
                   v-model.trim="formEdificio.codigoSieInfraestructura"
                   type="text"
+                  inputmode="numeric"
+                  pattern="[0-9]*"
                   required
-                  placeholder="Ej. SIE-80730099"
+                  placeholder="Ej. 80730099"
                   class="gp-input"
+                  @input="formEdificio.codigoSieInfraestructura = formEdificio.codigoSieInfraestructura.replace(/\D/g, '')"
                 />
               </div>
 
@@ -1006,9 +1009,12 @@
                 <input
                   v-model.trim="formUnidad.codigoSieAcademico"
                   type="text"
+                  inputmode="numeric"
+                  pattern="[0-9]*"
                   required
                   placeholder="Ej. 80730091"
                   class="gp-input"
+                  @input="formUnidad.codigoSieAcademico = formUnidad.codigoSieAcademico.replace(/\D/g, '')"
                 />
               </div>
 
@@ -1888,7 +1894,7 @@ function onMapaEdificioClick(e) {
 }
 
 function abrirModalNuevoEdificio() {
-  formEdificio.codigoSieInfraestructura = `SIE-${Math.floor(10000000 + Math.random() * 90000000)}`
+  formEdificio.codigoSieInfraestructura = ''
   formEdificio.nombreEdificio = ''
   formEdificio.idDistrito = distritosTodos.value[0]?.idDistrito || null
   formEdificio.areaPoligonoGps = ''
@@ -1950,7 +1956,7 @@ const formUnidad = reactive({
 
 function abrirModalNuevaUnidad() {
   formUnidad.idSieInfraestructura = idEdificioSeleccionado.value || 1
-  formUnidad.codigoSieAcademico = `8073${Math.floor(1000 + Math.random() * 9000)}`
+  formUnidad.codigoSieAcademico = ''
   formUnidad.nombreColegio = ''
   formUnidad.turno = 1
   formUnidad.nivelEducativo = 3
