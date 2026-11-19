@@ -430,9 +430,92 @@
 
           <div class="text-right">
             <span class="text-xs text-slate-500 block">Total Bienes en Padrón:</span>
-            <strong class="text-lg text-slate-900 font-black">{{ relevo.totalActivos }} activos</strong>
+            <div class="flex items-center justify-end gap-1.5 flex-wrap">
+              <strong class="text-lg text-slate-900 font-black">{{ relevo.totalActivos }} activos</strong>
+              <span
+                v-if="relevo.totalActivosEnBaja > 0"
+                class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1"
+                title="Bienes con trámite preventivo de baja ante la UBM"
+              >
+                <AlertTriangle class="w-3 h-3 text-amber-700" />
+                {{ relevo.totalActivosEnBaja }} en trámite de baja
+              </span>
+            </div>
             <div class="text-[11px] text-slate-500 mt-0.5">
               Días transcurridos: <strong class="text-slate-800">{{ relevo.diasTranscurridos || 0 }}</strong> &bull; Límite: <strong class="text-slate-800">{{ formatFecha(relevo.fechaLimiteEstimada) }}</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alerta Informativa de Activos en Trámite de Baja -->
+        <div
+          v-if="relevo.totalActivosEnBaja > 0"
+          class="p-3.5 bg-amber-50 rounded-xl border border-amber-300 flex items-start gap-3"
+        >
+          <AlertTriangle class="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+          <div class="text-xs text-amber-950 flex-1">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <strong class="font-bold text-amber-900 text-xs">
+                Atención: {{ relevo.totalActivosEnBaja }} {{ relevo.totalActivosEnBaja === 1 ? 'activo se encuentra' : 'activos se encuentran' }} en trámite de baja
+              </strong>
+              <button
+                type="button"
+                @click="toggleDetalleActivos(relevo.idMovimiento)"
+                class="text-[11px] font-bold text-amber-800 underline hover:text-amber-950 flex items-center gap-1 cursor-pointer"
+              >
+                <span>{{ detalleAbierto[relevo.idMovimiento] ? 'Ocultar desglose de bienes' : 'Ver desglose de bienes' }}</span>
+                <ChevronDown class="w-3.5 h-3.5 transition-transform" :class="{ 'rotate-180': detalleAbierto[relevo.idMovimiento] }" />
+              </button>
+            </div>
+            <p class="text-[11px] text-amber-800 mt-1 leading-relaxed">
+              Estos bienes figuran rotulados explícitamente como <strong>"En trámite de baja"</strong> en el acta oficial de entrega-recepción.
+              Usted asume la verificación física in situ y custodia material para su resguardo, manteniéndose congelada cualquier reubicación administrativa hasta la resolución de la UBM.
+            </p>
+
+            <!-- Tabla Desplegable de Bienes -->
+            <div v-if="detalleAbierto[relevo.idMovimiento]" class="mt-3 pt-3 border-t border-amber-200 overflow-x-auto">
+              <table class="w-full text-xs text-left bg-white rounded-lg border border-amber-200 overflow-hidden">
+                <thead class="bg-amber-100/70 text-amber-950 font-bold uppercase text-[10px]">
+                  <tr>
+                    <th class="p-2">Código Patrimonial</th>
+                    <th class="p-2">Descripción del Bien</th>
+                    <th class="p-2">Ambiente / Aula</th>
+                    <th class="p-2 text-center">Estado Físico</th>
+                    <th class="p-2 text-center">Condición Patrimonial</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-amber-100 text-slate-800">
+                  <tr
+                    v-for="item in (relevo.detalleActivos || [])"
+                    :key="item.idActivo"
+                    :class="item.enTramiteBaja ? 'bg-amber-50/60 font-semibold' : ''"
+                  >
+                    <td class="p-2 font-mono text-[11px]">{{ item.codigoPatrimonial }}</td>
+                    <td class="p-2">{{ item.nombreBien }}</td>
+                    <td class="p-2">{{ item.nombreAmbiente }}</td>
+                    <td class="p-2 text-center">
+                      <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">
+                        {{ item.estadoFisicoDesc || 'Regular' }}
+                      </span>
+                    </td>
+                    <td class="p-2 text-center">
+                      <span
+                        v-if="item.enTramiteBaja"
+                        class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-300 inline-flex items-center gap-1"
+                      >
+                        <AlertTriangle class="w-2.5 h-2.5 text-rose-700" />
+                        En trámite de baja
+                      </span>
+                      <span
+                        v-else
+                        class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"
+                      >
+                        Activo regular
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -594,6 +677,11 @@
                   <span class="gp-badge gp-badge-info text-xs font-black">
                     {{ r.totalActivos }} bienes
                   </span>
+                  <div v-if="r.totalActivosEnBaja > 0" class="mt-1">
+                    <span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-100 text-amber-900 border border-amber-300 inline-block">
+                      {{ r.totalActivosEnBaja }} en baja
+                    </span>
+                  </div>
                   <div class="mt-1">
                     <span
                       class="px-2 py-0.5 rounded text-[10px] font-bold inline-block"
@@ -821,7 +909,8 @@ import {
   Clock,
   AlertTriangle,
   Calendar,
-  Shield
+  Shield,
+  ChevronDown
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
@@ -865,6 +954,11 @@ const incluirTodoElPadron = ref(true)
 
 // Espacio 2
 const archivoSeleccionadoPorRelevo = ref({})
+const detalleAbierto = ref({})
+
+function toggleDetalleActivos(idMovimiento) {
+  detalleAbierto.value[idMovimiento] = !detalleAbierto.value[idMovimiento]
+}
 
 // Modal Espacio 3
 const mostrarModalDictamen = ref(false)

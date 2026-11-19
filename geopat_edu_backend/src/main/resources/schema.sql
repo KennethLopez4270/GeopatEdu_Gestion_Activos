@@ -333,6 +333,7 @@ CREATE TABLE IF NOT EXISTS historial_movimientos (
     expediente_hash_sha256 varchar(64) NULL,
     expediente_fecha_subida timestamp NULL,
     expediente_usuario_subida int NULL,
+    fecha_observacion_ubm timestamp NULL,
     CONSTRAINT historial_movimientos_pk PRIMARY KEY (id_movimiento)
 );
 

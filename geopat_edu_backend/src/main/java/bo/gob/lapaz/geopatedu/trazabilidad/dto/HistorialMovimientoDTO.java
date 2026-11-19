@@ -140,5 +140,8 @@ public class HistorialMovimientoDTO {
 
     @Schema(description = "Nombre del usuario que subió o reemplazó el expediente PDF", example = "Prof. Kenneth Director")
     private String expedienteNombreUsuarioSubida;
+
+    @Schema(description = "Fecha de la observación previa emitida por la UBM si el trámite fue observado")
+    private LocalDateTime fechaObservacionUbm;
 }
 

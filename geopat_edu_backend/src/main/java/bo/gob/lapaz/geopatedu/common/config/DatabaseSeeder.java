@@ -139,6 +139,7 @@ public class DatabaseSeeder implements CommandLineRunner {
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_hash_sha256 varchar(64) NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_fecha_subida timestamp NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_usuario_subida integer NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS fecha_observacion_ubm timestamp NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS id_ue integer NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS gestion integer DEFAULT 2026");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS estado_declaracion integer DEFAULT 1");
@@ -627,6 +628,7 @@ public class DatabaseSeeder implements CommandLineRunner {
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_hash_sha256 varchar(64) NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_fecha_subida timestamp NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_usuario_subida integer NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS fecha_observacion_ubm timestamp NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS id_ue integer NULL");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS gestion integer DEFAULT 2026");
             jdbcTemplate.execute("ALTER TABLE IF EXISTS declaraciones_juradas ADD COLUMN IF NOT EXISTS estado_declaracion integer DEFAULT 1");

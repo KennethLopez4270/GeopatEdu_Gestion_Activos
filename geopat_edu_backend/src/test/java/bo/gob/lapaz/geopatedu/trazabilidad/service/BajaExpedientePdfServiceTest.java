@@ -14,10 +14,13 @@ import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.HistorialMovimientoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ReporteDanoCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionBajaUbmDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.VistoBuenoDirectorDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.DeclaracionJuradaRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.EvidenciaDigitalRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
@@ -38,6 +41,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -108,6 +112,7 @@ class BajaExpedientePdfServiceTest {
         ue.setIdUe(10);
         ue.setNombreColegio("U.E. República de Cuba");
         ue.setCodigoSieAcademico("80730001");
+        ue.setUsuarioDirectorTitularActual(4);
 
         ambiente = new Ambiente();
         ambiente.setIdAmbiente(1);
@@ -289,6 +294,7 @@ class BajaExpedientePdfServiceTest {
         mov.setExpedientePdf(null); // Sin PDF previo
 
         when(historialMovimientoRepository.findById(50)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
 
         VistoBuenoDirectorDTO dtoSinPdf = VistoBuenoDirectorDTO.builder()
                 .idUsuarioDirector(4)
@@ -640,5 +646,936 @@ class BajaExpedientePdfServiceTest {
         );
 
         assertTrue(ex.getMessage().contains("aprobada definitivamente por la UBM"));
+    }
+
+    @Test
+    @DisplayName("Subir o reemplazar expediente PDF denegado para usuario de otra UE: Lanza SecurityException (403)")
+    void testSubirOReemplazarExpedientePdfDenegadoUsuarioOtraUe() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(80);
+        mov.setActivoFijo(activo); // UE 10
+        mov.setEstadoMovimiento(1);
+        mov.setUsuarioEmisor(6);
+
+        when(historialMovimientoRepository.findById(80)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(99)).thenReturn(Optional.of(usuarioAjeno)); // UE 20
+
+        SecurityException ex = assertThrows(SecurityException.class, () ->
+                service.adjuntarOReemplazarExpedientePdf(80, 99, pdfValidoBytes, "intento_otra_ue.pdf")
+        );
+
+        assertTrue(ex.getMessage().contains("Acceso denegado"));
+    }
+
+    @Test
+    @DisplayName("Subir o reemplazar expediente PDF denegado para reportante si el trámite no está en Estado 1: Lanza SecurityException (403)")
+    void testSubirOReemplazarExpedientePdfDenegadoReportanteFueraDeEstado1() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(81);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(5); // Estado 5 (Observado)
+        mov.setUsuarioEmisor(6); // Conserje reportante
+
+        when(historialMovimientoRepository.findById(81)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(6)).thenReturn(Optional.of(usuarioConserje));
+
+        SecurityException ex = assertThrows(SecurityException.class, () ->
+                service.adjuntarOReemplazarExpedientePdf(81, 6, pdfValidoBytes, "intento_reportante_en_estado5.pdf")
+        );
+
+        assertTrue(ex.getMessage().contains("Acceso denegado"));
+    }
+
+    @Test
+    @DisplayName("Subir o reemplazar expediente PDF permitido para reportante en Estado 1 inicial")
+    void testSubirOReemplazarExpedientePdfPermitidoReportanteEnEstado1() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(82);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(1); // Estado 1 (Inicial)
+        mov.setUsuarioEmisor(6); // Conserje reportante
+
+        when(historialMovimientoRepository.findById(82)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(6)).thenReturn(Optional.of(usuarioConserje));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        HistorialMovimientoDTO resultado = service.adjuntarOReemplazarExpedientePdf(82, 6, pdfValidoBytes, "pdf_por_reportante.pdf");
+
+        assertNotNull(resultado);
+        assertTrue(Boolean.TRUE.equals(resultado.getTieneExpedientePdf()));
+        assertEquals("pdf_por_reportante.pdf", resultado.getExpedienteNombreArchivo());
+    }
+
+    @Test
+    @DisplayName("Visto bueno directivo denegado para Director de otra UE: Lanza SecurityException (403)")
+    void testProcesarVistoBuenoDirectorDenegadoUsuarioOtraUe() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(83);
+        mov.setActivoFijo(activo); // UE 10
+        mov.setEstadoMovimiento(1);
+
+        when(historialMovimientoRepository.findById(83)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(99)).thenReturn(Optional.of(usuarioAjeno)); // UE 20
+
+        VistoBuenoDirectorDTO dto = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(99)
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Intento por director de otro colegio")
+                .archivoExpedientePdf(pdfValidoBytes)
+                .build();
+
+        SecurityException ex = assertThrows(SecurityException.class, () ->
+                service.procesarVistoBuenoDirector(83, dto)
+        );
+
+        assertTrue(ex.getMessage().contains("Solo el Director titular de la Unidad Educativa del activo"));
+    }
+
+    @Test
+    @DisplayName("Subsanar y reenviar a UBM (Estado 5 -> Estado 3): Director reenvía trámite observado con nuevo PDF")
+    void testSubsanarYReenviarTransicionEstado5AEstado3() {
+        LocalDateTime fechaObservacionPrevia = LocalDateTime.now().minusDays(3);
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(84);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(5); // Estado 5 (Observado por UBM)
+        mov.setDictamenUbm("Falta informe técnico de peritaje eléctrico");
+        mov.setFechaObservacionUbm(fechaObservacionPrevia);
+        mov.setNroResolucionRespaldo("OBS-2026-001");
+        mov.setExpedientePdf(pdfValidoBytes);
+        mov.setExpedienteNombreArchivo("expediente_previo.pdf");
+        mov.setExpedienteTamanoBytes((long) pdfValidoBytes.length);
+        mov.setExpedienteHashSha256("hash_anterior");
+
+        when(historialMovimientoRepository.findById(84)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        byte[] nuevoPdfSubsanado = "%PDF-1.4 Expediente con peritaje electrico adjunto subsanado".getBytes(StandardCharsets.UTF_8);
+
+        VistoBuenoDirectorDTO dto = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(4)
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Se adjunta informe técnico pericial subsanando lo observado por UBM")
+                .archivoExpedientePdf(nuevoPdfSubsanado)
+                .nombreArchivoExpedientePdf("expediente_subsanado.pdf")
+                .build();
+
+        HistorialMovimientoDTO resultado = service.procesarVistoBuenoDirector(84, dto);
+
+        assertNotNull(resultado);
+        assertEquals(3, resultado.getEstadoMovimiento()); // Transición exitosa a Estado 3
+        assertEquals("expediente_subsanado.pdf", resultado.getExpedienteNombreArchivo());
+        assertEquals((long) nuevoPdfSubsanado.length, resultado.getExpedienteTamanoBytes());
+        assertEquals(fechaObservacionPrevia, resultado.getFechaObservacionUbm()); // Preserva la fecha de observación
+        assertEquals(3, activo.getEstadoLegal()); // Activo queda congelado por trámite de baja
+    }
+
+    @Test
+    @DisplayName("Doble Jurisdicción: Director saliente en UE A con relevo abierto NO puede subsanar bajas en UE A (403)")
+    void testDirectorSalienteConRelevoAbiertoNoPuedeSubsanarBajaEnUeAnterior() {
+        // En UE 10, el nuevo titular es el usuario 7
+        ue.setUsuarioDirectorTitularActual(7);
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(85);
+        mov.setActivoFijo(activo); // Activo en UE 10
+        mov.setEstadoMovimiento(5); // Observado en UE 10
+        mov.setExpedientePdf(pdfValidoBytes);
+
+        when(historialMovimientoRepository.findById(85)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+
+        VistoBuenoDirectorDTO dtoSaliente = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(4) // Director saliente
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Intento de subsanación por director saliente")
+                .archivoExpedientePdf(pdfValidoBytes)
+                .build();
+
+        SecurityException ex = assertThrows(SecurityException.class, () ->
+                service.procesarVistoBuenoDirector(85, dtoSaliente)
+        );
+
+        assertTrue(ex.getMessage().contains("Solo el Director titular de la Unidad Educativa del activo puede procesar este trámite"));
+    }
+
+    @Test
+    @DisplayName("Doble Jurisdicción: Director entrante titular puede operar y emitir visto bueno en su nueva UE B")
+    void testDirectorEntranteTitularPuedeOperarBajaEnSuNuevaUe() {
+        UnidadEducativa ueB = new UnidadEducativa();
+        ueB.setIdUe(20);
+        ueB.setNombreColegio("U.E. Nueva España");
+        ueB.setUsuarioDirectorTitularActual(4); // Director 4 es el titular en UE B
+
+        Ambiente ambB = new Ambiente();
+        ambB.setIdAmbiente(201);
+        ambB.setUnidadEducativa(ueB);
+
+        ActivoFijo activoB = new ActivoFijo();
+        activoB.setIdActivo(200);
+        activoB.setCodigoPatrimonial("200000000000001");
+        activoB.setAmbiente(ambB);
+
+        HistorialMovimiento movB = new HistorialMovimiento();
+        movB.setIdMovimiento(86);
+        movB.setActivoFijo(activoB);
+        movB.setEstadoMovimiento(1);
+
+        when(historialMovimientoRepository.findById(86)).thenReturn(Optional.of(movB));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        VistoBuenoDirectorDTO dtoEntrante = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(4) // Director entrante titular en UE B
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Director entrante tramita baja con informe")
+                .archivoExpedientePdf(pdfValidoBytes)
+                .nombreArchivoExpedientePdf("expediente_ue_b.pdf")
+                .build();
+
+        HistorialMovimientoDTO res = service.procesarVistoBuenoDirector(86, dtoEntrante);
+
+        assertNotNull(res);
+        assertEquals(3, res.getEstadoMovimiento());
+        assertEquals("expediente_ue_b.pdf", res.getExpedienteNombreArchivo());
+    }
+
+    @Test
+    @DisplayName("Doble Jurisdicción: Nuevo Director titular de UE A puede subsanar bajas donde hubo director saliente")
+    void testNuevoDirectorTitularPuedeSubsanarBajaEnUeDondeHuboSaliente() {
+        ue.setUsuarioDirectorTitularActual(7); // Nuevo titular en UE 10
+
+        Usuario usuarioNuevoDirector = new Usuario();
+        usuarioNuevoDirector.setIdUsuario(7);
+        usuarioNuevoDirector.setRol(4);
+        usuarioNuevoDirector.setUnidadEducativa(ue);
+        usuarioNuevoDirector.setNombres("Nuevo Director");
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(87);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(5);
+        mov.setDictamenUbm("Se requiere aclaración");
+        mov.setExpedientePdf(pdfValidoBytes);
+
+        when(historialMovimientoRepository.findById(87)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(usuarioNuevoDirector));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        VistoBuenoDirectorDTO dtoNuevo = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(7) // Nuevo titular
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Subsanación realizada por el nuevo director titular")
+                .archivoExpedientePdf(pdfValidoBytes)
+                .nombreArchivoExpedientePdf("subsanacion_nuevo_titular.pdf")
+                .build();
+
+        HistorialMovimientoDTO res = service.procesarVistoBuenoDirector(87, dtoNuevo);
+
+        assertNotNull(res);
+        assertEquals(3, res.getEstadoMovimiento());
+    }
+
+    @Test
+    @DisplayName("Observaciones consecutivas: Si UBM observa dos veces, actualiza fecha_observacion_ubm, audita ambas y preserva historial")
+    void testUbmObservaMismaBajaDosVecesActualizaFechaYPreservaObservacionesYAuditoria() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(88);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(3); // En dictamen UBM
+        mov.setExpedientePdf(pdfValidoBytes);
+        mov.setObservaciones("Reporte inicial de deterioro");
+
+        when(historialMovimientoRepository.findById(88)).thenReturn(Optional.of(mov));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // 1. Primera observación por UBM
+        ResolucionBajaUbmDTO obs1 = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(false)
+                .dictamenUbm("Primera observación: Falta informe técnico pericial")
+                .build();
+
+        HistorialMovimientoDTO res1 = service.resolverBajaUbm(88, obs1);
+
+        assertEquals(5, res1.getEstadoMovimiento());
+        assertNotNull(res1.getFechaObservacionUbm());
+        assertTrue(mov.getObservaciones().contains("Primera observación: Falta informe técnico pericial"));
+
+        verify(bitacoraAuditoriaService).registrarEvento(argThat(b ->
+                b.getAccionRealizada().startsWith("OBSERVACION_BAJA_UBM_88") &&
+                        b.getDetalleCambio() != null &&
+                        b.getDetalleCambio().contains("Primera observación: Falta informe técnico pericial")
+        ));
+
+        // 2. Director subsana y reenvía (5 -> 3)
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+        VistoBuenoDirectorDTO subsanacionDto = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(4)
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Subsanación 1: Se adjunta informe técnico pericial")
+                .archivoExpedientePdf(pdfValidoBytes)
+                .build();
+
+        HistorialMovimientoDTO resReenvio = service.procesarVistoBuenoDirector(88, subsanacionDto);
+        assertEquals(3, resReenvio.getEstadoMovimiento());
+        assertTrue(mov.getObservaciones().contains("Primera observación"));
+        assertTrue(mov.getObservaciones().contains("Subsanación 1"));
+
+        // 3. Segunda observación por UBM (debe actualizar fecha_observacion_ubm y registrar nueva auditoría)
+        ResolucionBajaUbmDTO obs2 = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(false)
+                .dictamenUbm("Segunda observación: Falta sello de la dirección departamental")
+                .build();
+
+        HistorialMovimientoDTO res2 = service.resolverBajaUbm(88, obs2);
+
+        assertEquals(5, res2.getEstadoMovimiento());
+        assertNotNull(res2.getFechaObservacionUbm());
+        assertNotNull(res2.getDictamenUbm());
+        assertEquals("Segunda observación: Falta sello de la dirección departamental", res2.getDictamenUbm());
+        assertTrue(mov.getObservaciones().contains("Primera observación: Falta informe técnico pericial"));
+        assertTrue(mov.getObservaciones().contains("Subsanación 1"));
+        assertTrue(mov.getObservaciones().contains("Segunda observación: Falta sello de la dirección departamental"));
+
+        verify(bitacoraAuditoriaService).registrarEvento(argThat(b ->
+                b.getAccionRealizada().startsWith("OBSERVACION_BAJA_UBM_88") &&
+                        b.getDetalleCambio() != null &&
+                        b.getDetalleCambio().contains("Segunda observación: Falta sello de la dirección departamental")
+        ));
+    }
+
+    @Test
+    @DisplayName("esDirectorTitularDeLaUe: Deniega por defecto (403) cuando usuarioDirectorTitularActual es NULL")
+    void testEsDirectorTitularDeLaUeDeniegaPorDefectoCuandoDirectorTitularEsNull() {
+        ue.setUsuarioDirectorTitularActual(null); // Vacancia / Acefalía en la UE
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(90);
+        mov.setActivoFijo(activo); // Activo en UE 10
+        mov.setEstadoMovimiento(1);
+        mov.setExpedientePdf(pdfValidoBytes);
+
+        when(historialMovimientoRepository.findById(90)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+
+        VistoBuenoDirectorDTO dto = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(4)
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Intento en UE sin director titular asignado")
+                .archivoExpedientePdf(pdfValidoBytes)
+                .build();
+
+        SecurityException exVistoBueno = assertThrows(SecurityException.class, () ->
+                service.procesarVistoBuenoDirector(90, dto)
+        );
+        assertTrue(exVistoBueno.getMessage().contains("Solo el Director titular de la Unidad Educativa del activo puede procesar este trámite"));
+
+        SecurityException exPdf = assertThrows(SecurityException.class, () ->
+                service.adjuntarOReemplazarExpedientePdf(90, 4, pdfValidoBytes, "intento_sin_titular.pdf")
+        );
+        assertTrue(exPdf.getMessage().contains("Solo el Director titular de la Unidad Educativa o el reportante"));
+    }
+
+    @Test
+    @DisplayName("Ciclos repetidos: 5 ciclos consecutivos de observación UBM y subsanación directiva sin desbordamiento")
+    void testCincoCiclosConsecutivosDeObservacionYSubsanacion() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(89);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(3); // Estado inicial: en dictamen UBM
+        mov.setExpedientePdf(pdfValidoBytes);
+        mov.setObservaciones("Reporte inicial de daño en el activo patrimonial");
+
+        when(historialMovimientoRepository.findById(89)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        LocalDateTime fechaAnterior = LocalDateTime.now().minusDays(10);
+
+        for (int i = 1; i <= 5; i++) {
+            // UBM observa
+            ResolucionBajaUbmDTO obsDto = ResolucionBajaUbmDTO.builder()
+                    .idUsuarioUbm(1)
+                    .aprobado(false)
+                    .dictamenUbm("Observación ciclo " + i + ": Se solicita aclaración técnica complementaria número " + i)
+                    .build();
+
+            HistorialMovimientoDTO resObs = service.resolverBajaUbm(89, obsDto);
+            assertEquals(5, resObs.getEstadoMovimiento());
+            assertNotNull(resObs.getFechaObservacionUbm());
+            assertTrue(resObs.getFechaObservacionUbm().isAfter(fechaAnterior) || resObs.getFechaObservacionUbm().isEqual(fechaAnterior));
+            fechaAnterior = resObs.getFechaObservacionUbm();
+
+            // Director subsana y reenvía
+            VistoBuenoDirectorDTO subDto = VistoBuenoDirectorDTO.builder()
+                    .idUsuarioDirector(4)
+                    .accion("SOLICITAR_BAJA_UBM")
+                    .observacionesDirectivas("Subsanación ciclo " + i + ": Se adjuntan descargos y peritaje para observación " + i)
+                    .archivoExpedientePdf(pdfValidoBytes)
+                    .build();
+
+            HistorialMovimientoDTO resSub = service.procesarVistoBuenoDirector(89, subDto);
+            assertEquals(3, resSub.getEstadoMovimiento());
+        }
+
+        // Verificar que las 5 observaciones y las 5 subsanaciones se encuentran acumuladas
+        for (int i = 1; i <= 5; i++) {
+            assertTrue(mov.getObservaciones().contains("Observación ciclo " + i));
+            assertTrue(mov.getObservaciones().contains("Subsanación ciclo " + i));
+        }
+
+        // Verificar que bitacoraAuditoriaService registró al menos 5 eventos de observación
+        verify(bitacoraAuditoriaService, org.mockito.Mockito.atLeast(5)).registrarEvento(argThat(b ->
+                b.getAccionRealizada() != null && b.getAccionRealizada().startsWith("OBSERVACION_BAJA_UBM_89")
+        ));
+    }
+
+    @Test
+    @DisplayName("Relevo al Iniciar: Preserva estadoLegal de activos en baja abierta (estados 1, 3 y 5) y solo congela activos regulares")
+    void testRelevoAlIniciarPreservaEstadoLegalDeActivosEnBajaEstados1_3_5() {
+        Usuario saliente = new Usuario();
+        saliente.setIdUsuario(4);
+        saliente.setRol(4);
+        saliente.setNombres("Víctor Hugo");
+        saliente.setApellidos("Morales");
+
+        Usuario entrante = new Usuario();
+        entrante.setIdUsuario(7);
+        entrante.setRol(4);
+        entrante.setNombres("Rolando");
+        entrante.setApellidos("Mendoza");
+
+        ActivoFijo activoEnBaja1 = new ActivoFijo();
+        activoEnBaja1.setIdActivo(201);
+        activoEnBaja1.setCodigoPatrimonial("PAT-201");
+        activoEnBaja1.setEstadoLegal(3); // Estado 1 (Reporte de daño inicial en trámite)
+
+        ActivoFijo activoEnBaja3 = new ActivoFijo();
+        activoEnBaja3.setIdActivo(202);
+        activoEnBaja3.setCodigoPatrimonial("PAT-202");
+        activoEnBaja3.setEstadoLegal(3); // Estado 3 (Visto Bueno Director / Pendiente UBM)
+
+        ActivoFijo activoEnBaja5 = new ActivoFijo();
+        activoEnBaja5.setIdActivo(203);
+        activoEnBaja5.setCodigoPatrimonial("PAT-203");
+        activoEnBaja5.setEstadoLegal(3); // Estado 5 (Observado por UBM)
+
+        ActivoFijo activoNormal = new ActivoFijo();
+        activoNormal.setIdActivo(204);
+        activoNormal.setCodigoPatrimonial("PAT-204");
+        activoNormal.setEstadoLegal(1); // Normal Operativo
+
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(saliente));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(entrante));
+        when(activoFijoRepository.findActivosExclusivosPorUe(10))
+                .thenReturn(java.util.List.of(activoEnBaja1, activoEnBaja3, activoEnBaja5, activoNormal));
+
+        when(relevoCustodiaRepository.save(any(RelevoCustodia.class))).thenAnswer(i -> {
+            RelevoCustodia r = i.getArgument(0);
+            r.setIdRelevo(1);
+            return r;
+        });
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
+            HistorialMovimiento m = i.getArgument(0);
+            m.setIdMovimiento(100);
+            return m;
+        });
+
+        // Activos 201, 202 y 203 tienen trámite de baja en curso consultado en historial_movimientos
+        when(historialMovimientoRepository.existeTramiteBajaAbierto(201)).thenReturn(true);
+        when(historialMovimientoRepository.existeTramiteBajaAbierto(202)).thenReturn(true);
+        when(historialMovimientoRepository.existeTramiteBajaAbierto(203)).thenReturn(true);
+        when(historialMovimientoRepository.existeTramiteBajaAbierto(204)).thenReturn(false);
+
+        IniciarRelevoDTO dto = IniciarRelevoDTO.builder()
+                .idUe(10)
+                .idUsuarioSaliente(4)
+                .idUsuarioEntrante(7)
+                .observaciones("Relevo anual de gestión")
+                .build();
+
+        service.iniciarRelevoCustodia(dto);
+
+        // Los activos con baja abierta NO cambian a estadoLegal = 2 (Custodia pendiente), preservan 3
+        assertEquals(3, activoEnBaja1.getEstadoLegal());
+        assertEquals(3, activoEnBaja3.getEstadoLegal());
+        assertEquals(3, activoEnBaja5.getEstadoLegal());
+
+        // El activo normal sin baja pasa a estadoLegal = 2
+        assertEquals(2, activoNormal.getEstadoLegal());
+    }
+
+    @Test
+    @DisplayName("Relevo al Aprobar por UBM: Activos en baja solo transfieren usuarioCustodio y preservan estadoLegal congelado")
+    void testRelevoAlAprobarPreservaEstadoLegalDeActivosEnBajaEstados1_3_5() {
+        ActivoFijo activoBaja = new ActivoFijo();
+        activoBaja.setIdActivo(301);
+        activoBaja.setCodigoPatrimonial("PAT-301");
+        activoBaja.setEstadoLegal(3); // Congelado por trámite de baja
+        activoBaja.setUsuarioCustodio(4); // Saliente
+
+        ActivoFijo activoRegular = new ActivoFijo();
+        activoRegular.setIdActivo(302);
+        activoRegular.setCodigoPatrimonial("PAT-302");
+        activoRegular.setEstadoLegal(2); // Custodia pendiente de relevo
+        activoRegular.setUsuarioCustodio(4); // Saliente
+
+        HistorialMovimiento mov1 = new HistorialMovimiento();
+        mov1.setIdMovimiento(701);
+        mov1.setCodigoVerificacionUuid("UUID-RELEVO-TEST");
+        mov1.setActivoFijo(activoBaja);
+        mov1.setUsuarioEmisor(4);
+        mov1.setUsuarioReceptor(7);
+
+        HistorialMovimiento mov2 = new HistorialMovimiento();
+        mov2.setIdMovimiento(702);
+        mov2.setCodigoVerificacionUuid("UUID-RELEVO-TEST");
+        mov2.setActivoFijo(activoRegular);
+        mov2.setUsuarioEmisor(4);
+        mov2.setUsuarioReceptor(7);
+
+        when(historialMovimientoRepository.findById(701)).thenReturn(Optional.of(mov1));
+        when(historialMovimientoRepository.findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc("UUID-RELEVO-TEST"))
+                .thenReturn(java.util.List.of(mov1, mov2));
+
+        when(historialMovimientoRepository.existeTramiteBajaAbierto(301)).thenReturn(true);
+        when(historialMovimientoRepository.existeTramiteBajaAbierto(302)).thenReturn(false);
+
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+
+        ResolucionRelevoDTO resolucion = ResolucionRelevoDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(true)
+                .nroResolucion("RES-REL-2026-099")
+                .observaciones("Aprobación formal de relevo")
+                .build();
+
+        service.resolverRelevoUbm(701, resolucion);
+
+        // Activo en baja: cambia custodio al nuevo director (7), pero conserva estadoLegal = 3
+        assertEquals(7, activoBaja.getUsuarioCustodio());
+        assertEquals(3, activoBaja.getEstadoLegal());
+
+        // Activo regular: cambia custodio al nuevo director (7) y su estado legal pasa a 1 (Activo Operativo)
+        assertEquals(7, activoRegular.getUsuarioCustodio());
+        assertEquals(1, activoRegular.getEstadoLegal());
+    }
+
+    @Test
+    @DisplayName("Desenlace 1 (Aprobada) sin relevo abierto: Activo pasa a marcaBaja = true y estadoLegal = 3")
+    void testBajaAprobadaSinRelevoAbiertoPasaAMarcaBajaTrueYEstadoLegal3() {
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(410);
+        activo.setCodigoPatrimonial("PAT-410");
+        activo.setUsuarioCustodio(4);
+        activo.setEstadoLegal(3); // Congelado por trámite
+        activo.setMarcaBaja(false);
+        activo.setEsOperativo(true);
+
+        HistorialMovimiento movBaja = new HistorialMovimiento();
+        movBaja.setIdMovimiento(810);
+        movBaja.setActivoFijo(activo);
+        movBaja.setTipoMovimiento(6); // Solicitud de Baja
+        movBaja.setEstadoMovimiento(3); // Pendiente de resolución UBM
+        movBaja.setUsuarioEmisor(4);
+
+        when(historialMovimientoRepository.findById(810)).thenReturn(Optional.of(movBaja));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+
+        ResolucionBajaUbmDTO aprobacion = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(true)
+                .nroResolucion("RES-BAJA-2026-410")
+                .dictamenUbm("Baja admitida por destrucción irreparable.")
+                .build();
+
+        HistorialMovimientoDTO res = service.resolverBajaUbm(810, aprobacion);
+
+        assertEquals(4, res.getEstadoMovimiento()); // BAJA_APROBADA_UBM
+        assertTrue(Boolean.TRUE.equals(activo.getMarcaBaja()));
+        assertEquals(3, activo.getEstadoLegal());
+        assertFalse(activo.getEsOperativo());
+
+        verify(notificacionService).crearNotificacion(argThat(n ->
+                n.getUsuarioDestino() != null && n.getUsuarioDestino().equals(4) &&
+                        n.getTituloAlerta().contains("Baja Definitiva Admitida")
+        ));
+    }
+
+    @Test
+    @DisplayName("Desenlace 1 (Aprobada) con relevo abierto: Activo pasa a marcaBaja = true con el nuevo titular custodio")
+    void testBajaAprobadaConRelevoAbiertoMantieneMarcaBajaTrueYNotificaNuevoCustodio() {
+        ActivoFijo activoRelevado = new ActivoFijo();
+        activoRelevado.setIdActivo(401);
+        activoRelevado.setCodigoPatrimonial("PAT-401");
+        activoRelevado.setUsuarioCustodio(7); // Ya transferido al nuevo director tras el relevo
+        activoRelevado.setEstadoLegal(3);
+        activoRelevado.setMarcaBaja(false);
+
+        HistorialMovimiento movBaja = new HistorialMovimiento();
+        movBaja.setIdMovimiento(801);
+        movBaja.setActivoFijo(activoRelevado);
+        movBaja.setTipoMovimiento(6); // Solicitud de Baja
+        movBaja.setEstadoMovimiento(3); // Pendiente de resolución UBM
+        movBaja.setUsuarioEmisor(4); // Creado originalmente por el director saliente
+
+        when(historialMovimientoRepository.findById(801)).thenReturn(Optional.of(movBaja));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+
+        ResolucionBajaUbmDTO aprobacionBaja = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(true)
+                .nroResolucion("RES-BAJA-DEFINITIVA-2026-401")
+                .dictamenUbm("Baja patrimonial técnica plenamente procedente.")
+                .build();
+
+        HistorialMovimientoDTO resultado = service.resolverBajaUbm(801, aprobacionBaja);
+
+        assertEquals(4, resultado.getEstadoMovimiento()); // BAJA_APROBADA_UBM
+        assertTrue(Boolean.TRUE.equals(activoRelevado.getMarcaBaja())); // Pasa a marcaBaja = true
+        assertEquals(3, activoRelevado.getEstadoLegal());
+
+        // La notificación debe dirigirse al custodio actual (director entrante ID 7)
+        verify(notificacionService).crearNotificacion(argThat(n ->
+                n.getUsuarioDestino() != null && n.getUsuarioDestino().equals(7)
+        ));
+    }
+
+    @Test
+    @DisplayName("Desenlace 2 (Observada) sin relevo abierto: Activo SIGUE congelado (estadoLegal = 3), no vuelve a 1")
+    void testBajaObservadaSinRelevoAbiertoMantieneEstadoLegal3Congelado() {
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(420);
+        activo.setCodigoPatrimonial("PAT-420");
+        activo.setUsuarioCustodio(4);
+        activo.setEstadoLegal(3); // Congelado por trámite
+        activo.setMarcaBaja(false);
+
+        HistorialMovimiento movBaja = new HistorialMovimiento();
+        movBaja.setIdMovimiento(820);
+        movBaja.setActivoFijo(activo);
+        movBaja.setTipoMovimiento(6); // Solicitud de Baja
+        movBaja.setEstadoMovimiento(3); // Pendiente de resolución UBM
+        movBaja.setUsuarioEmisor(4);
+
+        when(historialMovimientoRepository.findById(820)).thenReturn(Optional.of(movBaja));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+
+        ResolucionBajaUbmDTO observacion = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(false)
+                .accion("OBSERVAR")
+                .dictamenUbm("Observación: Se requiere complementar el peritaje técnico fotográfico.")
+                .build();
+
+        HistorialMovimientoDTO res = service.resolverBajaUbm(820, observacion);
+
+        assertEquals(5, res.getEstadoMovimiento()); // OBSERVADO_POR_UBM
+        assertFalse(Boolean.TRUE.equals(activo.getMarcaBaja()));
+        // REGLA CLAVE: Activo SIGUE congelado en estado 3 mientras el Director subsana
+        assertEquals(3, activo.getEstadoLegal());
+        assertNotNull(res.getFechaObservacionUbm());
+
+        verify(notificacionService).crearNotificacion(argThat(n ->
+                n.getUsuarioDestino() != null && n.getUsuarioDestino().equals(4) &&
+                        n.getTituloAlerta().contains("Baja Observada")
+        ));
+    }
+
+    @Test
+    @DisplayName("Desenlace 2 (Observada) con relevo abierto: Activo SIGUE congelado (estadoLegal = 3) y notifica al nuevo titular")
+    void testBajaObservadaConRelevoAbiertoMantieneEstadoLegal3Congelado() {
+        ActivoFijo activoRelevado = new ActivoFijo();
+        activoRelevado.setIdActivo(421);
+        activoRelevado.setCodigoPatrimonial("PAT-421");
+        activoRelevado.setUsuarioCustodio(7); // Ya transferido al nuevo director
+        activoRelevado.setEstadoLegal(3); // Congelado
+        activoRelevado.setMarcaBaja(false);
+
+        HistorialMovimiento movBaja = new HistorialMovimiento();
+        movBaja.setIdMovimiento(821);
+        movBaja.setActivoFijo(activoRelevado);
+        movBaja.setTipoMovimiento(6); // Solicitud de Baja
+        movBaja.setEstadoMovimiento(3); // Pendiente de resolución UBM
+        movBaja.setUsuarioEmisor(4);
+
+        when(historialMovimientoRepository.findById(821)).thenReturn(Optional.of(movBaja));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+
+        ResolucionBajaUbmDTO observacion = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(false)
+                .rechazoDefinitivo(false)
+                .dictamenUbm("Observación técnica: Acta de siniestro incompleta.")
+                .build();
+
+        HistorialMovimientoDTO res = service.resolverBajaUbm(821, observacion);
+
+        assertEquals(5, res.getEstadoMovimiento()); // OBSERVADO_POR_UBM
+        assertFalse(Boolean.TRUE.equals(activoRelevado.getMarcaBaja()));
+        // REGLA CLAVE: Activo continúa congelado en 3
+        assertEquals(3, activoRelevado.getEstadoLegal());
+
+        verify(notificacionService).crearNotificacion(argThat(n ->
+                n.getUsuarioDestino() != null && n.getUsuarioDestino().equals(7)
+        ));
+    }
+
+    @Test
+    @DisplayName("Desenlace 3 (Rechazada definitivamente) sin relevo abierto: Restaura estadoLegal = 1 y estadoMovimiento = 6")
+    void testBajaRechazadaDefinitivamenteSinRelevoAbiertoRestauraEstadoLegal1() {
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(430);
+        activo.setCodigoPatrimonial("PAT-430");
+        activo.setUsuarioCustodio(4);
+        activo.setEstadoLegal(3); // Congelado por trámite
+        activo.setMarcaBaja(false);
+
+        HistorialMovimiento movBaja = new HistorialMovimiento();
+        movBaja.setIdMovimiento(830);
+        movBaja.setActivoFijo(activo);
+        movBaja.setTipoMovimiento(6); // Solicitud de Baja
+        movBaja.setEstadoMovimiento(3); // Pendiente de resolución UBM
+        movBaja.setUsuarioEmisor(4);
+
+        when(historialMovimientoRepository.findById(830)).thenReturn(Optional.of(movBaja));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+
+        ResolucionBajaUbmDTO rechazoDef = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(false)
+                .rechazoDefinitivo(true)
+                .dictamenUbm("Baja rechazada definitivamente: El bien es completamente reparable por técnicos ediles.")
+                .build();
+
+        HistorialMovimientoDTO res = service.resolverBajaUbm(830, rechazoDef);
+
+        assertEquals(6, res.getEstadoMovimiento()); // BAJA_RECHAZADA_DEFINITIVA_UBM
+        assertFalse(Boolean.TRUE.equals(activo.getMarcaBaja()));
+        // REGLA CLAVE: Al rechazarse definitivamente, el activo vuelve a estado legal 1 (Operativo)
+        assertEquals(1, activo.getEstadoLegal());
+        assertTrue(activo.getEsOperativo());
+        assertTrue(movBaja.getObservaciones().contains("[Rechazo Definitivo UBM]"));
+
+        verify(notificacionService).crearNotificacion(argThat(n ->
+                n.getUsuarioDestino() != null && n.getUsuarioDestino().equals(4) &&
+                        n.getTituloAlerta().contains("Rechazada Definitivamente")
+        ));
+    }
+
+    @Test
+    @DisplayName("Desenlace 3 (Rechazada definitivamente) con relevo abierto: Restaura estadoLegal = 1 con el nuevo custodio")
+    void testBajaRechazadaDefinitivamenteConRelevoAbiertoRestauraEstadoLegal1() {
+        ActivoFijo activoRelevado = new ActivoFijo();
+        activoRelevado.setIdActivo(402);
+        activoRelevado.setCodigoPatrimonial("PAT-402");
+        activoRelevado.setUsuarioCustodio(7); // Ya transferido al nuevo director tras el relevo
+        activoRelevado.setEstadoLegal(3);
+        activoRelevado.setMarcaBaja(false);
+
+        HistorialMovimiento movBaja = new HistorialMovimiento();
+        movBaja.setIdMovimiento(802);
+        movBaja.setActivoFijo(activoRelevado);
+        movBaja.setTipoMovimiento(6); // Solicitud de Baja
+        movBaja.setEstadoMovimiento(3); // Pendiente de resolución UBM
+        movBaja.setUsuarioEmisor(4);
+
+        when(historialMovimientoRepository.findById(802)).thenReturn(Optional.of(movBaja));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+
+        ResolucionBajaUbmDTO rechazoBaja = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(false)
+                .rechazoDefinitivo(true)
+                .dictamenUbm("Baja rechazada definitivamente: El bien aún puede ser reparado con servicio técnico interno.")
+                .build();
+
+        HistorialMovimientoDTO resultado = service.resolverBajaUbm(802, rechazoBaja);
+
+        assertEquals(6, resultado.getEstadoMovimiento()); // 6 = BAJA_RECHAZADA_DEFINITIVA_UBM
+        assertFalse(Boolean.TRUE.equals(activoRelevado.getMarcaBaja()));
+        // Vuelve a estadoLegal = 1 (Activo Operativo)
+        assertEquals(1, activoRelevado.getEstadoLegal());
+        assertTrue(activoRelevado.getEsOperativo());
+
+        // La notificación debe dirigirse al custodio actual (director entrante ID 7)
+        verify(notificacionService).crearNotificacion(argThat(n ->
+                n.getUsuarioDestino() != null && n.getUsuarioDestino().equals(7) &&
+                        n.getTituloAlerta().contains("Rechazada Definitivamente")
+        ));
+    }
+
+    @Test
+    @DisplayName("Rechazo Definitivo UBM: Sin fundamentación obligatoria (null, blanco o < 10 caracteres) lanza IllegalArgumentException (HTTP 400)")
+    void testRechazoDefinitivoSinFundamentacionLanzaIllegalArgumentException() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(901);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(3);
+
+        when(historialMovimientoRepository.findById(901)).thenReturn(Optional.of(mov));
+
+        // 1. Fundamentación nula
+        ResolucionBajaUbmDTO dtoNull = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(false)
+                .rechazoDefinitivo(true)
+                .dictamenUbm(null)
+                .build();
+
+        IllegalArgumentException exNull = assertThrows(IllegalArgumentException.class, () ->
+                service.resolverBajaUbm(901, dtoNull)
+        );
+        assertTrue(exNull.getMessage().contains("La fundamentación técnica o legal del dictamen es obligatoria"));
+
+        // 2. Fundamentación en blanco
+        ResolucionBajaUbmDTO dtoBlanco = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(false)
+                .accion("RECHAZAR")
+                .dictamenUbm("    ")
+                .build();
+
+        IllegalArgumentException exBlanco = assertThrows(IllegalArgumentException.class, () ->
+                service.resolverBajaUbm(901, dtoBlanco)
+        );
+        assertTrue(exBlanco.getMessage().contains("mínimo 10 caracteres"));
+
+        // 3. Fundamentación menor a 10 caracteres
+        ResolucionBajaUbmDTO dtoCorta = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .nuevoEstadoMovimiento(6)
+                .dictamenUbm("No va")
+                .build();
+
+        IllegalArgumentException exCorta = assertThrows(IllegalArgumentException.class, () ->
+                service.resolverBajaUbm(901, dtoCorta)
+        );
+        assertTrue(exCorta.getMessage().contains("mínimo 10 caracteres"));
+    }
+
+    @Test
+    @DisplayName("Inmutabilidad: Un trámite en estado 6 no se puede reabrir, observar ni modificar por la API")
+    void testTramiteEnEstado6NoSePuedeReabrirObservarNiModificar() {
+        HistorialMovimiento movCerrado = new HistorialMovimiento();
+        movCerrado.setIdMovimiento(902);
+        movCerrado.setActivoFijo(activo);
+        movCerrado.setEstadoMovimiento(6); // BAJA_RECHAZADA_DEFINITIVA_UBM
+        movCerrado.setDictamenUbm("Rechazo definitivo cerrado.");
+
+        when(historialMovimientoRepository.findById(902)).thenReturn(Optional.of(movCerrado));
+
+        // 1. Intento de dictamen UBM (resolverBajaUbm)
+        ResolucionBajaUbmDTO dtoUbm = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(true)
+                .dictamenUbm("Intentando reabrir y aprobar trámite rechazado")
+                .nroResolucion("RES-ILLEGAL")
+                .build();
+
+        IllegalStateException exUbm = assertThrows(IllegalStateException.class, () ->
+                service.resolverBajaUbm(902, dtoUbm)
+        );
+        assertTrue(exUbm.getMessage().contains("el trámite ya fue rechazado definitivamente y se encuentra cerrado"));
+
+        // 2. Intento de Visto Bueno Director (procesarVistoBuenoDirector)
+        VistoBuenoDirectorDTO dtoDirector = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(4)
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Intentando reenviar trámite en estado 6")
+                .build();
+
+        IllegalStateException exDirector = assertThrows(IllegalStateException.class, () ->
+                service.procesarVistoBuenoDirector(902, dtoDirector)
+        );
+        assertTrue(exDirector.getMessage().contains("el trámite de baja fue rechazado definitivamente"));
+
+        // 3. Intento de reemplazo o subida de expediente PDF (adjuntarOReemplazarExpedientePdf)
+        IllegalStateException exPdf = assertThrows(IllegalStateException.class, () ->
+                service.adjuntarOReemplazarExpedientePdf(902, 4, pdfValidoBytes, "expediente_tardio.pdf")
+        );
+        assertTrue(exPdf.getMessage().contains("la baja patrimonial fue rechazada definitivamente"));
+    }
+
+    @Test
+    @DisplayName("Reincidencia: Tras rechazo definitivo (estado 6), el activo puede volver a ser reportado con un trámite nuevo")
+    void testActivoRechazadoDefinitivamentePuedeVolverASerReportadoConNuevoTramite() {
+        // Activo que fue rechazado definitivamente: estadoLegal = 1, esOperativo = true, marcaBaja = false
+        ActivoFijo activoRestaurado = new ActivoFijo();
+        activoRestaurado.setIdActivo(903);
+        activoRestaurado.setCodigoPatrimonial("PAT-903");
+        activoRestaurado.setEstadoLegal(1);
+        activoRestaurado.setEsOperativo(true);
+        activoRestaurado.setMarcaBaja(false);
+        activoRestaurado.setAmbiente(ambiente);
+
+        // Trámite anterior histórico en estado 6
+        HistorialMovimiento movHistoricoRechazado = new HistorialMovimiento();
+        movHistoricoRechazado.setIdMovimiento(9031);
+        movHistoricoRechazado.setActivoFijo(activoRestaurado);
+        movHistoricoRechazado.setTipoMovimiento(6);
+        movHistoricoRechazado.setEstadoMovimiento(6); // Cerrado
+
+        when(activoFijoRepository.findById(903)).thenReturn(Optional.of(activoRestaurado));
+        when(usuarioRepository.findById(6)).thenReturn(Optional.of(usuarioConserje));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
+            HistorialMovimiento m = i.getArgument(0);
+            if (m.getIdMovimiento() == null) {
+                m.setIdMovimiento(9032); // Nuevo ID generado para el nuevo movimiento
+            }
+            return m;
+        });
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+
+        // Nuevo reporte de daño sobre el mismo bien
+        ReporteDanoCreateDTO nuevoReporteDto = ReporteDanoCreateDTO.builder()
+                .idActivo(903)
+                .usuarioReporto(6)
+                .nuevoEstadoFisico(4) // Daño irreparable sobrevenido meses después
+                .esOperativo(false)
+                .observacion("Nuevo siniestro sobrevenido: Rotura estructural completa e irreparable")
+                .evidenciaFoto("data:image/jpeg;base64,/9j/4AAQSkZJRg==")
+                .archivoExpedientePdf(pdfValidoBytes)
+                .nombreArchivoExpedientePdf("nuevo_expediente_siniestro.pdf")
+                .build();
+
+        HistorialMovimientoDTO nuevoMovDto = service.reportarDanoActivo(nuevoReporteDto);
+
+        assertNotNull(nuevoMovDto);
+        assertEquals(9032, nuevoMovDto.getIdMovimiento());
+        assertEquals(1, nuevoMovDto.getEstadoMovimiento()); // Nuevo trámite arranca en estado 1
+        assertEquals(6, nuevoMovDto.getTipoMovimiento());
+        assertEquals(3, activoRestaurado.getEstadoLegal()); // Se vuelve a congelar por el nuevo trámite de baja
+        assertFalse(activoRestaurado.getEsOperativo());
+        assertEquals(4, activoRestaurado.getEstadoFisico());
+        assertFalse(Boolean.TRUE.equals(activoRestaurado.getMarcaBaja()));
+
+        // Confirmar que el trámite histórico previo permanece en estado 6
+        assertEquals(6, movHistoricoRechazado.getEstadoMovimiento());
     }
 }

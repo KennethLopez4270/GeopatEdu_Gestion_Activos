@@ -19,6 +19,7 @@ ALTER TABLE IF EXISTS solicitudes_incorporacion DROP COLUMN IF EXISTS url_docume
 ALTER TABLE IF EXISTS historial_movimientos DROP COLUMN IF EXISTS url_documento_respaldo_sellado;
 ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS evidencia_foto text NULL;
 ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS dictamen_ubm text NULL;
+ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS fecha_observacion_ubm timestamp NULL;
 
 -- =============================================================================
 -- 1. MÓDULO PARÁMETROS

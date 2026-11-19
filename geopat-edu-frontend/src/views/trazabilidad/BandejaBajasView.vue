@@ -35,8 +35,8 @@
       </div>
     </div>
 
-    <!-- 3 Tarjetas KPI Superiores -->
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+    <!-- 4 Tarjetas KPI Superiores -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
       <!-- KPI 1: Pendientes de Dictamen UBM -->
       <div
         class="gp-card border-l-4 p-4 flex items-center justify-between bg-white border border-slate-200 shadow-sm transition-all"
@@ -69,15 +69,27 @@
         </div>
       </div>
 
-      <!-- KPI 3: Solicitudes Observadas / Rechazadas -->
+      <!-- KPI 3: Solicitudes Observadas (Estado 5) -->
       <div class="gp-card border-l-4 border-l-amber-500 flex items-center justify-between p-4 bg-white border border-slate-200 shadow-sm">
         <div>
-          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Observados / Devueltos</p>
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Observados / Subsanación</p>
           <h3 class="text-2xl font-black text-amber-600 mt-1">{{ totalObservados }}</h3>
-          <p class="text-[11px] text-slate-500 mt-0.5">Rechazados o derivados a reparación</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">En subsanación directiva (congelados)</p>
         </div>
         <div class="p-3 rounded-xl bg-amber-50 text-amber-600 border border-amber-200">
           <AlertCircle class="w-6 h-6" />
+        </div>
+      </div>
+
+      <!-- KPI 4: Solicitudes Rechazadas Definitivamente (Estado 6) -->
+      <div class="gp-card border-l-4 border-l-slate-400 flex items-center justify-between p-4 bg-white border border-slate-200 shadow-sm">
+        <div>
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Rechazos Definitivos</p>
+          <h3 class="text-2xl font-black text-slate-700 mt-1">{{ totalRechazadosDefinitivos }}</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">Retornaron a estado operativo</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-100 text-slate-600 border border-slate-200">
+          <XCircle class="w-6 h-6" />
         </div>
       </div>
     </div>
@@ -119,6 +131,7 @@
             <option value="3">3. Pendientes de Dictamen UBM</option>
             <option value="4">4. Bajas Aprobadas (Ejecutadas)</option>
             <option value="5">5. Observadas / En Reparación</option>
+            <option value="6">6. Rechazadas Definitivamente</option>
           </select>
         </div>
       </div>
@@ -235,6 +248,31 @@
                 <span v-else class="text-xs text-slate-400 italic">
                   Pendiente de emisión
                 </span>
+
+                <!-- Aviso si el expediente fue actualizado tras observación -->
+                <div
+                  v-if="(exp.estadoTramite || exp.estadoMovimiento) === 3 && (exp.fechaObservacionUbm || exp.dictamenUbm)"
+                  class="mt-1.5 p-1.5 rounded-lg border text-[10px] leading-tight space-y-0.5"
+                  :class="esExpedienteActualizadoTrasObservacion(exp)
+                    ? 'bg-amber-50 border-amber-200 text-amber-900'
+                    : 'bg-slate-50 border-slate-200 text-slate-800'"
+                >
+                  <p class="font-bold flex items-center gap-1" :class="esExpedienteActualizadoTrasObservacion(exp) ? 'text-amber-800' : 'text-slate-700'">
+                    <AlertCircle class="w-3 h-3 shrink-0" :class="esExpedienteActualizadoTrasObservacion(exp) ? 'text-amber-600' : 'text-slate-500'" />
+                    <span v-if="esExpedienteActualizadoTrasObservacion(exp)">
+                      Expediente actualizado tras la observación del {{ formatearFecha(exp.fechaObservacionUbm || exp.fechaAutorizacion) }}
+                    </span>
+                    <span v-else>
+                      Reenviado sin cambios en el expediente
+                    </span>
+                  </p>
+                  <p class="text-slate-600 font-mono">
+                    {{ esExpedienteActualizadoTrasObservacion(exp) ? 'Fecha actualización: ' : 'Expediente original: ' }}{{ formatearFecha(exp.expedienteFechaSubida) }}
+                  </p>
+                  <p v-if="exp.expedienteHashSha256" class="font-mono text-slate-500 truncate max-w-[200px]" :title="exp.expedienteHashSha256">
+                    Hash: {{ exp.expedienteHashSha256.substring(0, 16) }}...
+                  </p>
+                </div>
               </td>
 
               <!-- Estado -->
@@ -341,6 +379,36 @@
                 </div>
               </div>
 
+              <!-- Aviso de expediente actualizado tras observación -->
+              <div
+                v-if="(expedienteSeleccionado?.estadoTramite || expedienteSeleccionado?.estadoMovimiento) === 3 && (expedienteSeleccionado?.fechaObservacionUbm || expedienteSeleccionado?.dictamenUbm)"
+                class="p-3.5 rounded-xl border text-xs space-y-1.5"
+                :class="esExpedienteActualizadoTrasObservacion(expedienteSeleccionado)
+                  ? 'bg-amber-50 border-amber-200 text-amber-900'
+                  : 'bg-slate-50 border-slate-200 text-slate-800'"
+              >
+                <div class="flex items-center gap-1.5 font-bold" :class="esExpedienteActualizadoTrasObservacion(expedienteSeleccionado) ? 'text-amber-800' : 'text-slate-700'">
+                  <AlertCircle class="w-4 h-4 shrink-0" :class="esExpedienteActualizadoTrasObservacion(expedienteSeleccionado) ? 'text-amber-600' : 'text-slate-500'" />
+                  <span v-if="esExpedienteActualizadoTrasObservacion(expedienteSeleccionado)">
+                    Expediente actualizado tras la observación del {{ formatearFecha(expedienteSeleccionado.fechaObservacionUbm || expedienteSeleccionado.fechaAutorizacion) }}
+                  </span>
+                  <span v-else>
+                    Reenviado sin cambios en el expediente
+                  </span>
+                </div>
+                <p v-if="expedienteSeleccionado.dictamenUbm" class="text-[11px] italic bg-white/70 p-2 rounded border leading-relaxed"
+                   :class="esExpedienteActualizadoTrasObservacion(expedienteSeleccionado) ? 'text-amber-800 border-amber-200/60' : 'text-slate-700 border-slate-200'">
+                  Observación UBM previa: "{{ expedienteSeleccionado.dictamenUbm }}"
+                </p>
+                <div class="text-[11px] text-slate-600 font-mono space-y-0.5 pt-1 border-t"
+                     :class="esExpedienteActualizadoTrasObservacion(expedienteSeleccionado) ? 'border-amber-200/60' : 'border-slate-200'">
+                  <p>{{ esExpedienteActualizadoTrasObservacion(expedienteSeleccionado) ? 'Fecha de actualización: ' : 'Fecha del expediente: ' }}<strong>{{ formatearFecha(expedienteSeleccionado.expedienteFechaSubida) }}</strong></p>
+                  <p v-if="expedienteSeleccionado.expedienteHashSha256" class="truncate" :title="expedienteSeleccionado.expedienteHashSha256">
+                    Hash vigente SHA-256: <strong>{{ expedienteSeleccionado.expedienteHashSha256 }}</strong>
+                  </p>
+                </div>
+              </div>
+
               <!-- Expediente Escaneado de Respaldo PDF -->
               <div v-if="expedienteSeleccionado?.tieneExpedientePdf">
                 <label class="gp-label text-slate-700">Expediente escaneado:</label>
@@ -424,31 +492,46 @@
                     <span>Efecto Vinculante del Dictamen:</span>
                   </div>
                   <p class="text-[11px] text-slate-500 leading-relaxed">
-                    Al <strong>admitir</strong> la baja, el activo quedará marcado con marca_baja=true, estado_legal=3 (DADO DE BAJA) y se notificará automáticamente al Director solicitante.
+                    <strong>Admitir:</strong> Activo dado de baja definitiva (marca_baja=true, estado_legal=3).<br />
+                    <strong>Observar (5):</strong> Activo continúa congelado (estado_legal=3) para subsanación directiva.<br />
+                    <strong>Rechazar (6):</strong> Trámite cerrado; el activo retorna a estado legal 1 (Operativo).
                   </p>
                 </div>
               </div>
 
               <!-- Botones de Decisión UBM -->
-              <div class="grid grid-cols-2 gap-3 pt-3 border-t border-slate-100">
+              <div class="grid grid-cols-3 gap-2.5 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  @click="resolverExpedienteUbm(false)"
+                  @click="resolverExpedienteUbm('OBSERVAR')"
                   :disabled="fundamentacionUbm.trim().length < 10 || procesando"
-                  class="gp-btn gp-btn-secondary text-amber-600 hover:text-amber-700 border-amber-200 bg-amber-50 py-2.5 text-xs font-bold flex items-center justify-center gap-1.5"
+                  class="gp-btn gp-btn-secondary text-amber-600 hover:text-amber-700 border-amber-200 bg-amber-50 py-2.5 text-xs font-bold flex items-center justify-center gap-1"
+                  title="Observar el trámite para subsanación del Director (activo continúa congelado en estado 3)"
                 >
-                  <Ban class="w-4 h-4" />
-                  <span>Observar / Rechazar</span>
+                  <Ban class="w-4 h-4 shrink-0" />
+                  <span class="truncate">Observar (5)</span>
                 </button>
 
                 <button
                   type="button"
-                  @click="resolverExpedienteUbm(true)"
-                  :disabled="fundamentacionUbm.trim().length < 10 || !nroResolucion.trim() || procesando"
-                  class="gp-btn gp-btn-danger py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
+                  @click="resolverExpedienteUbm('RECHAZAR')"
+                  :disabled="fundamentacionUbm.trim().length < 10 || procesando"
+                  class="gp-btn gp-btn-secondary text-slate-600 hover:text-slate-800 border-slate-300 bg-slate-100 py-2.5 text-xs font-bold flex items-center justify-center gap-1"
+                  title="Rechazar definitivamente la solicitud (el activo retorna a estado operativo 1)"
                 >
-                  <Check class="w-4 h-4" :class="{ 'animate-pulse': procesando }" />
-                  <span>{{ procesando ? 'Procesando...' : 'Admitir Baja Definitiva' }}</span>
+                  <XCircle class="w-4 h-4 shrink-0" />
+                  <span class="truncate">Rechazar (6)</span>
+                </button>
+
+                <button
+                  type="button"
+                  @click="resolverExpedienteUbm('APROBAR')"
+                  :disabled="fundamentacionUbm.trim().length < 10 || !nroResolucion.trim() || procesando"
+                  class="gp-btn gp-btn-danger py-2.5 text-xs font-bold flex items-center justify-center gap-1 shadow-sm"
+                  title="Admitir y ejecutar la baja definitiva en el padrón municipal"
+                >
+                  <Check class="w-4 h-4 shrink-0" :class="{ 'animate-pulse': procesando }" />
+                  <span class="truncate">{{ procesando ? 'Procesando...' : 'Admitir Baja' }}</span>
                 </button>
               </div>
             </div>
@@ -518,6 +601,36 @@
             <label class="gp-label text-slate-700">Dictamen UBM y Justificación:</label>
             <div class="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed">
               {{ expedienteSeleccionado?.dictamenUbm || expedienteSeleccionado?.observaciones || 'Sin fundamentación archivada.' }}
+            </div>
+          </div>
+
+          <!-- Aviso de expediente actualizado tras observación -->
+          <div
+            v-if="expedienteSeleccionado?.fechaObservacionUbm || ((expedienteSeleccionado?.estadoTramite || expedienteSeleccionado?.estadoMovimiento) === 3 && expedienteSeleccionado?.dictamenUbm)"
+            class="p-3.5 rounded-xl border text-xs space-y-1.5"
+            :class="esExpedienteActualizadoTrasObservacion(expedienteSeleccionado)
+              ? 'bg-amber-50 border-amber-200 text-amber-900'
+              : 'bg-slate-50 border-slate-200 text-slate-800'"
+          >
+            <div class="flex items-center gap-1.5 font-bold" :class="esExpedienteActualizadoTrasObservacion(expedienteSeleccionado) ? 'text-amber-800' : 'text-slate-700'">
+              <AlertCircle class="w-4 h-4 shrink-0" :class="esExpedienteActualizadoTrasObservacion(expedienteSeleccionado) ? 'text-amber-600' : 'text-slate-500'" />
+              <span v-if="esExpedienteActualizadoTrasObservacion(expedienteSeleccionado)">
+                Expediente actualizado tras la observación del {{ formatearFecha(expedienteSeleccionado.fechaObservacionUbm || expedienteSeleccionado.fechaAutorizacion) }}
+              </span>
+              <span v-else>
+                Reenviado sin cambios en el expediente
+              </span>
+            </div>
+            <p v-if="expedienteSeleccionado.dictamenUbm" class="text-[11px] italic bg-white/70 p-2 rounded border leading-relaxed"
+               :class="esExpedienteActualizadoTrasObservacion(expedienteSeleccionado) ? 'text-amber-800 border-amber-200/60' : 'text-slate-700 border-slate-200'">
+              Observación UBM previa: "{{ expedienteSeleccionado.dictamenUbm }}"
+            </p>
+            <div class="text-[11px] text-slate-600 font-mono space-y-0.5 pt-1 border-t"
+                 :class="esExpedienteActualizadoTrasObservacion(expedienteSeleccionado) ? 'border-amber-200/60' : 'border-slate-200'">
+              <p>{{ esExpedienteActualizadoTrasObservacion(expedienteSeleccionado) ? 'Fecha de actualización: ' : 'Fecha del expediente: ' }}<strong>{{ formatearFecha(expedienteSeleccionado.expedienteFechaSubida) }}</strong></p>
+              <p v-if="expedienteSeleccionado.expedienteHashSha256" class="truncate" :title="expedienteSeleccionado.expedienteHashSha256">
+                Hash vigente SHA-256: <strong>{{ expedienteSeleccionado.expedienteHashSha256 }}</strong>
+              </p>
             </div>
           </div>
 
@@ -623,6 +736,7 @@ import {
   Scale,
   Ban,
   Check,
+  XCircle,
   AlertTriangle,
   ShieldCheck
 } from 'lucide-vue-next'
@@ -630,7 +744,7 @@ import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
-import { notifyExito, notifyAdvertencia, notifyError } from '@/utils/notify'
+import { notifyExito, notifyAdvertencia, notifyError, confirmar } from '@/utils/notify'
 
 const authStore = useAuthStore()
 
@@ -669,6 +783,10 @@ const totalBajasAprobadas = computed(() => {
 
 const totalObservados = computed(() => {
   return expedientes.value.filter(e => (e.estadoTramite || e.estadoMovimiento) === 5).length
+})
+
+const totalRechazadosDefinitivos = computed(() => {
+  return expedientes.value.filter(e => (e.estadoTramite || e.estadoMovimiento) === 6).length
 })
 
 // Opciones de colegios para SearchableSelect
@@ -748,25 +866,54 @@ function cerrarModalResolucion() {
   fundamentacionUbm.value = ''
 }
 
-async function resolverExpedienteUbm(aprobado) {
-  if (!expedienteSeleccionado.value || fundamentacionUbm.value.trim().length < 10) return
+async function resolverExpedienteUbm(decision) {
+  if (!expedienteSeleccionado.value) return
+
+  const esAprobar = decision === true || decision === 'APROBAR'
+  const esRechazar = decision === 'RECHAZAR'
+  const esObservar = decision === false || decision === 'OBSERVAR'
+
+  if (fundamentacionUbm.value.trim().length < 10) {
+    notifyAdvertencia('La fundamentación técnica o legal del dictamen es obligatoria (mínimo 10 caracteres).')
+    return
+  }
+
+  if (esAprobar && !nroResolucion.value.trim()) {
+    notifyAdvertencia('El número de Resolución Administrativa es obligatorio para admitir la baja definitiva.')
+    return
+  }
+
+  if (esRechazar) {
+    const ok = await confirmar({
+      titulo: '¿Rechazar definitivamente la solicitud de baja?',
+      mensaje: 'Esta acción cierra el trámite y no se puede deshacer. El bien patrimonial retornará inmediatamente a estado legal operativo.',
+      textoConfirmar: 'Sí, Rechazar Definitivamente',
+      textoCancelar: 'Cancelar',
+      peligro: true
+    })
+    if (!ok) return
+  }
 
   procesando.value = true
   try {
     const dto = {
       idUsuarioUbm: authStore.usuario?.idUsuario || 1,
-      aprobado,
-      nroResolucion: aprobado ? nroResolucion.value.trim() : null,
+      aprobado: esAprobar,
+      rechazoDefinitivo: esRechazar,
+      accion: esAprobar ? 'APROBAR' : (esRechazar ? 'RECHAZAR' : 'OBSERVAR'),
+      nroResolucion: esAprobar ? nroResolucion.value.trim() : null,
       dictamenUbm: fundamentacionUbm.value.trim()
     }
 
     await trazabilidadService.resolverBajaUbm(expedienteSeleccionado.value.idMovimiento, dto)
     cerrarModalResolucion()
     await cargarDatos()
-    if (aprobado) {
+    if (esAprobar) {
       notifyExito('Baja patrimonial admitida y ejecutada en el Padrón Municipal.')
+    } else if (esRechazar) {
+      notifyAdvertencia('Solicitud de baja rechazada definitivamente. El activo retoma su estado legal activo.')
     } else {
-      notifyAdvertencia('Solicitud de baja observada/desestimada.')
+      notifyAdvertencia('Solicitud de baja observada para subsanación directiva (activo continúa congelado).')
     }
   } catch (error) {
     console.error('Error al resolver baja UBM:', error)
@@ -838,6 +985,7 @@ function obtenerBadgeTramite(estado) {
     case 3: return 'gp-badge-info'
     case 4: return 'gp-badge-danger'
     case 5: return 'gp-badge-warning'
+    case 6: return 'gp-badge-neutral'
     default: return 'gp-badge-neutral'
   }
 }
@@ -849,8 +997,16 @@ function obtenerTextoTramite(estado) {
     case 3: return 'Pendiente Dictamen UBM'
     case 4: return 'Baja Aprobada UBM'
     case 5: return 'Observado / En Reparación'
+    case 6: return 'Rechazado Definitivamente'
     default: return 'Sin Definir'
   }
+}
+
+function esExpedienteActualizadoTrasObservacion(exp) {
+  if (!exp?.fechaObservacionUbm || !exp?.expedienteFechaSubida) return false
+  const fObservacion = new Date(exp.fechaObservacionUbm).getTime()
+  const fSubida = new Date(exp.expedienteFechaSubida).getTime()
+  return fSubida > fObservacion
 }
 
 function formatearFecha(fechaStr) {

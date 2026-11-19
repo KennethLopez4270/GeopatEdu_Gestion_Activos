@@ -349,6 +349,11 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
     @Override
     public byte[] generarPdfActaRelevo(HistorialMovimiento movimiento, UnidadEducativa ue, Usuario saliente, Usuario entrante, List<ActivoFijo> activos) {
+        return generarPdfActaRelevo(movimiento, ue, saliente, entrante, activos, java.util.Collections.emptySet());
+    }
+
+    @Override
+    public byte[] generarPdfActaRelevo(HistorialMovimiento movimiento, UnidadEducativa ue, Usuario saliente, Usuario entrante, List<ActivoFijo> activos, java.util.Set<Integer> idsActivosEnBaja) {
         log.info("Generando Acta Oficial de Entrega-Recepción y Conformidad de Custodia para Relevo UUID: {}",
                 movimiento != null ? movimiento.getCodigoVerificacionUuid() : "N/A");
 
@@ -409,6 +414,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                     ? "Completa: Bienes Exclusivos y Compartidos (Alcance 3)"
                     : "Solo Bienes Exclusivos (Alcance 1)";
 
+            long totalEnBaja = (activos != null)
+                    ? activos.stream().filter(a -> (idsActivosEnBaja != null && idsActivosEnBaja.contains(a.getIdActivo())) || Objects.equals(a.getEstadoLegal(), 3)).count()
+                    : 0;
+
             agregarCeldaMeta(metaTable, "Edificio Escolar (Predio):", sieTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Unidad Educativa:", colegioTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Turno Escolar:", turnoTexto, fontBold, fontRegular);
@@ -418,7 +427,11 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             agregarCeldaMeta(metaTable, "Director Saliente (Entrega):", salienteTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Director Entrante (Recibe):", entranteTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Total Bienes en Padrón:", String.valueOf(activos != null ? activos.size() : 0), fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Régimen de Entrega:", esRespEdificio ? "Custodia Titular + Áreas Compartidas" : "Custodia Exclusiva de Turno", fontBold, fontRegular);
+            if (totalEnBaja > 0) {
+                agregarCeldaMeta(metaTable, "Bienes en Trámite de Baja:", totalEnBaja + " activos (congelados)", fontBold, fontRegular);
+            } else {
+                agregarCeldaMeta(metaTable, "Régimen de Entrega:", esRespEdificio ? "Custodia Titular + Áreas Compartidas" : "Custodia Exclusiva de Turno", fontBold, fontRegular);
+            }
 
             document.add(metaTable);
 
@@ -449,6 +462,12 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                             ? "COMPARTIDO" : "EXCLUSIVO";
                     String est = formatearEstadoFisico(a.getEstadoFisico());
 
+                    boolean enBaja = (idsActivosEnBaja != null && idsActivosEnBaja.contains(a.getIdActivo())) || Objects.equals(a.getEstadoLegal(), 3);
+                    if (enBaja) {
+                        bien = bien + " [En trámite de baja]";
+                        est = est + "\n(En trámite de baja)";
+                    }
+
                     agregarCeldaFila(tablaActivos, String.valueOf(idx++), Element.ALIGN_CENTER, fontRegular, filaColor);
                     agregarCeldaFila(tablaActivos, cod, Element.ALIGN_CENTER, fontBold, filaColor);
                     agregarCeldaFila(tablaActivos, bien, Element.ALIGN_LEFT, fontRegular, filaColor);
@@ -467,14 +486,20 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             document.add(tablaActivos);
 
             // 4. Cláusula Legal de Entrega-Recepción
-            Paragraph pLegal = new Paragraph(
-                    "CONFORMIDAD Y COMPROMISO DE CUSTODIA PATRIMONIAL:\n" +
+            String textoLegal = "CONFORMIDAD Y COMPROMISO DE CUSTODIA PATRIMONIAL:\n" +
                     "En la ciudad de La Paz, en la fecha consignada, se suscribe la presente Acta Oficial en cumplimiento estricto del " +
                     "D.S. 0181 (Normas Básicas del Sistema de Administración de Bienes y Servicios) y el Reglamento Municipal de Bienes del GAMLP. " +
                     "La autoridad saliente hace entrega formal del inventario activo inventariado, y la autoridad entrante declara recibirlo conforme " +
-                    "tras la verificación física in situ, asumiendo plena custodia administrativa y patrimonial de los mismos.",
-                    fontLegal
-            );
+                    "tras la verificación física in situ, asumiendo plena custodia administrativa y patrimonial de los mismos.";
+
+            if (totalEnBaja > 0) {
+                textoLegal += "\n\nNOTA DE CUSTODIA PREVENTIVA: Se hace constar expresamente que " + totalEnBaja +
+                        " bien(es) se encuentra(n) identificado(s) [En trámite de baja] preventiva ante la UBM. " +
+                        "La autoridad escolar entrante asume la verificación física in situ y custodia material del bien, " +
+                        "manteniéndose congelada toda reubicación administrativa hasta la emisión del dictamen definitivo por la UBM.";
+            }
+
+            Paragraph pLegal = new Paragraph(textoLegal, fontLegal);
             pLegal.setAlignment(Element.ALIGN_JUSTIFIED);
             pLegal.setSpacingAfter(14f);
             document.add(pLegal);
@@ -1194,7 +1219,8 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             case 2 -> "Visto Bueno Dirección Escolar";
             case 3 -> "Derivado a UBM Central";
             case 4 -> "Aprobado y Ejecutado";
-            case 5 -> "Rechazado / Dictamen Negativo";
+            case 5 -> "Observado por UBM / Reparación";
+            case 6 -> "Rechazado Definitivamente por UBM";
             default -> "Estado #" + estado;
         };
     }

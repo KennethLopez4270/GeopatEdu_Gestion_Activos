@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.common.config;
 
+import bo.gob.lapaz.geopatedu.common.exception.AccessDeniedException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -52,8 +53,8 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 
-    @ExceptionHandler(SecurityException.class)
-    public ResponseEntity<Map<String, Object>> handleSecurityException(SecurityException ex) {
+    @ExceptionHandler({SecurityException.class, AccessDeniedException.class, java.nio.file.AccessDeniedException.class})
+    public ResponseEntity<Map<String, Object>> handleSecurityException(Exception ex) {
         log.warn("Petición rechazada por permisos insuficientes: {}", ex.getMessage());
         Map<String, Object> body = new HashMap<>();
         body.put("status", HttpStatus.FORBIDDEN.value());

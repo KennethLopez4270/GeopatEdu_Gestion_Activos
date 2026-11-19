@@ -120,6 +120,7 @@
             <option value="3">3. Remitidos a UBM (Baja en trámite)</option>
             <option value="4">4. Bajas Aprobadas por UBM</option>
             <option value="5">5. Derivados a Reparación en Colegio</option>
+            <option value="6">6. Rechazadas Definitivamente por UBM</option>
           </select>
         </div>
       </div>
@@ -276,7 +277,43 @@
                   </button>
                 </div>
 
-                <!-- Si ya fue dictaminado -->
+                <!-- Si está Observado por UBM (Estado 5) -->
+                <div
+                  v-else-if="(exp.estadoTramite || exp.estadoMovimiento) === 5"
+                  class="flex items-center justify-end gap-1.5"
+                >
+                  <button
+                    v-if="exp.tieneExpedientePdf"
+                    type="button"
+                    @click="descargarExpedientePdf(exp)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-rose-700 hover:text-rose-800 border-rose-200 bg-rose-50 hover:bg-rose-100 flex items-center gap-1"
+                    :title="`Descargar Expediente PDF (${exp.expedienteNombreArchivo || 'expediente.pdf'})`"
+                  >
+                    <FileText class="w-3.5 h-3.5" />
+                    <span>PDF</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    @click="abrirModalVistoBueno(exp)"
+                    class="gp-btn gp-btn-danger py-1 px-2.5 text-xs font-bold flex items-center gap-1 shadow-xs"
+                    title="Subsanar observaciones de UBM y reenviar solicitud de baja"
+                  >
+                    <Send class="w-3.5 h-3.5" />
+                    <span>Subsanar y Reenviar a UBM</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    @click="abrirModalDetalle(exp)"
+                    class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs flex items-center gap-1.5"
+                  >
+                    <Eye class="w-3.5 h-3.5" />
+                    <span>Ver Expediente</span>
+                  </button>
+                </div>
+
+                <!-- Si ya fue dictaminado o está en otro estado -->
                 <div v-else class="flex items-center justify-end gap-1.5">
                   <button
                     v-if="exp.tieneExpedientePdf"
@@ -311,7 +348,8 @@
         <div class="gp-modal-header border-b border-slate-100">
           <div class="gp-modal-title text-slate-900 flex items-center gap-2">
             <Send class="w-5 h-5 text-rose-600" />
-            <span>Visto Bueno Directivo &bull; Remisión a UBM</span>
+            <span v-if="esSubsanacion">Subsanar y Reenviar a UBM &bull; Trámite Observado</span>
+            <span v-else>Visto Bueno Directivo &bull; Remisión a UBM</span>
           </div>
           <button type="button" @click="cerrarModalVistoBueno" class="gp-modal-close text-slate-400 hover:text-slate-600">
             <X class="w-5 h-5" />
@@ -336,8 +374,22 @@
             </p>
           </div>
 
+          <!-- Alerta de Observación UBM previa si es subsanación -->
+          <div v-if="esSubsanacion" class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1.5">
+            <div class="flex items-center gap-2 font-bold text-amber-800">
+              <AlertCircle class="w-4 h-4 text-amber-600 shrink-0" />
+              <span>Dictamen / Observación de la UBM:</span>
+            </div>
+            <p class="italic text-[11px] text-amber-900 bg-white/80 p-2.5 rounded-lg border border-amber-200/60 leading-relaxed">
+              "{{ expedienteSeleccionado?.dictamenUbm || 'Observación técnica formulada por la UBM' }}"
+            </p>
+            <p v-if="expedienteSeleccionado?.fechaObservacionUbm" class="text-[10px] text-amber-700 font-medium">
+              Fecha de observación: {{ formatearFecha(expedienteSeleccionado.fechaObservacionUbm) }}
+            </p>
+          </div>
+
           <!-- Alerta Institucional de Flujo Directo -->
-          <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2.5">
+          <div v-else class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2.5">
             <AlertTriangle class="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
             <div class="leading-relaxed text-[11px]">
               <strong class="text-rose-900 block mb-0.5">Trámite Directo Colegio &rarr; UBM (Sin intervención de DME)</strong>
@@ -471,7 +523,9 @@
           <!-- Justificación Directiva Obligatoria -->
           <div>
             <div class="flex items-center justify-between mb-1">
-              <label class="gp-label mb-0 text-slate-700">Justificación Técnica Directiva para la UBM *</label>
+              <label class="gp-label mb-0 text-slate-700">
+                {{ esSubsanacion ? 'Fundamentación de Subsanación Directiva *' : 'Justificación Técnica Directiva para la UBM *' }}
+              </label>
               <span class="text-[11px] text-slate-400 font-mono">{{ justificacionDirectiva.length }} / 300</span>
             </div>
             <textarea
@@ -479,7 +533,9 @@
               rows="3"
               maxlength="300"
               class="gp-input w-full resize-none text-xs bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
-              placeholder="Fundamente las razones de inviabilidad técnica o costo desproporcionado de reparación para que la UBM autorice la baja..."
+              :placeholder="esSubsanacion
+                ? 'Detalle las subsanaciones realizadas o aclaraciones técnicas para responder a las observaciones de la UBM...'
+                : 'Fundamente las razones de inviabilidad técnica o costo desproporcionado de reparación para que la UBM autorice la baja...'"
             ></textarea>
           </div>
         </div>
@@ -497,7 +553,7 @@
             :title="!tieneExpedientePdfValido ? 'Debe adjuntar el expediente escaneado en PDF para remitir la solicitud de baja a la UBM' : ''"
           >
             <Send class="w-3.5 h-3.5" :class="{ 'animate-pulse': procesando }" />
-            <span>{{ procesando ? 'Remitiendo...' : 'Confirmar y Remitir a UBM' }}</span>
+            <span>{{ procesando ? 'Remitiendo...' : (esSubsanacion ? 'Subsanar y Reenviar a UBM' : 'Confirmar y Remitir a UBM') }}</span>
           </button>
         </div>
       </div>
@@ -710,6 +766,7 @@ import {
   Eye,
   X,
   AlertTriangle,
+  AlertCircle,
   Check,
   Download,
   UploadCloud
@@ -753,6 +810,11 @@ const reemplazarPdfActivo = ref(false)
 // Validación de expediente escaneado PDF
 const tieneExpedientePdfValido = computed(() => {
   return !!expedienteSeleccionado.value?.tieneExpedientePdf || !!archivoPdfVistoBueno.value
+})
+
+const esSubsanacion = computed(() => {
+  const estado = expedienteSeleccionado.value?.estadoTramite || expedienteSeleccionado.value?.estadoMovimiento
+  return estado === 5
 })
 
 // KPIs Computados
@@ -915,9 +977,14 @@ async function confirmarVistoBuenoUbm() {
       await trazabilidadService.vistoBuenoDirector(expedienteSeleccionado.value.idMovimiento, dto)
     }
 
+    const eraSubsanacion = esSubsanacion.value
     cerrarModalVistoBueno()
     await cargarDatos()
-    await notifyExito('Visto Bueno registrado. La solicitud de baja ha sido remitida directamente a la UBM con su expediente en PDF.', 'Visto Bueno Registrado')
+    if (eraSubsanacion) {
+      await notifyExito('Expediente subsanado exitosamente. La solicitud ha sido reenviada a la UBM para su dictamen.', 'Subsanación Reenviada')
+    } else {
+      await notifyExito('Visto Bueno registrado. La solicitud de baja ha sido remitida directamente a la UBM con su expediente en PDF.', 'Visto Bueno Registrado')
+    }
   } catch (error) {
     console.error('Error al emitir visto bueno directivo:', error)
     await notifyError('Error al remitir la solicitud a UBM. Intente nuevamente.')
@@ -1001,7 +1068,8 @@ function obtenerBadgeTramite(estado) {
     case 2: return 'gp-badge-info'
     case 3: return 'gp-badge-info'
     case 4: return 'gp-badge-danger'
-    case 5: return 'gp-badge-success'
+    case 5: return 'gp-badge-warning'
+    case 6: return 'gp-badge-neutral'
     default: return 'gp-badge-neutral'
   }
 }
@@ -1012,7 +1080,8 @@ function obtenerTextoTramite(estado) {
     case 2: return 'En Trámite'
     case 3: return 'Baja Solicitada a UBM'
     case 4: return 'Baja Aprobada UBM'
-    case 5: return 'Reparación Escolar / Observado'
+    case 5: return 'Observado por UBM'
+    case 6: return 'Rechazado Definitivamente'
     default: return 'Sin Definir'
   }
 }

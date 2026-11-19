@@ -159,4 +159,158 @@ describe('bajaExpedientePdf.spec.js - Manejo de Expediente PDF Escaneado en Baja
     expect(expAprobadoConResolucion.estaSellado).toBe(true)
     expect(expAprobadoConResolucion.nroResolucionRespaldo).toBe('RES-UBM-BAJA-2026-005')
   })
+
+  it('subsanar y reenviar a UBM: trámite observado (Estado 5) remite SOLICITAR_BAJA_UBM con expediente PDF', async () => {
+    api.patch.mockResolvedValueOnce({
+      data: {
+        idMovimiento: 32,
+        estadoMovimiento: 3,
+        tieneExpedientePdf: true,
+        fechaObservacionUbm: '2026-11-15T10:00:00',
+        expedienteNombreArchivo: 'expediente_subsanado.pdf'
+      }
+    })
+
+    const formData = new FormData()
+    formData.append('idUsuarioDirector', '4')
+    formData.append('accion', 'SOLICITAR_BAJA_UBM')
+    formData.append('observacionesDirectivas', 'Subsanación con peritaje técnico completado')
+
+    const resultado = await trazabilidadService.vistoBuenoDirector(32, formData)
+
+    expect(api.patch).toHaveBeenCalledWith(
+      '/trazabilidad/bajas/32/visto-bueno-director',
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    )
+    expect(resultado.estadoMovimiento).toBe(3)
+    expect(resultado.fechaObservacionUbm).toBe('2026-11-15T10:00:00')
+    expect(resultado.tieneExpedientePdf).toBe(true)
+  })
+
+  it('aviso en bandeja UBM: trámite reenviado tras observación (Estado 3) porta fecha de observación y hash vigente', () => {
+    const expReenviado = {
+      idMovimiento: 40,
+      estadoMovimiento: 3,
+      fechaObservacionUbm: '2026-11-16T14:30:00',
+      dictamenUbm: 'Faltaba firma de perito técnico',
+      expedienteFechaSubida: '2026-11-18T09:15:00',
+      expedienteHashSha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+      tieneExpedientePdf: true
+    }
+
+    const esReenvio = (expReenviado.estadoMovimiento === 3) && !!(expReenviado.fechaObservacionUbm || expReenviado.dictamenUbm)
+    expect(esReenvio).toBe(true)
+    expect(expReenviado.expedienteHashSha256).toBeDefined()
+    expect(expReenviado.expedienteFechaSubida).toBe('2026-11-18T09:15:00')
+  })
+
+  it('aviso en bandeja UBM: indica actualización cuando expedienteFechaSubida es posterior a fechaObservacionUbm', () => {
+    function esExpedienteActualizadoTrasObservacion(exp) {
+      if (!exp?.fechaObservacionUbm || !exp?.expedienteFechaSubida) return false
+      const fObservacion = new Date(exp.fechaObservacionUbm).getTime()
+      const fSubida = new Date(exp.expedienteFechaSubida).getTime()
+      return fSubida > fObservacion
+    }
+
+    const expActualizado = {
+      idMovimiento: 41,
+      estadoMovimiento: 3,
+      fechaObservacionUbm: '2026-11-16T14:30:00',
+      expedienteFechaSubida: '2026-11-18T09:15:00',
+      expedienteHashSha256: 'abc123nuevo'
+    }
+
+    expect(esExpedienteActualizadoTrasObservacion(expActualizado)).toBe(true)
+  })
+
+  it('aviso en bandeja UBM: indica "Reenviado sin cambios en el expediente" cuando el Director no reemplazó el PDF', () => {
+    function esExpedienteActualizadoTrasObservacion(exp) {
+      if (!exp?.fechaObservacionUbm || !exp?.expedienteFechaSubida) return false
+      const fObservacion = new Date(exp.fechaObservacionUbm).getTime()
+      const fSubida = new Date(exp.expedienteFechaSubida).getTime()
+      return fSubida > fObservacion
+    }
+
+    const expSinCambios = {
+      idMovimiento: 42,
+      estadoMovimiento: 3,
+      fechaObservacionUbm: '2026-11-17T16:00:00',
+      expedienteFechaSubida: '2026-11-15T11:00:00',
+      expedienteHashSha256: 'abc123original'
+    }
+
+    expect(esExpedienteActualizadoTrasObservacion(expSinCambios)).toBe(false)
+  })
+
+  it('rechazo definitivo: invoca resolverBajaUbm con accion RECHAZAR, rechazoDefinitivo true y fundamentación técnica', async () => {
+    api.patch.mockResolvedValueOnce({
+      data: {
+        idMovimiento: 55,
+        estadoMovimiento: 6,
+        dictamenUbm: 'Baja rechazada por considerarse daño reparable localmente'
+      }
+    })
+
+    const dto = {
+      idUsuarioUbm: 1,
+      aprobado: false,
+      rechazoDefinitivo: true,
+      accion: 'RECHAZAR',
+      dictamenUbm: 'Baja rechazada por considerarse daño reparable localmente'
+    }
+
+    const res = await trazabilidadService.resolverBajaUbm(55, dto)
+
+    expect(api.patch).toHaveBeenCalledWith(
+      '/trazabilidad/bajas/55/resolver-ubm',
+      dto
+    )
+    expect(res.estadoMovimiento).toBe(6)
+  })
+
+  it('mapeo de estado 6: clasifica correctamente el texto y badge en BandejaBajas y VistoBuenoBajas', () => {
+    function obtenerTextoTramite(estado) {
+      switch (Number(estado)) {
+        case 1: return 'En Revisión Director'
+        case 3: return 'Pendiente Dictamen UBM'
+        case 4: return 'Baja Aprobada UBM'
+        case 5: return 'Observado UBM'
+        case 6: return 'Rechazado Definitivamente'
+        default: return 'Desconocido'
+      }
+    }
+
+    function obtenerBadgeTramite(estado) {
+      switch (Number(estado)) {
+        case 1: return 'gp-badge-warning'
+        case 3: return 'gp-badge-info'
+        case 4: return 'gp-badge-danger'
+        case 5: return 'gp-badge-warning'
+        case 6: return 'gp-badge-neutral'
+        default: return 'gp-badge-neutral'
+      }
+    }
+
+    expect(obtenerTextoTramite(6)).toBe('Rechazado Definitivamente')
+    expect(obtenerBadgeTramite(6)).toBe('gp-badge-neutral')
+  })
+
+  it('contabilización de estado 6: totalRechazadosDefinitivos computa únicamente expedientes con estado 6', () => {
+    const listaExpedientes = [
+      { idMovimiento: 1, estadoMovimiento: 3 },
+      { idMovimiento: 2, estadoMovimiento: 4 },
+      { idMovimiento: 3, estadoMovimiento: 5 },
+      { idMovimiento: 4, estadoMovimiento: 6 },
+      { idMovimiento: 5, estadoMovimiento: 6 }
+    ]
+
+    const totalRechazados = listaExpedientes.filter(e => (e.estadoTramite || e.estadoMovimiento) === 6).length
+    const totalAprobadas = listaExpedientes.filter(e => (e.estadoTramite || e.estadoMovimiento) === 4).length
+    const totalObservados = listaExpedientes.filter(e => (e.estadoTramite || e.estadoMovimiento) === 5).length
+
+    expect(totalRechazados).toBe(2)
+    expect(totalAprobadas).toBe(1)
+    expect(totalObservados).toBe(1)
+  })
 })

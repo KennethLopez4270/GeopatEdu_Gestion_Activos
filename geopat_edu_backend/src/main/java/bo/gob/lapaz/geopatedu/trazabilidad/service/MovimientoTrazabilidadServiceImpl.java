@@ -18,6 +18,7 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ActivoRelevoResumenDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.HistorialMovimientoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO;
@@ -775,6 +776,18 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             int alc = rel.getTipoAlcance() != null ? rel.getTipoAlcance() : 1;
             String nomAlc = (alc == 3) ? "Completa (Exclusivos y Compartidos)" : ((alc == 2) ? "Solo Bienes Compartidos" : "Solo Bienes Exclusivos");
 
+            List<ActivoFijo> listaActivosEntidad = (matchedEntry != null)
+                    ? matchedEntry.getValue().stream().map(HistorialMovimiento::getActivoFijo).filter(Objects::nonNull).toList()
+                    : (ue != null ? activoFijoRepository.findActivosPorUeOCustodio(ue.getIdUe(), saliente != null ? saliente.getIdUsuario() : null) : List.of());
+
+            List<Integer> idsParaBaja = (idsActivos != null && !idsActivos.isEmpty())
+                    ? idsActivos
+                    : listaActivosEntidad.stream().map(ActivoFijo::getIdActivo).filter(Objects::nonNull).toList();
+
+            List<Integer> idsEnBajaList = obtenerIdsActivosConBajaAbierta(idsParaBaja);
+            Set<Integer> idsEnBajaSet = new HashSet<>(idsEnBajaList);
+            List<ActivoRelevoResumenDTO> detalleActivosDto = mapearDetalleActivosRelevo(listaActivosEntidad, idsEnBajaSet);
+
             resultado.add(RelevoCustodiaDTO.builder()
                     .idMovimiento(idMov)
                     .idRelevo(rel.getIdRelevo())
@@ -790,6 +803,9 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                     .carnetDirectorEntrante(entrante != null ? entrante.getCarnetIdentidad() : "N/A")
                     .totalActivos(totalActivos)
                     .idsActivos(idsActivos)
+                    .totalActivosEnBaja(idsEnBajaSet.size())
+                    .idsActivosEnBaja(new ArrayList<>(idsEnBajaSet))
+                    .detalleActivos(detalleActivosDto)
                     .tipoAlcance(alc)
                     .nombreAlcance(nomAlc)
                     .fechaRegistro(inicio)
@@ -872,6 +888,12 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 alcMov = 3;
             }
 
+            List<ActivoFijo> listaActivosGrupo = items.stream().map(HistorialMovimiento::getActivoFijo).filter(Objects::nonNull).toList();
+            List<Integer> idsItems = listaActivosGrupo.stream().map(ActivoFijo::getIdActivo).filter(Objects::nonNull).toList();
+            List<Integer> idsEnBajaItems = obtenerIdsActivosConBajaAbierta(idsItems);
+            Set<Integer> idsEnBajaItemsSet = new HashSet<>(idsEnBajaItems);
+            List<ActivoRelevoResumenDTO> detalleActivosItems = mapearDetalleActivosRelevo(listaActivosGrupo, idsEnBajaItemsSet);
+
             resultado.add(RelevoCustodiaDTO.builder()
                     .idMovimiento(cabecera.getIdMovimiento())
                     .idRelevo(null)
@@ -887,6 +909,9 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                     .carnetDirectorEntrante(entrante != null ? entrante.getCarnetIdentidad() : "N/A")
                     .totalActivos(items.size())
                     .idsActivos(idsActivos)
+                    .totalActivosEnBaja(idsEnBajaItemsSet.size())
+                    .idsActivosEnBaja(new ArrayList<>(idsEnBajaItemsSet))
+                    .detalleActivos(detalleActivosItems)
                     .tipoAlcance(alcMov)
                     .nombreAlcance(alcMov == 3 ? "Completa (Exclusivos y Compartidos)" : "Solo Bienes Exclusivos")
                     .fechaRegistro(inicio)
@@ -1003,7 +1028,10 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         List<HistorialMovimiento> movimientosGuardados = new ArrayList<>();
 
         for (ActivoFijo a : activos) {
-            a.setEstadoLegal(2); // 2 = Custodia Pendiente
+            boolean enBaja = tieneTramiteBajaAbierto(a.getIdActivo()) || Objects.equals(a.getEstadoLegal(), 3);
+            if (!enBaja) {
+                a.setEstadoLegal(2); // 2 = Custodia Pendiente (solo activos regulares)
+            }
             a.setFechaModificacion(ahora);
             a.setUsuarioModificacion(saliente.getIdUsuario());
             activoFijoRepository.save(a);
@@ -1104,7 +1132,9 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 ue = cabecera.getActivoFijo().getAmbiente().getUnidadEducativa();
             }
 
-            return generadorPdfService.generarPdfActaRelevo(cabecera, ue, saliente, entrante, activos);
+            List<Integer> ids = activos.stream().map(ActivoFijo::getIdActivo).filter(Objects::nonNull).toList();
+            Set<Integer> idsActivosEnBaja = new HashSet<>(obtenerIdsActivosConBajaAbierta(ids));
+            return generadorPdfService.generarPdfActaRelevo(cabecera, ue, saliente, entrante, activos, idsActivosEnBaja);
         }
 
         // Si no se encuentra en historial_movimientos, verificar en relevos_custodia
@@ -1121,7 +1151,9 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         cabeceraSim.setCodigoVerificacionUuid("RELEVO_EXP_" + rel.getIdRelevo());
         cabeceraSim.setObservaciones("Expediente formal de relevo de custodia directiva");
 
-        return generadorPdfService.generarPdfActaRelevo(cabeceraSim, ue, saliente, entrante, activos);
+        List<Integer> ids = activos.stream().map(ActivoFijo::getIdActivo).filter(Objects::nonNull).toList();
+        Set<Integer> idsActivosEnBaja = new HashSet<>(obtenerIdsActivosConBajaAbierta(ids));
+        return generadorPdfService.generarPdfActaRelevo(cabeceraSim, ue, saliente, entrante, activos, idsActivosEnBaja);
     }
 
     @Override
@@ -1237,10 +1269,13 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
 
                 ActivoFijo activo = m.getActivoFijo();
                 if (activo != null) {
+                    boolean enBaja = tieneTramiteBajaAbierto(activo.getIdActivo()) || Objects.equals(activo.getEstadoLegal(), 3);
                     if (dto.isAprobado()) {
                         activo.setUsuarioCustodio(m.getUsuarioReceptor());
-                        activo.setEstadoLegal(1); // 1 = Activo
-                    } else {
+                        if (!enBaja) {
+                            activo.setEstadoLegal(1); // 1 = Activo
+                        }
+                    } else if (!enBaja) {
                         activo.setEstadoLegal(1);
                     }
                     activo.setFechaModificacion(LocalDateTime.now());
@@ -1278,6 +1313,26 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             relevoCustodiaRepository.save(rel);
             if (ueRelevo == null) {
                 ueRelevo = rel.getUnidadEducativa();
+            }
+
+            if (movOpt.isEmpty() && rel.getUnidadEducativa() != null) {
+                Integer salienteId = rel.getDirectorSaliente() != null ? rel.getDirectorSaliente().getIdUsuario() : null;
+                Integer entranteId = rel.getDirectorEntrante() != null ? rel.getDirectorEntrante().getIdUsuario() : null;
+                List<ActivoFijo> activos = activoFijoRepository.findActivosPorUeOCustodio(rel.getUnidadEducativa().getIdUe(), salienteId);
+                for (ActivoFijo a : activos) {
+                    boolean enBaja = tieneTramiteBajaAbierto(a.getIdActivo()) || Objects.equals(a.getEstadoLegal(), 3);
+                    if (dto.isAprobado() && entranteId != null) {
+                        a.setUsuarioCustodio(entranteId);
+                        if (!enBaja) {
+                            a.setEstadoLegal(1);
+                        }
+                    } else if (!enBaja) {
+                        a.setEstadoLegal(1);
+                    }
+                    a.setFechaModificacion(LocalDateTime.now());
+                    a.setUsuarioModificacion(dto.getUsuarioAutorizador());
+                    activoFijoRepository.save(a);
+                }
             }
         }
 
@@ -1446,6 +1501,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .tieneDocumentoSellado(m.getDocumentoRespaldoSellado() != null && m.getDocumentoRespaldoSellado().length > 0)
                 .evidenciaFoto(m.getEvidenciaFoto() != null ? m.getEvidenciaFoto() : (act != null ? act.getEvidenciaFoto() : null))
                 .dictamenUbm(m.getDictamenUbm())
+                .fechaObservacionUbm(m.getFechaObservacionUbm())
                 .estadoFisico(act != null ? act.getEstadoFisico() : null)
                 .esOperativo(act != null ? act.getEsOperativo() : null)
                 .tieneExpedientePdf(m.getExpedientePdf() != null && m.getExpedientePdf().length > 0)
@@ -1674,9 +1730,43 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             if (mov.getEstadoMovimiento() == 4) {
                 throw new IllegalStateException("No es posible procesar el visto bueno: la baja patrimonial ya fue aprobada definitivamente por la UBM");
             }
+            if (mov.getEstadoMovimiento() == 6) {
+                throw new IllegalStateException("No es posible procesar el visto bueno: el trámite de baja fue rechazado definitivamente y se encuentra cerrado.");
+            }
         }
 
+        if (dto.getIdUsuarioDirector() == null) {
+            throw new SecurityException("No se pudo identificar al Director solicitante");
+        }
+
+        Usuario director = usuarioRepository.findById(dto.getIdUsuarioDirector())
+                .orElseThrow(() -> new SecurityException("Director no encontrado con ID: " + dto.getIdUsuarioDirector()));
+
         ActivoFijo activo = mov.getActivoFijo();
+        Integer idUeActivo = null;
+        UnidadEducativa ueActivo = null;
+        if (activo != null && activo.getAmbiente() != null && activo.getAmbiente().getUnidadEducativa() != null) {
+            ueActivo = activo.getAmbiente().getUnidadEducativa();
+            idUeActivo = ueActivo.getIdUe();
+        } else if (mov.getAmbienteOrigen() != null && mov.getAmbienteOrigen().getUnidadEducativa() != null) {
+            ueActivo = mov.getAmbienteOrigen().getUnidadEducativa();
+            idUeActivo = ueActivo.getIdUe();
+        }
+
+        boolean esDirectorDeLaUe = esDirectorTitularDeLaUe(director, idUeActivo, ueActivo);
+
+        if (!esDirectorDeLaUe) {
+            throw new SecurityException("Acceso denegado: Solo el Director titular de la Unidad Educativa del activo puede procesar este trámite");
+        }
+
+        boolean esReenvioTrasObservacion = mov.getEstadoMovimiento() != null && mov.getEstadoMovimiento() == 5;
+        if (esReenvioTrasObservacion) {
+            if (mov.getFechaObservacionUbm() == null) {
+                mov.setFechaObservacionUbm(mov.getFechaAutorizacion() != null ? mov.getFechaAutorizacion() : LocalDateTime.now());
+            }
+            mov.setNroResolucionRespaldo(null);
+        }
+
         mov.setUsuarioAutorizador(dto.getIdUsuarioDirector());
         mov.setFechaAutorizacion(LocalDateTime.now());
 
@@ -1804,6 +1894,36 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             if (mov.getEstadoMovimiento() == 4) {
                 throw new IllegalStateException("No es posible modificar ni reemplazar el expediente PDF: la baja patrimonial ya fue aprobada definitivamente por la UBM");
             }
+            if (mov.getEstadoMovimiento() == 6) {
+                throw new IllegalStateException("No es posible modificar ni reemplazar el expediente PDF: la baja patrimonial fue rechazada definitivamente y el trámite se encuentra cerrado.");
+            }
+        }
+
+        if (idUsuario == null) {
+            throw new SecurityException("No se pudo identificar al usuario que solicita subir o reemplazar el expediente");
+        }
+
+        Usuario usuario = usuarioRepository.findById(idUsuario)
+                .orElseThrow(() -> new SecurityException("Usuario no encontrado con ID: " + idUsuario));
+
+        ActivoFijo activo = mov.getActivoFijo();
+        Integer idUeActivo = null;
+        UnidadEducativa ueActivo = null;
+        if (activo != null && activo.getAmbiente() != null && activo.getAmbiente().getUnidadEducativa() != null) {
+            ueActivo = activo.getAmbiente().getUnidadEducativa();
+            idUeActivo = ueActivo.getIdUe();
+        } else if (mov.getAmbienteOrigen() != null && mov.getAmbienteOrigen().getUnidadEducativa() != null) {
+            ueActivo = mov.getAmbienteOrigen().getUnidadEducativa();
+            idUeActivo = ueActivo.getIdUe();
+        }
+
+        boolean esDirectorDeLaUe = esDirectorTitularDeLaUe(usuario, idUeActivo, ueActivo);
+
+        boolean esReportante = mov.getUsuarioEmisor() != null && mov.getUsuarioEmisor().equals(idUsuario);
+        boolean esReportanteEnEstado1 = esReportante && (mov.getEstadoMovimiento() != null && mov.getEstadoMovimiento() == 1);
+
+        if (!esDirectorDeLaUe && !esReportanteEnEstado1) {
+            throw new SecurityException("Acceso denegado: Solo el Director titular de la Unidad Educativa o el reportante en estado inicial pueden subir o reemplazar el expediente PDF");
         }
 
         validarArchivoPdf(bytesPdf, nombreArchivo);
@@ -1894,10 +2014,26 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     @Override
     @Transactional
     public HistorialMovimientoDTO resolverBajaUbm(Integer idMovimiento, ResolucionBajaUbmDTO dto) {
-        log.info("Resolviendo solicitud de baja ID: {} por UBM, aprobado: {}", idMovimiento, dto.isAprobado());
+        log.info("Resolviendo solicitud de baja ID: {} por UBM, accion: {}, aprobado: {}, rechazoDefinitivo: {}",
+                idMovimiento, dto.getAccion(), dto.isAprobado(), dto.getRechazoDefinitivo());
 
         HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
                 .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
+
+        if (mov.getEstadoMovimiento() != null) {
+            if (mov.getEstadoMovimiento() == 4) {
+                throw new IllegalStateException("No es posible dictaminar la baja: el trámite ya fue aprobado definitivamente y se encuentra cerrado.");
+            }
+            if (mov.getEstadoMovimiento() == 6) {
+                throw new IllegalStateException("No es posible dictaminar la baja: el trámite ya fue rechazado definitivamente y se encuentra cerrado. No puede ser reabierto, observado ni modificado.");
+            }
+        }
+
+        if (dto.esRechazoDefinitivo()) {
+            if (dto.getDictamenUbm() == null || dto.getDictamenUbm().trim().length() < 10) {
+                throw new IllegalArgumentException("La fundamentación técnica o legal del dictamen es obligatoria para rechazar definitivamente la baja (mínimo 10 caracteres).");
+            }
+        }
 
         ActivoFijo activo = mov.getActivoFijo();
         mov.setUsuarioAutorizador(dto.getIdUsuarioUbm());
@@ -1905,10 +2041,20 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         mov.setNroResolucionRespaldo(dto.getNroResolucion());
         mov.setDictamenUbm(dto.getDictamenUbm());
 
+        if (dto.getDictamenUbm() != null && !dto.getDictamenUbm().isBlank()) {
+            String obsExistente = mov.getObservaciones() != null ? mov.getObservaciones() : "";
+            String prefijo = dto.esAprobado() ? " | [Resolución UBM Aprobada]: " :
+                    (dto.esObservado() ? " | [Observación UBM]: " : " | [Rechazo Definitivo UBM]: ");
+            mov.setObservaciones((obsExistente + prefijo + dto.getDictamenUbm().trim()).trim());
+        }
+
         String codPatrimonial = (activo != null) ? activo.getCodigoPatrimonial() : "";
         Integer directorNotificar = (activo != null) ? activo.getUsuarioCustodio() : mov.getUsuarioEmisor();
 
-        if (dto.isAprobado()) {
+        String accionBitacora;
+        String detalleBitacora;
+
+        if (dto.esAprobado()) {
             mov.setEstadoMovimiento(4); // 4 = BAJA_APROBADA_UBM
             if (activo != null) {
                 activo.setMarcaBaja(true);
@@ -1930,10 +2076,17 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                                 codPatrimonial + " mediante Resolución " + dto.getNroResolucion() + ". Dictamen: " + dto.getDictamenUbm())
                         .build());
             }
-        } else {
+
+            accionBitacora = "APROBACION_BAJA_UBM_" + idMovimiento;
+            detalleBitacora = String.format("Baja patrimonial aprobada por UBM (Usuario ID %d). Nro Resolución: %s. Dictamen: %s",
+                    dto.getIdUsuarioUbm(), dto.getNroResolucion(), dto.getDictamenUbm());
+        } else if (dto.esObservado()) {
             mov.setEstadoMovimiento(5); // 5 = OBSERVADO_POR_UBM
+            mov.setFechaObservacionUbm(LocalDateTime.now());
             if (activo != null) {
-                activo.setEstadoLegal(1); // Restaura estado legal activo
+                // El activo SIGUE congelado (estadoLegal = 3) mientras el Director subsana. No lo vuelvas a 1.
+                activo.setEstadoLegal(3);
+                activo.setMarcaBaja(false);
                 activo.setFechaModificacion(LocalDateTime.now());
                 activo.setUsuarioModificacion(dto.getIdUsuarioUbm());
                 activoFijoRepository.save(activo);
@@ -1949,12 +2102,46 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                                 codPatrimonial + ". Motivo: " + dto.getDictamenUbm())
                         .build());
             }
+
+            accionBitacora = "OBSERVACION_BAJA_UBM_" + idMovimiento;
+            detalleBitacora = String.format("Solicitud de baja observada por UBM (Usuario ID %d). Trámite devuelto para subsanación directiva. Observación: %s",
+                    dto.getIdUsuarioUbm(), dto.getDictamenUbm());
+        } else {
+            // Rechazo definitivo (estado 6)
+            mov.setEstadoMovimiento(6); // 6 = BAJA_RECHAZADA_DEFINITIVA_UBM
+            if (activo != null) {
+                // Activo vuelve a estar operativo
+                activo.setEstadoLegal(1); // 1 = Activo Operativo
+                activo.setEsOperativo(true);
+                activo.setMarcaBaja(false);
+                activo.setFechaModificacion(LocalDateTime.now());
+                activo.setUsuarioModificacion(dto.getIdUsuarioUbm());
+                activoFijoRepository.save(activo);
+            }
+
+            // Notificación directa al Director solicitante con rechazo definitivo
+            if (directorNotificar != null) {
+                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                        .usuarioDestino(directorNotificar)
+                        .tipoNotificacion(1)
+                        .tituloAlerta("Resolución UBM: Baja Rechazada Definitivamente")
+                        .mensajeAlerta("[RESOLUCIÓN UBM - BAJA RECHAZADA DEFINITIVAMENTE] La UBM rechazó definitivamente la solicitud de baja para el activo " +
+                                codPatrimonial + ". El activo retorna a estado operativo. Fundamentación: " + dto.getDictamenUbm())
+                        .build());
+            }
+
+            accionBitacora = "RECHAZO_DEFINITIVO_BAJA_UBM_" + idMovimiento;
+            detalleBitacora = String.format("Solicitud de baja rechazada definitivamente por UBM (Usuario ID %d). Trámite cerrado y activo restaurado a estado legal operativo. Fundamentación: %s",
+                    dto.getIdUsuarioUbm(), dto.getDictamenUbm());
         }
 
         HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
         bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
                 .idUsuario(dto.getIdUsuarioUbm())
-                .accionRealizada((dto.isAprobado() ? "APROBACION" : "RECHAZO") + "_BAJA_UBM_" + idMovimiento)
+                .accionRealizada(accionBitacora)
+                .tablaAfectada("historial_movimientos")
+                .idRegistroAfectado(mov.getIdMovimiento())
+                .detalleCambio(detalleBitacora)
                 .codigoUuidRespaldo(mov.getCodigoVerificacionUuid())
                 .build());
 
@@ -2438,6 +2625,69 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .estadoRelevo(estadoRelevo)
                 .totalActivosACustodia(totalCustodia != null ? totalCustodia : 0L)
                 .build();
+    }
+
+    private boolean tieneTramiteBajaAbierto(Integer idActivo) {
+        if (idActivo == null) return false;
+        return historialMovimientoRepository.existeTramiteBajaAbierto(idActivo);
+    }
+
+    private List<Integer> obtenerIdsActivosConBajaAbierta(List<Integer> idsActivos) {
+        if (idsActivos == null || idsActivos.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return historialMovimientoRepository.findIdsActivosConTramiteBajaAbierto(idsActivos);
+    }
+
+    private List<ActivoRelevoResumenDTO> mapearDetalleActivosRelevo(List<ActivoFijo> activos, Set<Integer> idsEnBajaSet) {
+        if (activos == null || activos.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return activos.stream().map(a -> {
+            boolean enBaja = idsEnBajaSet != null && idsEnBajaSet.contains(a.getIdActivo());
+            String aula = (a.getAmbiente() != null && a.getAmbiente().getNombreAmbiente() != null)
+                    ? a.getAmbiente().getNombreAmbiente() : "Sin asignar";
+            return ActivoRelevoResumenDTO.builder()
+                    .idActivo(a.getIdActivo())
+                    .codigoPatrimonial(a.getCodigoPatrimonial())
+                    .nombreBien(a.getCatalogoBien() != null ? a.getCatalogoBien().getNombreBien() : "Bien patrimonial")
+                    .nombreAmbiente(aula)
+                    .estadoFisico(a.getEstadoFisico())
+                    .estadoFisicoDesc(formatearEstadoFisico(a.getEstadoFisico()))
+                    .estadoLegal(a.getEstadoLegal())
+                    .enTramiteBaja(enBaja)
+                    .build();
+        }).toList();
+    }
+
+    private String formatearEstadoFisico(Integer estadoFisico) {
+        if (estadoFisico == null) return "No registrado";
+        return switch (estadoFisico) {
+            case 1 -> "Bueno";
+            case 2 -> "Regular";
+            case 3 -> "Malo";
+            case 4 -> "Irreparable";
+            default -> "Estado " + estadoFisico;
+        };
+    }
+
+    private boolean esDirectorTitularDeLaUe(Usuario director, Integer idUeActivo, UnidadEducativa ueActivo) {
+        if (director == null || director.getIdUsuario() == null || director.getRol() == null || director.getRol() != 4) {
+            return false;
+        }
+        if (idUeActivo == null) {
+            return false;
+        }
+
+        UnidadEducativa ue = ueActivo;
+        if (ue == null) {
+            ue = unidadEducativaRepository.findById(idUeActivo).orElse(null);
+        }
+        if (ue == null || ue.getUsuarioDirectorTitularActual() == null) {
+            return false;
+        }
+
+        return director.getIdUsuario().equals(ue.getUsuarioDirectorTitularActual());
     }
 }
 

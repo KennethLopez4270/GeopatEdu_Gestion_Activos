@@ -170,12 +170,13 @@ public class BajaActivoController {
     }
 
     @PatchMapping("/bajas/{idMovimiento}/resolver-ubm")
-    @Operation(summary = "Paso 3: Dictamen final de la Unidad de Bienes Municipales (UBM)", description = "El Administrador UBM admite y ejecuta la baja definitiva (marcaBaja=true) o la observa, notificando al Director")
+    @Operation(summary = "Paso 3: Dictamen final de la Unidad de Bienes Municipales (UBM)", description = "El Administrador UBM admite la baja definitiva (marcaBaja=true), la observa para subsanación (estado 5, activo congelado en estado 3) o la rechaza definitivamente (estado 6, activo restaurado a estado legal 1)")
     public ResponseEntity<HistorialMovimientoDTO> resolverBajaUbm(
             @Parameter(description = "ID del movimiento de daño/baja", example = "10")
             @PathVariable Integer idMovimiento,
             @RequestBody ResolucionBajaUbmDTO dto) {
-        log.info("REST: Dictaminando baja ID: {} por UBM, aprobado: {}", idMovimiento, dto.isAprobado());
+        log.info("REST: Dictaminando baja ID: {} por UBM, aprobado: {}, rechazoDefinitivo: {}, accion: {}",
+                idMovimiento, dto.isAprobado(), dto.getRechazoDefinitivo(), dto.getAccion());
         HistorialMovimientoDTO resultado = movimientoTrazabilidadService.resolverBajaUbm(idMovimiento, dto);
         return ResponseEntity.ok(resultado);
     }

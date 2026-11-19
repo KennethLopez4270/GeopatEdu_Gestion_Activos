@@ -78,5 +78,47 @@ public interface HistorialMovimientoRepository extends JpaRepository<HistorialMo
         ORDER BY m.fechaHoraMovimiento DESC
     """)
     List<HistorialMovimiento> findBajasPorUnidadEducativa(@Param("idUe") Integer idUe);
+
+    /**
+     * Determina si un activo cuenta con un trámite de baja patrimonial en curso (abierto).
+     *
+     * Tipos de movimiento considerados:
+     * - tipoMovimiento = 6: Solicitud de Baja formal / Reporte de Daño patrimonial.
+     * - tipoMovimiento = 3 con usuarioReceptor IS NULL: Bajas históricas registradas sin custodio receptor.
+     *
+     * Estados de movimiento activos:
+     * - estadoMovimiento = 1: Reportado / Pendiente visto bueno directivo.
+     * - estadoMovimiento = 3: Pendiente dictamen y resolución administrativa UBM.
+     * - estadoMovimiento = 5: Observado por UBM (en ciclo de subsanación directiva; el activo continúa congelado).
+     *
+     * Se excluyen desenlaces concluidos:
+     * - estadoMovimiento = 4: Baja aprobada definitivamente por UBM (marcaBaja = true).
+     * - estadoMovimiento = 6: Baja rechazada definitivamente por UBM (activo restaurado a estadoLegal = 1).
+     *
+     * Asimismo, ningún otro movimiento (tipo 1: Asignación, tipo 2: Traslado, tipo 3 con receptor: Traspaso/Relevo,
+     * tipo 4: Inspección GPS, tipo 5: Reasignación Masiva, tipo 7: Mantenimiento, tipo 8: Inspección Física,
+     * tipo 9: Transferencia Predio) puede confundirse ni cumplir esta condición.
+     */
+    @Query("""
+        SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END
+        FROM HistorialMovimiento m
+        WHERE m.activoFijo.idActivo = :idActivo
+          AND (m.tipoMovimiento = 6 OR (m.tipoMovimiento = 3 AND m.usuarioReceptor IS NULL))
+          AND m.estadoMovimiento IN (1, 3, 5)
+    """)
+    boolean existeTramiteBajaAbierto(@Param("idActivo") Integer idActivo);
+
+    /**
+     * Obtiene los IDs de activos que cuentan con un trámite de baja patrimonial abierto
+     * dentro de una lista dada de activos evaluados en procesos de relevo de custodia.
+     */
+    @Query("""
+        SELECT DISTINCT m.activoFijo.idActivo
+        FROM HistorialMovimiento m
+        WHERE m.activoFijo.idActivo IN :idsActivos
+          AND (m.tipoMovimiento = 6 OR (m.tipoMovimiento = 3 AND m.usuarioReceptor IS NULL))
+          AND m.estadoMovimiento IN (1, 3, 5)
+    """)
+    List<Integer> findIdsActivosConTramiteBajaAbierto(@Param("idsActivos") List<Integer> idsActivos);
 }
 

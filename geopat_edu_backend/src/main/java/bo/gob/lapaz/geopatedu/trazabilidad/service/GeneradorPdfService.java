@@ -45,6 +45,12 @@ public interface GeneradorPdfService {
     byte[] generarPdfActaRelevo(HistorialMovimiento movimiento, UnidadEducativa ue, Usuario saliente, Usuario entrante, List<ActivoFijo> activos);
 
     /**
+     * Genera el Acta Oficial de Entrega-Recepción y Conformidad de Custodia identificando
+     * explícitamente los activos en trámite preventivo de baja ante la UBM.
+     */
+    byte[] generarPdfActaRelevo(HistorialMovimiento movimiento, UnidadEducativa ue, Usuario saliente, Usuario entrante, List<ActivoFijo> activos, java.util.Set<Integer> idsActivosEnBaja);
+
+    /**
      * Genera la Declaración Jurada Anual de Cierre de Gestión en Tamaño Carta (PageSize.LETTER)
      * titulada 'DECLARACIÓN JURADA ANUAL DE INVENTARIO Y CIERRE DE GESTIÓN PATRIMONIAL - GAMLP'
      * con membrete, datos de la UE, balance estadístico, tabla de bienes, UUID y recuadros de firma.

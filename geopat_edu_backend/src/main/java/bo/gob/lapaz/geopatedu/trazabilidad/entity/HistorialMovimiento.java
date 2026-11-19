@@ -105,5 +105,8 @@ public class HistorialMovimiento {
 
     @Column(name = "expediente_usuario_subida")
     private Integer expedienteUsuarioSubida;
+
+    @Column(name = "fecha_observacion_ubm")
+    private LocalDateTime fechaObservacionUbm;
 }
 

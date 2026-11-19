@@ -520,7 +520,8 @@
             <option :value="1">En Revisión Director</option>
             <option :value="3">Baja Solicitada a UBM</option>
             <option :value="4">Baja Aprobada UBM</option>
-            <option :value="5">Observado / Rechazado</option>
+            <option :value="5">Observado / Reparación</option>
+            <option :value="6">Baja Rechazada Definitivamente</option>
           </select>
         </div>
       </div>
@@ -1147,6 +1148,7 @@ function obtenerBadgeTramite(estado) {
     case 3: return 'gp-badge-info'
     case 4: return 'gp-badge-danger'
     case 5: return 'gp-badge-success'
+    case 6: return 'gp-badge-neutral'
     default: return 'gp-badge-neutral'
   }
 }
@@ -1158,6 +1160,7 @@ function obtenerTextoTramite(estado) {
     case 3: return 'Baja Solicitada a UBM'
     case 4: return 'Baja Aprobada UBM'
     case 5: return 'Reparación Escolar / Observado'
+    case 6: return 'Baja Rechazada Definitivamente'
     default: return 'Sin Definir'
   }
 }

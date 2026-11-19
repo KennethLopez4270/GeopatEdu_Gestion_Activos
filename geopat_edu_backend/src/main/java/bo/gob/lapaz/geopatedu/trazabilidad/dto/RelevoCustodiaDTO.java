@@ -111,5 +111,14 @@ public class RelevoCustodiaDTO {
 
     @Schema(description = "Indica si existe el documento acta firmado guardado en relevos_custodia", example = "true")
     private Boolean tieneDocumentoActa;
+
+    @Schema(description = "Total de activos comprendidos en el relevo que se encuentran en trámite de baja (estados 1, 3 o 5)", example = "2")
+    private Integer totalActivosEnBaja;
+
+    @Schema(description = "Lista de IDs de activos en trámite preventivo de baja")
+    private List<Integer> idsActivosEnBaja;
+
+    @Schema(description = "Desglose informativo de los bienes comprendidos en el padrón del relevo")
+    private List<ActivoRelevoResumenDTO> detalleActivos;
 }
 
