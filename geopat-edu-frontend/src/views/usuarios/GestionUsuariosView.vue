@@ -257,9 +257,19 @@
                 {{ u.nombres }} {{ u.apellidos }}
               </td>
               <td>
-                <span class="gp-badge" :class="claseBadgeRol(u.rol)">
-                  {{ formatearRol(u.rol) }}
-                </span>
+                <div class="flex flex-col gap-1 items-start">
+                  <span class="gp-badge" :class="claseBadgeRol(u.rol)">
+                    {{ formatearRol(u.rol) }}
+                  </span>
+                  <template v-if="u.rol === 4">
+                    <span v-if="u.esTitularActual" class="gp-badge gp-badge-success text-[10px] py-0.5 px-2">
+                      Titular
+                    </span>
+                    <span v-else-if="u.esSalienteEnRelevo" class="gp-badge gp-badge-warning text-[10px] py-0.5 px-2">
+                      Saliente en Relevo
+                    </span>
+                  </template>
+                </div>
               </td>
               <td>
                 <div class="text-xs text-slate-700 font-medium">
@@ -413,6 +423,26 @@
               <p class="text-[11px] text-purple-700/80">
                 {{ authStore.isDirector ? 'Asignado automáticamente a su establecimiento escolar.' : 'Seleccione el colegio oficial para este funcionario.' }}
               </p>
+            </div>
+
+            <!-- Advertencia si la U.E. ya cuenta con un director titular actual -->
+            <div
+              v-if="formUsuario.rol === 4 && directorTitularExistente"
+              data-testid="aviso-cambio-director"
+              class="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs leading-relaxed flex items-start gap-2.5"
+            >
+              <AlertCircle :size="18" class="text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p class="font-bold text-amber-950">Advertencia de Relevo / Cambio de Titularidad</p>
+                <p class="mt-0.5">
+                  Esta Unidad Educativa actualmente tiene como director titular a:
+                  <strong class="font-semibold text-amber-950">{{ directorTitularExistente }}</strong>.
+                  Al registrar este usuario se cambiará de director de
+                  <strong class="font-semibold text-amber-950">{{ directorTitularExistente }}</strong>
+                  a
+                  <strong class="font-semibold text-amber-950">{{ nombreNuevoDirector || 'este nuevo usuario' }}</strong>.
+                </p>
+              </div>
             </div>
           </div>
 
@@ -585,6 +615,21 @@ const requiereUe = computed(() => {
   return [4, 5, 6].includes(formUsuario.rol)
 })
 
+const unidadSeleccionada = computed(() => {
+  if (!formUsuario.idUe) return null
+  return listaUnidades.value.find(u => u.idUe === formUsuario.idUe) || null
+})
+
+const directorTitularExistente = computed(() => {
+  if (formUsuario.rol !== 4 || !unidadSeleccionada.value) return null
+  return unidadSeleccionada.value.nombreDirectorTitularActual || null
+})
+
+const nombreNuevoDirector = computed(() => {
+  const nom = `${formUsuario.nombres || ''} ${formUsuario.apellidos || ''}`.trim()
+  return nom || ''
+})
+
 // Opciones formateadas para el componente SearchableSelect
 const opcionesUnidadesSelect = computed(() => {
   return listaUnidades.value.map(ue => {
@@ -609,11 +654,22 @@ const opcionesUnidadesSelect = computed(() => {
         turnoNombre = 'General'
     }
 
+    const sub = [
+      `SIE: ${ue.codigoSieAcademico || 'N/A'}`,
+      `Turno ${turnoNombre}`,
+      `${ue.cantidadEstudiantes || 0} estudiantes`
+    ]
+    if (ue.nombreDirectorTitularActual) {
+      sub.push(`Titular: ${ue.nombreDirectorTitularActual}`)
+    }
+
     return {
       value: ue.idUe,
       label: ue.nombreColegio,
-      sublabel: `SIE: ${ue.codigoSieAcademico || 'N/A'} • Turno ${turnoNombre} • ${ue.cantidadEstudiantes || 0} estudiantes`,
-      badge: `Turno ${turnoNombre}`
+      sublabel: sub.join(' • '),
+      badge: `Turno ${turnoNombre}`,
+      directorTitular: ue.nombreDirectorTitularActual || null,
+      idDirectorTitular: ue.usuarioDirectorTitularActual || null
     }
   })
 })
@@ -755,6 +811,27 @@ function cerrarModal() {
 
 async function guardarNuevoUsuario() {
   errorModal.value = null
+
+  let confirmarCambioDirector = false
+  if (formUsuario.rol === 4 && directorTitularExistente.value) {
+    const nombreAnterior = directorTitularExistente.value
+    const nombreNuevo = `${formUsuario.nombres} ${formUsuario.apellidos}`.trim() || 'este nuevo director'
+    const nombreColegio = unidadSeleccionada.value?.nombreColegio || 'la Unidad Educativa'
+
+    const acepto = await confirmar({
+      titulo: '¿Confirmar cambio de Director Titular?',
+      mensaje: `La U.E. ${nombreColegio} cambiará de director de: ${nombreAnterior} a ${nombreNuevo}. ¿Desea continuar?`,
+      textoConfirmar: 'Sí, cambiar director',
+      textoCancelar: 'Cancelar',
+      peligro: true
+    })
+
+    if (!acepto) {
+      return
+    }
+    confirmarCambioDirector = true
+  }
+
   guardando.value = true
 
   try {
@@ -765,7 +842,8 @@ async function guardarNuevoUsuario() {
       password: formUsuario.password,
       rol: formUsuario.rol,
       idUe: requiereUe.value ? formUsuario.idUe : null,
-      usuarioCreacion: authStore.usuario?.idUsuario || 1
+      usuarioCreacion: authStore.usuario?.idUsuario || 1,
+      confirmarCambioDirector
     }
 
     await seguridadService.registrarUsuario(payload)
