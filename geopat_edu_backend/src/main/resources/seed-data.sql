@@ -375,8 +375,8 @@ INSERT INTO evidencias_digitales (id_evidencia, id_movimiento, archivo_fotografi
 (2, 5, decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), 'e5f6a1b2-c3d4-4789-b012-789abcdef012', CURRENT_TIMESTAMP - INTERVAL '15 days');
 
 -- Tabla: relevos_custodia (1 expediente oficial de relevo abierto / Doble Jurisdicción)
-INSERT INTO relevos_custodia (id_relevo, id_ue, id_director_saliente, id_director_entrante, estado_relevo, tipo_alcance, fecha_inicio_proceso, fecha_limite_estimada, observaciones) VALUES
-(1, 1, 4, 7, 'PENDIENTE_FIRMA', 3, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '12 days', 'Relevo de custodia por designación de nuevo Director Titular en U.E. Copacabana C Secundaria');
+INSERT INTO relevos_custodia (id_relevo, id_ue, id_director_saliente, id_director_entrante, estado_relevo, tipo_alcance, fecha_inicio_proceso, fecha_limite_estimada) VALUES
+(1, 1, 4, 7, 'PENDIENTE_FIRMA', 3, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '12 days');
 
 -- Tabla: declaraciones_juradas (Cierre de Gestión)
 INSERT INTO declaraciones_juradas (id_declaracion, codigo_verificacion_uuid, tipo_acta, total_activos_validados, fecha_firma_digital, esta_sellado, documento_pdf, documento_sellado, fecha_sellado, id_sie_infraestructura, usuario_director, id_ue, gestion, estado_declaracion, observacion, dictamen_ubm, total_operativos, total_no_operativos, total_bajas) VALUES

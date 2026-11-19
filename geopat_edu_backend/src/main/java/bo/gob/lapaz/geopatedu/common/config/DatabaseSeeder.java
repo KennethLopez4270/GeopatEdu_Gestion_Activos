@@ -87,26 +87,26 @@ public class DatabaseSeeder implements CommandLineRunner {
         // 5. Estandarización de roles oficiales en conceptos (Grupo 1)
         estandarizarRolesConceptos();
 
-        // 6. Estandarización de códigos y movimientos de trazabilidad
-        estandarizarCodigosYMovimientos();
+        // 6. Verificación y reparación idempotente de usuarios institucionales y titularidad 1-a-1
+        verificarYRepararUsuarios();
 
         // 7. Catálogo completo de bienes (13 ítems) y 52 activos patrimoniales (Luhn 15 dígitos)
         asegurarCatalogoYActivosSemilla();
 
-        // 8. Solicitudes de dotación semilla (Director y De Oficio DME)
+        // 8. Estandarización de códigos y movimientos de trazabilidad
+        estandarizarCodigosYMovimientos();
+
+        // 9. Solicitudes de dotación semilla (Director y De Oficio DME)
         asegurarDotacionesSemilla();
 
-        // 9. Lote #1 de migración histórica con 5 ítems reales y códigos heredados
+        // 10. Lote #1 de migración histórica con 5 ítems reales y códigos heredados
         asegurarLoteHistoricoSemilla();
 
-        // 10. Declaraciones Juradas y Cierre de Gestión
+        // 11. Declaraciones Juradas y Cierre de Gestión
         asegurarDeclaracionesJuradasSemilla();
 
-        // 11. Bitácora inmutable de auditoría con eventos representativos
+        // 12. Bitácora inmutable de auditoría con eventos representativos
         asegurarBitacoraAuditoriaSemilla();
-
-        // 12. Verificación y reparación idempotente de usuarios institucionales y titularidad 1-a-1
-        verificarYRepararUsuarios();
 
         // 13. Generación y actualización de documentos PDF reales en tamaño Carta (OpenPDF)
         generarPdfsRealesParaSemillas();
@@ -961,11 +961,10 @@ public class DatabaseSeeder implements CommandLineRunner {
                 jdbcTemplate.update("""
                     INSERT INTO relevos_custodia (
                         id_relevo, id_ue, id_director_saliente, id_director_entrante,
-                        estado_relevo, tipo_alcance, fecha_inicio_proceso, fecha_limite_estimada, observaciones
+                        estado_relevo, tipo_alcance, fecha_inicio_proceso, fecha_limite_estimada
                     ) VALUES (
                         1, 1, ?, ?,
-                        'PENDIENTE_FIRMA', 3, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '12 days',
-                        'Relevo de custodia por designación de nuevo Director Titular en U.E. Copacabana C Secundaria'
+                        'PENDIENTE_FIRMA', 3, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '12 days'
                     )
                     ON CONFLICT (id_relevo) DO UPDATE SET
                         id_ue = EXCLUDED.id_ue,
@@ -973,7 +972,8 @@ public class DatabaseSeeder implements CommandLineRunner {
                         id_director_entrante = EXCLUDED.id_director_entrante,
                         estado_relevo = EXCLUDED.estado_relevo,
                         tipo_alcance = EXCLUDED.tipo_alcance,
-                        observaciones = EXCLUDED.observaciones;
+                        fecha_inicio_proceso = EXCLUDED.fecha_inicio_proceso,
+                        fecha_limite_estimada = EXCLUDED.fecha_limite_estimada;
                 """, victorHugo.get().getIdUsuario(), ramiro.get().getIdUsuario());
                 log.info("Expediente maestro de Relevo de Custodia semilla asegurado en relevos_custodia (Víctor Hugo saliente en UE 1, Ramiro entrante/titular).");
             }
