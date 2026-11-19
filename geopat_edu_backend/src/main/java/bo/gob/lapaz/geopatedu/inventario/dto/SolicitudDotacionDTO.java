@@ -87,6 +87,9 @@ public class SolicitudDotacionDTO {
     @Schema(description = "ID del director solicitante", example = "10")
     private Integer usuarioDirector;
 
+    @Schema(description = "Nombre y apellido del director titular/custodio", example = "Prof. René Gutiérrez")
+    private String nombreUsuarioDirector;
+
     @Schema(description = "ID del usuario de la Dirección de Educación que derivó el trámite", example = "3")
     private Integer usuarioDirEducacion;
 

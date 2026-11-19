@@ -317,6 +317,7 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
         // Director Custodio de la Unidad Educativa beneficiada
         Integer idDirectorCustodio = dotacion.getUsuarioDirector();
         if (idDirectorCustodio == null && dotacion.getUnidadEducativa() != null) {
+            // Si la U.E. obtuvo director titular entre la derivación y la aprobación, actualizar usuarioDirector
             idDirectorCustodio = dotacion.getUnidadEducativa().getUsuarioDirectorTitularActual();
             if (idDirectorCustodio == null) {
                 List<Usuario> directores = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, dotacion.getUnidadEducativa().getIdUe());
@@ -324,11 +325,19 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
                     idDirectorCustodio = directores.get(0).getIdUsuario();
                 }
             }
+            if (idDirectorCustodio != null) {
+                dotacion.setUsuarioDirector(idDirectorCustodio);
+            }
         }
 
         Integer idDirectorCustodioFinal = resolutorCustodioService != null
                 ? resolutorCustodioService.resolverCustodioPorAmbiente(ambienteDestino, idDirectorCustodio)
                 : idDirectorCustodio;
+
+        if (idDirectorCustodioFinal == null) {
+            String colegio = dotacion.getUnidadEducativa() != null ? dotacion.getUnidadEducativa().getNombreColegio() : "la Unidad Educativa";
+            throw new IllegalStateException("No se puede registrar activos fijos para " + colegio + ": la Unidad Educativa debe tener un Director Titular asignado antes de que la UBM registre y despache los bienes.");
+        }
 
         List<String> codigosCreados = new ArrayList<>();
         List<ActivoFijo> nuevosActivos = new ArrayList<>();
@@ -352,7 +361,7 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
             activo.setEstadoFisico(1); // 1 = Bueno
             activo.setEsOperativo(true);
             activo.setEstadoLegal(1); // 1 = Activo Vigente
-            activo.setUsuarioCustodio(idDirectorCustodioFinal != null ? idDirectorCustodioFinal : 1);
+            activo.setUsuarioCustodio(idDirectorCustodioFinal);
             activo.setSolicitudDotacion(dotacion); // Decisión 4: vinculado a la dotación
             activo.setUsuarioCreacion(dto.getUsuarioUbm() != null ? dto.getUsuarioUbm() : 1);
             activo.setFechaCreacion(LocalDateTime.now());
@@ -539,11 +548,10 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
         UnidadEducativa ue = unidadEducativaRepository.findById(dto.getIdUe())
                 .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada con ID: " + dto.getIdUe()));
 
-        // Decisión 2: El director de la solicitud lo resuelve el servidor desde la unidad (usuario_director_titular_actual), nunca el cliente
+        // Decisión 2 / Ajuste U.E. Acéfala: si la U.E. cuenta con Director Titular, se resuelve desde la unidad;
+        // si la U.E. se encuentra acéfala (idDirectorTitular == null), se permite registrar y derivar a UBM
+        // guardando usuarioDirector = null (a diferencia de crearSolicitudDotacion que bloquea al solicitante).
         Integer idDirectorTitular = ue.getUsuarioDirectorTitularActual();
-        if (idDirectorTitular == null) {
-            throw new IllegalStateException("La Unidad Educativa " + ue.getNombreColegio() + " no cuenta con un Director Titular asignado");
-        }
 
         Integer saldoAlSolicitar = calcularSaldoDeficit(ue);
 
@@ -551,7 +559,7 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
         dotacion.setUnidadEducativa(ue);
         dotacion.setTipoOrigen(2); // 2 = De Oficio (DME)
         dotacion.setUsuarioSolicitante(dto.getUsuarioSolicitante() != null ? dto.getUsuarioSolicitante() : (dto.getUsuarioDirector() != null ? dto.getUsuarioDirector() : 3));
-        dotacion.setUsuarioDirector(idDirectorTitular); // Resuelto desde la unidad
+        dotacion.setUsuarioDirector(idDirectorTitular); // Resuelto desde la unidad (o null si acéfala)
         dotacion.setUsuarioDirEducacion(dto.getUsuarioSolicitante() != null ? dto.getUsuarioSolicitante() : (dto.getUsuarioDirector() != null ? dto.getUsuarioDirector() : 3));
         dotacion.setCatalogoBien(catalogoBien);
         dotacion.setDescripcionPedido(dto.getDescripcionPedido() != null ? dto.getDescripcionPedido().trim() : ("Dotación de Oficio por DME: " + catalogoBien.getNombreBien()));
@@ -577,18 +585,20 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
                         + dto.getCantidad() + " unidades para " + ue.getNombreColegio() + " (Solicitud #" + guardada.getIdSolicitudDotacion() + ").")
                 .build());
 
-        // Notificar nominalmente al Director Titular de la Unidad Educativa beneficiada
-        try {
-            notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
-                    .usuarioDestino(idDirectorTitular)
-                    .rolDestino(4)
-                    .tipoNotificacion(5)
-                    .tituloAlerta("Dotación de Oficio Asignada por DME")
-                    .mensajeAlerta("La Dirección Municipal de Educación ha dispuesto una dotación directa de "
-                            + dto.getCantidad() + " unidades para su establecimiento (" + ue.getNombreColegio() + ").")
-                    .build());
-        } catch (Exception e) {
-            log.warn("Aviso al notificar director sobre dotación de oficio: {}", e.getMessage());
+        // Notificar nominalmente al Director Titular de la Unidad Educativa beneficiada (si existe)
+        if (idDirectorTitular != null) {
+            try {
+                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                        .usuarioDestino(idDirectorTitular)
+                        .rolDestino(4)
+                        .tipoNotificacion(5)
+                        .tituloAlerta("Dotación de Oficio Asignada por DME")
+                        .mensajeAlerta("La Dirección Municipal de Educación ha dispuesto una dotación directa de "
+                                + dto.getCantidad() + " unidades para su establecimiento (" + ue.getNombreColegio() + ").")
+                        .build());
+            } catch (Exception e) {
+                log.warn("Aviso al notificar director sobre dotación de oficio: {}", e.getMessage());
+            }
         }
 
         log.info("Dotación de oficio registrada con ID: #{} y derivada directamente a UBM", guardada.getIdSolicitudDotacion());
@@ -615,6 +625,13 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
         String nombreSolicitante = null;
         if (d.getUsuarioSolicitante() != null) {
             nombreSolicitante = usuarioRepository.findById(d.getUsuarioSolicitante())
+                    .map(u -> ((u.getNombres() != null ? u.getNombres() : "") + " " + (u.getApellidos() != null ? u.getApellidos() : "")).trim())
+                    .orElse(null);
+        }
+
+        String nombreDirector = null;
+        if (d.getUsuarioDirector() != null) {
+            nombreDirector = usuarioRepository.findById(d.getUsuarioDirector())
                     .map(u -> ((u.getNombres() != null ? u.getNombres() : "") + " " + (u.getApellidos() != null ? u.getApellidos() : "")).trim())
                     .orElse(null);
         }
@@ -651,6 +668,7 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
                 .estadoFlujo(d.getEstadoFlujo())
                 .fechaSolicitud(d.getFechaSolicitud())
                 .usuarioDirector(d.getUsuarioDirector())
+                .nombreUsuarioDirector(nombreDirector)
                 .usuarioDirEducacion(d.getUsuarioDirEducacion())
                 .usuarioUbm(d.getUsuarioUbm())
                 .motivoRechazo(d.getMotivoRechazo())

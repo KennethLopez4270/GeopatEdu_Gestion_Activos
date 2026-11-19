@@ -300,6 +300,9 @@
                 <td>
                   <div class="font-bold text-slate-800 text-xs">{{ d.nombreColegio || 'Unidad Educativa' }}</div>
                   <div class="text-[10px] text-slate-500">{{ d.turno || 'Regular' }} &bull; SIE: {{ d.codigoSie || '-' }}</div>
+                  <div class="text-[10px] mt-0.5" :class="d.usuarioDirector ? 'text-slate-600' : 'text-amber-700 font-semibold'">
+                    {{ d.nombreUsuarioDirector || (d.usuarioDirector ? 'Director Titular' : 'Sin director titular asignado') }}
+                  </div>
                   <div v-if="d.nombreAmbienteDestino" class="text-[10px] text-slate-600 mt-0.5">
                     Aula: <span class="font-semibold">{{ d.nombreAmbienteDestino }}</span>
                   </div>
@@ -1090,6 +1093,9 @@
               <span class="text-[10px] uppercase font-bold text-slate-500 block">Unidad Educativa</span>
               <span class="font-bold text-slate-800">{{ dotacionSeleccionada.nombreColegio || 'U.E.' }}</span>
               <span class="text-[10px] text-slate-500 block">SIE: {{ dotacionSeleccionada.codigoSie || '-' }}</span>
+              <span class="text-[10px] block mt-0.5" :class="dotacionSeleccionada.usuarioDirector ? 'text-slate-600' : 'text-amber-700 font-semibold'">
+                {{ dotacionSeleccionada.nombreUsuarioDirector || (dotacionSeleccionada.usuarioDirector ? 'Director Titular' : 'Sin director titular asignado') }}
+              </span>
             </div>
             <div>
               <span class="text-[10px] uppercase font-bold text-slate-500 block">Bien Solicitado</span>

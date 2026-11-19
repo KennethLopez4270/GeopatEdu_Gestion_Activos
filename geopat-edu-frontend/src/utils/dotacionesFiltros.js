@@ -197,12 +197,16 @@ export function obtenerEtapasLineaTiempo(dotacion) {
       completado: estado === 5,
       actual: estado === 3,
       rechazado: false,
-      responsable: 'Director de Unidad Educativa',
+      responsable: dotacion.usuarioDirector
+        ? (dotacion.nombreUsuarioDirector || 'Director de Unidad Educativa')
+        : (dotacion.usuarioDirector === null ? 'Sin director titular asignado' : 'Director de Unidad Educativa'),
       detalle: estado === 5
         ? `Recepción física confirmada con acta firmada (${dotacion.numeroActaAsignacion || 'Oficial'})`
         : (esRechazado
           ? 'No aplica por rechazo de dotación'
-          : (estado === 3 ? 'Pendiente de recepción física en colegio y firma de acta' : 'Pendiente de etapas previas'))
+          : (dotacion.usuarioDirector === null
+            ? 'Pendiente: U.E. sin director titular asignado para la recepción'
+            : (estado === 3 ? 'Pendiente de recepción física en colegio y firma de acta' : 'Pendiente de etapas previas')))
     }
   ]
 
