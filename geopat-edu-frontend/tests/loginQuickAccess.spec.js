@@ -158,6 +158,32 @@ describe('LoginView - Panel de Acceso Rapido de Usuarios de Demostracion', () =>
         'Contraseña por defecto de los usuarios de prueba: 123456 (un usuario con otra contraseña no ingresará con el autocompletado)'
       )
     })
+
+    it('debe agrupar e incluir al Rol 2 (Inspector GAMLP) con sus datos correspondientes', async () => {
+      const usuariosConInspector = [
+        ...usuariosMock,
+        {
+          idUsuario: 2,
+          rol: 2,
+          nombres: 'Marcelo',
+          apellidos: 'Vargas Luna',
+          carnetIdentidad: '2000002',
+          nombreColegio: null,
+          turno: null
+        }
+      ]
+      vi.stubEnv('DEV', true)
+      seguridadService.obtenerUsuariosDemostracion.mockResolvedValue(usuariosConInspector)
+
+      const wrapper = mount(LoginView, {
+        global: { plugins: [router] }
+      })
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('2 Inspector GAMLP')
+      expect(wrapper.text()).toContain('Marcelo Vargas Luna')
+      expect(wrapper.text()).toContain('CI: 2000002')
+    })
   })
 
   // 3. BUSCADOR (NOMBRE, CARNET O COLEGIO) Y CONTADOR

@@ -232,7 +232,8 @@ import {
   School,
   ClipboardList,
   Wrench,
-  Search
+  Search,
+  UserCheck
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -244,7 +245,7 @@ const busquedaUsuario = ref('')
 // Usuarios institucionales de prueba por defecto (disponibles inmediatamente en pantalla)
 const USUARIOS_DEMO_DEFAULT = [
   {
-    idUsuario: 1,
+    idUsuario: 2,
     rol: 1,
     nombres: 'Gonzalo',
     apellidos: 'Alarcón Quiroga',
@@ -253,7 +254,16 @@ const USUARIOS_DEMO_DEFAULT = [
     turno: null
   },
   {
-    idUsuario: 2,
+    idUsuario: 3,
+    rol: 2,
+    nombres: 'Marcelo',
+    apellidos: 'Vargas Luna',
+    carnetIdentidad: '2000002',
+    nombreColegio: 'Nivel Central Inspector',
+    turno: null
+  },
+  {
+    idUsuario: 4,
     rol: 3,
     nombres: 'Miriam',
     apellidos: 'Flores Salcedo',
@@ -262,16 +272,7 @@ const USUARIOS_DEMO_DEFAULT = [
     turno: null
   },
   {
-    idUsuario: 3,
-    rol: 4,
-    nombres: 'Víctor Hugo',
-    apellidos: 'Morales Mamani',
-    carnetIdentidad: '4000004',
-    nombreColegio: 'U.E. Copacabana "C" Secundaria',
-    turno: 'Tarde'
-  },
-  {
-    idUsuario: 4,
+    idUsuario: 8,
     rol: 4,
     nombres: 'Ramiro',
     apellidos: 'Quispe Mamani',
@@ -282,10 +283,28 @@ const USUARIOS_DEMO_DEFAULT = [
   {
     idUsuario: 5,
     rol: 4,
+    nombres: 'Víctor Hugo',
+    apellidos: 'Morales Mamani',
+    carnetIdentidad: '4000004',
+    nombreColegio: 'U.E. Copacabana Primaria',
+    turno: 'Tarde'
+  },
+  {
+    idUsuario: 9,
+    rol: 4,
     nombres: 'Elena',
     apellidos: 'Choque Flores',
     carnetIdentidad: '4000008',
-    nombreColegio: 'U.E. República de Canadá',
+    nombreColegio: 'CEA Copacabana Nocturno',
+    turno: 'Noche'
+  },
+  {
+    idUsuario: 10,
+    rol: 4,
+    nombres: 'Carlos',
+    apellidos: 'Mendoza Aliaga',
+    carnetIdentidad: '4000009',
+    nombreColegio: 'U.E. Simón Bolívar Central',
     turno: 'Mañana'
   },
   {
@@ -331,6 +350,11 @@ const ROLES_OFICIALES = [
     rol: 1,
     nombre: '1 Administrador UBM',
     icono: ShieldCheck
+  },
+  {
+    rol: 2,
+    nombre: '2 Inspector GAMLP',
+    icono: UserCheck
   },
   {
     rol: 3,
