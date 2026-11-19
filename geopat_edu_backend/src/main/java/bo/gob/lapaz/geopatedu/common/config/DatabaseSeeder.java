@@ -175,6 +175,19 @@ public class DatabaseSeeder implements CommandLineRunner {
                 )
             """);
             jdbcTemplate.execute("ALTER TABLE IF EXISTS relevos_custodia ADD COLUMN IF NOT EXISTS tipo_alcance integer NOT NULL DEFAULT 1");
+
+            // Nuevas columnas para Módulo de Dotaciones Escolares (HU-14)
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS id_catalogo integer NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS tipo_origen integer NOT NULL DEFAULT 1");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS usuario_solicitante integer NULL");
+            jdbcTemplate.execute("UPDATE solicitudes_dotacion SET usuario_solicitante = COALESCE(usuario_director, 1) WHERE usuario_solicitante IS NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS justificacion text NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS saldo_al_solicitar integer NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS fecha_derivacion timestamp NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS fecha_dictamen timestamp NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS fecha_recepcion timestamp NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS motivo_dictamen text NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS activos_fijos ADD COLUMN IF NOT EXISTS id_solicitud_dotacion integer NULL");
         } catch (Exception e) {
             log.warn("Aviso al asegurar columnas del esquema: {}", e.getMessage());
         }
@@ -603,9 +616,14 @@ public class DatabaseSeeder implements CommandLineRunner {
 
             // Sincronizar Tipo de Movimiento 9 en Grupo 10 (Transferencia por Cambio de Responsable de Edificio)
             jdbcTemplate.execute("INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES (78, 10, 9, 'Transferencia por Cambio de Responsable de Edificio', false, CURRENT_TIMESTAMP, 1) ON CONFLICT (concepto_id) DO UPDATE SET grupo_id = 10, codigo = 9, descripcion = 'Transferencia por Cambio de Responsable de Edificio', marca_baja = false");
-            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('conceptos', 'concepto_id'), COALESCE((SELECT MAX(concepto_id) FROM conceptos), 78), true)");
 
-            log.info("Roles oficiales (1, 3, 4, 5, 6), Grupo 11, Grupo 15 y Grupo 10 código 9 estandarizados exitosamente.");
+            // Sincronizar Grupo 16 (Tipos de Origen de Dotación: 1 = Solicitud del Director, 2 = De Oficio DME)
+            jdbcTemplate.execute("INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES (79, 16, 1, 'Solicitud del Director', false, CURRENT_TIMESTAMP, 1) ON CONFLICT (concepto_id) DO UPDATE SET grupo_id = 16, codigo = 1, descripcion = 'Solicitud del Director', marca_baja = false");
+            jdbcTemplate.execute("INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES (80, 16, 2, 'De Oficio (DME)', false, CURRENT_TIMESTAMP, 1) ON CONFLICT (concepto_id) DO UPDATE SET grupo_id = 16, codigo = 2, descripcion = 'De Oficio (DME)', marca_baja = false");
+
+            jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('conceptos', 'concepto_id'), COALESCE((SELECT MAX(concepto_id) FROM conceptos), 80), true)");
+
+            log.info("Roles oficiales (1, 3, 4, 5, 6), Grupo 11, Grupo 15, Grupo 16 y Grupo 10 código 9 estandarizados exitosamente.");
         } catch (Exception e) {
             log.warn("Aviso al estandarizar roles y estados en conceptos: {}", e.getMessage());
         }

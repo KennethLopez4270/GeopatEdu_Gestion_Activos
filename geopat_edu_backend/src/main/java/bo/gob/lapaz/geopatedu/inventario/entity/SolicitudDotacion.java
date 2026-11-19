@@ -42,7 +42,35 @@ public class SolicitudDotacion {
     @Column(name = "fecha_solicitud", nullable = false)
     private LocalDateTime fechaSolicitud;
 
-    @Column(name = "usuario_director", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "id_catalogo")
+    private CatalogoBien catalogoBien;
+
+    @Column(name = "tipo_origen", nullable = false)
+    private Integer tipoOrigen = 1;
+
+    @Column(name = "usuario_solicitante", nullable = false)
+    private Integer usuarioSolicitante;
+
+    @Column(name = "justificacion", columnDefinition = "TEXT")
+    private String justificacion;
+
+    @Column(name = "saldo_al_solicitar")
+    private Integer saldoAlSolicitar;
+
+    @Column(name = "fecha_derivacion")
+    private LocalDateTime fechaDerivacion;
+
+    @Column(name = "fecha_dictamen")
+    private LocalDateTime fechaDictamen;
+
+    @Column(name = "fecha_recepcion")
+    private LocalDateTime fechaRecepcion;
+
+    @Column(name = "motivo_dictamen", columnDefinition = "TEXT")
+    private String motivoDictamen;
+
+    @Column(name = "usuario_director")
     private Integer usuarioDirector;
 
     @Column(name = "usuario_dir_educacion")

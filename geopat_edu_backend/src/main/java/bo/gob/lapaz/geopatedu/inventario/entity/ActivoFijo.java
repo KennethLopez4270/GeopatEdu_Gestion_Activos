@@ -57,4 +57,8 @@ public class ActivoFijo extends AuditoriaBaseEntity {
 
     @Column(name = "evidencia_foto", columnDefinition = "text")
     private String evidenciaFoto;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "id_solicitud_dotacion")
+    private SolicitudDotacion solicitudDotacion;
 }

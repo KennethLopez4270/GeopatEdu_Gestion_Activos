@@ -30,7 +30,55 @@ public class SolicitudDotacionDTO {
     @Schema(description = "Cantidad de bienes solicitados", example = "50")
     private Integer cantidad;
 
-    @Schema(description = "Código del estado del flujo (1: Solicitado, 2: Derivado a UBM, 3: Aprobado/Atendido, 4: Rechazado)", example = "1")
+    @Schema(description = "Alias para cantidad de bienes solicitados", example = "50")
+    private Integer cantidadSolicitada;
+
+    @Schema(description = "Cantidad efectiva de bienes generados y entregados", example = "50")
+    private Integer cantidadEntregada;
+
+    @Schema(description = "ID del bien en el catálogo oficial municipal", example = "1")
+    private Integer idCatalogo;
+
+    @Schema(description = "Nombre oficial del bien catalogado", example = "Pupitre Unipersonal de Madera")
+    private String nombreBien;
+
+    @Schema(description = "Código de categoría del bien (1 = Mobiliario)", example = "1")
+    private Integer categoria;
+
+    @Schema(description = "Nombre descriptivo de la categoría del bien", example = "Mobiliario Escolar")
+    private String nombreCategoria;
+
+    @Schema(description = "Origen o canal del trámite (1 = Solicitud del Director, 2 = De Oficio DME)", example = "1")
+    private Integer tipoOrigen;
+
+    @Schema(description = "Descripción legible del origen del trámite", example = "Solicitud del Director")
+    private String nombreTipoOrigen;
+
+    @Schema(description = "ID del usuario que inició formalmente el trámite", example = "4")
+    private Integer usuarioSolicitante;
+
+    @Schema(description = "Nombre y apellido del usuario solicitante", example = "Prof. René Gutiérrez")
+    private String nombreUsuarioSolicitante;
+
+    @Schema(description = "Justificación técnica o pedido detallado", example = "Crecimiento de matrícula escolar")
+    private String justificacion;
+
+    @Schema(description = "Saldo del déficit de mobiliario al momento de solicitar", example = "-50")
+    private Integer saldoAlSolicitar;
+
+    @Schema(description = "Fecha de derivación por parte de la Dirección Municipal de Educación")
+    private LocalDateTime fechaDerivacion;
+
+    @Schema(description = "Fecha en que la UBM emite el dictamen de aprobación o rechazo")
+    private LocalDateTime fechaDictamen;
+
+    @Schema(description = "Fecha de recepción física oficial de los bienes en la Unidad Educativa")
+    private LocalDateTime fechaRecepcion;
+
+    @Schema(description = "Motivo formal registrado durante el dictamen técnico o rechazo")
+    private String motivoDictamen;
+
+    @Schema(description = "Código del estado del flujo (1: Solicitado, 2: Derivado a UBM, 3: Aprobado/Atendido, 4: Rechazado, 5: Recepcionado)", example = "1")
     private Integer estadoFlujo;
 
     @Schema(description = "Fecha y hora de registro de la solicitud", example = "2026-03-10T14:20:00")

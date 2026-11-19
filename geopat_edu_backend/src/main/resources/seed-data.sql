@@ -148,6 +148,11 @@ INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, f
 (77, 15, 3, 'Completa', false, CURRENT_TIMESTAMP, 1),
 (78, 10, 9, 'Transferencia por Cambio de Responsable de Edificio', false, CURRENT_TIMESTAMP, 1);
 
+-- Grupo 16: Tipos de Origen de Dotación
+INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES
+(79, 16, 1, 'Solicitud del Director', false, CURRENT_TIMESTAMP, 1),
+(80, 16, 2, 'De Oficio (DME)', false, CURRENT_TIMESTAMP, 1);
+
 -- Tabla: notificaciones (Notificaciones descriptivas realistas para los 5 roles oficiales)
 INSERT INTO notificaciones (id_notificacion, usuario_destino, rol_destino, tipo_notificacion, titulo_alerta, mensaje_alerta, leido, fecha_emision, fecha_leido) VALUES
 (1, NULL, 1, 3, '[Solicitud de Incorporación] Donación U.E. Copacabana C', '[Solicitud de Incorporación] La U.E. Copacabana C remitió expediente de donación con acta PDF adjunta para 10 computadoras de escritorio', false, CURRENT_TIMESTAMP - INTERVAL '1 hour', NULL),
@@ -264,9 +269,9 @@ INSERT INTO detalle_activos_incorporacion (id_detalle_inc, id_solicitud_inc, id_
 (3, 2, 3, 3, 'Silla Plástica Apilable', 1, 'Silla color azul para niños de nivel inicial', 120.00, decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'));
 
 -- Tabla: solicitudes_dotacion (Peticiones de dotación)
-INSERT INTO solicitudes_dotacion (id_solicitud_dotacion, descripcion_pedido, cantidad, estado_flujo, fecha_solicitud, usuario_director, usuario_dir_educacion, usuario_ubm, id_ue) VALUES
-(1, 'Requerimiento de 40 pupitres unipersonales para atender el crecimiento de matrícula en secundaria comunitaria', 40, 4, CURRENT_TIMESTAMP - INTERVAL '20 days', 4, 3, 1, 1),
-(2, 'Solicitud de 2 pizarras acrílicas para reemplazo en aulas de primaria comunitaria', 2, 1, CURRENT_TIMESTAMP - INTERVAL '1 day', 5, NULL, NULL, 2);
+INSERT INTO solicitudes_dotacion (id_solicitud_dotacion, id_catalogo, tipo_origen, descripcion_pedido, justificacion, cantidad, saldo_al_solicitar, estado_flujo, fecha_solicitud, usuario_solicitante, usuario_director, usuario_dir_educacion, usuario_ubm, id_ue) VALUES
+(1, 1, 1, 'Requerimiento de 40 pupitres unipersonales para atender el crecimiento de matrícula en secundaria comunitaria', 'Crecimiento de matrícula en secundaria comunitaria', 40, -40, 4, CURRENT_TIMESTAMP - INTERVAL '20 days', 4, 4, 3, 1, 1),
+(2, 2, 1, 'Solicitud de 2 pizarras acrílicas para reemplazo en aulas de primaria comunitaria', 'Reemplazo de pizarras en aulas de primaria comunitaria', 2, -2, 1, CURRENT_TIMESTAMP - INTERVAL '1 day', 5, 5, NULL, NULL, 2);
 
 -- =============================================================================
 -- 5. MÓDULO MIGRACIÓN HISTÓRICA

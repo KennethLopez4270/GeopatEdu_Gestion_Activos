@@ -196,6 +196,7 @@ CREATE TABLE IF NOT EXISTS activos_fijos (
     fecha_modificacion timestamp NULL,
     usuario_modificacion int NULL,
     evidencia_foto text NULL,
+    id_solicitud_dotacion int NULL,
     CONSTRAINT activos_fijos_pk PRIMARY KEY (id_activo),
     CONSTRAINT uq_activos_fijos_codigo UNIQUE (codigo_patrimonial)
 );
@@ -235,11 +236,20 @@ CREATE TABLE IF NOT EXISTS detalle_activos_incorporacion (
 -- 14. Tabla: solicitudes_dotacion (Peticiones de dotación de activos escolares)
 CREATE TABLE IF NOT EXISTS solicitudes_dotacion (
     id_solicitud_dotacion SERIAL NOT NULL,
+    id_catalogo int NULL,
+    tipo_origen int NOT NULL DEFAULT 1,
     descripcion_pedido text NOT NULL,
+    justificacion text NULL,
     cantidad int NOT NULL,
+    saldo_al_solicitar int NULL,
     estado_flujo int NOT NULL,
     fecha_solicitud timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    usuario_director int NOT NULL,
+    fecha_derivacion timestamp NULL,
+    fecha_dictamen timestamp NULL,
+    fecha_recepcion timestamp NULL,
+    motivo_dictamen text NULL,
+    usuario_solicitante int NOT NULL,
+    usuario_director int NULL,
     usuario_dir_educacion int NULL,
     usuario_ubm int NULL,
     id_ue int NOT NULL,
@@ -471,6 +481,30 @@ ALTER TABLE detalle_activos_incorporacion
 ALTER TABLE solicitudes_dotacion
     ADD CONSTRAINT fk_solicitudes_dotacion_unidades_educativas
     FOREIGN KEY (id_ue) REFERENCES unidades_educativas (id_ue);
+
+ALTER TABLE solicitudes_dotacion
+    ADD CONSTRAINT fk_solicitudes_dotacion_catalogo
+    FOREIGN KEY (id_catalogo) REFERENCES catalogo_bienes (id_catalogo);
+
+ALTER TABLE solicitudes_dotacion
+    ADD CONSTRAINT fk_solicitudes_dotacion_usuario_solicitante
+    FOREIGN KEY (usuario_solicitante) REFERENCES usuarios (id_usuario);
+
+ALTER TABLE solicitudes_dotacion
+    ADD CONSTRAINT fk_solicitudes_dotacion_usuario_director
+    FOREIGN KEY (usuario_director) REFERENCES usuarios (id_usuario);
+
+ALTER TABLE solicitudes_dotacion
+    ADD CONSTRAINT fk_solicitudes_dotacion_usuario_dir_educacion
+    FOREIGN KEY (usuario_dir_educacion) REFERENCES usuarios (id_usuario);
+
+ALTER TABLE solicitudes_dotacion
+    ADD CONSTRAINT fk_solicitudes_dotacion_usuario_ubm
+    FOREIGN KEY (usuario_ubm) REFERENCES usuarios (id_usuario);
+
+ALTER TABLE activos_fijos
+    ADD CONSTRAINT fk_activos_fijos_solicitud_dotacion
+    FOREIGN KEY (id_solicitud_dotacion) REFERENCES solicitudes_dotacion (id_solicitud_dotacion);
 
 -- Migración
 ALTER TABLE registro_historico_activo

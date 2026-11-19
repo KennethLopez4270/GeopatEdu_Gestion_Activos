@@ -30,5 +30,11 @@ public class SolicitudDotacionCreateDTO {
 
     @Schema(description = "ID del usuario solicitante que inicia el trámite", example = "3")
     private Integer usuarioSolicitante;
+
+    @Schema(description = "Justificación técnica complementaria", example = "Déficit crítico por incremento de alumnado")
+    private String justificacion;
+
+    @Schema(description = "Tipo de origen (1: Solicitud Director, 2: De Oficio DME)", example = "1")
+    private Integer tipoOrigen;
 }
 

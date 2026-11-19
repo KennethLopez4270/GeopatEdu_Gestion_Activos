@@ -69,6 +69,9 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
         SolicitudDotacion dotacion = new SolicitudDotacion();
         dotacion.setUnidadEducativa(ue);
         dotacion.setUsuarioDirector(dto.getUsuarioDirector() != null ? dto.getUsuarioDirector() : 1);
+        dotacion.setUsuarioSolicitante(dto.getUsuarioSolicitante() != null ? dto.getUsuarioSolicitante() : (dto.getUsuarioDirector() != null ? dto.getUsuarioDirector() : 1));
+        dotacion.setTipoOrigen(dto.getTipoOrigen() != null ? dto.getTipoOrigen() : 1);
+        dotacion.setJustificacion(dto.getJustificacion() != null ? dto.getJustificacion() : dto.getDescripcionPedido());
         dotacion.setDescripcionPedido(dto.getDescripcionPedido().trim());
         dotacion.setCantidad(dto.getCantidad());
         dotacion.setEstadoFlujo(1); // 1 = Solicitado por Director
@@ -417,8 +420,11 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
 
         SolicitudDotacion dotacion = new SolicitudDotacion();
         dotacion.setUnidadEducativa(ue);
+        dotacion.setTipoOrigen(2);
+        dotacion.setUsuarioSolicitante(dto.getUsuarioSolicitante() != null ? dto.getUsuarioSolicitante() : (dto.getUsuarioDirector() != null ? dto.getUsuarioDirector() : 3));
         dotacion.setUsuarioDirector(null); // Dotación de oficio sin pedido inicial del director
-        dotacion.setUsuarioDirEducacion(dto.getUsuarioDirector()); // Almacena el usuario DME que emitió la dotación
+        dotacion.setUsuarioDirEducacion(dto.getUsuarioDirector() != null ? dto.getUsuarioDirector() : 3);
+        dotacion.setJustificacion(dto.getJustificacion() != null ? dto.getJustificacion() : dto.getDescripcionPedido());
         dotacion.setDescripcionPedido(dto.getDescripcionPedido() != null ? dto.getDescripcionPedido().trim() : "Dotación de Oficio por DME");
         dotacion.setCantidad(dto.getCantidad());
         dotacion.setEstadoFlujo(2); // 2 = Derivado directamente a UBM para despacho
@@ -465,12 +471,50 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
                     .orElse(null);
         }
 
+        CatalogoBien cat = d.getCatalogoBien();
+        String nombreBien = cat != null ? cat.getNombreBien() : null;
+        Integer categoria = cat != null ? cat.getCategoria() : null;
+        String nombreCategoria = null;
+        if (categoria != null) {
+            nombreCategoria = categoria == 1 ? "Mobiliario Escolar" : (categoria == 2 ? "Equipos de Computación" : "Otros Bienes");
+        }
+
+        String nombreSolicitante = null;
+        if (d.getUsuarioSolicitante() != null) {
+            nombreSolicitante = usuarioRepository.findById(d.getUsuarioSolicitante())
+                    .map(u -> ((u.getNombres() != null ? u.getNombres() : "") + " " + (u.getApellidos() != null ? u.getApellidos() : "")).trim())
+                    .orElse(null);
+        }
+
+        String nombreOrigen = d.getTipoOrigen() != null && d.getTipoOrigen() == 2 ? "De Oficio (DME)" : "Solicitud del Director";
+
+        long cantidadEntregada = 0;
+        if (d.getIdSolicitudDotacion() != null) {
+            cantidadEntregada = activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacion(d.getIdSolicitudDotacion());
+        }
+
         return SolicitudDotacionDTO.builder()
                 .idSolicitudDotacion(d.getIdSolicitudDotacion())
                 .idUe(ue != null ? ue.getIdUe() : null)
                 .nombreColegio(ue != null ? ue.getNombreColegio() : null)
                 .descripcionPedido(d.getDescripcionPedido())
                 .cantidad(d.getCantidad())
+                .cantidadSolicitada(d.getCantidad())
+                .cantidadEntregada((int) cantidadEntregada)
+                .idCatalogo(cat != null ? cat.getIdCatalogo() : null)
+                .nombreBien(nombreBien)
+                .categoria(categoria)
+                .nombreCategoria(nombreCategoria)
+                .tipoOrigen(d.getTipoOrigen() != null ? d.getTipoOrigen() : 1)
+                .nombreTipoOrigen(nombreOrigen)
+                .usuarioSolicitante(d.getUsuarioSolicitante())
+                .nombreUsuarioSolicitante(nombreSolicitante)
+                .justificacion(d.getJustificacion())
+                .saldoAlSolicitar(d.getSaldoAlSolicitar())
+                .fechaDerivacion(d.getFechaDerivacion())
+                .fechaDictamen(d.getFechaDictamen())
+                .fechaRecepcion(d.getFechaRecepcion())
+                .motivoDictamen(d.getMotivoDictamen())
                 .estadoFlujo(d.getEstadoFlujo())
                 .fechaSolicitud(d.getFechaSolicitud())
                 .usuarioDirector(d.getUsuarioDirector())

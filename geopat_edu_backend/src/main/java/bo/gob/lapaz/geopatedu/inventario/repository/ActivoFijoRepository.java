@@ -30,6 +30,12 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
 
     long countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalse(Integer idSieInfraestructura);
 
+    long countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndCatalogoBien_Categoria(Integer idSieInfraestructura, Integer categoria);
+
+    long countBySolicitudDotacion_IdSolicitudDotacion(Integer idSolicitudDotacion);
+
+    List<ActivoFijo> findBySolicitudDotacion_IdSolicitudDotacion(Integer idSolicitudDotacion);
+
     long countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaTrue(Integer idSieInfraestructura);
 
     @org.springframework.data.jpa.repository.Query("""
