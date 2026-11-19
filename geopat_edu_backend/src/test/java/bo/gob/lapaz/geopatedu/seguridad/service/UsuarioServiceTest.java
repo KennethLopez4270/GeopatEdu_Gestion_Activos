@@ -12,6 +12,7 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDemostracionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import io.jsonwebtoken.Claims;
 import jakarta.persistence.EntityNotFoundException;
@@ -409,6 +410,192 @@ class UsuarioServiceTest {
         assertEquals(4, resultado.get(2).getRol());
         assertEquals("Colegio B", resultado.get(2).getNombreColegio());
         assertEquals("Mañana", resultado.get(2).getTurno());
+    }
+
+    @Test
+    void testRegistrarDirectorUeSinTitular_ActualizaTitularidad() {
+        unidadEducativa.setUsuarioDirectorTitularActual(null);
+
+        UsuarioCreateDTO dto = UsuarioCreateDTO.builder()
+                .carnetIdentidad("7771111")
+                .nombres("Carlos")
+                .apellidos("Mendoza")
+                .password("clave123")
+                .rol(4)
+                .idUe(100)
+                .build();
+
+        when(usuarioRepository.existsByCarnetIdentidad("7771111")).thenReturn(false);
+        when(unidadEducativaRepository.findById(100)).thenReturn(Optional.of(unidadEducativa));
+        when(passwordEncoder.encode("clave123")).thenReturn("$2a$10$encodedKey");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
+            Usuario u = inv.getArgument(0);
+            u.setIdUsuario(50);
+            return u;
+        });
+
+        UsuarioDTO res = usuarioService.registrarUsuario(dto);
+
+        assertNotNull(res);
+        assertEquals(50, res.getIdUsuario());
+        assertEquals(50, unidadEducativa.getUsuarioDirectorTitularActual());
+        assertTrue(res.getEsTitularActual());
+        verify(unidadEducativaRepository).save(unidadEducativa);
+    }
+
+    @Test
+    void testRegistrarDirectorUeConTitularSinConfirmacion_FallaConMensaje() {
+        unidadEducativa.setUsuarioDirectorTitularActual(10);
+        Usuario directorActual = new Usuario();
+        directorActual.setIdUsuario(10);
+        directorActual.setNombres("Víctor Hugo");
+        directorActual.setApellidos("Morales Mamani");
+        directorActual.setMarcaBaja(false);
+
+        UsuarioCreateDTO dto = UsuarioCreateDTO.builder()
+                .carnetIdentidad("7772222")
+                .nombres("Ramiro")
+                .apellidos("Quispe")
+                .password("clave123")
+                .rol(4)
+                .idUe(100)
+                .confirmarCambioDirector(false)
+                .build();
+
+        when(usuarioRepository.existsByCarnetIdentidad("7772222")).thenReturn(false);
+        when(unidadEducativaRepository.findById(100)).thenReturn(Optional.of(unidadEducativa));
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(directorActual));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> usuarioService.registrarUsuario(dto));
+
+        assertTrue(ex.getMessage().contains("Víctor Hugo Morales Mamani"));
+        assertTrue(ex.getMessage().contains("Debe confirmar explícitamente el cambio de director"));
+        verify(usuarioRepository, never()).save(any(Usuario.class));
+    }
+
+    @Test
+    void testRegistrarDirectorUeConTitularConfirmado_RelevoEnCursoFalla() {
+        unidadEducativa.setUsuarioDirectorTitularActual(10);
+        Usuario directorActual = new Usuario();
+        directorActual.setIdUsuario(10);
+        directorActual.setNombres("Víctor Hugo");
+        directorActual.setApellidos("Morales Mamani");
+        directorActual.setMarcaBaja(false);
+
+        UsuarioCreateDTO dto = UsuarioCreateDTO.builder()
+                .carnetIdentidad("7773333")
+                .nombres("Ramiro")
+                .apellidos("Quispe")
+                .password("clave123")
+                .rol(4)
+                .idUe(100)
+                .confirmarCambioDirector(true)
+                .build();
+
+        when(usuarioRepository.existsByCarnetIdentidad("7773333")).thenReturn(false);
+        when(unidadEducativaRepository.findById(100)).thenReturn(Optional.of(unidadEducativa));
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(directorActual));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(eq(100), any())).thenReturn(true);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> usuarioService.registrarUsuario(dto));
+
+        assertTrue(ex.getMessage().contains("tiene un proceso de Relevo de Custodia en curso"));
+        verify(usuarioRepository, never()).save(any(Usuario.class));
+    }
+
+    @Test
+    void testRegistrarDirectorUeConTitularConfirmadoSinActivos_ActualizaTitularidadYDesvinculaAnterior() {
+        unidadEducativa.setUsuarioDirectorTitularActual(10);
+        Usuario directorActual = new Usuario();
+        directorActual.setIdUsuario(10);
+        directorActual.setNombres("Víctor Hugo");
+        directorActual.setApellidos("Morales Mamani");
+        directorActual.setUnidadEducativa(unidadEducativa);
+        directorActual.setMarcaBaja(false);
+
+        UsuarioCreateDTO dto = UsuarioCreateDTO.builder()
+                .carnetIdentidad("7774444")
+                .nombres("Nuevo")
+                .apellidos("Director")
+                .password("clave123")
+                .rol(4)
+                .idUe(100)
+                .confirmarCambioDirector(true)
+                .build();
+
+        when(usuarioRepository.existsByCarnetIdentidad("7774444")).thenReturn(false);
+        when(unidadEducativaRepository.findById(100)).thenReturn(Optional.of(unidadEducativa));
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(directorActual));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(eq(100), any())).thenReturn(false);
+        when(passwordEncoder.encode("clave123")).thenReturn("$2a$10$encodedKey");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
+            Usuario u = inv.getArgument(0);
+            if (u.getIdUsuario() == null) {
+                u.setIdUsuario(60);
+            }
+            return u;
+        });
+        when(activoFijoRepository.contarActivosCustodioEnUe(10, 100)).thenReturn(0L);
+
+        UsuarioDTO res = usuarioService.registrarUsuario(dto);
+
+        assertNotNull(res);
+        assertEquals(60, res.getIdUsuario());
+        assertEquals(60, unidadEducativa.getUsuarioDirectorTitularActual());
+        org.junit.jupiter.api.Assertions.assertNull(directorActual.getUnidadEducativa());
+        verify(usuarioRepository).save(directorActual);
+        verify(relevoCustodiaRepository, never()).save(any());
+    }
+
+    @Test
+    void testRegistrarDirectorUeConTitularConfirmadoConActivos_AbreRelevoAutomaticoYActualizaTitularidad() {
+        unidadEducativa.setUsuarioDirectorTitularActual(10);
+        Usuario directorActual = new Usuario();
+        directorActual.setIdUsuario(10);
+        directorActual.setNombres("Víctor Hugo");
+        directorActual.setApellidos("Morales Mamani");
+        directorActual.setUnidadEducativa(unidadEducativa);
+        directorActual.setMarcaBaja(false);
+
+        UsuarioCreateDTO dto = UsuarioCreateDTO.builder()
+                .carnetIdentidad("7775555")
+                .nombres("Entrante")
+                .apellidos("Director")
+                .password("clave123")
+                .rol(4)
+                .idUe(100)
+                .confirmarCambioDirector(true)
+                .build();
+
+        when(usuarioRepository.existsByCarnetIdentidad("7775555")).thenReturn(false);
+        when(unidadEducativaRepository.findById(100)).thenReturn(Optional.of(unidadEducativa));
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(directorActual));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(eq(100), any())).thenReturn(false);
+        when(passwordEncoder.encode("clave123")).thenReturn("$2a$10$encodedKey");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
+            Usuario u = inv.getArgument(0);
+            if (u.getIdUsuario() == null) {
+                u.setIdUsuario(70);
+            }
+            return u;
+        });
+        when(activoFijoRepository.contarActivosCustodioEnUe(10, 100)).thenReturn(12L);
+
+        UsuarioDTO res = usuarioService.registrarUsuario(dto);
+
+        assertNotNull(res);
+        assertEquals(70, res.getIdUsuario());
+        assertEquals(70, unidadEducativa.getUsuarioDirectorTitularActual());
+
+        ArgumentCaptor<RelevoCustodia> relevoCaptor = ArgumentCaptor.forClass(RelevoCustodia.class);
+        verify(relevoCustodiaRepository).save(relevoCaptor.capture());
+        RelevoCustodia relevoGuardado = relevoCaptor.getValue();
+        assertEquals("PENDIENTE_FIRMA", relevoGuardado.getEstadoRelevo());
+        assertEquals(10, relevoGuardado.getDirectorSaliente().getIdUsuario());
+        assertEquals(70, relevoGuardado.getDirectorEntrante().getIdUsuario());
+        assertEquals(100, relevoGuardado.getUnidadEducativa().getIdUe());
     }
 }
 
