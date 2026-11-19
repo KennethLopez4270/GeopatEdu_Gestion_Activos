@@ -42,5 +42,11 @@ public class UnidadEducativaDTO {
 
     @Schema(description = "Estado de baja lógica del registro", example = "false")
     private Boolean marcaBaja;
+
+    @Schema(description = "ID del usuario que ejerce como Director Titular Actual de la Unidad Educativa", example = "4")
+    private Integer usuarioDirectorTitularActual;
+
+    @Schema(description = "Nombre completo del Director Titular Actual", example = "Víctor Hugo Morales Mamani")
+    private String nombreDirectorTitularActual;
 }
 

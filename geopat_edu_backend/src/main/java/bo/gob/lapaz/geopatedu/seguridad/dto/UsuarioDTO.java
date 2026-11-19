@@ -36,4 +36,10 @@ public class UsuarioDTO {
 
     @Schema(description = "Marca de baja lógica (false: activo, true: inactivo)", example = "false")
     private Boolean marcaBaja;
+
+    @Schema(description = "Indica si el usuario es el director titular actual de su Unidad Educativa", example = "true")
+    private Boolean esTitularActual;
+
+    @Schema(description = "Indica si el usuario es director saliente en un proceso de Relevo de Custodia en curso", example = "false")
+    private Boolean esSalienteEnRelevo;
 }

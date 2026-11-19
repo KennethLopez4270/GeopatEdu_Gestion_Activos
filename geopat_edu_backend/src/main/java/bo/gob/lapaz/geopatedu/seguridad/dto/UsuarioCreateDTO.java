@@ -45,4 +45,7 @@ public class UsuarioCreateDTO {
 
     @Schema(description = "ID del usuario que realiza el registro", example = "1")
     private Integer usuarioCreacion;
+
+    @Schema(description = "Bandera de confirmación explícita requerida cuando la Unidad Educativa ya cuenta con un director titular activo", example = "true")
+    private Boolean confirmarCambioDirector;
 }

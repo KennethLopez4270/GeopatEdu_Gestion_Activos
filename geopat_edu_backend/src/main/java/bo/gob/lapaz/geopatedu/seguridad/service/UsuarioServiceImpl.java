@@ -1,7 +1,9 @@
 package bo.gob.lapaz.geopatedu.seguridad.service;
 
+import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
@@ -11,6 +13,8 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDemostracionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import io.jsonwebtoken.Claims;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +39,8 @@ public class UsuarioServiceImpl implements UsuarioService {
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final RelevoCustodiaRepository relevoCustodiaRepository;
+    private final ActivoFijoRepository activoFijoRepository;
 
     @Override
     @Transactional
@@ -135,12 +141,11 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         UnidadEducativa ue = null;
+        Usuario directorAnterior = null;
         if (dto.getRol() != null && dto.getRol() == 4) {
             // Regla de Directores (Rol 4):
             // La fuente de verdad de la cabeza activa es
             // unidades_educativas.usuario_director_titular_actual.
-            // Si viene con idUe, se busca la UE; si ya tiene titular, se permite crearlo
-            // como Director Entrante para relevo.
             if (dto.getIdUe() == null) {
                 log.warn("Validación fallida: rol Director (4) sin idUe");
                 throw new IllegalArgumentException("El rol 4 requiere asociar una Unidad Educativa obligatoriamente.");
@@ -150,6 +155,33 @@ public class UsuarioServiceImpl implements UsuarioService {
                         log.warn("Unidad Educativa no encontrada con ID: {}", dto.getIdUe());
                         return new EntityNotFoundException("Unidad Educativa no encontrada con ID: " + dto.getIdUe());
                     });
+
+            Integer idTitularActual = ue.getUsuarioDirectorTitularActual();
+            if (idTitularActual != null) {
+                directorAnterior = usuarioRepository.findById(idTitularActual).orElse(null);
+                if (directorAnterior != null && !Boolean.TRUE.equals(directorAnterior.getMarcaBaja())) {
+                    if (!Boolean.TRUE.equals(dto.getConfirmarCambioDirector())) {
+                        String nombreAnterior = ((directorAnterior.getNombres() != null ? directorAnterior.getNombres() : "") + " "
+                                + (directorAnterior.getApellidos() != null ? directorAnterior.getApellidos() : "")).trim();
+                        log.warn("Registro de director requiere confirmación: U.E. {} ya tiene titular {}", ue.getNombreColegio(), nombreAnterior);
+                        throw new IllegalArgumentException("La Unidad Educativa " + ue.getNombreColegio()
+                                + " actualmente tiene como director titular activo a: " + nombreAnterior
+                                + ". Debe confirmar explícitamente el cambio de director para continuar.");
+                    }
+
+                    // Si confirmó el cambio: verificar si la UE tiene un relevo de custodia abierto
+                    boolean tieneRelevoAbierto = relevoCustodiaRepository != null &&
+                            relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                                    ue.getIdUe(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"));
+                    if (tieneRelevoAbierto) {
+                        log.warn("Cambio de director bloqueado: U.E. {} tiene relevo en curso", ue.getNombreColegio());
+                        throw new IllegalStateException("La Unidad Educativa " + ue.getNombreColegio()
+                                + " tiene un proceso de Relevo de Custodia en curso que debe resolverse antes de cambiar de director.");
+                    }
+                } else {
+                    directorAnterior = null;
+                }
+            }
         } else if (dto.getRol() != null && (dto.getRol() == 5 || dto.getRol() == 6)) {
             if (dto.getIdUe() == null) {
                 log.warn("Validación HU-02 fallida: rol escolar {} sin idUe", dto.getRol());
@@ -188,18 +220,68 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         Usuario guardado = usuarioRepository.save(usuario);
 
-        // Si es Director (Rol 4) y la UE no tiene titular actual, se asigna como
-        // titular
+        // Si es Director (Rol 4) y la UE está asignada
         if (guardado.getRol() != null && guardado.getRol() == 4 && ue != null) {
-            if (ue.getUsuarioDirectorTitularActual() == null) {
+            LocalDateTime ahora = LocalDateTime.now();
+            if (directorAnterior == null) {
+                // a) Si la U.E. NO tiene usuario_director_titular_actual (o no estaba activo):
                 if (unidadEducativaRepository.existsByUsuarioDirectorTitularActualAndIdUeNotAndMarcaBajaFalse(
                         guardado.getIdUsuario(), ue.getIdUe())) {
                     throw new IllegalArgumentException(
                             "Un director no puede ser titular activo en dos unidades educativas simultáneamente.");
                 }
                 ue.setUsuarioDirectorTitularActual(guardado.getIdUsuario());
+                ue.setFechaModificacion(ahora);
+                ue.setUsuarioModificacion(dto.getUsuarioCreacion());
                 unidadEducativaRepository.save(ue);
+            } else {
+                // b) Si la U.E. YA tenía director titular activo y el cambio fue confirmado:
+                long totalActivos = activoFijoRepository != null
+                        ? activoFijoRepository.contarActivosCustodioEnUe(directorAnterior.getIdUsuario(), ue.getIdUe())
+                        : 0L;
+
+                if (totalActivos == 0) {
+                    // Reasignación directa sin relevo: actualiza titular y desvincula al director anterior
+                    ue.setUsuarioDirectorTitularActual(guardado.getIdUsuario());
+                    ue.setFechaModificacion(ahora);
+                    ue.setUsuarioModificacion(dto.getUsuarioCreacion());
+                    unidadEducativaRepository.save(ue);
+
+                    if (directorAnterior.getUnidadEducativa() != null
+                            && Objects.equals(directorAnterior.getUnidadEducativa().getIdUe(), ue.getIdUe())) {
+                        directorAnterior.setUnidadEducativa(null);
+                        directorAnterior.setFechaModificacion(ahora);
+                        directorAnterior.setUsuarioModificacion(dto.getUsuarioCreacion());
+                        usuarioRepository.save(directorAnterior);
+                    }
+                } else {
+                    // Relevo automático condicional: apertura formal de RelevoCustodia
+                    SieInfraestructura infra = ue.getSieInfraestructura();
+                    boolean esResp = (infra != null && infra.getUeResponsable() != null
+                            && Objects.equals(infra.getUeResponsable().getIdUe(), ue.getIdUe()));
+                    int tipoAlcance = esResp ? 3 : 1;
+
+                    RelevoCustodia relevo = RelevoCustodia.builder()
+                            .unidadEducativa(ue)
+                            .directorSaliente(directorAnterior)
+                            .directorEntrante(guardado)
+                            .estadoRelevo("PENDIENTE_FIRMA")
+                            .tipoAlcance(tipoAlcance)
+                            .fechaInicioProceso(ahora)
+                            .fechaLimiteEstimada(ahora.plusDays(15))
+                            .build();
+
+                    if (relevoCustodiaRepository != null) {
+                        relevoCustodiaRepository.save(relevo);
+                    }
+
+                    ue.setUsuarioDirectorTitularActual(guardado.getIdUsuario());
+                    ue.setFechaModificacion(ahora);
+                    ue.setUsuarioModificacion(dto.getUsuarioCreacion());
+                    unidadEducativaRepository.save(ue);
+                }
             }
+            guardado.setUnidadEducativa(ue);
         }
         log.info("Usuario registrado exitosamente con ID: {}", guardado.getIdUsuario());
         return mapToDTO(guardado);
@@ -457,19 +539,17 @@ public class UsuarioServiceImpl implements UsuarioService {
         return usuarioRepository.findByMarcaBajaFalseOrderByApellidosAsc()
                 .stream()
                 .sorted(Comparator.comparing(
-                        (Usuario u) -> u.getRol() != null ? u.getRol() : Integer.MAX_VALUE
-                ).thenComparing(
-                        u -> u.getUnidadEducativa() != null && u.getUnidadEducativa().getNombreColegio() != null
-                                ? u.getUnidadEducativa().getNombreColegio()
-                                : "",
-                        String.CASE_INSENSITIVE_ORDER
-                ).thenComparing(
-                        u -> u.getApellidos() != null ? u.getApellidos() : "",
-                        String.CASE_INSENSITIVE_ORDER
-                ).thenComparing(
-                        u -> u.getNombres() != null ? u.getNombres() : "",
-                        String.CASE_INSENSITIVE_ORDER
-                ))
+                        (Usuario u) -> u.getRol() != null ? u.getRol() : Integer.MAX_VALUE).thenComparing(
+                                u -> u.getUnidadEducativa() != null && u.getUnidadEducativa().getNombreColegio() != null
+                                        ? u.getUnidadEducativa().getNombreColegio()
+                                        : "",
+                                String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(
+                                u -> u.getApellidos() != null ? u.getApellidos() : "",
+                                String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(
+                                u -> u.getNombres() != null ? u.getNombres() : "",
+                                String.CASE_INSENSITIVE_ORDER))
                 .map(this::mapToDemostracionDTO)
                 .toList();
     }
@@ -493,7 +573,8 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     private String formatearTurnoDemostracion(Integer turno) {
-        if (turno == null) return null;
+        if (turno == null)
+            return null;
         return switch (turno) {
             case 1, 301 -> "Mañana";
             case 2, 302 -> "Tarde";
@@ -504,6 +585,24 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     private UsuarioDTO mapToDTO(Usuario entity) {
+        Boolean esTitularActual = null;
+        Boolean esSalienteEnRelevo = null;
+
+        if (entity.getRol() != null && entity.getRol() == 4) {
+            if (entity.getUnidadEducativa() != null) {
+                Integer idTitular = entity.getUnidadEducativa().getUsuarioDirectorTitularActual();
+                esTitularActual = Objects.equals(idTitular, entity.getIdUsuario());
+            } else if (unidadEducativaRepository != null) {
+                esTitularActual = unidadEducativaRepository
+                        .existsByUsuarioDirectorTitularActualAndMarcaBajaFalse(entity.getIdUsuario());
+            }
+
+            if (relevoCustodiaRepository != null) {
+                esSalienteEnRelevo = relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                        entity.getIdUsuario(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"));
+            }
+        }
+
         return UsuarioDTO.builder()
                 .idUsuario(entity.getIdUsuario())
                 .carnetIdentidad(entity.getCarnetIdentidad())
@@ -514,6 +613,8 @@ public class UsuarioServiceImpl implements UsuarioService {
                 .nombreColegio(
                         entity.getUnidadEducativa() != null ? entity.getUnidadEducativa().getNombreColegio() : null)
                 .marcaBaja(entity.getMarcaBaja())
+                .esTitularActual(esTitularActual)
+                .esSalienteEnRelevo(esSalienteEnRelevo)
                 .build();
     }
 }

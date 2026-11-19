@@ -2,6 +2,7 @@ package bo.gob.lapaz.geopatedu.seguridad.service;
 
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
@@ -11,6 +12,7 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDemostracionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import io.jsonwebtoken.Claims;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,6 +57,12 @@ class UsuarioServiceTest {
 
     @Mock
     private JwtService jwtService;
+
+    @Mock
+    private RelevoCustodiaRepository relevoCustodiaRepository;
+
+    @Mock
+    private ActivoFijoRepository activoFijoRepository;
 
     @InjectMocks
     private UsuarioServiceImpl usuarioService;

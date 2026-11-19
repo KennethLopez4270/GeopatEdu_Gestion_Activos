@@ -6,6 +6,7 @@ import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.SieInfraestructuraRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
 
     private final UnidadEducativaRepository unidadEducativaRepository;
     private final SieInfraestructuraRepository sieInfraestructuraRepository;
+    private final UsuarioRepository usuarioRepository;
 
     @Override
     @Transactional
@@ -99,6 +101,15 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
 
     private UnidadEducativaDTO mapToDTO(UnidadEducativa ue) {
         SieInfraestructura infra = ue.getSieInfraestructura();
+        Integer idTitular = ue.getUsuarioDirectorTitularActual();
+        String nombreTitular = null;
+        if (idTitular != null && usuarioRepository != null) {
+            nombreTitular = usuarioRepository.findById(idTitular)
+                    .map(u -> ((u.getNombres() != null ? u.getNombres() : "") + " "
+                            + (u.getApellidos() != null ? u.getApellidos() : "")).trim())
+                    .orElse(null);
+        }
+
         return UnidadEducativaDTO.builder()
                 .idUe(ue.getIdUe())
                 .idSieInfraestructura(infra != null ? infra.getIdSieInfraestructura() : null)
@@ -110,6 +121,8 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
                 .nivelEducativo(ue.getNivelEducativo())
                 .cantidadEstudiantes(ue.getCantidadEstudiantes())
                 .marcaBaja(ue.getMarcaBaja())
+                .usuarioDirectorTitularActual(idTitular)
+                .nombreDirectorTitularActual(nombreTitular)
                 .build();
     }
 }
