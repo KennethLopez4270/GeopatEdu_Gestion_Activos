@@ -273,7 +273,7 @@ class CatalogoActivoServiceTest {
         when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
         when(unidadEducativaRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(1))
                 .thenReturn(List.of(ue));
-        when(activoFijoRepository.countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndCatalogoBien_Categoria(1, 1))
+        when(activoFijoRepository.countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndEstadoLegalAndCatalogoBien_Categoria(1, 1, 1))
                 .thenReturn(350L);
 
         DeficitMobiliarioDTO res = catalogoActivoService.calcularDeficitPorInfraestructura(1);
@@ -298,9 +298,9 @@ class CatalogoActivoServiceTest {
         when(sieInfraestructuraRepository.findById(2)).thenReturn(Optional.of(infra));
         when(unidadEducativaRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(2))
                 .thenReturn(List.of(ue));
-        // El repositorio filtra estrictamente por categoria = 1 (Mobiliario), operativo = true y marcaBaja = false.
+        // El repositorio filtra estrictamente por categoria = 1 (Mobiliario), operativo = true, marcaBaja = false y estadoLegal = 1.
         // Si existen 80 computadoras (Cat 2) y 30 activos dados de baja, no se cuentan aquí:
-        when(activoFijoRepository.countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndCatalogoBien_Categoria(2, 1))
+        when(activoFijoRepository.countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndEstadoLegalAndCatalogoBien_Categoria(2, 1, 1))
                 .thenReturn(200L);
 
         DeficitMobiliarioDTO res = catalogoActivoService.calcularDeficitPorInfraestructura(2);
@@ -310,7 +310,7 @@ class CatalogoActivoServiceTest {
         assertEquals(200L, res.getTotalMobiliarioOperativo());
         assertEquals(-50L, res.getDiferenciaDeficitSuperavit());
         assertEquals("DEFICIT_CRITICO", res.getEstadoSemaforo());
-        verify(activoFijoRepository).countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndCatalogoBien_Categoria(2, 1);
+        verify(activoFijoRepository).countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndEstadoLegalAndCatalogoBien_Categoria(2, 1, 1);
     }
 
     @Test
@@ -363,9 +363,11 @@ class CatalogoActivoServiceTest {
         a3.setMarcaBaja(false);
 
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir4));
-        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4)).thenReturn(Optional.of(ue2));
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4))
+                .thenReturn(Optional.of(ue2));
         when(unidadEducativaRepository.findById(2)).thenReturn(Optional.of(ue2));
-        when(activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructura(50)).thenReturn(List.of(a1, a2));
+        when(activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructura(50))
+                .thenReturn(List.of(a1, a2));
         when(activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(4)).thenReturn(List.of(a2, a3));
 
         List<ActivoFijoDTO> resultado = catalogoActivoService.listarActivosParaDirector(4);
@@ -396,7 +398,8 @@ class CatalogoActivoServiceTest {
         dir.setIdUsuario(4);
         dir.setRol(4);
 
-        bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto = bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO.builder()
+        bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto = bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO
+                .builder()
                 .idUsuario(4)
                 .estadoFisico(701)
                 .esOperativo(true)
@@ -411,7 +414,8 @@ class CatalogoActivoServiceTest {
         IllegalStateException ex = assertThrows(IllegalStateException.class,
                 () -> catalogoActivoService.gestionarActivoEnAula(30, dto));
 
-        assertTrue(ex.getMessage().contains("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
+        assertTrue(ex.getMessage().contains(
+                "Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
     }
 
     @Test
@@ -433,7 +437,8 @@ class CatalogoActivoServiceTest {
         dir.setIdUsuario(4);
         dir.setRol(4);
 
-        bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto = bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO.builder()
+        bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto = bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO
+                .builder()
                 .idUsuario(4)
                 .estadoFisico(702)
                 .esOperativo(true)
@@ -474,7 +479,8 @@ class CatalogoActivoServiceTest {
         when(activoFijoRepository.existsByCodigoPatrimonial("COMP-ALTA-001")).thenReturn(false);
         when(ambienteRepository.findById(2)).thenReturn(Optional.of(ambCompartido));
         when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(ambCompartido, 99)).thenReturn(8); // Director responsable
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(ambCompartido, 99)).thenReturn(8); // Director
+                                                                                                     // responsable
         when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> {
             ActivoFijo a = i.getArgument(0);
             a.setIdActivo(500);
@@ -505,7 +511,8 @@ class CatalogoActivoServiceTest {
         activo.setAmbiente(origen);
         activo.setUsuarioCustodio(4); // Custodio anterior
 
-        bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto = bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO.builder()
+        bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto = bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO
+                .builder()
                 .idUsuario(4)
                 .idAmbiente(2) // Cambio de ambiente
                 .observacion("Reubicación a cancha compartida")
@@ -513,7 +520,8 @@ class CatalogoActivoServiceTest {
 
         when(activoFijoRepository.findById(100)).thenReturn(Optional.of(activo));
         when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(destino, 4)).thenReturn(8); // Nuevo custodio responsable
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(destino, 4)).thenReturn(8); // Nuevo custodio
+                                                                                              // responsable
         when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
 
         ActivoFijoDTO res = catalogoActivoService.gestionarActivoEnAula(100, dto);
@@ -521,11 +529,10 @@ class CatalogoActivoServiceTest {
         assertNotNull(res);
         assertEquals(8, activo.getUsuarioCustodio());
         assertEquals(destino, activo.getAmbiente());
-        verify(historialMovimientoRepository).save(org.mockito.ArgumentMatchers.argThat(mov ->
-                mov.getTipoMovimiento() == 2 &&
-                Integer.valueOf(8).equals(mov.getUsuarioReceptor()) &&
-                mov.getAmbienteDestino().equals(destino)
-        ));
+        verify(historialMovimientoRepository)
+                .save(org.mockito.ArgumentMatchers.argThat(mov -> mov.getTipoMovimiento() == 2 &&
+                        Integer.valueOf(8).equals(mov.getUsuarioReceptor()) &&
+                        mov.getAmbienteDestino().equals(destino)));
     }
 
     @Test
@@ -588,7 +595,8 @@ class CatalogoActivoServiceTest {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> catalogoActivoService.gestionarActivoEnAula(16, dto));
 
-        assertTrue(ex.getMessage().contains("congelado por trámite de baja") || ex.getMessage().contains("congelado por tramite de baja"));
+        assertTrue(ex.getMessage().contains("congelado por trámite de baja")
+                || ex.getMessage().contains("congelado por tramite de baja"));
     }
 
     @Test
@@ -617,7 +625,8 @@ class CatalogoActivoServiceTest {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> catalogoActivoService.gestionarActivoEnAula(17, dto));
 
-        assertTrue(ex.getMessage().contains("congelado por trámite de baja") || ex.getMessage().contains("congelado por tramite de baja"));
+        assertTrue(ex.getMessage().contains("congelado por trámite de baja")
+                || ex.getMessage().contains("congelado por tramite de baja"));
     }
 
     @Test
@@ -688,7 +697,9 @@ class CatalogoActivoServiceTest {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> catalogoActivoService.gestionarActivoEnAula(19, dto));
 
-        assertEquals("La Secretaría debe solicitar el traslado de aula desde Movimiento interno; el Director lo aprueba.", ex.getMessage());
+        assertEquals(
+                "La Secretaría debe solicitar el traslado de aula desde Movimiento interno; el Director lo aprueba.",
+                ex.getMessage());
     }
 
     @Test
@@ -762,4 +773,3 @@ class CatalogoActivoServiceTest {
         verify(activoFijoRepository).save(activo);
     }
 }
-

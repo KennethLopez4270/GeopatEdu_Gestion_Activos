@@ -5,8 +5,11 @@ import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
 import bo.gob.lapaz.geopatedu.inventario.dto.DotacionAprobarRegistrarDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.DotacionActaFirmadaArchivoDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.DotacionValidarActaDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudDotacionCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudDotacionDTO;
+import org.springframework.web.server.ResponseStatusException;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion;
@@ -432,7 +435,7 @@ class SolicitudDotacionServiceTest {
         when(activoFijoRepository.count()).thenReturn(500L);
         when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
         when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
-        when(activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacion(20)).thenReturn(3L);
+        when(activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacionAndMarcaBajaFalse(20)).thenReturn(3L);
 
         SolicitudDotacionDTO res = solicitudDotacionService.aprobarYRegistrarDotacion(20, dto);
 
@@ -583,7 +586,7 @@ class SolicitudDotacionServiceTest {
         when(activoFijoRepository.count()).thenReturn(200L);
         when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
         when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
-        when(activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacion(55)).thenReturn(2L);
+        when(activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacionAndMarcaBajaFalse(55)).thenReturn(2L);
 
         SolicitudDotacionDTO res = solicitudDotacionService.aprobarYRegistrarDotacion(55, dto);
 
@@ -598,6 +601,201 @@ class SolicitudDotacionServiceTest {
                 a.getSolicitudDotacion() != null &&
                 Integer.valueOf(55).equals(a.getSolicitudDotacion().getIdSolicitudDotacion())
         ));
+    }
+
+    @Test
+    void testValidarActaUbm_Aprobar_ConsolidaActivosEstado1YCambiaFlujo7() {
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(1);
+        ue.setNombreColegio("Colegio Bolivar");
+        ue.setUsuarioDirectorTitularActual(4);
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(1);
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(10);
+        amb.setTipoUso(1);
+
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(100);
+        sol.setUnidadEducativa(ue);
+        sol.setCatalogoBien(cat);
+        sol.setUsuarioDirector(4);
+        sol.setUsuarioSolicitante(2);
+        sol.setCantidad(2);
+        sol.setIdAmbienteDestino(10);
+        sol.setEstadoFlujo(5); // Acta Firmada en Validación UBM
+        sol.setActaFirmadaBase64("JVBERi0xLjQKJcTl8uXr...data");
+
+        ActivoFijo af1 = new ActivoFijo();
+        af1.setIdActivo(101);
+        af1.setEstadoLegal(2);
+        af1.setAmbiente(amb);
+        af1.setUsuarioCustodio(4);
+        af1.setSolicitudDotacion(sol);
+
+        ActivoFijo af2 = new ActivoFijo();
+        af2.setIdActivo(102);
+        af2.setEstadoLegal(2);
+        af2.setAmbiente(amb);
+        af2.setUsuarioCustodio(4);
+        af2.setSolicitudDotacion(sol);
+
+        List<ActivoFijo> activos = List.of(af1, af2);
+
+        DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                .usuarioUbm(1)
+                .decision("APROBAR")
+                .motivo("Acta verificada y conforme")
+                .build();
+
+        when(solicitudDotacionRepository.findById(100)).thenReturn(Optional.of(sol));
+        when(ambienteRepository.findById(10)).thenReturn(Optional.of(amb));
+        when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(100)).thenReturn(activos);
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 4)).thenReturn(4);
+        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+
+        SolicitudDotacionDTO res = solicitudDotacionService.validarActaUbm(100, dto);
+
+        assertNotNull(res);
+        assertEquals(7, res.getEstadoFlujo(), "El estado de flujo debe ser 7 (Concluida / Consolidada por UBM)");
+        assertEquals(1, af1.getEstadoLegal(), "El activo af1 debe pasar a estadoLegal = 1");
+        assertEquals(1, af2.getEstadoLegal(), "El activo af2 debe pasar a estadoLegal = 1");
+        verify(activoFijoRepository, times(2)).save(any(ActivoFijo.class));
+        verify(notificacionService).crearNotificacion(org.mockito.ArgumentMatchers.argThat(n ->
+                Integer.valueOf(4).equals(n.getUsuarioDestino()) && n.getMensajeAlerta().contains("La UBM ha validado y aprobado el Acta firmada")
+        ));
+        verify(notificacionService).crearNotificacion(org.mockito.ArgumentMatchers.argThat(n ->
+                Integer.valueOf(3).equals(n.getRolDestino()) && n.getMensajeAlerta().contains("ha sido concluido y consolidado por la UBM")
+        ));
+    }
+
+    @Test
+    void testValidarActaUbm_Observar_RequiereMotivoYCambiaFlujo6() {
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(101);
+        sol.setUsuarioDirector(4);
+        sol.setEstadoFlujo(5);
+        sol.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0...");
+
+        DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                .usuarioUbm(1)
+                .decision("OBSERVAR")
+                .motivo("Firma ilegible en el sello del director")
+                .build();
+
+        when(solicitudDotacionRepository.findById(101)).thenReturn(Optional.of(sol));
+        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+
+        SolicitudDotacionDTO res = solicitudDotacionService.validarActaUbm(101, dto);
+
+        assertNotNull(res);
+        assertEquals(6, res.getEstadoFlujo(), "El estado de flujo debe ser 6 (Acta Observada por UBM)");
+        assertEquals("Firma ilegible en el sello del director", sol.getMotivoDictamen());
+        verify(notificacionService).crearNotificacion(org.mockito.ArgumentMatchers.argThat(n ->
+                Integer.valueOf(4).equals(n.getUsuarioDestino()) && n.getMensajeAlerta().contains("La UBM ha observado el acta de dotación")
+        ));
+    }
+
+    @Test
+    void testValidarActaUbm_Observar_SinMotivo_LanzaExcepcion() {
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(102);
+        sol.setEstadoFlujo(5);
+        sol.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0...");
+
+        DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                .usuarioUbm(1)
+                .decision("OBSERVAR")
+                .motivo("  ")
+                .build();
+
+        when(solicitudDotacionRepository.findById(102)).thenReturn(Optional.of(sol));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> solicitudDotacionService.validarActaUbm(102, dto));
+        assertTrue(ex.getMessage().contains("El motivo de observación del acta es obligatorio"));
+    }
+
+    @Test
+    void testValidarActaUbm_Rechazar_EliminaActivosTransitoriosYCambiaFlujo4() {
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(103);
+        sol.setUsuarioDirector(4);
+        sol.setUsuarioSolicitante(2);
+        sol.setEstadoFlujo(5);
+        sol.setActaFirmadaBase64("base64data");
+
+        ActivoFijo af = new ActivoFijo();
+        af.setIdActivo(10);
+        af.setEstadoLegal(2);
+        List<ActivoFijo> activos = List.of(af);
+
+        DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                .usuarioUbm(1)
+                .decision("RECHAZAR")
+                .motivo("Documentación adulterada")
+                .build();
+
+        when(solicitudDotacionRepository.findById(103)).thenReturn(Optional.of(sol));
+        when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(103)).thenReturn(activos);
+        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+
+        SolicitudDotacionDTO res = solicitudDotacionService.validarActaUbm(103, dto);
+
+        assertNotNull(res);
+        assertEquals(4, res.getEstadoFlujo(), "El estado de flujo debe ser 4 (Rechazado por UBM)");
+        verify(activoFijoRepository).deleteAll(activos);
+    }
+
+    @Test
+    void testValidarActaUbm_EstadoInvalido_LanzaExcepcion() {
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(104);
+        sol.setEstadoFlujo(3); // Aún no recepcionado ni firmado
+        sol.setActaFirmadaBase64(null);
+
+        DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                .usuarioUbm(1)
+                .decision("APROBAR")
+                .build();
+
+        when(solicitudDotacionRepository.findById(104)).thenReturn(Optional.of(sol));
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> solicitudDotacionService.validarActaUbm(104, dto));
+        assertTrue(ex.getMessage().contains("Solo se puede validar el acta en dotaciones"));
+    }
+
+    @Test
+    void testObtenerActaFirmada_Exitoso() {
+        String base64Content = "JVBERi0xLjQKJcTl8uXr";
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(105);
+        sol.setActaFirmadaBase64("data:application/pdf;base64," + base64Content);
+
+        when(solicitudDotacionRepository.findById(105)).thenReturn(Optional.of(sol));
+
+        DotacionActaFirmadaArchivoDTO archivo = solicitudDotacionService.obtenerActaFirmada(105);
+
+        assertNotNull(archivo);
+        assertEquals("application/pdf", archivo.getContentType());
+        assertEquals("acta_firmada_dotacion_105.pdf", archivo.getNombreArchivo());
+        assertTrue(archivo.getContenido().length > 0);
+    }
+
+    @Test
+    void testObtenerActaFirmada_NoExiste_Lanza404() {
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(106);
+        sol.setActaFirmadaBase64(null);
+
+        when(solicitudDotacionRepository.findById(106)).thenReturn(Optional.of(sol));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> solicitudDotacionService.obtenerActaFirmada(106));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatusCode());
     }
 }
 

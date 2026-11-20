@@ -1,5 +1,7 @@
 package bo.gob.lapaz.geopatedu.inventario.controller;
 
+import bo.gob.lapaz.geopatedu.inventario.dto.DotacionActaFirmadaArchivoDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.DotacionValidarActaDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudDotacionCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudDotacionDTO;
 import bo.gob.lapaz.geopatedu.inventario.service.SolicitudDotacionService;
@@ -163,6 +165,50 @@ class SolicitudDotacionControllerTest {
                 dto.getIdUe() == 1 &&
                 "Dotación planificada por DME para cobertura de déficit en el predio San Antonio.".equals(dto.getDescripcionPedido())
         ));
+    }
+
+    @Test
+    void testValidarActaUbmEndpoint() throws Exception {
+        DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                .usuarioUbm(1)
+                .decision("APROBAR")
+                .motivo("Acta validada y conforme")
+                .build();
+
+        SolicitudDotacionDTO res = SolicitudDotacionDTO.builder()
+                .idSolicitudDotacion(5)
+                .estadoFlujo(7)
+                .build();
+
+        when(solicitudDotacionService.validarActaUbm(eq(5), any(DotacionValidarActaDTO.class))).thenReturn(res);
+
+        mockMvc.perform(patch("/api/inventario/dotaciones/5/validar-acta-ubm")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idSolicitudDotacion").value(5))
+                .andExpect(jsonPath("$.estadoFlujo").value(7));
+
+        verify(solicitudDotacionService).validarActaUbm(eq(5), any(DotacionValidarActaDTO.class));
+    }
+
+    @Test
+    void testObtenerActaFirmadaEndpoint() throws Exception {
+        byte[] bytes = new byte[]{1, 2, 3, 4};
+        DotacionActaFirmadaArchivoDTO archivo = DotacionActaFirmadaArchivoDTO.builder()
+                .nombreArchivo("acta_firmada_dotacion_5.pdf")
+                .contentType("application/pdf")
+                .contenido(bytes)
+                .build();
+
+        when(solicitudDotacionService.obtenerActaFirmada(5)).thenReturn(archivo);
+
+        mockMvc.perform(get("/api/inventario/dotaciones/5/acta-firmada"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Content-Type", "application/pdf"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().bytes(bytes));
+
+        verify(solicitudDotacionService).obtenerActaFirmada(5);
     }
 }
 

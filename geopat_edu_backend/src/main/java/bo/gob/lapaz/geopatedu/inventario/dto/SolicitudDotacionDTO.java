@@ -116,5 +116,14 @@ public class SolicitudDotacionDTO {
 
     @Schema(description = "Fecha de recepción y firma del Director")
     private LocalDateTime fechaRecepcionDirector;
+
+    @Schema(description = "Indica si la dotación cuenta con acta firmada cargada en el sistema")
+    private Boolean tieneActaFirmada;
+
+    @Schema(description = "Código SIE de la Unidad Educativa o predio escolar", example = "80730091")
+    private String codigoSie;
+
+    @Schema(description = "Turno escolar de la Unidad Educativa beneficiada", example = "Mañana")
+    private String turno;
 }
 

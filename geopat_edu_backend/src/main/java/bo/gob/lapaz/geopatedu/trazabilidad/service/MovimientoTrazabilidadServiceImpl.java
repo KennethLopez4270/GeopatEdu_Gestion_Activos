@@ -451,6 +451,12 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         ActivoFijo activo = activoFijoRepository.findById(dto.getIdActivo())
                 .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + dto.getIdActivo()));
 
+        if (activo.getEstadoLegal() != null && activo.getEstadoLegal() == 2) {
+            String cod = activo.getCodigoPatrimonial() != null ? activo.getCodigoPatrimonial() : String.valueOf(activo.getIdActivo());
+            log.warn("Baja denegada: Activo {} en trámite transitorio de dotación/incorporación", cod);
+            throw new IllegalStateException("No se puede solicitar baja: El activo " + cod + " se encuentra en trámite transitorio de dotación/incorporación pendiente de validación final");
+        }
+
         if (relevoCustodiaRepository != null && dto.getUsuarioEmisor() != null) {
             Usuario emisor = usuarioRepository.findById(dto.getUsuarioEmisor()).orElse(null);
             if (emisor != null && emisor.getRol() != null && emisor.getRol() == 4) {

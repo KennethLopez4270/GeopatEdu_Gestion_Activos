@@ -32,9 +32,15 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
 
     long countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndCatalogoBien_Categoria(Integer idSieInfraestructura, Integer categoria);
 
+    long countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndEstadoLegalAndCatalogoBien_Categoria(Integer idSieInfraestructura, Integer estadoLegal, Integer categoria);
+
     long countBySolicitudDotacion_IdSolicitudDotacion(Integer idSolicitudDotacion);
 
+    long countBySolicitudDotacion_IdSolicitudDotacionAndMarcaBajaFalse(Integer idSolicitudDotacion);
+
     List<ActivoFijo> findBySolicitudDotacion_IdSolicitudDotacion(Integer idSolicitudDotacion);
+
+    List<ActivoFijo> findBySolicitudDotacion_IdSolicitudDotacionAndMarcaBajaFalse(Integer idSolicitudDotacion);
 
     long countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaTrue(Integer idSieInfraestructura);
 

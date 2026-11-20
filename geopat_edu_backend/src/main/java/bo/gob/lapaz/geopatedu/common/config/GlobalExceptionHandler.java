@@ -72,4 +72,14 @@ public class GlobalExceptionHandler {
         body.put("mensaje", "El archivo excede el tamaño máximo permitido de 15 MB");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
+
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleResponseStatusException(org.springframework.web.server.ResponseStatusException ex) {
+        log.warn("Petición rechazada con estado {}: {}", ex.getStatusCode(), ex.getReason());
+        Map<String, Object> body = new HashMap<>();
+        body.put("status", ex.getStatusCode().value());
+        body.put("error", ex.getStatusCode().toString());
+        body.put("mensaje", ex.getReason());
+        return ResponseEntity.status(ex.getStatusCode()).body(body);
+    }
 }

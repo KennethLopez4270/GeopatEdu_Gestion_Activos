@@ -12,6 +12,8 @@ import bo.gob.lapaz.geopatedu.infraestructura.repository.SubalcaldiaRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
 import bo.gob.lapaz.geopatedu.inventario.dto.DeficitMobiliarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DotacionAprobarRegistrarDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.DotacionValidarActaDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudDotacionCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
@@ -39,6 +41,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -280,6 +284,7 @@ public class CicloDotacionOficioIntegrationTest {
                     "El activo debe haberse generado con el ítem de catálogo solicitado");
             assertTrue(activo.getEsOperativo());
             org.junit.jupiter.api.Assertions.assertFalse(activo.getMarcaBaja());
+            assertEquals(2, activo.getEstadoLegal(), "Los activos fijos deben crearse en estadoLegal=2 (transitorio)");
             assertEquals(aulaSaved.getIdAmbiente(), activo.getAmbiente().getIdAmbiente());
             assertEquals(dirSaved.getIdUsuario(), activo.getUsuarioCustodio(),
                     "El custodio debe asignarse al Director de la unidad beneficiaria");
@@ -287,10 +292,53 @@ public class CicloDotacionOficioIntegrationTest {
                     "El activo debe estar vinculado a la solicitud de dotación");
         }
 
-        // 6. Verificar que el balance del semáforo subió exactamente en 50 unidades de mobiliario operativo
+        // 6. Verificar que el semáforo AÚN NO cuenta los activos transitorios (estadoLegal = 2)
+        DeficitMobiliarioDTO semaforoTransitorio = catalogoActivoService.calcularDeficitPorInfraestructura(infraSaved.getIdSieInfraestructura());
+        assertEquals(0L, semaforoTransitorio.getTotalMobiliarioOperativo(), "El semáforo no debe contar activos transitorios en estadoLegal=2");
+        assertEquals(-100L, semaforoTransitorio.getDiferenciaDeficitSuperavit());
+
+        // 7. PASO 3: Director sube el acta firmada
+        DotacionConfirmarRecepcionDTO recReq = DotacionConfirmarRecepcionDTO.builder()
+                .usuarioDirector(dirSaved.getIdUsuario())
+                .actaFirmadaBase64("data:application/pdf;base64,JVBERi0xLjQKJVRyYW1pdGVEb3RhY2lvbg==")
+                .build();
+
+        mockMvc.perform(patch("/api/inventario/dotaciones/" + idDotacion + "/confirmar-recepcion-director")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(recReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estadoFlujo").value(5)) // 5 = Acta Firmada en Validación UBM
+                .andExpect(jsonPath("$.tieneActaFirmada").value(true));
+
+        // Verificar descarga del acta firmada por el nuevo endpoint
+        mockMvc.perform(get("/api/inventario/dotaciones/" + idDotacion + "/acta-firmada"))
+                .andExpect(status().isOk())
+                .andExpect(result -> assertEquals("application/pdf", result.getResponse().getContentType()));
+
+        // 8. PASO 4: UBM valida y APRUEBA formalmente el acta
+        DotacionValidarActaDTO validarReq = DotacionValidarActaDTO.builder()
+                .decision("APROBAR")
+                .motivo("Acta de dotación revisada y conforme con sellos de dirección")
+                .usuarioUbm(ubmSaved.getIdUsuario())
+                .build();
+
+        mockMvc.perform(patch("/api/inventario/dotaciones/" + idDotacion + "/validar-acta-ubm")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(validarReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estadoFlujo").value(7)) // 7 = Concluida / Consolidada por UBM
+                .andExpect(jsonPath("$.cantidadEntregada").value(50));
+
+        // 9. Verificar que los activos ahora pasaron a estadoLegal = 1
+        List<ActivoFijo> activosConsolidados = activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(idDotacion);
+        for (ActivoFijo a : activosConsolidados) {
+            assertEquals(1, a.getEstadoLegal(), "Los activos fijos deben pasar a estadoLegal=1 (Consolidado)");
+        }
+
+        // 10. Verificar que el semáforo AHORA SÍ subió exactamente en 50 unidades de mobiliario operativo
         DeficitMobiliarioDTO semaforoFinal = catalogoActivoService.calcularDeficitPorInfraestructura(infraSaved.getIdSieInfraestructura());
         assertNotNull(semaforoFinal);
-        assertEquals(50L, semaforoFinal.getTotalMobiliarioOperativo(), "El mobiliario operativo debe subir exactamente en 50");
+        assertEquals(50L, semaforoFinal.getTotalMobiliarioOperativo(), "El mobiliario operativo consolidado debe subir exactamente en 50");
         assertEquals(100, semaforoFinal.getMatriculaMaximaTurno());
         assertEquals(-50L, semaforoFinal.getDiferenciaDeficitSuperavit(), "El déficit debe reducirse de -100 a -50");
     }

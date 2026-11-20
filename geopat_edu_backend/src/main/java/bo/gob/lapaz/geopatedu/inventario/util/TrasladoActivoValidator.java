@@ -27,11 +27,13 @@ public final class TrasladoActivoValidator {
             return;
         }
 
-        // Regla HU-10: Congelamiento por baja o activo dado de baja lógica
-        if ((activo.getEstadoLegal() != null && activo.getEstadoLegal() == 3) || Boolean.TRUE.equals(activo.getMarcaBaja())) {
+        // Regla: Congelamiento por baja, activo no consolidado (estadoLegal == 2) o activo dado de baja lógica
+        if ((activo.getEstadoLegal() != null && (activo.getEstadoLegal() == 2 || activo.getEstadoLegal() == 3)) || Boolean.TRUE.equals(activo.getMarcaBaja())) {
             String cod = activo.getCodigoPatrimonial() != null ? activo.getCodigoPatrimonial() : String.valueOf(activo.getIdActivo());
-            log.warn("Traslado denegado: El activo {} se encuentra congelado por trámite de baja o dado de baja", cod);
-            String mensaje = "El activo " + cod + " se encuentra congelado por trámite de baja";
+            String mensaje = (activo.getEstadoLegal() != null && activo.getEstadoLegal() == 2)
+                    ? "El activo " + cod + " se encuentra en trámite transitorio de dotación/incorporación (pendiente de validación final UBM)"
+                    : "El activo " + cod + " se encuentra congelado por trámite de baja";
+            log.warn("Traslado denegado: {}", mensaje);
             if (usarIllegalStateParaCongelado) {
                 throw new IllegalStateException(mensaje);
             } else {

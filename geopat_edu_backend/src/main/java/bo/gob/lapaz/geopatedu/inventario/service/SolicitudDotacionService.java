@@ -1,8 +1,10 @@
 package bo.gob.lapaz.geopatedu.inventario.service;
 
+import bo.gob.lapaz.geopatedu.inventario.dto.DotacionActaFirmadaArchivoDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DotacionAprobarRegistrarDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.DotacionValidarActaDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudDotacionCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudDotacionDTO;
 
@@ -21,6 +23,10 @@ public interface SolicitudDotacionService {
     SolicitudDotacionDTO aprobarYRegistrarDotacion(Integer idSolicitudDotacion, DotacionAprobarRegistrarDTO dto);
 
     SolicitudDotacionDTO confirmarRecepcionDirector(Integer idSolicitudDotacion, DotacionConfirmarRecepcionDTO dto);
+
+    SolicitudDotacionDTO validarActaUbm(Integer idSolicitudDotacion, DotacionValidarActaDTO dto);
+
+    DotacionActaFirmadaArchivoDTO obtenerActaFirmada(Integer idSolicitudDotacion);
 
     byte[] generarPdfActaDotacion(Integer idSolicitudDotacion);
 

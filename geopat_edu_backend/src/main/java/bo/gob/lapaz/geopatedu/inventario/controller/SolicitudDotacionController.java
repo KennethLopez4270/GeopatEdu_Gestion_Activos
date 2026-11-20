@@ -1,8 +1,10 @@
 package bo.gob.lapaz.geopatedu.inventario.controller;
 
+import bo.gob.lapaz.geopatedu.inventario.dto.DotacionActaFirmadaArchivoDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DotacionAprobarRegistrarDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.DotacionValidarActaDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudDotacionCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudDotacionDTO;
 import bo.gob.lapaz.geopatedu.inventario.service.SolicitudDotacionService;
@@ -100,6 +102,27 @@ public class SolicitudDotacionController {
         log.info("REST: Director confirmando recepción de dotación ID: {}", idSolicitudDotacion);
         SolicitudDotacionDTO confirmada = solicitudDotacionService.confirmarRecepcionDirector(idSolicitudDotacion, dto);
         return ResponseEntity.ok(confirmada);
+    }
+
+    @PatchMapping("/{idSolicitudDotacion}/validar-acta-ubm")
+    @Operation(summary = "Validar acta firmada por UBM (Aprobar, Observar o Rechazar)", description = "La UBM dictamina la aprobación final, observación para corrección o rechazo definitivo del acta firmada")
+    public ResponseEntity<SolicitudDotacionDTO> validarActaUbm(
+            @PathVariable Integer idSolicitudDotacion,
+            @RequestBody DotacionValidarActaDTO dto) {
+        log.info("REST: UBM validando acta de dotación ID: {} con decisión: {}", idSolicitudDotacion, dto != null ? dto.getDecision() : null);
+        SolicitudDotacionDTO validada = solicitudDotacionService.validarActaUbm(idSolicitudDotacion, dto);
+        return ResponseEntity.ok(validada);
+    }
+
+    @GetMapping("/{idSolicitudDotacion}/acta-firmada")
+    @Operation(summary = "Ver o descargar el acta firmada subida por el Director", description = "Retorna el archivo binario (PDF o imagen) del acta escaneada por la Dirección")
+    public ResponseEntity<byte[]> descargarActaFirmada(@PathVariable Integer idSolicitudDotacion) {
+        log.info("REST: Descargando acta firmada para dotación ID: {}", idSolicitudDotacion);
+        DotacionActaFirmadaArchivoDTO archivo = solicitudDotacionService.obtenerActaFirmada(idSolicitudDotacion);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(archivo.getContentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + archivo.getNombreArchivo() + "\"")
+                .body(archivo.getContenido());
     }
 
     @GetMapping("/{idSolicitudDotacion}/acta-pdf")
