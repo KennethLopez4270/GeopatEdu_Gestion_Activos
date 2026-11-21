@@ -70,6 +70,28 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
         return (int) (totalMobiliarioOperativo - matriculaMaximaTurno);
     }
 
+    private Usuario validarDirectorTitularActivoUe(UnidadEducativa ue) {
+        if (ue == null) {
+            throw new IllegalStateException(
+                    "No se puede aprobar la dotación: la Unidad Educativa beneficiaria no está definida.");
+        }
+        UnidadEducativa ueFresca = ue.getIdUe() != null
+                ? unidadEducativaRepository.findById(ue.getIdUe()).orElse(ue)
+                : ue;
+        String nombreColegio = ueFresca.getNombreColegio() != null ? ueFresca.getNombreColegio() : "la Unidad Educativa";
+        Integer idTitular = ueFresca.getUsuarioDirectorTitularActual();
+        if (idTitular == null) {
+            throw new IllegalStateException("No se puede aprobar la dotación para " + nombreColegio
+                    + ": la Unidad Educativa debe tener un Director Titular activo vinculado para recibir los bienes y firmar el acta.");
+        }
+        Usuario director = usuarioRepository.findById(idTitular).orElse(null);
+        if (director == null || Boolean.TRUE.equals(director.getMarcaBaja()) || director.getRol() == null || director.getRol() != 4) {
+            throw new IllegalStateException("No se puede aprobar la dotación para " + nombreColegio
+                    + ": la Unidad Educativa debe tener un Director Titular activo vinculado para recibir los bienes y firmar el acta.");
+        }
+        return director;
+    }
+
     private void registrarEventoBitacora(Integer idUsuario, String accion, Integer idRegistro, String detalle) {
         if (bitacoraAuditoriaService == null)
             return;
@@ -348,33 +370,28 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
             dotacion.setCatalogoBien(catalogoBien);
         }
 
-        // Director Custodio de la Unidad Educativa beneficiada
-        Integer idDirectorCustodio = dotacion.getUsuarioDirector();
-        if (idDirectorCustodio == null && dotacion.getUnidadEducativa() != null) {
-            // Si la U.E. obtuvo director titular entre la derivación y la aprobación,
-            // actualizar usuarioDirector
-            idDirectorCustodio = dotacion.getUnidadEducativa().getUsuarioDirectorTitularActual();
-            if (idDirectorCustodio == null) {
-                List<Usuario> directores = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4,
-                        dotacion.getUnidadEducativa().getIdUe());
-                if (!directores.isEmpty()) {
-                    idDirectorCustodio = directores.get(0).getIdUsuario();
-                }
-            }
-            if (idDirectorCustodio != null) {
-                dotacion.setUsuarioDirector(idDirectorCustodio);
-            }
-        }
+        // Validar obligatoriamente que la U.E. beneficiaria tenga Director Titular activo vinculado
+        Usuario directorTitularActivo = validarDirectorTitularActivoUe(dotacion.getUnidadEducativa());
+        Integer idDirectorTitularUe = directorTitularActivo.getIdUsuario();
+        dotacion.setUsuarioDirector(idDirectorTitularUe);
 
+        // Director Custodio del ambiente (resuelve custodio según si el ambiente es exclusivo o compartido)
         Integer idDirectorCustodioFinal = resolutorCustodioService != null
-                ? resolutorCustodioService.resolverCustodioPorAmbiente(ambienteDestino, idDirectorCustodio)
-                : idDirectorCustodio;
+                ? resolutorCustodioService.resolverCustodioPorAmbiente(ambienteDestino, idDirectorTitularUe)
+                : idDirectorTitularUe;
+
+        String colegio = dotacion.getUnidadEducativa() != null ? dotacion.getUnidadEducativa().getNombreColegio()
+                : "la Unidad Educativa";
 
         if (idDirectorCustodioFinal == null) {
-            String colegio = dotacion.getUnidadEducativa() != null ? dotacion.getUnidadEducativa().getNombreColegio()
-                    : "la Unidad Educativa";
             throw new IllegalStateException("No se puede registrar activos fijos para " + colegio
                     + ": la Unidad Educativa debe tener un Director Titular asignado antes de que la UBM registre y despache los bienes.");
+        }
+
+        Usuario custodioFinal = usuarioRepository.findById(idDirectorCustodioFinal).orElse(null);
+        if (custodioFinal == null || Boolean.TRUE.equals(custodioFinal.getMarcaBaja())) {
+            throw new IllegalStateException("No se puede registrar activos fijos para " + colegio
+                    + ": el custodio asignado al ambiente no es un usuario activo.");
         }
 
         List<String> codigosCreados = new ArrayList<>();
@@ -428,9 +445,9 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
 
         // Notificar al Director de la Unidad Educativa
         try {
-            if (idDirectorCustodio != null) {
+            if (idDirectorTitularUe != null) {
                 notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
-                        .usuarioDestino(idDirectorCustodio)
+                        .usuarioDestino(idDirectorTitularUe)
                         .rolDestino(4)
                         .tipoNotificacion(5) // Dotación
                         .tituloAlerta("Acta de Asignación Emitida: " + numeroActa)
@@ -530,6 +547,10 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
 
         switch (decision) {
             case "APROBAR" -> {
+                // Re-verificar obligatoriamente que la U.E. beneficiaria siga teniendo director titular activo
+                Usuario directorTitularActivo = validarDirectorTitularActivoUe(dotacion.getUnidadEducativa());
+                dotacion.setUsuarioDirector(directorTitularActivo.getIdUsuario());
+
                 List<ActivoFijo> activos = activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(idSolicitudDotacion);
 
                 // Re-confirmar custodio por si hubo cambio de titular durante el lapso de firma
@@ -537,17 +558,24 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
                 if (dotacion.getIdAmbienteDestino() != null) {
                     ambienteDestino = ambienteRepository.findById(dotacion.getIdAmbienteDestino()).orElse(null);
                 }
-                Integer custodioReconfirmado = dotacion.getUsuarioDirector();
+                Integer custodioReconfirmado = directorTitularActivo.getIdUsuario();
                 if (ambienteDestino != null && resolutorCustodioService != null) {
-                    custodioReconfirmado = resolutorCustodioService.resolverCustodioPorAmbiente(ambienteDestino, dotacion.getUsuarioDirector());
+                    custodioReconfirmado = resolutorCustodioService.resolverCustodioPorAmbiente(ambienteDestino, custodioReconfirmado);
+                }
+                if (custodioReconfirmado == null) {
+                    throw new IllegalStateException("No se puede aprobar la dotación para " + colegio
+                            + ": la Unidad Educativa debe tener un Director Titular activo vinculado para recibir los bienes y firmar el acta.");
+                }
+                Usuario custodioFinal = usuarioRepository.findById(custodioReconfirmado).orElse(null);
+                if (custodioFinal == null || Boolean.TRUE.equals(custodioFinal.getMarcaBaja())) {
+                    throw new IllegalStateException("No se puede aprobar la dotación para " + colegio
+                            + ": la Unidad Educativa debe tener un Director Titular activo vinculado para recibir los bienes y firmar el acta.");
                 }
 
                 for (ActivoFijo a : activos) {
                     a.setEstadoLegal(1); // 1 = Consolidado GAMLP / Vigente
                     a.setEsOperativo(true);
-                    if (custodioReconfirmado != null) {
-                        a.setUsuarioCustodio(custodioReconfirmado);
-                    }
+                    a.setUsuarioCustodio(custodioReconfirmado);
                     a.setFechaModificacion(LocalDateTime.now());
                     a.setUsuarioModificacion(usuarioUbm);
                     activoFijoRepository.save(a);
@@ -909,12 +937,41 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
                     .orElse(null);
         }
 
+        boolean tieneDirectorTitularActivo = false;
+        String nombreDirectorTitularActual = null;
+        Integer idDirectorTitularActual = null;
+
+        if (ue != null) {
+            UnidadEducativa ueFresca = ue.getIdUe() != null
+                    ? unidadEducativaRepository.findById(ue.getIdUe()).orElse(ue)
+                    : ue;
+            Integer idTitular = ueFresca.getUsuarioDirectorTitularActual();
+            if (idTitular != null) {
+                Usuario titular = usuarioRepository.findById(idTitular).orElse(null);
+                if (titular != null && !Boolean.TRUE.equals(titular.getMarcaBaja()) && titular.getRol() != null && titular.getRol() == 4) {
+                    tieneDirectorTitularActivo = true;
+                    idDirectorTitularActual = titular.getIdUsuario();
+                    nombreDirectorTitularActual = ((titular.getNombres() != null ? titular.getNombres() : "") + " "
+                            + (titular.getApellidos() != null ? titular.getApellidos() : "")).trim();
+                }
+            }
+        }
+
+        Integer usuarioDirectorFinal = d.getUsuarioDirector();
         String nombreDirector = null;
-        if (d.getUsuarioDirector() != null) {
-            nombreDirector = usuarioRepository.findById(d.getUsuarioDirector())
+        if (usuarioDirectorFinal != null) {
+            nombreDirector = usuarioRepository.findById(usuarioDirectorFinal)
                     .map(u -> ((u.getNombres() != null ? u.getNombres() : "") + " "
                             + (u.getApellidos() != null ? u.getApellidos() : "")).trim())
                     .orElse(null);
+        }
+
+        // Si la dotación nació acéfala y d.getUsuarioDirector() era null, reflejar titular actual activo:
+        if (nombreDirector == null && nombreDirectorTitularActual != null) {
+            nombreDirector = nombreDirectorTitularActual;
+        }
+        if (usuarioDirectorFinal == null && idDirectorTitularActual != null) {
+            usuarioDirectorFinal = idDirectorTitularActual;
         }
 
         String nombreOrigen = d.getTipoOrigen() != null && d.getTipoOrigen() == 2 ? "De Oficio (DME)"
@@ -969,8 +1026,9 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
                 .motivoDictamen(d.getMotivoDictamen())
                 .estadoFlujo(d.getEstadoFlujo())
                 .fechaSolicitud(d.getFechaSolicitud())
-                .usuarioDirector(d.getUsuarioDirector())
+                .usuarioDirector(usuarioDirectorFinal)
                 .nombreUsuarioDirector(nombreDirector)
+                .tieneDirectorTitularActivo(tieneDirectorTitularActivo)
                 .usuarioDirEducacion(d.getUsuarioDirEducacion())
                 .usuarioUbm(d.getUsuarioUbm())
                 .motivoRechazo(d.getMotivoRechazo())

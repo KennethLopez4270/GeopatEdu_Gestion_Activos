@@ -20,6 +20,7 @@ import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -75,6 +76,16 @@ class SolicitudDotacionServiceTest {
 
     @InjectMocks
     private SolicitudDotacionServiceImpl solicitudDotacionService;
+
+    private Usuario crearUsuarioDirector(Integer id, String nombres, String apellidos) {
+        Usuario u = new Usuario();
+        u.setIdUsuario(id);
+        u.setNombres(nombres);
+        u.setApellidos(apellidos);
+        u.setRol(4);
+        u.setMarcaBaja(false);
+        return u;
+    }
 
     @Test
     void testCrearSolicitudDotacion_Success() {
@@ -218,6 +229,10 @@ class SolicitudDotacionServiceTest {
         UnidadEducativa ue = new UnidadEducativa();
         ue.setIdUe(1);
         ue.setNombreColegio("Colegio Bolivar");
+        ue.setUsuarioDirectorTitularActual(4);
+
+        Usuario dirTitular = crearUsuarioDirector(4, "Director", "Titular");
+        Usuario dirResponsable = crearUsuarioDirector(8, "Director", "Responsable");
 
         SolicitudDotacion sol = new SolicitudDotacion();
         sol.setIdSolicitudDotacion(5);
@@ -245,6 +260,8 @@ class SolicitudDotacionServiceTest {
         when(solicitudDotacionRepository.findById(5)).thenReturn(Optional.of(sol));
         when(ambienteRepository.findById(10)).thenReturn(Optional.of(ambCompartido));
         when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirTitular));
+        when(usuarioRepository.findById(8)).thenReturn(Optional.of(dirResponsable));
         when(resolutorCustodioService.resolverCustodioPorAmbiente(ambCompartido, 4)).thenReturn(8); // Director responsable
         when(activoFijoRepository.count()).thenReturn(100L);
         when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
@@ -399,6 +416,9 @@ class SolicitudDotacionServiceTest {
         UnidadEducativa ue = new UnidadEducativa();
         ue.setIdUe(1);
         ue.setNombreColegio("Colegio Simón Bolívar");
+        ue.setUsuarioDirectorTitularActual(10);
+
+        Usuario dir10 = crearUsuarioDirector(10, "Director", "Bolivar");
 
         CatalogoBien cat = new CatalogoBien();
         cat.setIdCatalogo(7);
@@ -431,6 +451,7 @@ class SolicitudDotacionServiceTest {
         when(solicitudDotacionRepository.findById(20)).thenReturn(Optional.of(sol));
         when(ambienteRepository.findById(15)).thenReturn(Optional.of(amb));
         when(catalogoBienRepository.findById(7)).thenReturn(Optional.of(cat));
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir10));
         when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 10)).thenReturn(10);
         when(activoFijoRepository.count()).thenReturn(500L);
         when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
@@ -535,14 +556,12 @@ class SolicitudDotacionServiceTest {
 
         when(solicitudDotacionRepository.findById(55)).thenReturn(Optional.of(sol));
         when(ambienteRepository.findById(12)).thenReturn(Optional.of(amb));
-        when(usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, 5)).thenReturn(List.of());
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, null)).thenReturn(null);
 
         IllegalStateException ex = assertThrows(IllegalStateException.class,
                 () -> solicitudDotacionService.aprobarYRegistrarDotacion(55, dto));
 
-        assertTrue(ex.getMessage().contains("debe tener un Director Titular asignado antes de que la UBM registre"),
-                "El mensaje debe indicar claramente que la U.E. debe tener Director Titular asignado: " + ex.getMessage());
+        assertTrue(ex.getMessage().contains("debe tener un Director Titular activo vinculado"),
+                "El mensaje debe indicar claramente que la U.E. debe tener Director Titular activo vinculado: " + ex.getMessage());
 
         // Verificar que NO se crearon activos fijos
         verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
@@ -554,6 +573,8 @@ class SolicitudDotacionServiceTest {
         ue.setIdUe(5);
         ue.setNombreColegio("Colegio Franz Tamayo");
         ue.setUsuarioDirectorTitularActual(18); // Se asignó director titular (ID 18) posteriormente
+
+        Usuario dir18 = crearUsuarioDirector(18, "Director", "Titular");
 
         CatalogoBien cat = new CatalogoBien();
         cat.setIdCatalogo(3);
@@ -582,6 +603,7 @@ class SolicitudDotacionServiceTest {
         when(solicitudDotacionRepository.findById(55)).thenReturn(Optional.of(sol));
         when(ambienteRepository.findById(12)).thenReturn(Optional.of(amb));
         when(catalogoBienRepository.findById(3)).thenReturn(Optional.of(cat));
+        when(usuarioRepository.findById(18)).thenReturn(Optional.of(dir18));
         when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 18)).thenReturn(18);
         when(activoFijoRepository.count()).thenReturn(200L);
         when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
@@ -609,6 +631,8 @@ class SolicitudDotacionServiceTest {
         ue.setIdUe(1);
         ue.setNombreColegio("Colegio Bolivar");
         ue.setUsuarioDirectorTitularActual(4);
+
+        Usuario dir4 = crearUsuarioDirector(4, "Director", "Bolivar");
 
         CatalogoBien cat = new CatalogoBien();
         cat.setIdCatalogo(1);
@@ -652,6 +676,7 @@ class SolicitudDotacionServiceTest {
 
         when(solicitudDotacionRepository.findById(100)).thenReturn(Optional.of(sol));
         when(ambienteRepository.findById(10)).thenReturn(Optional.of(amb));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir4));
         when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(100)).thenReturn(activos);
         when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 4)).thenReturn(4);
         when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));

@@ -125,5 +125,8 @@ public class SolicitudDotacionDTO {
 
     @Schema(description = "Turno escolar de la Unidad Educativa beneficiada", example = "Mañana")
     private String turno;
+
+    @Schema(description = "Indica si la Unidad Educativa beneficiaria cuenta con un Director Titular activo vinculado")
+    private Boolean tieneDirectorTitularActivo;
 }
 
