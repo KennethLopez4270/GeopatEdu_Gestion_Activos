@@ -29,6 +29,17 @@ export function esBajaEnTramite(item) {
 }
 
 /**
+ * Determina si un activo fijo se encuentra en custodia transitoria de dotación/incorporación (estadoLegal === 2).
+ * @param {object} item Objeto activo (plano o DTO)
+ * @returns {boolean}
+ */
+export function esDotacionEnTramite(item) {
+  if (!item) return false
+  if (item.marcaBaja === true) return false
+  return Number(item.estadoLegal) === 2
+}
+
+/**
  * Filtra la lista de activos fijos según los criterios discriminantes y la unidad educativa.
  * 
  * @param {Array} activos Lista completa de activos a filtrar
@@ -203,10 +214,12 @@ export function filtrarActivos(activos = [], filtros = {}, todasUnidades = []) {
     // 9. Filtro por Estado Patrimonial (Alta / Baja / En Trámite)
     if (filtroEstadoPatrimonial !== null && filtroEstadoPatrimonial !== '' && filtroEstadoPatrimonial !== undefined) {
       const deBaja = esDadoDeBaja(item)
-      const enTramite = esBajaEnTramite(item)
+      const enTramiteBaja = esBajaEnTramite(item)
+      const enTramiteDotacion = esDotacionEnTramite(item)
 
-      if (filtroEstadoPatrimonial === 'ALTA' && (deBaja || enTramite)) return false
-      if (filtroEstadoPatrimonial === 'TRAMITE_BAJA' && !enTramite) return false
+      if (filtroEstadoPatrimonial === 'ALTA' && (deBaja || enTramiteBaja || enTramiteDotacion)) return false
+      if (filtroEstadoPatrimonial === 'TRAMITE_DOTACION' && !enTramiteDotacion) return false
+      if (filtroEstadoPatrimonial === 'TRAMITE_BAJA' && !enTramiteBaja) return false
       if (filtroEstadoPatrimonial === 'BAJA' && !deBaja) return false
     }
 

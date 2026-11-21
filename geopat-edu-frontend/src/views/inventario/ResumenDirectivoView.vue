@@ -299,7 +299,7 @@
                 <!-- 4. Unidad Educativa -->
                 <td>
                   <div class="font-bold text-slate-800 text-xs">{{ d.nombreColegio || 'Unidad Educativa' }}</div>
-                  <div class="text-[10px] text-slate-500">{{ d.turno || 'Regular' }} &bull; SIE: {{ d.codigoSie || '-' }}</div>
+                  <div class="text-[10px] text-slate-500">{{ resolverTurno(d) }} &bull; SIE: {{ resolverSie(d) }}</div>
                   <div class="text-[10px] mt-0.5" :class="d.usuarioDirector ? 'text-slate-600' : 'text-amber-700 font-semibold'">
                     {{ d.nombreUsuarioDirector || (d.usuarioDirector ? 'Director Titular' : 'Sin director titular asignado') }}
                   </div>
@@ -330,14 +330,16 @@
                   </div>
                 </td>
 
-                <!-- 7. Estado del Flujo (1 a 5) -->
+                <!-- 7. Estado del Flujo (1 a 7) -->
                 <td>
                   <span class="gp-badge" :class="obtenerBadgeFlujo(d.estadoFlujo)">
                     <Clock v-if="d.estadoFlujo === 1" class="w-3 h-3" />
                     <ArrowRight v-else-if="d.estadoFlujo === 2" class="w-3 h-3" />
-                    <CheckSquare v-else-if="d.estadoFlujo === 3" class="w-3 h-3" />
+                    <Truck v-else-if="d.estadoFlujo === 3" class="w-3 h-3" />
                     <XCircle v-else-if="d.estadoFlujo === 4" class="w-3 h-3" />
-                    <CheckCircle2 v-else class="w-3 h-3" />
+                    <Clock v-else-if="d.estadoFlujo === 5" class="w-3 h-3 text-amber-700" />
+                    <AlertTriangle v-else-if="d.estadoFlujo === 6" class="w-3 h-3 text-orange-700" />
+                    <CheckCircle2 v-else class="w-3 h-3 text-emerald-700" />
                     {{ obtenerTextoFlujo(d.estadoFlujo) }}
                   </span>
                 </td>
@@ -348,8 +350,17 @@
                     <span class="font-bold block text-[10px] uppercase text-rose-700">Motivo Rechazo UBM:</span>
                     {{ d.motivoRechazo || d.motivoDictamen || 'Sin detalle de rechazo registrado' }}
                   </div>
-                  <div v-else-if="d.estadoFlujo === 5" class="p-2 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
-                    <span class="font-bold block text-[10px] uppercase text-emerald-700">Acta Firmada y Recepcionada:</span>
+                  <div v-else-if="d.estadoFlujo === 6" class="p-2 rounded bg-orange-50 border border-orange-200 text-orange-900 text-xs leading-relaxed">
+                    <span class="font-bold block text-[10px] uppercase text-orange-700">Acta Observada por UBM:</span>
+                    {{ d.motivoDictamen || 'Requiere subsanación de firma/documento y re-envío.' }}
+                  </div>
+                  <div v-else-if="d.estadoFlujo === 5" class="p-2 rounded bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+                    <span class="font-bold block text-[10px] uppercase text-amber-800">Acta en Validación UBM:</span>
+                    <span class="font-mono text-[10px]">{{ d.numeroActaAsignacion || 'Acta Oficial' }}</span>
+                    <span class="block text-[10px] text-amber-700 mt-0.5">Pendiente de consolidación técnica</span>
+                  </div>
+                  <div v-else-if="d.estadoFlujo === 7" class="p-2 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
+                    <span class="font-bold block text-[10px] uppercase text-emerald-700">Dotación Concluida y Consolidada:</span>
                     <span class="font-mono text-[10px]">{{ d.numeroActaAsignacion || 'Acta Oficial' }}</span>
                   </div>
                   <div v-else-if="d.motivoDictamen" class="p-2 rounded bg-sky-50 border border-sky-200 text-sky-800 text-xs leading-relaxed">
@@ -389,16 +400,16 @@
                       <span>Derivar a UBM</span>
                     </button>
 
-                    <!-- Admin UBM: Aprobar & Registrar Activos o Rechazar (si estadoFlujo === 2) -->
+                    <!-- Admin UBM: Despachar & Registrar Activos o Rechazar (si estadoFlujo === 2) -->
                     <template v-if="isAdmin && d.estadoFlujo === 2">
                       <button
                         type="button"
                         @click="abrirModalAprobacionUbm(d)"
                         class="gp-btn gp-btn-primary text-xs py-1 px-2.5 bg-emerald-600 hover:bg-emerald-700"
-                        title="Aceptar dotación y generar códigos patrimoniales de 15 dígitos"
+                        title="Despachar dotación y generar códigos patrimoniales transitorios de 15 dígitos"
                       >
                         <CheckCircle2 class="w-3.5 h-3.5" />
-                        <span>Aceptar y Registrar</span>
+                        <span>Despachar y Generar</span>
                       </button>
 
                       <button
@@ -412,9 +423,9 @@
                       </button>
                     </template>
 
-                    <!-- Descargar Acta PDF (Estados 3 y 5) -->
+                    <!-- Descargar Acta PDF Generada por Sistema (Estados 3, 5, 6, 7) -->
                     <button
-                      v-if="d.estadoFlujo === 3 || d.estadoFlujo === 5"
+                      v-if="d.estadoFlujo === 3 || d.estadoFlujo === 5 || d.estadoFlujo === 6 || d.estadoFlujo === 7"
                       type="button"
                       @click="descargarActaPdf(d)"
                       :disabled="descargandoPdfId === d.idSolicitudDotacion"
@@ -426,16 +437,43 @@
                       <span>Acta PDF</span>
                     </button>
 
-                    <!-- Director: Subir Acta Firmada y Confirmar Recepción (si estadoFlujo === 3) -->
+                    <!-- Ver / Descargar Acta Firmada cargada por el Director (Estados 5, 6, 7 o tieneActaFirmada) -->
                     <button
-                      v-if="isDirector && d.estadoFlujo === 3"
+                      v-if="d.tieneActaFirmada || d.estadoFlujo >= 5"
+                      type="button"
+                      @click="descargarActaFirmada(d)"
+                      :disabled="descargandoActaFirmadaId === d.idSolicitudDotacion"
+                      class="gp-btn gp-btn-secondary text-xs py-1 px-2.5"
+                      title="Descargar o visualizar el Acta Firmada escaneada por el Director"
+                    >
+                      <Loader2 v-if="descargandoActaFirmadaId === d.idSolicitudDotacion" class="w-3.5 h-3.5 animate-spin" />
+                      <FileCheck v-else class="w-3.5 h-3.5 text-sky-700" />
+                      <span>Acta Firmada</span>
+                    </button>
+
+                    <!-- Admin UBM: Validar Acta Firmada (si estadoFlujo === 5) -->
+                    <button
+                      v-if="isAdmin && d.estadoFlujo === 5"
+                      type="button"
+                      @click="abrirModalValidacionUbm(d)"
+                      class="gp-btn gp-btn-primary text-xs py-1 px-2.5 bg-emerald-600 hover:bg-emerald-700"
+                      title="Validar formalmente el acta firmada y consolidar activos en padrón oficial"
+                    >
+                      <ShieldCheck class="w-3.5 h-3.5" />
+                      <span>Validar Acta</span>
+                    </button>
+
+                    <!-- Director: Subir Acta Firmada (si estadoFlujo === 3 o estadoFlujo === 6 observada) -->
+                    <button
+                      v-if="isDirector && (d.estadoFlujo === 3 || d.estadoFlujo === 6)"
                       type="button"
                       @click="abrirModalFirmaDirector(d)"
-                      class="gp-btn gp-btn-primary text-xs py-1 px-2.5 bg-sky-600 hover:bg-sky-700"
-                      title="Subir acta firmada para confirmar recepción física en el colegio"
+                      class="gp-btn gp-btn-primary text-xs py-1 px-2.5"
+                      :class="d.estadoFlujo === 6 ? 'bg-orange-600 hover:bg-orange-700' : 'bg-sky-600 hover:bg-sky-700'"
+                      :title="d.estadoFlujo === 6 ? 'Subsanar observación y volver a subir el acta firmada' : 'Subir acta firmada para confirmar recepción física en el colegio'"
                     >
                       <UploadCloud class="w-3.5 h-3.5" />
-                      <span>Confirmar Recepción</span>
+                      <span>{{ d.estadoFlujo === 6 ? 'Subsanar y Cargar Acta' : 'Confirmar Recepción' }}</span>
                     </button>
                   </div>
                 </td>
@@ -1030,7 +1068,11 @@
         </div>
 
         <form @submit.prevent="ejecutarFirmaDirector" class="p-5 space-y-4">
-          <div class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 leading-relaxed">
+          <div v-if="dotacionSeleccionada.estadoFlujo === 6" class="p-3 bg-orange-50 border border-orange-200 rounded-xl text-xs text-orange-950 leading-relaxed">
+            <span class="font-bold block text-orange-800 mb-0.5">Acta Observada por UBM Central:</span>
+            {{ dotacionSeleccionada.motivoDictamen || 'Por favor verifique la legibilidad de la firma y sello del director, y vuelva a adjuntar el documento.' }}
+          </div>
+          <div v-else class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 leading-relaxed">
             <span class="font-bold block mb-0.5">Constatación Ocular y Recepción Legal:</span>
             Como Director, al confirmar la recepción certifica que los <span class="font-bold">{{ dotacionSeleccionada.cantidadSolicitada }}</span> bienes muebles se encuentran físicamente en el colegio y están incorporados a la custodia escolar.
           </div>
@@ -1056,10 +1098,10 @@
             <button type="button" @click="mostrarModalFirma = false" class="gp-btn gp-btn-secondary">
               Cancelar
             </button>
-            <button type="submit" :disabled="procesandoFirma || !actaFirmadaBase64" class="gp-btn gp-btn-primary">
+            <button type="submit" :disabled="procesandoFirma || !actaFirmadaBase64" class="gp-btn gp-btn-primary" :class="dotacionSeleccionada.estadoFlujo === 6 ? 'bg-orange-600 hover:bg-orange-700' : ''">
               <Loader2 v-if="procesandoFirma" class="w-4 h-4 animate-spin" />
               <CheckCircle2 v-else class="w-4 h-4" />
-              <span>{{ procesandoFirma ? 'Confirmando...' : 'Confirmar Recepción Oficial' }}</span>
+              <span>{{ procesandoFirma ? 'Enviando...' : (dotacionSeleccionada.estadoFlujo === 6 ? 'Subsanar y Re-enviar Acta' : 'Confirmar Recepción Oficial') }}</span>
             </button>
           </div>
         </form>
@@ -1092,7 +1134,7 @@
             <div>
               <span class="text-[10px] uppercase font-bold text-slate-500 block">Unidad Educativa</span>
               <span class="font-bold text-slate-800">{{ dotacionSeleccionada.nombreColegio || 'U.E.' }}</span>
-              <span class="text-[10px] text-slate-500 block">SIE: {{ dotacionSeleccionada.codigoSie || '-' }}</span>
+              <span class="text-[10px] text-slate-500 block">SIE: {{ resolverSie(dotacionSeleccionada) }} &bull; {{ resolverTurno(dotacionSeleccionada) }}</span>
               <span class="text-[10px] block mt-0.5" :class="dotacionSeleccionada.usuarioDirector ? 'text-slate-600' : 'text-amber-700 font-semibold'">
                 {{ dotacionSeleccionada.nombreUsuarioDirector || (dotacionSeleccionada.usuarioDirector ? 'Director Titular' : 'Sin director titular asignado') }}
               </span>
@@ -1176,23 +1218,167 @@
           </div>
         </div>
 
-        <div class="p-4 border-t border-slate-100 flex items-center justify-between">
-          <button
-            v-if="dotacionSeleccionada.estadoFlujo === 3 || dotacionSeleccionada.estadoFlujo === 5"
-            type="button"
-            @click="descargarActaPdf(dotacionSeleccionada)"
-            :disabled="descargandoPdfId === dotacionSeleccionada.idSolicitudDotacion"
-            class="gp-btn gp-btn-secondary text-xs"
-          >
-            <FileDown class="w-3.5 h-3.5 text-rose-600" />
-            <span>Descargar Acta PDF</span>
-          </button>
-          <div v-else></div>
+        <div class="p-4 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 flex-wrap">
+            <button
+              v-if="dotacionSeleccionada.estadoFlujo === 3 || dotacionSeleccionada.estadoFlujo === 5 || dotacionSeleccionada.estadoFlujo === 6 || dotacionSeleccionada.estadoFlujo === 7"
+              type="button"
+              @click="descargarActaPdf(dotacionSeleccionada)"
+              :disabled="descargandoPdfId === dotacionSeleccionada.idSolicitudDotacion"
+              class="gp-btn gp-btn-secondary text-xs"
+            >
+              <FileDown class="w-3.5 h-3.5 text-rose-600" />
+              <span>Descargar Acta PDF</span>
+            </button>
+
+            <button
+              v-if="dotacionSeleccionada.tieneActaFirmada || dotacionSeleccionada.estadoFlujo >= 5"
+              type="button"
+              @click="descargarActaFirmada(dotacionSeleccionada)"
+              :disabled="descargandoActaFirmadaId === dotacionSeleccionada.idSolicitudDotacion"
+              class="gp-btn gp-btn-secondary text-xs"
+            >
+              <FileCheck class="w-3.5 h-3.5 text-sky-700" />
+              <span>Ver Acta Firmada</span>
+            </button>
+          </div>
 
           <button type="button" @click="mostrarModalDetalle = false" class="gp-btn gp-btn-primary text-xs">
             Cerrar
           </button>
         </div>
+      </div>
+    </div>
+
+    <!-- MODAL 7: VALIDACIÓN DE ACTA FIRMADA POR UBM (Admin UBM - Estado 5) -->
+    <div v-if="mostrarModalValidacion && dotacionSeleccionada" class="gp-modal-backdrop" @click.self="mostrarModalValidacion = false">
+      <div class="gp-modal !max-w-xl">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 class="font-bold text-slate-900 text-base">Validación Técnica de Acta Firmada</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Trámite #DOT-{{ dotacionSeleccionada.idSolicitudDotacion }} &bull; {{ dotacionSeleccionada.nombreColegio }}</p>
+          </div>
+          <button @click="mostrarModalValidacion = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600">
+            <XCircle class="w-5 h-5" />
+          </button>
+        </div>
+
+        <form @submit.prevent="ejecutarValidacionUbm" class="p-5 space-y-4">
+          <!-- Datos de la Dotación y Enlace de Descarga -->
+          <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-slate-700">Acta de Asignación:</span>
+              <span class="font-mono text-sky-700 font-bold">{{ dotacionSeleccionada.numeroActaAsignacion || 'Acta Oficial' }}</span>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-slate-600">Bienes entregados:</span>
+              <span class="font-bold text-slate-800">{{ dotacionSeleccionada.cantidadEntregada || dotacionSeleccionada.cantidadSolicitada }} {{ dotacionSeleccionada.nombreBien }}</span>
+            </div>
+            <div class="pt-2 border-t border-slate-200 flex items-center justify-between">
+              <span class="text-slate-600 font-medium">Documento cargado por Director:</span>
+              <button
+                type="button"
+                @click="descargarActaFirmada(dotacionSeleccionada)"
+                :disabled="descargandoActaFirmadaId === dotacionSeleccionada.idSolicitudDotacion"
+                class="gp-btn gp-btn-secondary text-xs py-1 px-2.5 flex items-center gap-1.5"
+              >
+                <Loader2 v-if="descargandoActaFirmadaId === dotacionSeleccionada.idSolicitudDotacion" class="w-3.5 h-3.5 animate-spin" />
+                <FileCheck v-else class="w-3.5 h-3.5 text-sky-700" />
+                <span>Descargar Acta Firmada</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Dictamen / Decisión UBM -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-2">Decisión de Validación UBM <span class="text-rose-500">*</span></label>
+            <div class="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                @click="decisionValidacion = 'APROBAR'"
+                class="p-2.5 rounded-xl border text-xs font-semibold text-center transition-all flex flex-col items-center gap-1"
+                :class="decisionValidacion === 'APROBAR' ? 'border-emerald-500 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-200' : 'border-slate-200 text-slate-600 hover:bg-slate-50'"
+              >
+                <CheckCircle2 class="w-4 h-4 text-emerald-600" />
+                <span>Aprobar y Consolidar</span>
+              </button>
+
+              <button
+                type="button"
+                @click="decisionValidacion = 'OBSERVAR'"
+                class="p-2.5 rounded-xl border text-xs font-semibold text-center transition-all flex flex-col items-center gap-1"
+                :class="decisionValidacion === 'OBSERVAR' ? 'border-orange-500 bg-orange-50 text-orange-800 ring-2 ring-orange-200' : 'border-slate-200 text-slate-600 hover:bg-slate-50'"
+              >
+                <AlertTriangle class="w-4 h-4 text-orange-600" />
+                <span>Observar Acta</span>
+              </button>
+
+              <button
+                type="button"
+                @click="decisionValidacion = 'RECHAZAR'"
+                class="p-2.5 rounded-xl border text-xs font-semibold text-center transition-all flex flex-col items-center gap-1"
+                :class="decisionValidacion === 'RECHAZAR' ? 'border-rose-500 bg-rose-50 text-rose-800 ring-2 ring-rose-200' : 'border-slate-200 text-slate-600 hover:bg-slate-50'"
+              >
+                <XCircle class="w-4 h-4 text-rose-600" />
+                <span>Rechazar Trámite</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Información explicativa según Decisión -->
+          <div v-if="decisionValidacion === 'APROBAR'" class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 leading-relaxed">
+            <span class="font-bold block mb-0.5">Consolidación en Padrón Maestro:</span>
+            Los bienes pasarán a estado legal vigente (Consolidado GAMLP) y se sumarán oficialmente al balance de cobertura pedagógica del predio escolar.
+          </div>
+
+          <div v-else-if="decisionValidacion === 'OBSERVAR'" class="p-3 bg-orange-50 border border-orange-200 rounded-xl text-xs text-orange-900 leading-relaxed">
+            <span class="font-bold block mb-0.5">Subsanación Documental:</span>
+            El acta será devuelta al Director Titular notificándole el motivo de observación para que adjunte un nuevo documento legible o corregido.
+          </div>
+
+          <div v-else-if="decisionValidacion === 'RECHAZAR'" class="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 leading-relaxed">
+            <span class="font-bold block mb-0.5">Anulación y Baja de Bienes Transitorios:</span>
+            Los bienes creados en estado transitorio serán eliminados del inventario activo y no computarán en el semáforo ni en la unidad educativa.
+          </div>
+
+          <!-- Campo Motivo / Observación -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">
+              Motivo / Observaciones del Dictamen
+              <span v-if="decisionValidacion !== 'APROBAR'" class="text-rose-500">* (Obligatorio)</span>
+              <span v-else class="text-slate-400 font-normal">(Opcional)</span>
+            </label>
+            <textarea
+              v-model="motivoValidacion"
+              rows="3"
+              class="gp-input text-xs"
+              :required="decisionValidacion !== 'APROBAR'"
+              placeholder="Describa el motivo o detalles del dictamen de validación..."
+            ></textarea>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+            <button type="button" @click="mostrarModalValidacion = false" class="gp-btn gp-btn-secondary">
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              :disabled="procesandoValidacion || (decisionValidacion !== 'APROBAR' && !motivoValidacion.trim())"
+              class="gp-btn gp-btn-primary"
+              :class="{
+                'bg-emerald-600 hover:bg-emerald-700': decisionValidacion === 'APROBAR',
+                'bg-orange-600 hover:bg-orange-700': decisionValidacion === 'OBSERVAR',
+                'bg-rose-600 hover:bg-rose-700': decisionValidacion === 'RECHAZAR'
+              }"
+            >
+              <Loader2 v-if="procesandoValidacion" class="w-4 h-4 animate-spin" />
+              <CheckCircle2 v-else-if="decisionValidacion === 'APROBAR'" class="w-4 h-4" />
+              <AlertTriangle v-else-if="decisionValidacion === 'OBSERVAR'" class="w-4 h-4" />
+              <XCircle v-else class="w-4 h-4" />
+              <span>{{ procesandoValidacion ? 'Procesando Dictamen...' : 'Registrar Dictamen UBM' }}</span>
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   </div>
@@ -1236,6 +1422,8 @@ import {
   RotateCcw,
   CheckSquare,
   FileDown,
+  FileCheck,
+  ShieldCheck,
   UploadCloud,
   FileSpreadsheet,
   Info,
@@ -1298,7 +1486,13 @@ const mostrarModalRechazo = ref(false)
 const mostrarModalAprobacion = ref(false)
 const mostrarModalFirma = ref(false)
 const mostrarModalDetalle = ref(false)
+const mostrarModalValidacion = ref(false)
 const dotacionSeleccionada = ref(null)
+
+const decisionValidacion = ref('APROBAR')
+const motivoValidacion = ref('')
+const procesandoValidacion = ref(false)
+const descargandoActaFirmadaId = ref(null)
 
 const formSolicitud = ref({
   idCatalogo: null,
@@ -1342,10 +1536,26 @@ const opcionesCategorias = [
 const opcionesEstadoFlujo = [
   { value: 1, label: 'Solicitado por Dirección', badge: 'Paso 1' },
   { value: 2, label: 'Derivado a UBM por DME', badge: 'Paso 2' },
-  { value: 3, label: 'Aceptado por UBM / Acta Emitida', badge: 'Paso 3' },
-  { value: 4, label: 'Rechazado por UBM', badge: 'Observado' },
-  { value: 5, label: 'Recepcionado y Firmado', badge: 'Finalizado' }
+  { value: 3, label: 'Despachado / Pendiente Firma', badge: 'Paso 3' },
+  { value: 4, label: 'Rechazado por UBM', badge: 'Rechazado' },
+  { value: 5, label: 'Acta Firmada en Validación UBM', badge: 'En Validación' },
+  { value: 6, label: 'Acta Observada por UBM', badge: 'Observada' },
+  { value: 7, label: 'Concluida / Consolidada por UBM', badge: 'Consolidada' }
 ]
+
+function resolverTurno(d) {
+  if (!d) return 'Regular'
+  if (d.turno) return d.turno
+  const match = (todasUnidades.value || []).find(u => u.idUe === d.idUe)
+  return match?.turno || 'Regular'
+}
+
+function resolverSie(d) {
+  if (!d) return '-'
+  if (d.codigoSie) return d.codigoSie
+  const match = (todasUnidades.value || []).find(u => u.idUe === d.idUe)
+  return match?.codigoSie || '-'
+}
 
 const opcionesTiposOrigen = [
   { value: 1, label: 'Solicitud del Director', badge: 'Director' },
@@ -1788,12 +1998,63 @@ async function ejecutarFirmaDirector() {
     dotacionSeleccionada.value.estadoFlujo = resp.estadoFlujo || 5
     dotacionSeleccionada.value.fechaRecepcionDirector = new Date().toISOString()
     mostrarModalFirma.value = false
-    notifyExito('Recepción física y acta firmada registradas exitosamente. El trámite ha finalizado.')
+    notifyExito('Recepción física y acta firmada registradas exitosamente. El trámite ha sido remitido a la UBM para validación final.')
+    await cargarDatos()
   } catch (err) {
     console.error('Error al confirmar recepción del director:', err)
     notifyError(err.response?.data?.mensaje || 'Error al registrar la confirmación de recepción.')
   } finally {
     procesandoFirma.value = false
+  }
+}
+
+function abrirModalValidacionUbm(d) {
+  dotacionSeleccionada.value = d
+  decisionValidacion.value = 'APROBAR'
+  motivoValidacion.value = ''
+  mostrarModalValidacion.value = true
+}
+
+async function ejecutarValidacionUbm() {
+  if (!dotacionSeleccionada.value) return
+  if (decisionValidacion.value !== 'APROBAR' && !motivoValidacion.value.trim()) {
+    notifyAdvertencia('Debe especificar un motivo para observar o rechazar el acta.', 'Motivo Requerido')
+    return
+  }
+
+  procesandoValidacion.value = true
+  const idDotacion = dotacionSeleccionada.value.idSolicitudDotacion
+  const usuarioUbm = authStore.usuario?.idUsuario || 1
+
+  try {
+    await inventarioService.validarActaUbm(idDotacion, {
+      usuarioUbm,
+      decision: decisionValidacion.value,
+      motivo: motivoValidacion.value.trim()
+    })
+    notifyExito('Dictamen de validación UBM registrado exitosamente.')
+    mostrarModalValidacion.value = false
+    await cargarDatos()
+  } catch (err) {
+    console.error('Error al validar acta UBM:', err)
+    notifyError(err.response?.data?.mensaje || err.response?.data?.message || 'Error al validar el acta de dotación.')
+  } finally {
+    procesandoValidacion.value = false
+  }
+}
+
+async function descargarActaFirmada(d) {
+  if (!d) return
+  descargandoActaFirmadaId.value = d.idSolicitudDotacion
+  const nombre = `acta_firmada_dotacion_${d.idSolicitudDotacion}.pdf`
+  try {
+    await inventarioService.descargarActaFirmada(d.idSolicitudDotacion, nombre)
+    notifyExito('Acta firmada descargada correctamente.')
+  } catch (err) {
+    console.error('Error al descargar acta firmada:', err)
+    notifyError(err.response?.data?.mensaje || err.response?.data?.message || 'No se encontró archivo de acta firmada para esta dotación.')
+  } finally {
+    descargandoActaFirmadaId.value = null
   }
 }
 
@@ -1816,7 +2077,9 @@ function obtenerBadgeFlujo(estado) {
     case 2: return 'gp-badge-info'
     case 3: return 'gp-badge-info'
     case 4: return 'gp-badge-danger'
-    case 5: return 'gp-badge-success'
+    case 5: return 'bg-amber-100 text-amber-900 border-amber-300'
+    case 6: return 'bg-orange-100 text-orange-900 border-orange-300'
+    case 7: return 'gp-badge-success'
     default: return 'gp-badge-neutral'
   }
 }
@@ -1825,9 +2088,11 @@ function obtenerTextoFlujo(estado) {
   switch (estado) {
     case 1: return 'Solicitado por Dirección'
     case 2: return 'Derivado a UBM por DME'
-    case 3: return 'Aprobado UBM / Pendiente Firma'
+    case 3: return 'Despachado / Pendiente Firma'
     case 4: return 'Rechazado por UBM'
-    case 5: return 'Recepcionado y Firmado'
+    case 5: return 'Acta Firmada en Validación UBM'
+    case 6: return 'Acta Observada por UBM'
+    case 7: return 'Concluida / Consolidada por UBM'
     default: return 'En trámite'
   }
 }

@@ -4,7 +4,9 @@ import {
   extraerSoloFecha,
   obtenerEtapasLineaTiempo,
   formatearOrigenDotacion,
-  obtenerBadgeOrigen
+  obtenerBadgeOrigen,
+  formatearEstadoDotacion,
+  obtenerBadgeFlujoDotacion
 } from '../src/utils/dotacionesFiltros'
 
 describe('dotacionesFiltros - Utilidades puras de filtrado y línea de tiempo', () => {
@@ -182,9 +184,9 @@ describe('dotacionesFiltros - Utilidades puras de filtrado y línea de tiempo', 
   })
 
   describe('obtenerEtapasLineaTiempo', () => {
-    it('debe estructurar las 4 etapas para una dotación regular en estado Solicitado', () => {
+    it('debe estructurar las 5 etapas para una dotación regular en estado Solicitado', () => {
       const etapas = obtenerEtapasLineaTiempo(listaMuestra[0])
-      expect(etapas).toHaveLength(4)
+      expect(etapas).toHaveLength(5)
       expect(etapas[0].codigo).toBe('SOLICITUD')
       expect(etapas[0].completado).toBe(true)
       expect(etapas[1].codigo).toBe('DERIVACION')
@@ -193,6 +195,8 @@ describe('dotacionesFiltros - Utilidades puras de filtrado y línea de tiempo', 
       expect(etapas[2].completado).toBe(false)
       expect(etapas[3].codigo).toBe('RECEPCION')
       expect(etapas[3].completado).toBe(false)
+      expect(etapas[4].codigo).toBe('VALIDACION_UBM')
+      expect(etapas[4].completado).toBe(false)
     })
 
     it('debe marcar etapa 3 como rechazada para una dotación en estadoFlujo = 4', () => {
@@ -202,6 +206,7 @@ describe('dotacionesFiltros - Utilidades puras de filtrado y línea de tiempo', 
       expect(etapaDictamen.rechazado).toBe(true)
       expect(etapaDictamen.detalle).toContain('Partida presupuestaria')
       expect(etapas[3].detalle).toContain('No aplica')
+      expect(etapas[4].detalle).toContain('No aplica')
     })
 
     it('debe reflejar origen de oficio en la primera etapa para tipoOrigen = 2', () => {
@@ -210,11 +215,39 @@ describe('dotacionesFiltros - Utilidades puras de filtrado y línea de tiempo', 
       expect(etapas[0].responsable).toContain('DME')
     })
 
-    it('debe completar todas las etapas para una dotación recepcionada en estadoFlujo = 5', () => {
+    it('debe completar etapas 1 a 4 para una dotación con acta firmada en validación UBM (estadoFlujo = 5)', () => {
       const etapas = obtenerEtapasLineaTiempo(listaMuestra[3])
-      expect(etapas.every(e => e.completado)).toBe(true)
+      expect(etapas.slice(0, 4).every(e => e.completado)).toBe(true)
+      expect(etapas[4].completado).toBe(false)
+      expect(etapas[4].actual).toBe(true)
       expect(etapas[3].fecha).toBe('2026-03-17T15:20:00')
       expect(etapas[3].detalle).toContain('ACTA-DOT-2026-0099')
+    })
+
+    it('debe completar todas las 5 etapas para una dotación concluida y consolidada por UBM (estadoFlujo = 7)', () => {
+      const dotacionConsolidada = {
+        ...listaMuestra[3],
+        idSolicitudDotacion: 108,
+        estadoFlujo: 7,
+        fechaDictamen: '2026-03-18T16:00:00'
+      }
+      const etapas = obtenerEtapasLineaTiempo(dotacionConsolidada)
+      expect(etapas).toHaveLength(5)
+      expect(etapas.every(e => e.completado)).toBe(true)
+      expect(etapas[4].etiqueta).toContain('Concluida y Consolidada')
+    })
+
+    it('debe reflejar estado observado en etapa 4 cuando estadoFlujo = 6', () => {
+      const dotacionObservada = {
+        ...listaMuestra[3],
+        idSolicitudDotacion: 109,
+        estadoFlujo: 6,
+        motivoDictamen: 'Firma ilegible en el sello del director'
+      }
+      const etapas = obtenerEtapasLineaTiempo(dotacionObservada)
+      expect(etapas[3].observado).toBe(true)
+      expect(etapas[3].etiqueta).toContain('Observada')
+      expect(etapas[3].detalle).toContain('Firma ilegible')
     })
 
     it('debe retornar arreglo vacío para entrada nula', () => {
@@ -247,6 +280,25 @@ describe('dotacionesFiltros - Utilidades puras de filtrado y línea de tiempo', 
     it('debe retornar estilos adecuados para cada tipo de origen', () => {
       expect(obtenerBadgeOrigen(2)).toContain('purple')
       expect(obtenerBadgeOrigen(1)).toContain('blue')
+    })
+  })
+
+  describe('formatearEstadoDotacion y obtenerBadgeFlujoDotacion', () => {
+    it('debe formatear los 7 estados de flujo de forma precisa', () => {
+      expect(formatearEstadoDotacion(1)).toBe('Solicitado por Dirección')
+      expect(formatearEstadoDotacion(2)).toBe('Derivado a UBM por DME')
+      expect(formatearEstadoDotacion(3)).toBe('Despachado / Pendiente Firma')
+      expect(formatearEstadoDotacion(4)).toBe('Rechazado por UBM')
+      expect(formatearEstadoDotacion(5)).toBe('Acta Firmada en Validación UBM')
+      expect(formatearEstadoDotacion(6)).toBe('Acta Observada por UBM')
+      expect(formatearEstadoDotacion(7)).toBe('Concluida / Consolidada por UBM')
+      expect(formatearEstadoDotacion(99)).toBe('En trámite')
+    })
+
+    it('debe devolver clases CSS de badges para los 7 estados', () => {
+      expect(obtenerBadgeFlujoDotacion(5)).toContain('amber')
+      expect(obtenerBadgeFlujoDotacion(6)).toContain('orange')
+      expect(obtenerBadgeFlujoDotacion(7)).toContain('emerald')
     })
   })
 })

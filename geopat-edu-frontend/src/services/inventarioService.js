@@ -316,6 +316,47 @@ export const inventarioService = {
     })
     triggerFileDownload(response.data, nombreArchivo, 'application/pdf')
     return response.data
+  },
+
+  /**
+   * Valida finalmente el acta firmada por parte de UBM Central (APROBAR / OBSERVAR / RECHAZAR)
+   * @param {number} idSolicitudDotacion ID del trámite
+   * @param {object} dto { usuarioUbm, decision, motivo }
+   */
+  async validarActaUbm(idSolicitudDotacion, dto) {
+    const response = await api.patch(`/inventario/dotaciones/${idSolicitudDotacion}/validar-acta-ubm`, dto)
+    return response.data
+  },
+
+  /**
+   * Descarga o visualiza el acta firmada subida por el Director
+   * @param {number} idSolicitudDotacion ID del trámite
+   * @param {string} nombreArchivo Nombre sugerido del archivo
+   */
+  async descargarActaFirmada(idSolicitudDotacion, nombreArchivo = `acta_firmada_dotacion_${idSolicitudDotacion}.pdf`) {
+    const response = await api.get(`/inventario/dotaciones/${idSolicitudDotacion}/acta-firmada`, {
+      responseType: 'blob'
+    })
+    const contentType = response.headers?.['content-type'] || 'application/pdf'
+    triggerFileDownload(response.data, nombreArchivo, contentType)
+    return response.data
+  },
+
+  /**
+   * Obtiene el Blob y URL de previsualización del acta firmada
+   * @param {number} idSolicitudDotacion ID del trámite
+   */
+  async obtenerBlobActaFirmada(idSolicitudDotacion) {
+    const response = await api.get(`/inventario/dotaciones/${idSolicitudDotacion}/acta-firmada`, {
+      responseType: 'blob'
+    })
+    const contentType = response.headers?.['content-type'] || 'application/pdf'
+    const blob = new Blob([response.data], { type: contentType })
+    return {
+      blob,
+      contentType,
+      url: URL.createObjectURL(blob)
+    }
   }
 }
 

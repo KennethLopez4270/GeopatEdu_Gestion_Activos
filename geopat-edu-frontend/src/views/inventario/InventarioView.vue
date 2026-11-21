@@ -445,7 +445,9 @@
                     ? 'border-l-4 border-l-rose-500 bg-rose-50/20 hover:bg-rose-50/40'
                     : esBajaEnTramite(item)
                       ? 'border-l-4 border-l-amber-500 bg-amber-50/20 hover:bg-amber-50/40'
-                      : 'border-l-4 border-l-emerald-500 hover:bg-slate-50/70'
+                      : esDotacionEnTramite(item)
+                        ? 'border-l-4 border-l-amber-400 bg-amber-50/10 hover:bg-amber-50/30'
+                        : 'border-l-4 border-l-emerald-500 hover:bg-slate-50/70'
                 ]"
               >
                 <!-- Código Patrimonial -->
@@ -482,6 +484,14 @@
                   >
                     <Clock class="w-3 h-3" />
                     <span>En trámite de baja</span>
+                  </span>
+                  <span
+                    v-else-if="esDotacionEnTramite(item)"
+                    class="gp-badge bg-amber-50 text-amber-800 border-amber-200"
+                    title="En trámite de dotación/incorporación. Custodia transitoria hasta validación final por UBM."
+                  >
+                    <Clock class="w-3 h-3 text-amber-600" />
+                    <span>En trámite de dotación/incorporación</span>
                   </span>
                   <span
                     v-else
@@ -562,16 +572,18 @@
                       v-if="puedeGestionarEnAula"
                       type="button"
                       @click="abrirModalGestionAula(item)"
-                      :disabled="esModoSalienteFila(item)"
+                      :disabled="esModoSalienteFila(item) || esDotacionEnTramite(item)"
                       :class="[
                         'p-1.5 rounded-lg transition-colors',
-                        esModoSalienteFila(item)
+                        (esModoSalienteFila(item) || esDotacionEnTramite(item))
                           ? 'text-slate-300 cursor-not-allowed opacity-40'
                           : 'text-slate-500 hover:text-amber-600 hover:bg-slate-100'
                       ]"
                       :title="esModoSalienteFila(item)
                         ? 'Modo solo lectura: Activo en custodia de U.E. Saliente para traspaso'
-                        : 'Gestionar Activo en Aula (Estado, Operatividad, Ambiente y Auditoría)'"
+                        : esDotacionEnTramite(item)
+                          ? 'Inhabilitado: Bien en custodia transitoria de dotación hasta consolidación por UBM'
+                          : 'Gestionar Activo en Aula (Estado, Operatividad, Ambiente y Auditoría)'"
                     >
                       <Edit3 class="w-4 h-4" />
                     </button>
@@ -1421,12 +1433,27 @@
                   En trámite de baja
                 </span>
                 <span
+                  v-else-if="esDotacionEnTramite(activoSeleccionado)"
+                  class="gp-badge bg-amber-50 text-amber-800 border-amber-200 inline-block mt-0.5"
+                >
+                  En trámite de dotación/incorporación
+                </span>
+                <span
                   v-else
                   class="gp-badge gp-badge-success inline-block mt-0.5"
                 >
                   Dado de alta (vigente)
                 </span>
               </div>
+            </div>
+          </div>
+
+          <!-- Alerta de Custodia Transitoria por Dotación -->
+          <div v-if="esDotacionEnTramite(activoSeleccionado)" class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-2.5">
+            <Clock class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <span class="font-bold block">Custodia Transitoria de Dotación Escolar:</span>
+              <span>Este bien fue despachado bajo trámite de dotación escolar. Se encuentra en custodia preventiva en el colegio hasta que la UBM valide el acta de recepción firmada y consolide su alta definitiva. Las operaciones de traslado y baja técnica permanecen restringidas.</span>
             </div>
           </div>
 
@@ -1687,6 +1714,7 @@ import {
   filtrarActivos,
   esDadoDeBaja,
   esBajaEnTramite,
+  esDotacionEnTramite,
   evaluarVisibilidadConmutador,
   esModoSalienteFila as esModoSalienteFilaPura,
   evaluarPermisosOperacionActivo
@@ -1974,6 +2002,7 @@ const opcionesOperatividad = [
 
 const opcionesEstadoPatrimonial = [
   { value: 'ALTA', label: 'Dado de Alta / Vigente', badge: 'Vigente' },
+  { value: 'TRAMITE_DOTACION', label: 'En Trámite de Dotación', badge: 'Dotación' },
   { value: 'TRAMITE_BAJA', label: 'En Trámite de Baja', badge: 'Trámite' },
   { value: 'BAJA', label: 'Dado de Baja', badge: 'Baja' }
 ]
@@ -2823,6 +2852,10 @@ function onFotoGestionSeleccionada(event) {
 function abrirModalGestionAula(item) {
   if (esModoSalienteFila(item)) {
     notifyAdvertencia('Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.', 'Modo Solo Lectura')
+    return
+  }
+  if (esDotacionEnTramite(item)) {
+    notifyAdvertencia('El bien se encuentra en trámite de dotación/incorporación (custodia transitoria). No puede reubicarse ni modificarse hasta su validación y consolidación final por UBM.', 'Custodia Transitoria')
     return
   }
   activoSeleccionado.value = item

@@ -175,42 +175,102 @@ export function obtenerEtapasLineaTiempo(dotacion) {
         : 'Pendiente de derivación y validación por DME'
     },
     {
-      etiqueta: esRechazado ? 'Dictamen UBM: Rechazado' : 'Dictamen UBM: Aprobado',
+      etiqueta: esRechazado ? 'Dictamen UBM: Rechazado' : 'Despacho y Asignación UBM',
       codigo: 'DICTAMEN',
       numeroPaso: 3,
       fecha: dotacion.fechaDictamen || null,
-      completado: estado === 3 || estado === 4 || estado === 5,
+      completado: estado >= 3,
       actual: estado === 2,
       rechazado: esRechazado,
       responsable: 'Unidad de Bienes Municipales (UBM)',
       detalle: esRechazado
         ? (dotacion.motivoRechazo || dotacion.motivoDictamen || 'Solicitud rechazada en dictamen técnico')
         : (estado >= 3
-          ? (dotacion.motivoDictamen || `Aprobado y registrado en patrimonio (Acta: ${dotacion.numeroActaAsignacion || 'Generada'})`)
-          : 'Pendiente de dictamen técnico y alta patrimonial')
+          ? (dotacion.motivoDictamen || `Despacho transitorio registrado (Acta: ${dotacion.numeroActaAsignacion || 'Generada'})`)
+          : 'Pendiente de dictamen técnico y despacho de bienes')
     },
     {
-      etiqueta: 'Recepción y Acta Firmada',
+      etiqueta: estado === 6 ? 'Acta Observada (Requiere Subsanación)' : 'Recepción y Acta Firmada',
       codigo: 'RECEPCION',
       numeroPaso: 4,
       fecha: dotacion.fechaRecepcion || dotacion.fechaRecepcionDirector || null,
-      completado: estado === 5,
-      actual: estado === 3,
+      completado: estado === 5 || estado === 6 || estado === 7,
+      actual: estado === 3 || estado === 6,
       rechazado: false,
+      observado: estado === 6,
       responsable: dotacion.usuarioDirector
         ? (dotacion.nombreUsuarioDirector || 'Director de Unidad Educativa')
         : (dotacion.usuarioDirector === null ? 'Sin director titular asignado' : 'Director de Unidad Educativa'),
-      detalle: estado === 5
-        ? `Recepción física confirmada con acta firmada (${dotacion.numeroActaAsignacion || 'Oficial'})`
-        : (esRechazado
-          ? 'No aplica por rechazo de dotación'
-          : (dotacion.usuarioDirector === null
-            ? 'Pendiente: U.E. sin director titular asignado para la recepción'
-            : (estado === 3 ? 'Pendiente de recepción física en colegio y firma de acta' : 'Pendiente de etapas previas')))
+      detalle: estado === 6
+        ? `Acta observada por UBM: ${dotacion.motivoDictamen || 'Requiere subsanación y re-carga del documento firmado'}`
+        : ((estado === 5 || estado === 7)
+          ? `Recepción física confirmada con acta firmada (${dotacion.numeroActaAsignacion || 'Oficial'})`
+          : (esRechazado
+            ? 'No aplica por rechazo de dotación'
+            : (dotacion.usuarioDirector === null
+              ? 'Pendiente: U.E. sin director titular asignado para la recepción'
+              : (estado === 3 ? 'Pendiente de recepción física en colegio y firma de acta' : 'Pendiente de etapas previas'))))
+    },
+    {
+      etiqueta: estado === 7 ? 'Dotación Concluida y Consolidada' : 'Validación Final UBM',
+      codigo: 'VALIDACION_UBM',
+      numeroPaso: 5,
+      fecha: estado === 7 ? (dotacion.fechaDictamen || null) : null,
+      completado: estado === 7,
+      actual: estado === 5,
+      rechazado: false,
+      responsable: 'Unidad de Bienes Municipales (UBM)',
+      detalle: estado === 7
+        ? 'Acta firmada validada y bienes consolidados formalmente en padrón oficial'
+        : (estado === 5
+          ? 'Acta en revisión técnica por UBM para dictamen de consolidación'
+          : (estado === 6
+            ? 'En espera de subsanación de acta por el Director'
+            : (esRechazado ? 'No aplica por rechazo' : 'Pendiente de recepción de acta firmada')))
     }
   ]
 
   return etapas
+}
+
+/**
+ * Retorna la descripción textual estándar del estado de flujo de la dotación (1 a 7).
+ *
+ * @param {number|string} estadoFlujo
+ * @returns {string}
+ */
+export function formatearEstadoDotacion(estadoFlujo) {
+  const code = Number(estadoFlujo)
+  switch (code) {
+    case 1: return 'Solicitado por Dirección'
+    case 2: return 'Derivado a UBM por DME'
+    case 3: return 'Despachado / Pendiente Firma'
+    case 4: return 'Rechazado por UBM'
+    case 5: return 'Acta Firmada en Validación UBM'
+    case 6: return 'Acta Observada por UBM'
+    case 7: return 'Concluida / Consolidada por UBM'
+    default: return 'En trámite'
+  }
+}
+
+/**
+ * Retorna las clases visuales de Tailwind/estilo para el badge de estado de flujo.
+ *
+ * @param {number|string} estadoFlujo
+ * @returns {string} Clases CSS
+ */
+export function obtenerBadgeFlujoDotacion(estadoFlujo) {
+  const code = Number(estadoFlujo)
+  switch (code) {
+    case 1: return 'bg-amber-100 text-amber-800 border-amber-200'
+    case 2: return 'bg-indigo-100 text-indigo-800 border-indigo-200'
+    case 3: return 'bg-blue-100 text-blue-800 border-blue-200'
+    case 4: return 'bg-red-100 text-red-800 border-red-200'
+    case 5: return 'bg-amber-100 text-amber-800 border-amber-300'
+    case 6: return 'bg-orange-100 text-orange-800 border-orange-300'
+    case 7: return 'bg-emerald-100 text-emerald-800 border-emerald-300'
+    default: return 'bg-slate-100 text-slate-700 border-slate-200'
+  }
 }
 
 /**
