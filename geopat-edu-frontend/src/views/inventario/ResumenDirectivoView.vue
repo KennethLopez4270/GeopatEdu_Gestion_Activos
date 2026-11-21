@@ -402,11 +402,21 @@
 
                     <!-- Admin UBM: Despachar & Registrar Activos o Rechazar (si estadoFlujo === 2) -->
                     <template v-if="isAdmin && d.estadoFlujo === 2">
+                      <div
+                        v-if="d.tieneDirectorTitularActivo === false"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
+                        title="La Unidad Educativa no cuenta con Director Titular activo vinculado. Debe asignarse en Gestión de Usuarios (/usuarios) antes de despachar"
+                      >
+                        <AlertTriangle class="w-3 h-3 text-amber-600 shrink-0" />
+                        <span>Sin director vinculado (asignar en /usuarios)</span>
+                      </div>
+
                       <button
                         type="button"
                         @click="abrirModalAprobacionUbm(d)"
-                        class="gp-btn gp-btn-primary text-xs py-1 px-2.5 bg-emerald-600 hover:bg-emerald-700"
-                        title="Despachar dotación y generar códigos patrimoniales transitorios de 15 dígitos"
+                        :disabled="d.tieneDirectorTitularActivo === false"
+                        class="gp-btn gp-btn-primary text-xs py-1 px-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-600"
+                        :title="d.tieneDirectorTitularActivo === false ? 'No se puede aprobar: la Unidad Educativa debe tener un Director Titular activo vinculado' : 'Despachar dotación y generar códigos patrimoniales transitorios de 15 dígitos'"
                       >
                         <CheckCircle2 class="w-3.5 h-3.5" />
                         <span>Despachar y Generar</span>
@@ -1289,17 +1299,37 @@
             </div>
           </div>
 
+          <!-- Aviso de advertencia si la U.E. no tiene director titular activo -->
+          <div
+            v-if="dotacionSeleccionada.tieneDirectorTitularActivo === false"
+            class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-2.5"
+          >
+            <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div class="leading-relaxed">
+              <span class="font-bold block text-amber-800">Unidad Educativa sin Director Titular activo vinculado:</span>
+              La Unidad Educativa beneficiaria no cuenta actualmente con un Director Titular activo en el sistema. Debe asignarse en <strong>Gestión de Usuarios (/usuarios)</strong> antes de poder consolidar los bienes en el padrón municipal. La opción "Aprobar y Consolidar" se encuentra deshabilitada, pero puede <strong>Observar</strong> o <strong>Rechazar</strong> el trámite.
+            </div>
+          </div>
+
           <!-- Dictamen / Decisión UBM -->
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-2">Decisión de Validación UBM <span class="text-rose-500">*</span></label>
             <div class="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                @click="decisionValidacion = 'APROBAR'"
+                @click="dotacionSeleccionada.tieneDirectorTitularActivo === false ? null : (decisionValidacion = 'APROBAR')"
+                :disabled="dotacionSeleccionada.tieneDirectorTitularActivo === false"
                 class="p-2.5 rounded-xl border text-xs font-semibold text-center transition-all flex flex-col items-center gap-1"
-                :class="decisionValidacion === 'APROBAR' ? 'border-emerald-500 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-200' : 'border-slate-200 text-slate-600 hover:bg-slate-50'"
+                :class="[
+                  dotacionSeleccionada.tieneDirectorTitularActivo === false
+                    ? 'opacity-40 cursor-not-allowed bg-slate-50 border-slate-200 text-slate-400'
+                    : (decisionValidacion === 'APROBAR'
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-200'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-50')
+                ]"
+                :title="dotacionSeleccionada.tieneDirectorTitularActivo === false ? 'No se puede consolidar: la U.E. no tiene Director Titular activo vinculado' : 'Aprobar acta y consolidar activos en padrón oficial'"
               >
-                <CheckCircle2 class="w-4 h-4 text-emerald-600" />
+                <CheckCircle2 class="w-4 h-4" :class="dotacionSeleccionada.tieneDirectorTitularActivo === false ? 'text-slate-400' : 'text-emerald-600'" />
                 <span>Aprobar y Consolidar</span>
               </button>
 
@@ -1845,6 +1875,10 @@ async function ejecutarRechazoUbm() {
 }
 
 async function abrirModalAprobacionUbm(d) {
+  if (d.tieneDirectorTitularActivo === false) {
+    notifyAdvertencia('No se puede despachar la dotación: la Unidad Educativa debe tener un Director Titular activo vinculado (asígnelo en /usuarios).', 'Director Titular Requerido')
+    return
+  }
   dotacionSeleccionada.value = d
   modoIngresoAprobacion.value = 'MANUAL'
   archivoExcelSeleccionado.value = null
@@ -2010,13 +2044,17 @@ async function ejecutarFirmaDirector() {
 
 function abrirModalValidacionUbm(d) {
   dotacionSeleccionada.value = d
-  decisionValidacion.value = 'APROBAR'
+  decisionValidacion.value = d.tieneDirectorTitularActivo === false ? 'OBSERVAR' : 'APROBAR'
   motivoValidacion.value = ''
   mostrarModalValidacion.value = true
 }
 
 async function ejecutarValidacionUbm() {
   if (!dotacionSeleccionada.value) return
+  if (decisionValidacion.value === 'APROBAR' && dotacionSeleccionada.value.tieneDirectorTitularActivo === false) {
+    notifyAdvertencia('No se puede consolidar la dotación: la Unidad Educativa debe tener un Director Titular activo vinculado.', 'Director Titular Requerido')
+    return
+  }
   if (decisionValidacion.value !== 'APROBAR' && !motivoValidacion.value.trim()) {
     notifyAdvertencia('Debe especificar un motivo para observar o rechazar el acta.', 'Motivo Requerido')
     return
