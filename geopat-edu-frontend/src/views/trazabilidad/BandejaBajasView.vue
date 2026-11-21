@@ -217,7 +217,7 @@
 
               <!-- Colegio / Ambiente -->
               <td>
-                <div class="text-xs font-bold text-slate-800">{{ exp.nombreColegio || 'U.E. República de Cuba' }}</div>
+                <div class="text-xs font-bold text-slate-800">{{ exp.nombreColegio || 'Ambiente Compartido' }}</div>
                 <div class="text-[11px] text-slate-500 truncate max-w-xs">{{ exp.nombreAmbienteDestino || exp.nombreAmbienteOrigen || 'Ambiente no asignado' }}</div>
               </td>
 

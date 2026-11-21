@@ -947,7 +947,8 @@ async function descargarExpedientePdf(exp) {
     )
   } catch (err) {
     console.error('Error al descargar expediente PDF:', err)
-    notifyError('No se pudo descargar el expediente PDF. Verifique sus permisos.')
+    const mensajeError = err.response?.data?.mensaje || err.response?.data?.message || 'No se pudo descargar el expediente PDF. Verifique sus permisos.'
+    notifyError(mensajeError)
   }
 }
 
@@ -987,7 +988,8 @@ async function confirmarVistoBuenoUbm() {
     }
   } catch (error) {
     console.error('Error al emitir visto bueno directivo:', error)
-    await notifyError('Error al remitir la solicitud a UBM. Intente nuevamente.')
+    const mensajeError = error.response?.data?.mensaje || error.response?.data?.message || 'Error al remitir la solicitud a UBM. Intente nuevamente.'
+    await notifyError(mensajeError, 'Error de Remisión')
   } finally {
     procesando.value = false
   }
@@ -1023,7 +1025,8 @@ async function confirmarReparacionColegio() {
     await notifyExito('Orden de reparación interna registrada exitosamente.', 'Reparación Registrada')
   } catch (error) {
     console.error('Error al ordenar reparación en colegio:', error)
-    await notifyError('Error al registrar la instrucción de reparación.')
+    const mensajeError = error.response?.data?.mensaje || error.response?.data?.message || 'Error al registrar la instrucción de reparación.'
+    await notifyError(mensajeError, 'Error de Reparación')
   } finally {
     procesando.value = false
   }
