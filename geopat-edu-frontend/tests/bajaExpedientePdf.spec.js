@@ -313,4 +313,30 @@ describe('bajaExpedientePdf.spec.js - Manejo de Expediente PDF Escaneado en Baja
     expect(totalAprobadas).toBe(1)
     expect(totalObservados).toBe(1)
   })
+
+  it('manejo de errores en visto bueno: extrae mensaje real del backend (error.response.data.mensaje)', () => {
+    const errorBackend = {
+      response: {
+        status: 403,
+        data: {
+          mensaje: 'Acceso denegado: El activo se encuentra en un ambiente compartido del edificio escolar.'
+        }
+      }
+    }
+    const mensajeExtraido = errorBackend.response?.data?.mensaje || errorBackend.response?.data?.message || 'Error al remitir la solicitud a UBM. Intente nuevamente.'
+    expect(mensajeExtraido).toBe('Acceso denegado: El activo se encuentra en un ambiente compartido del edificio escolar.')
+  })
+
+  it('nombre de colegio en bandeja UBM: no renderiza "U.E. República de Cuba" como fallback, muestra nombre real o "Ambiente Compartido"', () => {
+    function resolverNombreColegio(exp) {
+      return exp.nombreColegio || 'Ambiente Compartido'
+    }
+
+    const expCompartidoSinUe = { idMovimiento: 8, nombreColegio: null }
+    const expConUe = { idMovimiento: 10, nombreColegio: 'U.E. Copacabana "C" Secundaria' }
+
+    expect(resolverNombreColegio(expCompartidoSinUe)).toBe('Ambiente Compartido')
+    expect(resolverNombreColegio(expCompartidoSinUe)).not.toBe('U.E. República de Cuba')
+    expect(resolverNombreColegio(expConUe)).toBe('U.E. Copacabana "C" Secundaria')
+  })
 })

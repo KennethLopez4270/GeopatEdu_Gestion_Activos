@@ -1,6 +1,7 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.service;
 
 import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
@@ -1577,5 +1578,177 @@ class BajaExpedientePdfServiceTest {
 
         // Confirmar que el trámite histórico previo permanece en estado 6
         assertEquals(6, movHistoricoRechazado.getEstadoMovimiento());
+    }
+
+    @Test
+    @DisplayName("Ambiente Compartido: Director Titular de U.E. Responsable puede emitir Visto Bueno y remitir a UBM (1 -> 3)")
+    void testAmbienteCompartidoConUeResponsablePermiteVistoBuenoSoloADirectorResponsable() {
+        SieInfraestructura sie = new SieInfraestructura();
+        sie.setIdSieInfraestructura(1);
+        sie.setNombreEdificio("Edificio Escolar Central");
+        sie.setUeResponsable(ue); // ue ID = 10, titular = 4 (usuarioDirector)
+
+        Ambiente ambCompartido = new Ambiente();
+        ambCompartido.setIdAmbiente(50);
+        ambCompartido.setNombreAmbiente("Gimnasio Compartido");
+        ambCompartido.setTipoUso(2);
+        ambCompartido.setSieInfraestructura(sie);
+        ambCompartido.setUnidadEducativa(null);
+
+        ActivoFijo activoCompartido = new ActivoFijo();
+        activoCompartido.setIdActivo(500);
+        activoCompartido.setCodigoPatrimonial("100000000000500");
+        activoCompartido.setAmbiente(ambCompartido);
+        activoCompartido.setEstadoLegal(1);
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(150);
+        mov.setActivoFijo(activoCompartido);
+        mov.setEstadoMovimiento(1);
+        mov.setExpedientePdf(pdfValidoBytes);
+
+        when(historialMovimientoRepository.findById(150)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(99)).thenReturn(Optional.of(usuarioAjeno));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+
+        // 1. Intento por director ajeno (rol 4 de otra U.E.) -> Denegado 403
+        VistoBuenoDirectorDTO dtoAjeno = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(99)
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Intento no autorizado por director ajeno")
+                .build();
+
+        SecurityException ex = assertThrows(SecurityException.class, () ->
+                service.procesarVistoBuenoDirector(150, dtoAjeno)
+        );
+        assertTrue(ex.getMessage().contains("jurisdicción corresponde exclusivamente al Director Titular de la U.E. Responsable"));
+
+        // 2. Intento por director titular de la U.E. Responsable -> Permitido
+        VistoBuenoDirectorDTO dtoResponsable = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(4)
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Director de U.E. Responsable remite a UBM")
+                .build();
+
+        HistorialMovimientoDTO res = service.procesarVistoBuenoDirector(150, dtoResponsable);
+
+        assertNotNull(res);
+        assertEquals(3, res.getEstadoMovimiento());
+        assertEquals(3, activoCompartido.getEstadoLegal());
+    }
+
+    @Test
+    @DisplayName("Ambiente Compartido sin U.E. Responsable: Director custodio actual puede remitir a UBM y se rechaza a director ajeno")
+    void testAmbienteCompartidoSinUeResponsablePermiteVistoBuenoSoloADirectorCustodio() {
+        SieInfraestructura sie = new SieInfraestructura();
+        sie.setIdSieInfraestructura(3);
+        sie.setNombreEdificio("Infraestructura Prueba");
+        sie.setUeResponsable(null); // Sin responsable designada aún
+
+        Ambiente ambSinResp = new Ambiente();
+        ambSinResp.setIdAmbiente(11);
+        ambSinResp.setNombreAmbiente("Deposito prueba");
+        ambSinResp.setTipoUso(2);
+        ambSinResp.setSieInfraestructura(sie);
+        ambSinResp.setUnidadEducativa(null);
+
+        ActivoFijo activo74 = new ActivoFijo();
+        activo74.setIdActivo(74);
+        activo74.setCodigoPatrimonial("100000000000744");
+        activo74.setAmbiente(ambSinResp);
+        activo74.setUsuarioCustodio(13); // Director 13 es el custodio asignado
+        activo74.setEstadoLegal(1);
+
+        HistorialMovimiento mov8 = new HistorialMovimiento();
+        mov8.setIdMovimiento(8);
+        mov8.setActivoFijo(activo74);
+        mov8.setEstadoMovimiento(1);
+        mov8.setExpedientePdf(pdfValidoBytes);
+
+        Usuario dirCustodio = new Usuario();
+        dirCustodio.setIdUsuario(13);
+        dirCustodio.setRol(4);
+        dirCustodio.setNombres("Director Mañana");
+        dirCustodio.setUnidadEducativa(ue);
+
+        when(historialMovimientoRepository.findById(8)).thenReturn(Optional.of(mov8));
+        when(usuarioRepository.findById(99)).thenReturn(Optional.of(usuarioAjeno));
+        when(usuarioRepository.findById(13)).thenReturn(Optional.of(dirCustodio));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+
+        // 1. Intento por director ajeno (no custodio) -> Rechazado con SecurityException
+        VistoBuenoDirectorDTO dtoAjeno = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(99)
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Intento por director no custodio")
+                .build();
+
+        SecurityException ex = assertThrows(SecurityException.class, () ->
+                service.procesarVistoBuenoDirector(8, dtoAjeno)
+        );
+        assertTrue(ex.getMessage().contains("Solo el Director custodio actual del bien puede procesar el trámite"));
+
+        // 2. Intento por director custodio actual -> Aprobado y derivado a UBM
+        VistoBuenoDirectorDTO dtoCustodio = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(13)
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Director custodio confirma daño irreparable y solicita baja UBM")
+                .build();
+
+        HistorialMovimientoDTO res = service.procesarVistoBuenoDirector(8, dtoCustodio);
+
+        assertNotNull(res);
+        assertEquals(3, res.getEstadoMovimiento());
+        assertEquals(3, activo74.getEstadoLegal());
+    }
+
+    @Test
+    @DisplayName("DTO en Ambiente Compartido: mapToDTO rellena idUe y nombreColegio sin null")
+    void testMapToDtoAmbienteCompartidoRellenaIdUeYNombreColegioSinNull() {
+        SieInfraestructura sie = new SieInfraestructura();
+        sie.setIdSieInfraestructura(3);
+        sie.setNombreEdificio("Infraestructura Prueba");
+        sie.setUeResponsable(null);
+
+        Ambiente ambCompartido = new Ambiente();
+        ambCompartido.setIdAmbiente(11);
+        ambCompartido.setNombreAmbiente("Deposito prueba");
+        ambCompartido.setTipoUso(2);
+        ambCompartido.setSieInfraestructura(sie);
+        ambCompartido.setUnidadEducativa(null);
+
+        Usuario dirCustodio = new Usuario();
+        dirCustodio.setIdUsuario(13);
+        dirCustodio.setRol(4);
+        dirCustodio.setNombres("Director Mañana");
+        dirCustodio.setUnidadEducativa(ue);
+
+        ActivoFijo activo74 = new ActivoFijo();
+        activo74.setIdActivo(74);
+        activo74.setAmbiente(ambCompartido);
+        activo74.setUsuarioCustodio(13);
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(8);
+        mov.setActivoFijo(activo74);
+        mov.setTipoMovimiento(6);
+        mov.setEstadoMovimiento(3);
+        mov.setAmbienteOrigen(ambCompartido);
+        mov.setAmbienteDestino(ambCompartido);
+        mov.setExpedientePdf(pdfValidoBytes);
+
+        when(historialMovimientoRepository.findBajasYReportesDano()).thenReturn(java.util.List.of(mov));
+        when(usuarioRepository.findById(13)).thenReturn(Optional.of(dirCustodio));
+
+        java.util.List<HistorialMovimientoDTO> dtos = service.listarTramitesBajas(null);
+
+        assertNotNull(dtos);
+        assertEquals(1, dtos.size());
+        HistorialMovimientoDTO dto = dtos.get(0);
+        assertNotNull(dto.getIdUe(), "idUe no debe ser null en ambiente compartido");
+        assertNotNull(dto.getNombreColegio(), "nombreColegio no debe ser null en ambiente compartido");
+        assertEquals("U.E. República de Cuba", dto.getNombreColegio());
+        assertEquals(10, dto.getIdUe());
     }
 }
