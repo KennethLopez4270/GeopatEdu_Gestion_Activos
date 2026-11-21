@@ -1,6 +1,7 @@
 package bo.gob.lapaz.geopatedu.inventario.service;
 
 import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
@@ -44,962 +45,1004 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class SolicitudDotacionServiceTest {
 
-    @Mock
-    private SolicitudDotacionRepository solicitudDotacionRepository;
+        @Mock
+        private SolicitudDotacionRepository solicitudDotacionRepository;
 
-    @Mock
-    private UnidadEducativaRepository unidadEducativaRepository;
+        @Mock
+        private UnidadEducativaRepository unidadEducativaRepository;
 
-    @Mock
-    private NotificacionService notificacionService;
+        @Mock
+        private NotificacionService notificacionService;
 
-    @Mock
-    private UsuarioRepository usuarioRepository;
+        @Mock
+        private UsuarioRepository usuarioRepository;
 
-    @Mock
-    private bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
+        @Mock
+        private bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
 
-    @Mock
-    private AmbienteRepository ambienteRepository;
+        @Mock
+        private AmbienteRepository ambienteRepository;
 
-    @Mock
-    private CatalogoBienRepository catalogoBienRepository;
+        @Mock
+        private CatalogoBienRepository catalogoBienRepository;
 
-    @Mock
-    private ActivoFijoRepository activoFijoRepository;
+        @Mock
+        private ActivoFijoRepository activoFijoRepository;
 
-    @Mock
-    private BitacoraAuditoriaService bitacoraAuditoriaService;
+        @Mock
+        private BitacoraAuditoriaService bitacoraAuditoriaService;
 
-    @Mock
-    private ResolutorCustodioService resolutorCustodioService;
+        @Mock
+        private ResolutorCustodioService resolutorCustodioService;
 
-    @InjectMocks
-    private SolicitudDotacionServiceImpl solicitudDotacionService;
+        @InjectMocks
+        private SolicitudDotacionServiceImpl solicitudDotacionService;
 
-    private Usuario crearUsuarioDirector(Integer id, String nombres, String apellidos) {
-        Usuario u = new Usuario();
-        u.setIdUsuario(id);
-        u.setNombres(nombres);
-        u.setApellidos(apellidos);
-        u.setRol(4);
-        u.setMarcaBaja(false);
-        return u;
-    }
+        private Usuario crearUsuarioDirector(Integer id, String nombres, String apellidos) {
+                Usuario u = new Usuario();
+                u.setIdUsuario(id);
+                u.setNombres(nombres);
+                u.setApellidos(apellidos);
+                u.setRol(4);
+                u.setMarcaBaja(false);
+                return u;
+        }
 
-    @Test
-    void testCrearSolicitudDotacion_Success() {
-        SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
-                .idUe(1)
-                .idCatalogo(1)
-                .usuarioDirector(10)
-                .descripcionPedido("50 Pupitres")
-                .cantidad(50)
-                .build();
+        @Test
+        void testCrearSolicitudDotacion_Success() {
+                SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
+                                .idUe(1)
+                                .idCatalogo(1)
+                                .usuarioDirector(10)
+                                .descripcionPedido("50 Pupitres")
+                                .cantidad(50)
+                                .build();
 
-        UnidadEducativa ue = new UnidadEducativa();
-        ue.setIdUe(1);
-        ue.setNombreColegio("Colegio Bolivar");
-        ue.setUsuarioDirectorTitularActual(10);
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(1);
+                ue.setNombreColegio("Colegio Bolivar");
+                ue.setUsuarioDirectorTitularActual(10);
 
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(1);
-        cat.setNombreBien("Pupitre Unipersonal Escolar");
-        cat.setCategoria(1);
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(1);
+                cat.setNombreBien("Pupitre Unipersonal Escolar");
+                cat.setCategoria(1);
 
-        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
-        when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> {
-            SolicitudDotacion s = i.getArgument(0);
-            s.setIdSolicitudDotacion(5);
-            return s;
-        });
+                when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
+                when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> {
+                        SolicitudDotacion s = i.getArgument(0);
+                        s.setIdSolicitudDotacion(5);
+                        return s;
+                });
 
-        SolicitudDotacionDTO res = solicitudDotacionService.crearSolicitudDotacion(dto);
+                SolicitudDotacionDTO res = solicitudDotacionService.crearSolicitudDotacion(dto);
 
-        assertNotNull(res);
-        assertEquals(5, res.getIdSolicitudDotacion());
-        assertEquals(1, res.getEstadoFlujo()); // 1 = Solicitado
-        assertEquals(50, res.getCantidad());
-        assertEquals(1, res.getTipoOrigen());
-        verify(solicitudDotacionRepository).save(any(SolicitudDotacion.class));
-    }
+                assertNotNull(res);
+                assertEquals(5, res.getIdSolicitudDotacion());
+                assertEquals(1, res.getEstadoFlujo()); // 1 = Solicitado
+                assertEquals(50, res.getCantidad());
+                assertEquals(1, res.getTipoOrigen());
+                verify(solicitudDotacionRepository).save(any(SolicitudDotacion.class));
+        }
 
-    @Test
-    void testCrearSolicitudDotacion_ZeroQuantity_ThrowsException() {
-        SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
-                .cantidad(0)
-                .build();
+        @Test
+        void testCrearSolicitudDotacion_ZeroQuantity_ThrowsException() {
+                SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
+                                .cantidad(0)
+                                .build();
 
-        assertThrows(IllegalArgumentException.class, () -> solicitudDotacionService.crearSolicitudDotacion(dto));
-    }
+                assertThrows(IllegalArgumentException.class,
+                                () -> solicitudDotacionService.crearSolicitudDotacion(dto));
+        }
 
-    @Test
-    void testDerivarAUbm() {
-        SolicitudDotacion dotacion = new SolicitudDotacion();
-        dotacion.setIdSolicitudDotacion(1);
-        dotacion.setEstadoFlujo(1);
+        @Test
+        void testDerivarAUbm() {
+                SolicitudDotacion dotacion = new SolicitudDotacion();
+                dotacion.setIdSolicitudDotacion(1);
+                dotacion.setEstadoFlujo(1);
 
-        when(solicitudDotacionRepository.findById(1)).thenReturn(Optional.of(dotacion));
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+                when(solicitudDotacionRepository.findById(1)).thenReturn(Optional.of(dotacion));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
 
-        SolicitudDotacionDTO res = solicitudDotacionService.derivarAUbm(1, 4);
+                SolicitudDotacionDTO res = solicitudDotacionService.derivarAUbm(1, 4);
 
-        assertNotNull(res);
-        assertEquals(2, res.getEstadoFlujo()); // 2 = Derivado a UBM
-        assertEquals(4, res.getUsuarioDirEducacion());
-    }
+                assertNotNull(res);
+                assertEquals(2, res.getEstadoFlujo()); // 2 = Derivado a UBM
+                assertEquals(4, res.getUsuarioDirEducacion());
+        }
 
-    @Test
-    void testDictaminarPorUbm_Aprobado() {
-        SolicitudDotacion dotacion = new SolicitudDotacion();
-        dotacion.setIdSolicitudDotacion(1);
-        dotacion.setUsuarioDirector(10);
-        dotacion.setEstadoFlujo(2);
+        @Test
+        void testDictaminarPorUbm_Aprobado() {
+                SolicitudDotacion dotacion = new SolicitudDotacion();
+                dotacion.setIdSolicitudDotacion(1);
+                dotacion.setUsuarioDirector(10);
+                dotacion.setEstadoFlujo(2);
 
-        when(solicitudDotacionRepository.findById(1)).thenReturn(Optional.of(dotacion));
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+                when(solicitudDotacionRepository.findById(1)).thenReturn(Optional.of(dotacion));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
 
-        SolicitudDotacionDTO res = solicitudDotacionService.dictaminarPorUbm(1, 6, true);
+                SolicitudDotacionDTO res = solicitudDotacionService.dictaminarPorUbm(1, 6, true);
 
-        assertNotNull(res);
-        assertEquals(3, res.getEstadoFlujo()); // 3 = Aprobado
-        verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
-    }
+                assertNotNull(res);
+                assertEquals(3, res.getEstadoFlujo()); // 3 = Aprobado
+                verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+        }
 
-    @Test
-    void testDictaminarPorUbm_Rechazado() {
-        SolicitudDotacion dotacion = new SolicitudDotacion();
-        dotacion.setIdSolicitudDotacion(1);
-        dotacion.setUsuarioDirector(10);
-        dotacion.setEstadoFlujo(2);
+        @Test
+        void testDictaminarPorUbm_Rechazado() {
+                SolicitudDotacion dotacion = new SolicitudDotacion();
+                dotacion.setIdSolicitudDotacion(1);
+                dotacion.setUsuarioDirector(10);
+                dotacion.setEstadoFlujo(2);
 
-        when(solicitudDotacionRepository.findById(1)).thenReturn(Optional.of(dotacion));
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+                when(solicitudDotacionRepository.findById(1)).thenReturn(Optional.of(dotacion));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
 
-        SolicitudDotacionDTO res = solicitudDotacionService.dictaminarPorUbm(1, 6, false);
+                SolicitudDotacionDTO res = solicitudDotacionService.dictaminarPorUbm(1, 6, false);
 
-        assertNotNull(res);
-        assertEquals(4, res.getEstadoFlujo()); // 4 = Rechazado
-        verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
-    }
+                assertNotNull(res);
+                assertEquals(4, res.getEstadoFlujo()); // 4 = Rechazado
+                verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+        }
 
-    @Test
-    void testListarPorUnidadEducativa() {
-        SolicitudDotacion d = new SolicitudDotacion();
-        d.setIdSolicitudDotacion(1);
+        @Test
+        void testListarPorUnidadEducativa() {
+                SolicitudDotacion d = new SolicitudDotacion();
+                d.setIdSolicitudDotacion(1);
 
-        when(solicitudDotacionRepository.findByUnidadEducativa_IdUeOrderByFechaSolicitudDesc(1)).thenReturn(List.of(d));
+                when(solicitudDotacionRepository.findByUnidadEducativa_IdUeOrderByFechaSolicitudDesc(1))
+                                .thenReturn(List.of(d));
 
-        List<SolicitudDotacionDTO> list = solicitudDotacionService.listarPorUnidadEducativa(1);
-        assertEquals(1, list.size());
-    }
+                List<SolicitudDotacionDTO> list = solicitudDotacionService.listarPorUnidadEducativa(1);
+                assertEquals(1, list.size());
+        }
 
-    @Test
-    void testCrearSolicitudDotacion_DirectorSalienteBloqueado() {
-        SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
-                .idUe(1)
-                .idCatalogo(1)
-                .usuarioDirector(4)
-                .descripcionPedido("Pupitres")
-                .cantidad(20)
-                .build();
+        @Test
+        void testCrearSolicitudDotacion_DirectorSalienteBloqueado() {
+                SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
+                                .idUe(1)
+                                .idCatalogo(1)
+                                .usuarioDirector(4)
+                                .descripcionPedido("Pupitres")
+                                .cantidad(20)
+                                .build();
 
-        UnidadEducativa ue = new UnidadEducativa();
-        ue.setIdUe(1);
-        ue.setNombreColegio("Colegio Bolivar");
-        ue.setUsuarioDirectorTitularActual(4);
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(1);
+                ue.setNombreColegio("Colegio Bolivar");
+                ue.setUsuarioDirectorTitularActual(4);
 
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(1);
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(1);
 
-        when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
-        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
-        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(4), any())).thenReturn(true);
+                when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
+                when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
+                when(relevoCustodiaRepository
+                                .existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                                                org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(4),
+                                                any()))
+                                .thenReturn(true);
 
-        IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> solicitudDotacionService.crearSolicitudDotacion(dto));
+                IllegalStateException ex = assertThrows(IllegalStateException.class,
+                                () -> solicitudDotacionService.crearSolicitudDotacion(dto));
 
-        org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
-    }
+                org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains(
+                                "Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
+        }
 
     @Test
     void testAprobarYRegistrarDotacion_AmbienteCompartido_AsignaCustodioDirectorResponsable() {
+        SieInfraestructura sie = new SieInfraestructura();
+        sie.setIdSieInfraestructura(1);
+
         UnidadEducativa ue = new UnidadEducativa();
         ue.setIdUe(1);
         ue.setNombreColegio("Colegio Bolivar");
         ue.setUsuarioDirectorTitularActual(4);
+        ue.setSieInfraestructura(sie);
 
-        Usuario dirTitular = crearUsuarioDirector(4, "Director", "Titular");
-        Usuario dirResponsable = crearUsuarioDirector(8, "Director", "Responsable");
+                Usuario dirTitular = crearUsuarioDirector(4, "Director", "Titular");
+                Usuario dirResponsable = crearUsuarioDirector(8, "Director", "Responsable");
 
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(5);
-        sol.setUnidadEducativa(ue);
-        sol.setUsuarioDirector(4);
-        sol.setCantidad(2);
-        sol.setEstadoFlujo(1); // Pendiente
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(5);
+                sol.setUnidadEducativa(ue);
+                sol.setUsuarioDirector(4);
+                sol.setCantidad(2);
+                sol.setEstadoFlujo(1); // Pendiente
 
-        Ambiente ambCompartido = new Ambiente();
-        ambCompartido.setIdAmbiente(10);
-        ambCompartido.setTipoUso(2); // Compartido
+                Ambiente ambCompartido = new Ambiente();
+                ambCompartido.setIdAmbiente(10);
+                ambCompartido.setTipoUso(2); // Compartido
+        ambCompartido.setSieInfraestructura(sie);
 
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(1);
-        cat.setCodigoClasificador("43110");
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(1);
+                cat.setCodigoClasificador("43110");
 
-        DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
-                .usuarioUbm(1)
-                .idCatalogo(1)
-                .idAmbienteDestino(10)
-                .cantidad(2)
-                .observaciones("Dotación en ambiente compartido")
-                .build();
+                DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
+                                .usuarioUbm(1)
+                                .idCatalogo(1)
+                                .idAmbienteDestino(10)
+                                .cantidad(2)
+                                .observaciones("Dotación en ambiente compartido")
+                                .build();
 
-        when(solicitudDotacionRepository.findById(5)).thenReturn(Optional.of(sol));
-        when(ambienteRepository.findById(10)).thenReturn(Optional.of(ambCompartido));
-        when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirTitular));
-        when(usuarioRepository.findById(8)).thenReturn(Optional.of(dirResponsable));
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(ambCompartido, 4)).thenReturn(8); // Director responsable
-        when(activoFijoRepository.count()).thenReturn(100L);
-        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+                when(solicitudDotacionRepository.findById(5)).thenReturn(Optional.of(sol));
+                when(ambienteRepository.findById(10)).thenReturn(Optional.of(ambCompartido));
+                when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirTitular));
+                when(usuarioRepository.findById(8)).thenReturn(Optional.of(dirResponsable));
+                when(resolutorCustodioService.resolverCustodioPorAmbiente(ambCompartido, 4)).thenReturn(8); // Director
+                                                                                                            // responsable
+                when(activoFijoRepository.count()).thenReturn(100L);
+                when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
 
-        SolicitudDotacionDTO res = solicitudDotacionService.aprobarYRegistrarDotacion(5, dto);
+                SolicitudDotacionDTO res = solicitudDotacionService.aprobarYRegistrarDotacion(5, dto);
 
-        assertNotNull(res);
-        verify(activoFijoRepository, org.mockito.Mockito.times(2)).save(org.mockito.ArgumentMatchers.argThat(a ->
-                Integer.valueOf(8).equals(a.getUsuarioCustodio())
-        ));
-    }
+                assertNotNull(res);
+                verify(activoFijoRepository, org.mockito.Mockito.times(2)).save(org.mockito.ArgumentMatchers
+                                .argThat(a -> Integer.valueOf(8).equals(a.getUsuarioCustodio())));
+        }
 
-    @Test
-    void testCrearSolicitudDotacion_DirectorResueltoDesdeUnidad_IgnoraValorDeCliente() {
-        SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
-                .idUe(1)
-                .idCatalogo(10)
-                .usuarioDirector(999) // Cliente envía 999
-                .usuarioSolicitante(4)
-                .descripcionPedido("Requerimiento de mesas")
-                .cantidad(25)
-                .build();
+        @Test
+        void testCrearSolicitudDotacion_DirectorResueltoDesdeUnidad_IgnoraValorDeCliente() {
+                SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
+                                .idUe(1)
+                                .idCatalogo(10)
+                                .usuarioDirector(999) // Cliente envía 999
+                                .usuarioSolicitante(4)
+                                .descripcionPedido("Requerimiento de mesas")
+                                .cantidad(25)
+                                .build();
 
-        UnidadEducativa ue = new UnidadEducativa();
-        ue.setIdUe(1);
-        ue.setNombreColegio("Colegio Franz Tamayo");
-        ue.setUsuarioDirectorTitularActual(15); // Titular real en BD es 15
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(1);
+                ue.setNombreColegio("Colegio Franz Tamayo");
+                ue.setUsuarioDirectorTitularActual(15); // Titular real en BD es 15
 
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(10);
-        cat.setNombreBien("Mesa Escolar Grupal");
-        cat.setCategoria(1);
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(10);
+                cat.setNombreBien("Mesa Escolar Grupal");
+                cat.setCategoria(1);
 
-        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
-        when(catalogoBienRepository.findById(10)).thenReturn(Optional.of(cat));
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> {
-            SolicitudDotacion s = i.getArgument(0);
-            s.setIdSolicitudDotacion(12);
-            return s;
-        });
+                when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
+                when(catalogoBienRepository.findById(10)).thenReturn(Optional.of(cat));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> {
+                        SolicitudDotacion s = i.getArgument(0);
+                        s.setIdSolicitudDotacion(12);
+                        return s;
+                });
 
-        SolicitudDotacionDTO res = solicitudDotacionService.crearSolicitudDotacion(dto);
+                SolicitudDotacionDTO res = solicitudDotacionService.crearSolicitudDotacion(dto);
 
-        assertNotNull(res);
-        assertEquals(15, res.getUsuarioDirector());
-        verify(solicitudDotacionRepository).save(org.mockito.ArgumentMatchers.argThat(s ->
-                Integer.valueOf(15).equals(s.getUsuarioDirector())
-        ));
-    }
+                assertNotNull(res);
+                assertEquals(15, res.getUsuarioDirector());
+                verify(solicitudDotacionRepository).save(org.mockito.ArgumentMatchers
+                                .argThat(s -> Integer.valueOf(15).equals(s.getUsuarioDirector())));
+        }
 
-    @Test
-    void testCrearSolicitudDotacion_SinDirectorTitular_LanzaIllegalStateException() {
-        SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
-                .idUe(1)
-                .idCatalogo(10)
-                .descripcionPedido("Requerimiento")
-                .cantidad(25)
-                .build();
+        @Test
+        void testCrearSolicitudDotacion_SinDirectorTitular_LanzaIllegalStateException() {
+                SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
+                                .idUe(1)
+                                .idCatalogo(10)
+                                .descripcionPedido("Requerimiento")
+                                .cantidad(25)
+                                .build();
 
-        UnidadEducativa ue = new UnidadEducativa();
-        ue.setIdUe(1);
-        ue.setNombreColegio("Colegio Sin Director");
-        ue.setUsuarioDirectorTitularActual(null); // Sin titular
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(1);
+                ue.setNombreColegio("Colegio Sin Director");
+                ue.setUsuarioDirectorTitularActual(null); // Sin titular
 
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(10);
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(10);
 
-        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
-        when(catalogoBienRepository.findById(10)).thenReturn(Optional.of(cat));
+                when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
+                when(catalogoBienRepository.findById(10)).thenReturn(Optional.of(cat));
 
-        IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> solicitudDotacionService.crearSolicitudDotacion(dto));
+                IllegalStateException ex = assertThrows(IllegalStateException.class,
+                                () -> solicitudDotacionService.crearSolicitudDotacion(dto));
 
-        org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("no cuenta con un Director Titular"));
-    }
+                org.junit.jupiter.api.Assertions
+                                .assertTrue(ex.getMessage().contains("no cuenta con un Director Titular"));
+        }
 
-    @Test
-    void testRechazarSolicitudDotacion_SinMotivo_LanzaIllegalArgumentException() {
-        bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO dtoVacio =
-                bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO.builder()
-                        .usuarioUbm(1)
-                        .motivoRechazo("")
-                        .build();
+        @Test
+        void testRechazarSolicitudDotacion_SinMotivo_LanzaIllegalArgumentException() {
+                bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO dtoVacio = bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO
+                                .builder()
+                                .usuarioUbm(1)
+                                .motivoRechazo("")
+                                .build();
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> solicitudDotacionService.rechazarSolicitudDotacion(5, dtoVacio));
+                IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                                () -> solicitudDotacionService.rechazarSolicitudDotacion(5, dtoVacio));
 
-        org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("rechazo son obligatorios") || ex.getMessage().contains("motivo"));
-    }
+                org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("rechazo son obligatorios")
+                                || ex.getMessage().contains("motivo"));
+        }
 
-    @Test
-    void testRechazarSolicitudDotacion_ConMotivo_RegistraFechaDictamenYAuditoria() {
-        SolicitudDotacion dotacion = new SolicitudDotacion();
-        dotacion.setIdSolicitudDotacion(5);
-        dotacion.setEstadoFlujo(2);
-        dotacion.setUsuarioDirector(10);
+        @Test
+        void testRechazarSolicitudDotacion_ConMotivo_RegistraFechaDictamenYAuditoria() {
+                SolicitudDotacion dotacion = new SolicitudDotacion();
+                dotacion.setIdSolicitudDotacion(5);
+                dotacion.setEstadoFlujo(2);
+                dotacion.setUsuarioDirector(10);
 
-        bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO dto =
-                bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO.builder()
-                        .usuarioUbm(1)
-                        .motivoRechazo("Falta de disponibilidad presupuestaria para el ítem")
-                        .build();
+                bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO dto = bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO
+                                .builder()
+                                .usuarioUbm(1)
+                                .motivoRechazo("Falta de disponibilidad presupuestaria para el ítem")
+                                .build();
 
-        when(solicitudDotacionRepository.findById(5)).thenReturn(Optional.of(dotacion));
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+                when(solicitudDotacionRepository.findById(5)).thenReturn(Optional.of(dotacion));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
 
-        SolicitudDotacionDTO res = solicitudDotacionService.rechazarSolicitudDotacion(5, dto);
+                SolicitudDotacionDTO res = solicitudDotacionService.rechazarSolicitudDotacion(5, dto);
 
-        assertNotNull(res);
-        assertEquals(4, res.getEstadoFlujo());
-        assertEquals("Falta de disponibilidad presupuestaria para el ítem", res.getMotivoRechazo());
-        assertEquals("Falta de disponibilidad presupuestaria para el ítem", res.getMotivoDictamen());
-        assertNotNull(res.getFechaDictamen());
-        verify(bitacoraAuditoriaService).registrarEvento(any(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class));
-    }
+                assertNotNull(res);
+                assertEquals(4, res.getEstadoFlujo());
+                assertEquals("Falta de disponibilidad presupuestaria para el ítem", res.getMotivoRechazo());
+                assertEquals("Falta de disponibilidad presupuestaria para el ítem", res.getMotivoDictamen());
+                assertNotNull(res.getFechaDictamen());
+                verify(bitacoraAuditoriaService)
+                                .registrarEvento(any(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class));
+        }
 
-    @Test
-    void testRegistrarFechasEtapas_CicloCompleto() {
-        // 1. Derivar
-        SolicitudDotacion dotacion = new SolicitudDotacion();
-        dotacion.setIdSolicitudDotacion(8);
-        dotacion.setEstadoFlujo(1);
+        @Test
+        void testRegistrarFechasEtapas_CicloCompleto() {
+                // 1. Derivar
+                SolicitudDotacion dotacion = new SolicitudDotacion();
+                dotacion.setIdSolicitudDotacion(8);
+                dotacion.setEstadoFlujo(1);
 
-        when(solicitudDotacionRepository.findById(8)).thenReturn(Optional.of(dotacion));
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+                when(solicitudDotacionRepository.findById(8)).thenReturn(Optional.of(dotacion));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
 
-        SolicitudDotacionDTO resDerivada = solicitudDotacionService.derivarAUbm(8, 3);
-        assertNotNull(resDerivada.getFechaDerivacion());
-        assertEquals(2, resDerivada.getEstadoFlujo());
+                SolicitudDotacionDTO resDerivada = solicitudDotacionService.derivarAUbm(8, 3);
+                assertNotNull(resDerivada.getFechaDerivacion());
+                assertEquals(2, resDerivada.getEstadoFlujo());
 
-        // 2. Dictaminar
-        SolicitudDotacionDTO resDictamen = solicitudDotacionService.dictaminarPorUbm(8, 1, true);
-        assertNotNull(resDictamen.getFechaDictamen());
-        assertEquals(3, resDictamen.getEstadoFlujo());
+                // 2. Dictaminar
+                SolicitudDotacionDTO resDictamen = solicitudDotacionService.dictaminarPorUbm(8, 1, true);
+                assertNotNull(resDictamen.getFechaDictamen());
+                assertEquals(3, resDictamen.getEstadoFlujo());
 
-        // 3. Confirmar Recepcion
-        bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO recDto =
-                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO.builder()
-                        .usuarioDirector(10)
-                        .actaFirmadaBase64("data:application/pdf;base64,JVBERi0xLjQK...")
-                        .build();
+                // 3. Confirmar Recepcion
+                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO recDto = bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO
+                                .builder()
+                                .usuarioDirector(10)
+                                .actaFirmadaBase64("data:application/pdf;base64,JVBERi0xLjQK...")
+                                .build();
 
-        SolicitudDotacionDTO resRecepcion = solicitudDotacionService.confirmarRecepcionDirector(8, recDto);
-        assertNotNull(resRecepcion.getFechaRecepcion());
-        assertNotNull(resRecepcion.getFechaRecepcionDirector());
-        assertEquals(5, resRecepcion.getEstadoFlujo());
-    }
+                SolicitudDotacionDTO resRecepcion = solicitudDotacionService.confirmarRecepcionDirector(8, recDto);
+                assertNotNull(resRecepcion.getFechaRecepcion());
+                assertNotNull(resRecepcion.getFechaRecepcionDirector());
+                assertEquals(5, resRecepcion.getEstadoFlujo());
+        }
 
     @Test
     void testAprobarYRegistrarDotacion_CreaActivosConCatalogoBienYVinculoASolicitud() {
+        SieInfraestructura sie = new SieInfraestructura();
+        sie.setIdSieInfraestructura(1);
+
         UnidadEducativa ue = new UnidadEducativa();
         ue.setIdUe(1);
         ue.setNombreColegio("Colegio Simón Bolívar");
         ue.setUsuarioDirectorTitularActual(10);
+        ue.setSieInfraestructura(sie);
 
-        Usuario dir10 = crearUsuarioDirector(10, "Director", "Bolivar");
+                Usuario dir10 = crearUsuarioDirector(10, "Director", "Bolivar");
 
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(7);
-        cat.setNombreBien("Pupitre Escolar Bipersonal");
-        cat.setCategoria(1);
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(7);
+                cat.setNombreBien("Pupitre Escolar Bipersonal");
+                cat.setCategoria(1);
 
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(20);
-        sol.setUnidadEducativa(ue);
-        sol.setCatalogoBien(cat);
-        sol.setUsuarioDirector(10);
-        sol.setCantidad(3);
-        sol.setEstadoFlujo(2);
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(20);
+                sol.setUnidadEducativa(ue);
+                sol.setCatalogoBien(cat);
+                sol.setUsuarioDirector(10);
+                sol.setCantidad(3);
+                sol.setEstadoFlujo(2);
 
-        Ambiente amb = new Ambiente();
-        amb.setIdAmbiente(15);
-        amb.setTipoUso(1);
+                Ambiente amb = new Ambiente();
+                amb.setIdAmbiente(15);
+                amb.setTipoUso(1);
+        amb.setSieInfraestructura(sie);
+        amb.setUnidadEducativa(ue);
 
-        DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
-                .usuarioUbm(1)
-                .idCatalogo(7)
-                .idAmbienteDestino(15)
-                .cantidad(3)
-                .marca("Industria Nacional")
-                .modelo("2026")
-                .color("Madera/Azul")
-                .observaciones("Dotación aprobada")
-                .build();
+                DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
+                                .usuarioUbm(1)
+                                .idCatalogo(7)
+                                .idAmbienteDestino(15)
+                                .cantidad(3)
+                                .marca("Industria Nacional")
+                                .modelo("2026")
+                                .color("Madera/Azul")
+                                .observaciones("Dotación aprobada")
+                                .build();
 
-        when(solicitudDotacionRepository.findById(20)).thenReturn(Optional.of(sol));
-        when(ambienteRepository.findById(15)).thenReturn(Optional.of(amb));
-        when(catalogoBienRepository.findById(7)).thenReturn(Optional.of(cat));
-        when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir10));
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 10)).thenReturn(10);
-        when(activoFijoRepository.count()).thenReturn(500L);
-        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
-        when(activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacionAndMarcaBajaFalse(20)).thenReturn(3L);
+                when(solicitudDotacionRepository.findById(20)).thenReturn(Optional.of(sol));
+                when(ambienteRepository.findById(15)).thenReturn(Optional.of(amb));
+                when(catalogoBienRepository.findById(7)).thenReturn(Optional.of(cat));
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir10));
+                when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 10)).thenReturn(10);
+                when(activoFijoRepository.count()).thenReturn(500L);
+                when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+                when(activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacionAndMarcaBajaFalse(20))
+                                .thenReturn(3L);
 
-        SolicitudDotacionDTO res = solicitudDotacionService.aprobarYRegistrarDotacion(20, dto);
+                SolicitudDotacionDTO res = solicitudDotacionService.aprobarYRegistrarDotacion(20, dto);
 
-        assertNotNull(res);
-        assertEquals(3, res.getCantidadEntregada());
-        assertEquals(7, res.getIdCatalogo());
-        assertEquals("Pupitre Escolar Bipersonal", res.getNombreBien());
+                assertNotNull(res);
+                assertEquals(3, res.getCantidadEntregada());
+                assertEquals(7, res.getIdCatalogo());
+                assertEquals("Pupitre Escolar Bipersonal", res.getNombreBien());
 
-        // Verificar que cada activo creado tiene el catalogo bien y el vínculo a la solicitud
-        verify(activoFijoRepository, org.mockito.Mockito.times(3)).save(org.mockito.ArgumentMatchers.argThat(a ->
-                a.getCatalogoBien() != null &&
-                Integer.valueOf(7).equals(a.getCatalogoBien().getIdCatalogo()) &&
-                a.getSolicitudDotacion() != null &&
-                Integer.valueOf(20).equals(a.getSolicitudDotacion().getIdSolicitudDotacion()) &&
-                a.getCodigoPatrimonial() != null &&
-                a.getCodigoPatrimonial().length() == 15
-        ));
-    }
+                // Verificar que cada activo creado tiene el catalogo bien y el vínculo a la
+                // solicitud
+                verify(activoFijoRepository, org.mockito.Mockito.times(3))
+                                .save(org.mockito.ArgumentMatchers.argThat(a -> a.getCatalogoBien() != null &&
+                                                Integer.valueOf(7).equals(a.getCatalogoBien().getIdCatalogo()) &&
+                                                a.getSolicitudDotacion() != null &&
+                                                Integer.valueOf(20).equals(
+                                                                a.getSolicitudDotacion().getIdSolicitudDotacion())
+                                                &&
+                                                a.getCodigoPatrimonial() != null &&
+                                                a.getCodigoPatrimonial().length() == 15));
+        }
 
-    @Test
-    void testCrearDotacionOficio_UeSinDirectorTitular_GuardaConDirectorNullYSinActivos() {
-        SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
-                .idUe(5)
-                .idCatalogo(3)
-                .descripcionPedido("Dotación de Oficio de Emergencia")
-                .cantidad(10)
-                .usuarioSolicitante(3) // Funcionario DME
-                .build();
+        @Test
+        void testCrearDotacionOficio_UeSinDirectorTitular_GuardaConDirectorNullYSinActivos() {
+                SolicitudDotacionCreateDTO dto = SolicitudDotacionCreateDTO.builder()
+                                .idUe(5)
+                                .idCatalogo(3)
+                                .descripcionPedido("Dotación de Oficio de Emergencia")
+                                .cantidad(10)
+                                .usuarioSolicitante(3) // Funcionario DME
+                                .build();
 
-        UnidadEducativa ue = new UnidadEducativa();
-        ue.setIdUe(5);
-        ue.setNombreColegio("Colegio Franz Tamayo");
-        ue.setUsuarioDirectorTitularActual(null); // U.E. acéfala sin director titular
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(5);
+                ue.setNombreColegio("Colegio Franz Tamayo");
+                ue.setUsuarioDirectorTitularActual(null); // U.E. acéfala sin director titular
 
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(3);
-        cat.setNombreBien("Silla Universitaria");
-        cat.setCategoria(1);
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(3);
+                cat.setNombreBien("Silla Universitaria");
+                cat.setCategoria(1);
 
-        when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
-        when(catalogoBienRepository.findById(3)).thenReturn(Optional.of(cat));
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> {
-            SolicitudDotacion s = i.getArgument(0);
-            s.setIdSolicitudDotacion(55);
-            return s;
-        });
+                when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
+                when(catalogoBienRepository.findById(3)).thenReturn(Optional.of(cat));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> {
+                        SolicitudDotacion s = i.getArgument(0);
+                        s.setIdSolicitudDotacion(55);
+                        return s;
+                });
 
-        SolicitudDotacionDTO res = solicitudDotacionService.crearDotacionOficio(dto);
+                SolicitudDotacionDTO res = solicitudDotacionService.crearDotacionOficio(dto);
 
-        assertNotNull(res);
-        assertEquals(55, res.getIdSolicitudDotacion());
-        assertEquals(2, res.getTipoOrigen()); // 2 = De Oficio (DME)
-        assertEquals(2, res.getEstadoFlujo()); // 2 = Derivado directamente a UBM
-        assertNull(res.getUsuarioDirector(), "El usuarioDirector debe quedar null cuando la U.E. está acéfala");
+                assertNotNull(res);
+                assertEquals(55, res.getIdSolicitudDotacion());
+                assertEquals(2, res.getTipoOrigen()); // 2 = De Oficio (DME)
+                assertEquals(2, res.getEstadoFlujo()); // 2 = Derivado directamente a UBM
+                assertNull(res.getUsuarioDirector(), "El usuarioDirector debe quedar null cuando la U.E. está acéfala");
 
-        // Verificar que la solicitud fue guardada con usuarioDirector = null y origen = 2
-        verify(solicitudDotacionRepository).save(org.mockito.ArgumentMatchers.argThat(s ->
-                s.getUsuarioDirector() == null &&
-                Integer.valueOf(2).equals(s.getTipoOrigen()) &&
-                Integer.valueOf(2).equals(s.getEstadoFlujo())
-        ));
+                // Verificar que la solicitud fue guardada con usuarioDirector = null y origen =
+                // 2
+                verify(solicitudDotacionRepository)
+                                .save(org.mockito.ArgumentMatchers.argThat(s -> s.getUsuarioDirector() == null &&
+                                                Integer.valueOf(2).equals(s.getTipoOrigen()) &&
+                                                Integer.valueOf(2).equals(s.getEstadoFlujo())));
 
-        // Verificar que NO se insertó ninguna fila en activos_fijos al crear el trámite de oficio
-        verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
-    }
+                // Verificar que NO se insertó ninguna fila en activos_fijos al crear el trámite
+                // de oficio
+                verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
+        }
 
-    @Test
-    void testAprobarYRegistrarDotacion_UeSigueSinDirectorTitular_FallaConIllegalStateExceptionSinCrearActivos() {
-        UnidadEducativa ue = new UnidadEducativa();
-        ue.setIdUe(5);
-        ue.setNombreColegio("Colegio Franz Tamayo");
-        ue.setUsuarioDirectorTitularActual(null); // Sigue sin director titular
+        @Test
+        void testAprobarYRegistrarDotacion_UeSigueSinDirectorTitular_FallaConIllegalStateExceptionSinCrearActivos() {
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(5);
+                ue.setNombreColegio("Colegio Franz Tamayo");
+                ue.setUsuarioDirectorTitularActual(null); // Sigue sin director titular
 
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(3);
-        cat.setNombreBien("Silla Universitaria");
-        cat.setCategoria(1);
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(3);
+                cat.setNombreBien("Silla Universitaria");
+                cat.setCategoria(1);
 
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(55);
-        sol.setUnidadEducativa(ue);
-        sol.setCatalogoBien(cat);
-        sol.setUsuarioDirector(null); // Dotación registrada cuando la UE estaba acéfala
-        sol.setCantidad(10);
-        sol.setEstadoFlujo(2); // Derivado a UBM
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(55);
+                sol.setUnidadEducativa(ue);
+                sol.setCatalogoBien(cat);
+                sol.setUsuarioDirector(null); // Dotación registrada cuando la UE estaba acéfala
+                sol.setCantidad(10);
+                sol.setEstadoFlujo(2); // Derivado a UBM
 
-        Ambiente amb = new Ambiente();
-        amb.setIdAmbiente(12);
-        amb.setTipoUso(1); // Exclusivo
+                Ambiente amb = new Ambiente();
+                amb.setIdAmbiente(12);
+                amb.setTipoUso(1); // Exclusivo
 
-        DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
-                .usuarioUbm(1)
-                .idCatalogo(3)
-                .idAmbienteDestino(12)
-                .cantidad(10)
-                .build();
+                DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
+                                .usuarioUbm(1)
+                                .idCatalogo(3)
+                                .idAmbienteDestino(12)
+                                .cantidad(10)
+                                .build();
 
-        when(solicitudDotacionRepository.findById(55)).thenReturn(Optional.of(sol));
-        when(ambienteRepository.findById(12)).thenReturn(Optional.of(amb));
+                when(solicitudDotacionRepository.findById(55)).thenReturn(Optional.of(sol));
+                when(ambienteRepository.findById(12)).thenReturn(Optional.of(amb));
 
-        IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> solicitudDotacionService.aprobarYRegistrarDotacion(55, dto));
+                IllegalStateException ex = assertThrows(IllegalStateException.class,
+                                () -> solicitudDotacionService.aprobarYRegistrarDotacion(55, dto));
 
-        assertTrue(ex.getMessage().contains("debe tener un Director Titular activo vinculado"),
-                "El mensaje debe indicar claramente que la U.E. debe tener Director Titular activo vinculado: " + ex.getMessage());
+                assertTrue(ex.getMessage().contains("debe tener un Director Titular activo vinculado"),
+                                "El mensaje debe indicar claramente que la U.E. debe tener Director Titular activo vinculado: "
+                                                + ex.getMessage());
 
-        // Verificar que NO se crearon activos fijos
-        verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
-    }
+                // Verificar que NO se crearon activos fijos
+                verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
+        }
 
     @Test
     void testAprobarYRegistrarDotacion_UeAsignoDirectorTitularPosterior_CreaActivosConEseCustodioYActualizaSolicitud() {
+        SieInfraestructura sie = new SieInfraestructura();
+        sie.setIdSieInfraestructura(1);
+
         UnidadEducativa ue = new UnidadEducativa();
         ue.setIdUe(5);
         ue.setNombreColegio("Colegio Franz Tamayo");
         ue.setUsuarioDirectorTitularActual(18); // Se asignó director titular (ID 18) posteriormente
-
-        Usuario dir18 = crearUsuarioDirector(18, "Director", "Titular");
-
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(3);
-        cat.setNombreBien("Silla Universitaria");
-        cat.setCategoria(1);
-
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(55);
-        sol.setUnidadEducativa(ue);
-        sol.setCatalogoBien(cat);
-        sol.setUsuarioDirector(null); // Solicitud original tenía usuarioDirector = null
-        sol.setCantidad(2);
-        sol.setEstadoFlujo(2);
-
-        Ambiente amb = new Ambiente();
-        amb.setIdAmbiente(12);
-        amb.setTipoUso(1);
-
-        DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
-                .usuarioUbm(1)
-                .idCatalogo(3)
-                .idAmbienteDestino(12)
-                .cantidad(2)
-                .build();
-
-        when(solicitudDotacionRepository.findById(55)).thenReturn(Optional.of(sol));
-        when(ambienteRepository.findById(12)).thenReturn(Optional.of(amb));
-        when(catalogoBienRepository.findById(3)).thenReturn(Optional.of(cat));
-        when(usuarioRepository.findById(18)).thenReturn(Optional.of(dir18));
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 18)).thenReturn(18);
-        when(activoFijoRepository.count()).thenReturn(200L);
-        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
-        when(activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacionAndMarcaBajaFalse(55)).thenReturn(2L);
-
-        SolicitudDotacionDTO res = solicitudDotacionService.aprobarYRegistrarDotacion(55, dto);
-
-        assertNotNull(res);
-        assertEquals(18, res.getUsuarioDirector(), "El usuarioDirector de la solicitud debió actualizarse con el nuevo titular");
-        assertEquals(18, sol.getUsuarioDirector(), "La entidad SolicitudDotacion debe tener usuarioDirector actualizado a 18");
-        assertEquals(2, res.getCantidadEntregada());
-
-        // Verificar que los 2 activos creados tienen el custodio resuelto (18) y vinculación a la solicitud (55)
-        verify(activoFijoRepository, times(2)).save(org.mockito.ArgumentMatchers.argThat(a ->
-                Integer.valueOf(18).equals(a.getUsuarioCustodio()) &&
-                a.getSolicitudDotacion() != null &&
-                Integer.valueOf(55).equals(a.getSolicitudDotacion().getIdSolicitudDotacion())
-        ));
-    }
-
-    @Test
-    void testValidarActaUbm_Aprobar_ConsolidaActivosEstado1YCambiaFlujo7() {
-        UnidadEducativa ue = new UnidadEducativa();
-        ue.setIdUe(1);
-        ue.setNombreColegio("Colegio Bolivar");
-        ue.setUsuarioDirectorTitularActual(4);
-
-        Usuario dir4 = crearUsuarioDirector(4, "Director", "Bolivar");
-
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(1);
-
-        Ambiente amb = new Ambiente();
-        amb.setIdAmbiente(10);
-        amb.setTipoUso(1);
-
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(100);
-        sol.setUnidadEducativa(ue);
-        sol.setCatalogoBien(cat);
-        sol.setUsuarioDirector(4);
-        sol.setUsuarioSolicitante(2);
-        sol.setCantidad(2);
-        sol.setIdAmbienteDestino(10);
-        sol.setEstadoFlujo(5); // Acta Firmada en Validación UBM
-        sol.setActaFirmadaBase64("JVBERi0xLjQKJcTl8uXr...data");
-
-        ActivoFijo af1 = new ActivoFijo();
-        af1.setIdActivo(101);
-        af1.setEstadoLegal(2);
-        af1.setAmbiente(amb);
-        af1.setUsuarioCustodio(4);
-        af1.setSolicitudDotacion(sol);
-
-        ActivoFijo af2 = new ActivoFijo();
-        af2.setIdActivo(102);
-        af2.setEstadoLegal(2);
-        af2.setAmbiente(amb);
-        af2.setUsuarioCustodio(4);
-        af2.setSolicitudDotacion(sol);
-
-        List<ActivoFijo> activos = List.of(af1, af2);
-
-        DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
-                .usuarioUbm(1)
-                .decision("APROBAR")
-                .motivo("Acta verificada y conforme")
-                .build();
-
-        when(solicitudDotacionRepository.findById(100)).thenReturn(Optional.of(sol));
-        when(ambienteRepository.findById(10)).thenReturn(Optional.of(amb));
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir4));
-        when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(100)).thenReturn(activos);
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 4)).thenReturn(4);
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
-
-        SolicitudDotacionDTO res = solicitudDotacionService.validarActaUbm(100, dto);
-
-        assertNotNull(res);
-        assertEquals(7, res.getEstadoFlujo(), "El estado de flujo debe ser 7 (Concluida / Consolidada por UBM)");
-        assertEquals(1, af1.getEstadoLegal(), "El activo af1 debe pasar a estadoLegal = 1");
-        assertEquals(1, af2.getEstadoLegal(), "El activo af2 debe pasar a estadoLegal = 1");
-        verify(activoFijoRepository, times(2)).save(any(ActivoFijo.class));
-        verify(notificacionService).crearNotificacion(org.mockito.ArgumentMatchers.argThat(n ->
-                Integer.valueOf(4).equals(n.getUsuarioDestino()) && n.getMensajeAlerta().contains("La UBM ha validado y aprobado el Acta firmada")
-        ));
-        verify(notificacionService).crearNotificacion(org.mockito.ArgumentMatchers.argThat(n ->
-                Integer.valueOf(3).equals(n.getRolDestino()) && n.getMensajeAlerta().contains("ha sido concluido y consolidado por la UBM")
-        ));
-    }
-
-    @Test
-    void testValidarActaUbm_Observar_RequiereMotivoYCambiaFlujo6() {
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(101);
-        sol.setUsuarioDirector(4);
-        sol.setEstadoFlujo(5);
-        sol.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0...");
-
-        DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
-                .usuarioUbm(1)
-                .decision("OBSERVAR")
-                .motivo("Firma ilegible en el sello del director")
-                .build();
-
-        when(solicitudDotacionRepository.findById(101)).thenReturn(Optional.of(sol));
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
-
-        SolicitudDotacionDTO res = solicitudDotacionService.validarActaUbm(101, dto);
-
-        assertNotNull(res);
-        assertEquals(6, res.getEstadoFlujo(), "El estado de flujo debe ser 6 (Acta Observada por UBM)");
-        assertEquals("Firma ilegible en el sello del director", sol.getMotivoDictamen());
-        verify(notificacionService).crearNotificacion(org.mockito.ArgumentMatchers.argThat(n ->
-                Integer.valueOf(4).equals(n.getUsuarioDestino()) && n.getMensajeAlerta().contains("La UBM ha observado el acta de dotación")
-        ));
-    }
-
-    @Test
-    void testValidarActaUbm_Observar_SinMotivo_LanzaExcepcion() {
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(102);
-        sol.setEstadoFlujo(5);
-        sol.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0...");
-
-        DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
-                .usuarioUbm(1)
-                .decision("OBSERVAR")
-                .motivo("  ")
-                .build();
-
-        when(solicitudDotacionRepository.findById(102)).thenReturn(Optional.of(sol));
-
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> solicitudDotacionService.validarActaUbm(102, dto));
-        assertTrue(ex.getMessage().contains("El motivo de observación del acta es obligatorio"));
-    }
-
-    @Test
-    void testValidarActaUbm_Rechazar_EliminaActivosTransitoriosYCambiaFlujo4() {
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(103);
-        sol.setUsuarioDirector(4);
-        sol.setUsuarioSolicitante(2);
-        sol.setEstadoFlujo(5);
-        sol.setActaFirmadaBase64("base64data");
-
-        ActivoFijo af = new ActivoFijo();
-        af.setIdActivo(10);
-        af.setEstadoLegal(2);
-        List<ActivoFijo> activos = List.of(af);
-
-        DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
-                .usuarioUbm(1)
-                .decision("RECHAZAR")
-                .motivo("Documentación adulterada")
-                .build();
-
-        when(solicitudDotacionRepository.findById(103)).thenReturn(Optional.of(sol));
-        when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(103)).thenReturn(activos);
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
-
-        SolicitudDotacionDTO res = solicitudDotacionService.validarActaUbm(103, dto);
-
-        assertNotNull(res);
-        assertEquals(4, res.getEstadoFlujo(), "El estado de flujo debe ser 4 (Rechazado por UBM)");
-        verify(activoFijoRepository).deleteAll(activos);
-    }
-
-    @Test
-    void testValidarActaUbm_EstadoInvalido_LanzaExcepcion() {
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(104);
-        sol.setEstadoFlujo(3); // Aún no recepcionado ni firmado
-        sol.setActaFirmadaBase64(null);
-
-        DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
-                .usuarioUbm(1)
-                .decision("APROBAR")
-                .build();
-
-        when(solicitudDotacionRepository.findById(104)).thenReturn(Optional.of(sol));
-
-        IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> solicitudDotacionService.validarActaUbm(104, dto));
-        assertTrue(ex.getMessage().contains("Solo se puede validar el acta en dotaciones"));
-    }
-
-    @Test
-    void testObtenerActaFirmada_Exitoso() {
-        String base64Content = "JVBERi0xLjQKJcTl8uXr";
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(105);
-        sol.setActaFirmadaBase64("data:application/pdf;base64," + base64Content);
-
-        when(solicitudDotacionRepository.findById(105)).thenReturn(Optional.of(sol));
-
-        DotacionActaFirmadaArchivoDTO archivo = solicitudDotacionService.obtenerActaFirmada(105);
-
-        assertNotNull(archivo);
-        assertEquals("application/pdf", archivo.getContentType());
-        assertEquals("acta_firmada_dotacion_105.pdf", archivo.getNombreArchivo());
-        assertTrue(archivo.getContenido().length > 0);
-    }
-
-    @Test
-    void testObtenerActaFirmada_NoExiste_Lanza404() {
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(106);
-        sol.setActaFirmadaBase64(null);
-
-        when(solicitudDotacionRepository.findById(106)).thenReturn(Optional.of(sol));
-
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
-                () -> solicitudDotacionService.obtenerActaFirmada(106));
-        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatusCode());
-    }
-
-    @Test
-    void testAprobarYRegistrarDotacion_BeneficiariaSinDirector_AmbienteCompartidoConResponsableConDirector_FallaIllegalStateExceptionSinCrearActivos() {
-        UnidadEducativa ueBeneficiaria = new UnidadEducativa();
-        ueBeneficiaria.setIdUe(1);
-        ueBeneficiaria.setNombreColegio("Colegio Franz Tamayo");
-        ueBeneficiaria.setUsuarioDirectorTitularActual(null); // Beneficiaria acéfala
-
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(70);
-        sol.setUnidadEducativa(ueBeneficiaria);
-        sol.setUsuarioDirector(null);
-        sol.setCantidad(5);
-        sol.setEstadoFlujo(2); // Derivado a UBM
-
-        Ambiente ambCompartido = new Ambiente();
-        ambCompartido.setIdAmbiente(25);
-        ambCompartido.setTipoUso(2); // Compartido
-
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(1);
-
-        DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
-                .usuarioUbm(1)
-                .idCatalogo(1)
-                .idAmbienteDestino(25)
-                .cantidad(5)
-                .build();
-
-        when(solicitudDotacionRepository.findById(70)).thenReturn(Optional.of(sol));
-        when(ambienteRepository.findById(25)).thenReturn(Optional.of(ambCompartido));
-
-        IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> solicitudDotacionService.aprobarYRegistrarDotacion(70, dto));
-
-        assertTrue(ex.getMessage().contains("debe tener un Director Titular activo vinculado para recibir los bienes"),
-                "Debe bloquearse aunque el ambiente sea compartido y la responsable tenga director: " + ex.getMessage());
-
-        verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
-    }
-
-    @Test
-    void testAprobarYRegistrarDotacion_DirectorTitularConMarcaBajaTrue_FallaIllegalStateException() {
-        UnidadEducativa ue = new UnidadEducativa();
-        ue.setIdUe(2);
-        ue.setNombreColegio("Colegio Inactivo");
-        ue.setUsuarioDirectorTitularActual(22);
-
-        Usuario directorInactivo = crearUsuarioDirector(22, "Juan", "Perez");
-        directorInactivo.setMarcaBaja(true); // Dado de baja
-
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(71);
-        sol.setUnidadEducativa(ue);
-        sol.setCantidad(5);
-        sol.setEstadoFlujo(2);
-
-        Ambiente amb = new Ambiente();
-        amb.setIdAmbiente(30);
-        amb.setTipoUso(1);
-
-        DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
-                .usuarioUbm(1)
-                .idCatalogo(1)
-                .idAmbienteDestino(30)
-                .cantidad(5)
-                .build();
-
-        when(solicitudDotacionRepository.findById(71)).thenReturn(Optional.of(sol));
-        when(ambienteRepository.findById(30)).thenReturn(Optional.of(amb));
-        when(usuarioRepository.findById(22)).thenReturn(Optional.of(directorInactivo));
-
-        IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> solicitudDotacionService.aprobarYRegistrarDotacion(71, dto));
-
-        assertTrue(ex.getMessage().contains("debe tener un Director Titular activo vinculado"),
-                "Debe fallar si el director titular tiene marca_baja = true: " + ex.getMessage());
-
-        verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
-    }
-
-    @Test
-    void testValidarActaUbm_Aprobar_UeQuedoSinDirectorTitularActivo_FallaIllegalStateException() {
-        UnidadEducativa ue = new UnidadEducativa();
-        ue.setIdUe(3);
-        ue.setNombreColegio("Colegio Sin Titular");
-        ue.setUsuarioDirectorTitularActual(null); // Quedó acéfala
-
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(72);
-        sol.setUnidadEducativa(ue);
-        sol.setUsuarioDirector(null);
-        sol.setEstadoFlujo(5); // Acta cargada
-        sol.setActaFirmadaBase64("JVBERi0xLjQKJcTl8uXr");
-
-        DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
-                .usuarioUbm(1)
-                .decision("APROBAR")
-                .motivo("Aprobando acta")
-                .build();
-
-        when(solicitudDotacionRepository.findById(72)).thenReturn(Optional.of(sol));
-
-        IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> solicitudDotacionService.validarActaUbm(72, dto));
-
-        assertTrue(ex.getMessage().contains("debe tener un Director Titular activo vinculado"),
-                "Debe fallar validación de acta con APROBAR si la U.E. quedó sin director: " + ex.getMessage());
-    }
+        ue.setSieInfraestructura(sie);
+
+                Usuario dir18 = crearUsuarioDirector(18, "Director", "Titular");
+
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(3);
+                cat.setNombreBien("Silla Universitaria");
+                cat.setCategoria(1);
+
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(55);
+                sol.setUnidadEducativa(ue);
+                sol.setCatalogoBien(cat);
+                sol.setUsuarioDirector(null); // Solicitud original tenía usuarioDirector = null
+                sol.setCantidad(2);
+                sol.setEstadoFlujo(2);
+
+                Ambiente amb = new Ambiente();
+                amb.setIdAmbiente(12);
+                amb.setTipoUso(1);
+        amb.setSieInfraestructura(sie);
+        amb.setUnidadEducativa(ue);
+
+                DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
+                                .usuarioUbm(1)
+                                .idCatalogo(3)
+                                .idAmbienteDestino(12)
+                                .cantidad(2)
+                                .build();
+
+                when(solicitudDotacionRepository.findById(55)).thenReturn(Optional.of(sol));
+                when(ambienteRepository.findById(12)).thenReturn(Optional.of(amb));
+                when(catalogoBienRepository.findById(3)).thenReturn(Optional.of(cat));
+                when(usuarioRepository.findById(18)).thenReturn(Optional.of(dir18));
+                when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 18)).thenReturn(18);
+                when(activoFijoRepository.count()).thenReturn(200L);
+                when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+                when(activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacionAndMarcaBajaFalse(55))
+                                .thenReturn(2L);
+
+                SolicitudDotacionDTO res = solicitudDotacionService.aprobarYRegistrarDotacion(55, dto);
+
+                assertNotNull(res);
+                assertEquals(18, res.getUsuarioDirector(),
+                                "El usuarioDirector de la solicitud debió actualizarse con el nuevo titular");
+                assertEquals(18, sol.getUsuarioDirector(),
+                                "La entidad SolicitudDotacion debe tener usuarioDirector actualizado a 18");
+                assertEquals(2, res.getCantidadEntregada());
+
+                // Verificar que los 2 activos creados tienen el custodio resuelto (18) y
+                // vinculación a la solicitud (55)
+                verify(activoFijoRepository, times(2)).save(org.mockito.ArgumentMatchers
+                                .argThat(a -> Integer.valueOf(18).equals(a.getUsuarioCustodio()) &&
+                                                a.getSolicitudDotacion() != null &&
+                                                Integer.valueOf(55).equals(
+                                                                a.getSolicitudDotacion().getIdSolicitudDotacion())));
+        }
+
+        @Test
+        void testValidarActaUbm_Aprobar_ConsolidaActivosEstado1YCambiaFlujo7() {
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(1);
+                ue.setNombreColegio("Colegio Bolivar");
+                ue.setUsuarioDirectorTitularActual(4);
+
+                Usuario dir4 = crearUsuarioDirector(4, "Director", "Bolivar");
+
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(1);
+
+                Ambiente amb = new Ambiente();
+                amb.setIdAmbiente(10);
+                amb.setTipoUso(1);
+
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(100);
+                sol.setUnidadEducativa(ue);
+                sol.setCatalogoBien(cat);
+                sol.setUsuarioDirector(4);
+                sol.setUsuarioSolicitante(2);
+                sol.setCantidad(2);
+                sol.setEstadoFlujo(5); // Acta Firmada en Validación UBM
+                sol.setActaFirmadaBase64("JVBERi0xLjQKJcTl8uXr...data");
+
+                ActivoFijo af1 = new ActivoFijo();
+                af1.setIdActivoFijo(101L);
+                af1.setEstadoLegal(2);
+                af1.setAmbiente(amb);
+                af1.setUsuarioCustodio(4);
+                af1.setSolicitudDotacion(sol);
+
+                ActivoFijo af2 = new ActivoFijo();
+                af2.setIdActivoFijo(102L);
+                af2.setEstadoLegal(2);
+                af2.setAmbiente(amb);
+                af2.setUsuarioCustodio(4);
+                af2.setSolicitudDotacion(sol);
+
+                List<ActivoFijo> activos = List.of(af1, af2);
+
+                DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                                .usuarioUbm(1)
+                                .decision("APROBAR")
+                                .motivo("Acta verificada y conforme")
+                                .build();
+
+                when(solicitudDotacionRepository.findById(100)).thenReturn(Optional.of(sol));
+                when(ambienteRepository.findById(10)).thenReturn(Optional.of(amb));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir4));
+                when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(100)).thenReturn(activos);
+                when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 4)).thenReturn(4);
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+
+                SolicitudDotacionDTO res = solicitudDotacionService.validarActaUbm(100, dto);
+
+                assertNotNull(res);
+                assertEquals(7, res.getEstadoFlujo(),
+                                "El estado de flujo debe ser 7 (Concluida / Consolidada por UBM)");
+                assertEquals(1, af1.getEstadoLegal(), "El activo af1 debe pasar a estadoLegal = 1");
+                assertEquals(1, af2.getEstadoLegal(), "El activo af2 debe pasar a estadoLegal = 1");
+                verify(activoFijoRepository, times(1)).saveAll(activos);
+                verify(notificacionService).crearNotificacion(
+                                org.mockito.ArgumentMatchers.argThat(n -> n.getUsuarioDestino().equals(4)
+                                                && n.getMensaje().contains("ha sido aprobada y consolidada")));
+                verify(notificacionService).crearNotificacion(
+                                org.mockito.ArgumentMatchers.argThat(n -> n.getUsuarioDestino().equals(2)
+                                                && n.getMensaje().contains("ha concluido formalmente")));
+        }
+
+        @Test
+        void testValidarActaUbm_Observar_RequiereMotivoYCambiaFlujo6() {
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(101);
+                sol.setUsuarioDirector(4);
+                sol.setEstadoFlujo(5);
+                sol.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0...");
+
+                DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                                .usuarioUbm(1)
+                                .decision("OBSERVAR")
+                                .motivo("Firma ilegible en el sello del director")
+                                .build();
+
+                when(solicitudDotacionRepository.findById(101)).thenReturn(Optional.of(sol));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+
+                SolicitudDotacionDTO res = solicitudDotacionService.validarActaUbm(101, dto);
+
+                assertNotNull(res);
+                assertEquals(6, res.getEstadoFlujo(), "El estado de flujo debe ser 6 (Acta Observada por UBM)");
+                assertEquals("Firma ilegible en el sello del director", sol.getMotivoDictamen());
+                verify(notificacionService).crearNotificacion(org.mockito.ArgumentMatchers.argThat(
+                                n -> n.getUsuarioDestino().equals(4) && n.getMensaje().contains("ha sido observada")));
+        }
+
+        @Test
+        void testValidarActaUbm_Observar_SinMotivo_LanzaExcepcion() {
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(102);
+                sol.setEstadoFlujo(5);
+                sol.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0...");
+
+                DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                                .usuarioUbm(1)
+                                .decision("OBSERVAR")
+                                .motivo("  ")
+                                .build();
+
+                when(solicitudDotacionRepository.findById(102)).thenReturn(Optional.of(sol));
+
+                IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                                () -> solicitudDotacionService.validarActaUbm(102, dto));
+                assertTrue(ex.getMessage().contains("Debe especificar un motivo"));
+        }
+
+        @Test
+        void testValidarActaUbm_Rechazar_EliminaActivosTransitoriosYCambiaFlujo4() {
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(103);
+                sol.setUsuarioDirector(4);
+                sol.setUsuarioSolicitante(2);
+                sol.setEstadoFlujo(5);
+                sol.setActaFirmadaBase64("base64data");
+
+                ActivoFijo af = new ActivoFijo();
+                af.setIdActivoFijo(10L);
+                af.setEstadoLegal(2);
+                List<ActivoFijo> activos = List.of(af);
+
+                DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                                .usuarioUbm(1)
+                                .decision("RECHAZAR")
+                                .motivo("Documentación adulterada")
+                                .build();
+
+                when(solicitudDotacionRepository.findById(103)).thenReturn(Optional.of(sol));
+                when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(103)).thenReturn(activos);
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+
+                SolicitudDotacionDTO res = solicitudDotacionService.validarActaUbm(103, dto);
+
+                assertNotNull(res);
+                assertEquals(4, res.getEstadoFlujo(), "El estado de flujo debe ser 4 (Rechazado por UBM)");
+                verify(activoFijoRepository).deleteAll(activos);
+        }
+
+        @Test
+        void testValidarActaUbm_EstadoInvalido_LanzaExcepcion() {
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(104);
+                sol.setEstadoFlujo(3); // Aún no recepcionado ni firmado
+                sol.setActaFirmadaBase64(null);
+
+                DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                                .usuarioUbm(1)
+                                .decision("APROBAR")
+                                .build();
+
+                when(solicitudDotacionRepository.findById(104)).thenReturn(Optional.of(sol));
+
+                IllegalStateException ex = assertThrows(IllegalStateException.class,
+                                () -> solicitudDotacionService.validarActaUbm(104, dto));
+                assertTrue(ex.getMessage().contains("Solo se pueden validar dotaciones"));
+        }
+
+        @Test
+        void testObtenerActaFirmada_Exitoso() {
+                String base64Content = "JVBERi0xLjQKJcTl8uXr";
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(105);
+                sol.setActaFirmadaBase64("data:application/pdf;base64," + base64Content);
+
+                when(solicitudDotacionRepository.findById(105)).thenReturn(Optional.of(sol));
+
+                DotacionActaFirmadaArchivoDTO archivo = solicitudDotacionService.obtenerActaFirmada(105);
+
+                assertNotNull(archivo);
+                assertEquals("application/pdf", archivo.getMimeType());
+                assertEquals("acta_firmada_dotacion_105.pdf", archivo.getNombreArchivo());
+                assertTrue(archivo.getContenidoBytes().length > 0);
+        }
+
+        @Test
+        void testObtenerActaFirmada_NoExiste_Lanza404() {
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(106);
+                sol.setActaFirmadaBase64(null);
+
+                when(solicitudDotacionRepository.findById(106)).thenReturn(Optional.of(sol));
+
+                ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                                () -> solicitudDotacionService.obtenerActaFirmada(106));
+                assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatusCode());
+        }
+
+        @Test
+        void testAprobarYRegistrarDotacion_BeneficiariaSinDirector_AmbienteCompartidoConResponsableConDirector_FallaIllegalStateExceptionSinCrearActivos() {
+                UnidadEducativa ueBeneficiaria = new UnidadEducativa();
+                ueBeneficiaria.setIdUe(1);
+                ueBeneficiaria.setNombreColegio("Colegio Franz Tamayo");
+                ueBeneficiaria.setUsuarioDirectorTitularActual(null); // Beneficiaria acéfala
+
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(70);
+                sol.setUnidadEducativa(ueBeneficiaria);
+                sol.setUsuarioDirector(null);
+                sol.setCantidad(5);
+                sol.setEstadoFlujo(2); // Derivado a UBM
+
+                Ambiente ambCompartido = new Ambiente();
+                ambCompartido.setIdAmbiente(25);
+                ambCompartido.setTipoUso(2); // Compartido
+
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(1);
+
+                DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
+                                .usuarioUbm(1)
+                                .idCatalogo(1)
+                                .idAmbienteDestino(25)
+                                .cantidad(5)
+                                .build();
+
+                when(solicitudDotacionRepository.findById(70)).thenReturn(Optional.of(sol));
+                when(ambienteRepository.findById(25)).thenReturn(Optional.of(ambCompartido));
+
+                IllegalStateException ex = assertThrows(IllegalStateException.class,
+                                () -> solicitudDotacionService.aprobarYRegistrarDotacion(70, dto));
+
+                assertTrue(ex.getMessage()
+                                .contains("debe tener un Director Titular activo vinculado para recibir los bienes"),
+                                "Debe bloquearse aunque el ambiente sea compartido y la responsable tenga director: "
+                                                + ex.getMessage());
+
+                verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
+        }
+
+        @Test
+        void testAprobarYRegistrarDotacion_DirectorTitularConMarcaBajaTrue_FallaIllegalStateException() {
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(2);
+                ue.setNombreColegio("Colegio Inactivo");
+                ue.setUsuarioDirectorTitularActual(22);
+
+                Usuario directorInactivo = crearUsuarioDirector(22, "Juan", "Perez");
+                directorInactivo.setMarcaBaja(true); // Dado de baja
+
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(71);
+                sol.setUnidadEducativa(ue);
+                sol.setCantidad(5);
+                sol.setEstadoFlujo(2);
+
+                Ambiente amb = new Ambiente();
+                amb.setIdAmbiente(30);
+                amb.setTipoUso(1);
+
+                DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
+                                .usuarioUbm(1)
+                                .idCatalogo(1)
+                                .idAmbienteDestino(30)
+                                .cantidad(5)
+                                .build();
+
+                when(solicitudDotacionRepository.findById(71)).thenReturn(Optional.of(sol));
+                when(ambienteRepository.findById(30)).thenReturn(Optional.of(amb));
+                when(usuarioRepository.findById(22)).thenReturn(Optional.of(directorInactivo));
+
+                IllegalStateException ex = assertThrows(IllegalStateException.class,
+                                () -> solicitudDotacionService.aprobarYRegistrarDotacion(71, dto));
+
+                assertTrue(ex.getMessage().contains("debe tener un Director Titular activo vinculado"),
+                                "Debe fallar si el director titular tiene marca_baja = true: " + ex.getMessage());
+
+                verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
+        }
+
+        @Test
+        void testValidarActaUbm_Aprobar_UeQuedoSinDirectorTitularActivo_FallaIllegalStateException() {
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(3);
+                ue.setNombreColegio("Colegio Sin Titular");
+                ue.setUsuarioDirectorTitularActual(null); // Quedó acéfala
+
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(72);
+                sol.setUnidadEducativa(ue);
+                sol.setUsuarioDirector(null);
+                sol.setEstadoFlujo(5); // Acta cargada
+                sol.setActaFirmadaBase64("JVBERi0xLjQKJcTl8uXr");
+
+                DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                                .usuarioUbm(1)
+                                .decision("APROBAR")
+                                .motivo("Aprobando acta")
+                                .build();
+
+                when(solicitudDotacionRepository.findById(72)).thenReturn(Optional.of(sol));
+
+                IllegalStateException ex = assertThrows(IllegalStateException.class,
+                                () -> solicitudDotacionService.validarActaUbm(72, dto));
+
+                assertTrue(ex.getMessage().contains("debe tener un Director Titular activo vinculado"),
+                                "Debe fallar validación de acta con APROBAR si la U.E. quedó sin director: "
+                                                + ex.getMessage());
+        }
 
     @Test
     void testAprobarYRegistrarDotacion_Y_ValidarActaUbm_ConDirectorTitularActivo_Exito() {
+        SieInfraestructura sie = new SieInfraestructura();
+        sie.setIdSieInfraestructura(1);
+
         UnidadEducativa ue = new UnidadEducativa();
         ue.setIdUe(4);
         ue.setNombreColegio("Colegio Titular Vigente");
         ue.setUsuarioDirectorTitularActual(33);
+        ue.setSieInfraestructura(sie);
 
-        Usuario dirTitular = crearUsuarioDirector(33, "Carlos", "Mendoza");
+                Usuario dirTitular = crearUsuarioDirector(33, "Carlos", "Mendoza");
 
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(1);
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(1);
 
-        Ambiente amb = new Ambiente();
-        amb.setIdAmbiente(40);
-        amb.setTipoUso(1);
+                Ambiente amb = new Ambiente();
+                amb.setIdAmbiente(40);
+                amb.setTipoUso(1);
+        amb.setSieInfraestructura(sie);
+        amb.setUnidadEducativa(ue);
 
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(73);
-        sol.setUnidadEducativa(ue);
-        sol.setCatalogoBien(cat);
-        sol.setUsuarioDirector(null); // Inicialmente null de oficio
-        sol.setCantidad(2);
-        sol.setEstadoFlujo(2);
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(73);
+                sol.setUnidadEducativa(ue);
+                sol.setCatalogoBien(cat);
+                sol.setUsuarioDirector(null); // Inicialmente null de oficio
+                sol.setCantidad(2);
+                sol.setEstadoFlujo(2);
 
-        DotacionAprobarRegistrarDTO dtoAprobar = DotacionAprobarRegistrarDTO.builder()
-                .usuarioUbm(1)
-                .idCatalogo(1)
-                .idAmbienteDestino(40)
-                .cantidad(2)
-                .build();
+                DotacionAprobarRegistrarDTO dtoAprobar = DotacionAprobarRegistrarDTO.builder()
+                                .usuarioUbm(1)
+                                .idCatalogo(1)
+                                .idAmbienteDestino(40)
+                                .cantidad(2)
+                                .build();
 
-        when(solicitudDotacionRepository.findById(73)).thenReturn(Optional.of(sol));
-        when(ambienteRepository.findById(40)).thenReturn(Optional.of(amb));
-        when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
-        when(usuarioRepository.findById(33)).thenReturn(Optional.of(dirTitular));
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 33)).thenReturn(33);
-        when(activoFijoRepository.count()).thenReturn(600L);
-        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
-        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
-        when(activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacionAndMarcaBajaFalse(73)).thenReturn(2L);
+                when(solicitudDotacionRepository.findById(73)).thenReturn(Optional.of(sol));
+                when(ambienteRepository.findById(40)).thenReturn(Optional.of(amb));
+                when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
+                when(usuarioRepository.findById(33)).thenReturn(Optional.of(dirTitular));
+                when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 33)).thenReturn(33);
+                when(activoFijoRepository.count()).thenReturn(600L);
+                when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+                when(activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacionAndMarcaBajaFalse(73))
+                                .thenReturn(2L);
 
-        // 1. Aprobar y registrar dotación funciona normalmente
-        SolicitudDotacionDTO resAprobacion = solicitudDotacionService.aprobarYRegistrarDotacion(73, dtoAprobar);
-        assertNotNull(resAprobacion);
-        assertEquals(3, resAprobacion.getEstadoFlujo());
-        assertEquals(33, resAprobacion.getUsuarioDirector());
-        assertTrue(resAprobacion.getTieneDirectorTitularActivo());
+                // 1. Aprobar y registrar dotación funciona normalmente
+                SolicitudDotacionDTO resAprobacion = solicitudDotacionService.aprobarYRegistrarDotacion(73, dtoAprobar);
+                assertNotNull(resAprobacion);
+                assertEquals(3, resAprobacion.getEstadoFlujo());
+                assertEquals(33, resAprobacion.getUsuarioDirector());
+                assertTrue(resAprobacion.getTieneDirectorTitularActivo());
 
-        // 2. Simular que el director sube acta y UBM valida con APROBAR
-        sol.setEstadoFlujo(5);
-        sol.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0...");
-        sol.setIdAmbienteDestino(40);
+                // 2. Simular que el director sube acta y UBM valida con APROBAR
+                sol.setEstadoFlujo(5);
+                sol.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0...");
+                sol.setIdAmbienteDestino(40);
 
-        ActivoFijo af1 = new ActivoFijo();
-        af1.setIdActivo(601);
-        af1.setEstadoLegal(2);
-        when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(73)).thenReturn(List.of(af1));
+                ActivoFijo af1 = new ActivoFijo();
+                af1.setIdActivo(601);
+                af1.setEstadoLegal(2);
+                when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(73)).thenReturn(List.of(af1));
 
-        DotacionValidarActaDTO dtoValidar = DotacionValidarActaDTO.builder()
-                .usuarioUbm(1)
-                .decision("APROBAR")
-                .motivo("Acta conforme")
-                .build();
+                DotacionValidarActaDTO dtoValidar = DotacionValidarActaDTO.builder()
+                                .usuarioUbm(1)
+                                .decision("APROBAR")
+                                .motivo("Acta conforme")
+                                .build();
 
-        SolicitudDotacionDTO resValidacion = solicitudDotacionService.validarActaUbm(73, dtoValidar);
-        assertNotNull(resValidacion);
-        assertEquals(7, resValidacion.getEstadoFlujo());
-        assertEquals(1, af1.getEstadoLegal());
-    }
+                SolicitudDotacionDTO resValidacion = solicitudDotacionService.validarActaUbm(73, dtoValidar);
+                assertNotNull(resValidacion);
+                assertEquals(7, resValidacion.getEstadoFlujo());
+                assertEquals(1, af1.getEstadoLegal());
+        }
 }
-
