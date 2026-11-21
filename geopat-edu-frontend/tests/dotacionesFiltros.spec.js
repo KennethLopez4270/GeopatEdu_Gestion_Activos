@@ -6,7 +6,8 @@ import {
   formatearOrigenDotacion,
   obtenerBadgeOrigen,
   formatearEstadoDotacion,
-  obtenerBadgeFlujoDotacion
+  obtenerBadgeFlujoDotacion,
+  filtrarAmbientesValidosDespacho
 } from '../src/utils/dotacionesFiltros'
 
 describe('dotacionesFiltros - Utilidades puras de filtrado y línea de tiempo', () => {
@@ -299,6 +300,92 @@ describe('dotacionesFiltros - Utilidades puras de filtrado y línea de tiempo', 
       expect(obtenerBadgeFlujoDotacion(5)).toContain('amber')
       expect(obtenerBadgeFlujoDotacion(6)).toContain('orange')
       expect(obtenerBadgeFlujoDotacion(7)).toContain('emerald')
+    })
+  })
+
+  describe('filtrarAmbientesValidosDespacho', () => {
+    const catalogoAmbientesPrueba = [
+      {
+        idAmbiente: 1,
+        nombreAmbiente: 'Dirección Secundaria',
+        tipoUso: 1, // Exclusivo
+        idSieInfraestructura: 1,
+        idUe: 1
+      },
+      {
+        idAmbiente: 2,
+        nombreAmbiente: 'Aula 101 - Multiuso Copacabana',
+        tipoUso: 2, // Compartido
+        idSieInfraestructura: 1,
+        idUe: null
+      },
+      {
+        idAmbiente: 6,
+        nombreAmbiente: 'Dirección Primaria',
+        tipoUso: 1, // Exclusivo
+        idSieInfraestructura: 1,
+        idUe: 2
+      },
+      {
+        idAmbiente: 20,
+        nombreAmbiente: 'Aula Exclusiva Edificio 3',
+        tipoUso: 1, // Exclusivo
+        idSieInfraestructura: 3,
+        idUe: 6
+      },
+      {
+        idAmbiente: 21,
+        nombreAmbiente: 'Laboratorio Compartido Edificio 3',
+        tipoUso: 2, // Compartido
+        idSieInfraestructura: 3,
+        idUe: null
+      }
+    ]
+
+    it('debe retornar array vacío si la lista de ambientes es nula o vacía', () => {
+      expect(filtrarAmbientesValidosDespacho(null, 1, 1)).toEqual([])
+      expect(filtrarAmbientesValidosDespacho([], 1, 1)).toEqual([])
+    })
+
+    it('debe descartar ambientes que pertenecen a otro edificio (idSieInfraestructura distinto)', () => {
+      // U.E. 6 pertenece al Edificio 3: los ambientes del Edificio 1 no deben aparecer
+      const res = filtrarAmbientesValidosDespacho(catalogoAmbientesPrueba, 6, 3)
+      expect(res.some(a => a.idAmbiente === 1)).toBe(false)
+      expect(res.some(a => a.idAmbiente === 2)).toBe(false)
+      expect(res.some(a => a.idAmbiente === 6)).toBe(false)
+      expect(res.every(a => a.idSieInfraestructura === 3)).toBe(true)
+    })
+
+    it('debe descartar ambientes exclusivos de otra U.E. del mismo edificio', () => {
+      // Para U.E. 1 en Edificio 1: el ambiente 6 (exclusivo de U.E. 2) debe ser descartado
+      const res = filtrarAmbientesValidosDespacho(catalogoAmbientesPrueba, 1, 1)
+      expect(res.some(a => a.idAmbiente === 6)).toBe(false)
+    })
+
+    it('debe incluir ambientes exclusivos de la misma U.E. y asignar etiqueta "(Exclusivo)"', () => {
+      const res = filtrarAmbientesValidosDespacho(catalogoAmbientesPrueba, 1, 1)
+      const amb1 = res.find(a => a.idAmbiente === 1)
+      expect(amb1).toBeDefined()
+      expect(amb1.etiquetaTipo).toBe('(Exclusivo)')
+      expect(amb1.esCompartido).toBe(false)
+    })
+
+    it('debe incluir ambientes compartidos del mismo edificio y asignar etiqueta "(Compartido - Edificio)"', () => {
+      const res = filtrarAmbientesValidosDespacho(catalogoAmbientesPrueba, 1, 1)
+      const amb2 = res.find(a => a.idAmbiente === 2)
+      expect(amb2).toBeDefined()
+      expect(amb2.etiquetaTipo).toBe('(Compartido - Edificio)')
+      expect(amb2.esCompartido).toBe(true)
+
+      // También para U.E. 2 en el mismo Edificio 1 debe estar disponible el compartido 2
+      const resUe2 = filtrarAmbientesValidosDespacho(catalogoAmbientesPrueba, 2, 1)
+      expect(resUe2.some(a => a.idAmbiente === 2)).toBe(true)
+    })
+
+    it('debe retornar lista vacía si la infraestructura de la U.E. no tiene ningún ambiente registrado', () => {
+      // Edificio 99 sin ambientes
+      const res = filtrarAmbientesValidosDespacho(catalogoAmbientesPrueba, 88, 99)
+      expect(res).toEqual([])
     })
   })
 })
