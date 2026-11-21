@@ -976,11 +976,30 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Ambiente / Aula de Destino Escolar <span class="text-rose-500">*</span></label>
-              <select v-model="formAprobacion.idAmbienteDestino" class="gp-select" required>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Ambiente / Aula de Destino Escolar <span class="text-rose-500">*</span>
+              </label>
+
+              <div
+                v-if="ambientesValidosDespacho.length === 0"
+                class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-start gap-2"
+              >
+                <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <span class="font-bold block">Sin ambientes disponibles:</span>
+                  La infraestructura de esta U.E. no tiene ambientes registrados. Cree uno en Infraestructura antes de despachar.
+                </div>
+              </div>
+
+              <select
+                v-else
+                v-model="formAprobacion.idAmbienteDestino"
+                class="gp-select"
+                required
+              >
                 <option :value="null" disabled>Seleccionar aula de destino...</option>
-                <option v-for="amb in ambientesBeneficiaria" :key="amb.idAmbiente" :value="amb.idAmbiente">
-                  {{ amb.nombreAmbiente }} ({{ amb.tipoUso === 2 ? 'Compartido' : 'Exclusivo' }})
+                <option v-for="amb in ambientesValidosDespacho" :key="amb.idAmbiente" :value="amb.idAmbiente">
+                  {{ amb.nombreAmbiente }} {{ amb.etiquetaTipo }}
                 </option>
               </select>
             </div>
@@ -1054,7 +1073,7 @@
             <button type="button" @click="mostrarModalAprobacion = false" class="gp-btn gp-btn-secondary">
               Cancelar
             </button>
-            <button type="submit" :disabled="procesandoAprobacion || !formAprobacion.idAmbienteDestino" class="gp-btn gp-btn-primary bg-emerald-600 hover:bg-emerald-700">
+            <button type="submit" :disabled="procesandoAprobacion || !formAprobacion.idAmbienteDestino || ambientesValidosDespacho.length === 0" class="gp-btn gp-btn-primary bg-emerald-600 hover:bg-emerald-700">
               <Loader2 v-if="procesandoAprobacion" class="w-4 h-4 animate-spin" />
               <CheckCircle2 v-else class="w-4 h-4" />
               <span>{{ procesandoAprobacion ? 'Registrando Activos...' : 'Aprobar Dotación y Emitir Acta' }}</span>
@@ -1463,7 +1482,8 @@ import {
   filtrarDotaciones,
   obtenerEtapasLineaTiempo,
   formatearOrigenDotacion,
-  obtenerBadgeOrigen
+  obtenerBadgeOrigen,
+  filtrarAmbientesValidosDespacho
 } from '@/utils/dotacionesFiltros'
 
 const authStore = useAuthStore()
@@ -1518,6 +1538,14 @@ const mostrarModalFirma = ref(false)
 const mostrarModalDetalle = ref(false)
 const mostrarModalValidacion = ref(false)
 const dotacionSeleccionada = ref(null)
+
+const ambientesValidosDespacho = computed(() => {
+  if (!dotacionSeleccionada.value) return []
+  const idUe = dotacionSeleccionada.value.idUe
+  const ueMatch = (todasUnidades.value || []).find(u => Number(u.idUe ?? u.id_ue) === Number(idUe))
+  const idSie = ueMatch ? (Number(ueMatch.idSieInfraestructura ?? ueMatch.id_sie_infraestructura) || Number(ueMatch.sieInfraestructura?.idSieInfraestructura)) : null
+  return filtrarAmbientesValidosDespacho(ambientesBeneficiaria.value, idUe, idSie)
+})
 
 const decisionValidacion = ref('APROBAR')
 const motivoValidacion = ref('')
@@ -1884,6 +1912,7 @@ async function abrirModalAprobacionUbm(d) {
   archivoExcelSeleccionado.value = null
   itemsExcelCargados.value = []
 
+  // Reiniciar formulario para no arrastrar ambiente de otro trámite
   formAprobacion.value = {
     idAmbienteDestino: null,
     cantidad: d.cantidadSolicitada || 30,
@@ -1892,22 +1921,32 @@ async function abrirModalAprobacionUbm(d) {
     color: 'Madera / Azul Institucional',
     observaciones: `Dotación conforme a requerimiento #DOT-${d.idSolicitudDotacion}`
   }
+  ambientesBeneficiaria.value = []
 
-  // Cargar ambientes de la unidad beneficiaria
+  // Cargar ambientes del edificio de la unidad beneficiaria
+  const ueMatch = (todasUnidades.value || []).find(u => Number(u.idUe ?? u.id_ue) === Number(d.idUe))
+  const idSie = ueMatch ? (Number(ueMatch.idSieInfraestructura ?? ueMatch.id_sie_infraestructura) || Number(ueMatch.sieInfraestructura?.idSieInfraestructura)) : null
+
   try {
-    const ambs = await infraestructuraService.listarAmbientesPorUnidad(d.idUe)
+    let ambs = []
+    if (idSie) {
+      ambs = await infraestructuraService.listarAmbientesPorEdificio(idSie)
+    }
+    if (!ambs || ambs.length === 0) {
+      ambs = await infraestructuraService.listarAmbientesPorUnidad(d.idUe, idSie)
+    }
     ambientesBeneficiaria.value = ambs || []
-    if (ambientesBeneficiaria.value.length > 0) {
-      formAprobacion.value.idAmbienteDestino = ambientesBeneficiaria.value[0].idAmbiente
+
+    const validos = filtrarAmbientesValidosDespacho(ambientesBeneficiaria.value, d.idUe, idSie)
+    if (validos.length > 0) {
+      formAprobacion.value.idAmbienteDestino = validos[0].idAmbiente
+    } else {
+      formAprobacion.value.idAmbienteDestino = null
     }
   } catch (err) {
-    console.warn('Fallback al cargar ambientes de la unidad educativa:', err)
-    try {
-      ambientesBeneficiaria.value = await infraestructuraService.listarAmbientes()
-      if (ambientesBeneficiaria.value.length > 0) {
-        formAprobacion.value.idAmbienteDestino = ambientesBeneficiaria.value[0].idAmbiente
-      }
-    } catch {}
+    console.warn('Error al cargar ambientes del predio escolar:', err)
+    ambientesBeneficiaria.value = []
+    formAprobacion.value.idAmbienteDestino = null
   }
 
   mostrarModalAprobacion.value = true

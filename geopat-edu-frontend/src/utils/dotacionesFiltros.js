@@ -299,3 +299,53 @@ export function obtenerBadgeOrigen(tipoOrigen) {
   }
   return 'bg-blue-100 text-blue-800 border-blue-200'
 }
+
+/**
+ * Filtra los ambientes válidos para el despacho de dotaciones a una Unidad Educativa.
+ * Solo son válidos:
+ * 1. Ambientes exclusivos de la misma U.E. beneficiaria (tipo_uso === 1 y mismo id_ue).
+ * 2. Ambientes compartidos del mismo edificio escolar (tipo_uso === 2 y mismo id_sie_infraestructura).
+ *
+ * @param {Array} ambientes Lista de ambientes disponibles
+ * @param {number|string} idUe ID de la Unidad Educativa beneficiaria
+ * @param {number|string} idSieInfraestructura ID de la infraestructura escolar (edificio)
+ * @returns {Array} Ambientes filtrados y enriquecidos con su etiqueta de tipo
+ */
+export function filtrarAmbientesValidosDespacho(ambientes = [], idUe, idSieInfraestructura = null) {
+  if (!Array.isArray(ambientes)) return []
+  const targetUe = idUe ? Number(idUe) : null
+  const targetSie = idSieInfraestructura ? Number(idSieInfraestructura) : null
+
+  return ambientes.filter(amb => {
+    if (!amb) return false
+    const ambSie = Number(amb.idSieInfraestructura ?? amb.id_sie_infraestructura ?? amb.sieInfraestructura?.idSieInfraestructura)
+    const ambUe = Number(amb.idUe ?? amb.id_ue ?? amb.unidadEducativa?.idUe)
+    const tipoUso = Number(amb.tipoUso ?? amb.tipo_uso)
+
+    // Si se conoce el edificio de la UE beneficiaria, el ambiente debe pertenecer al mismo edificio
+    if (targetSie && ambSie && ambSie !== targetSie) {
+      return false
+    }
+
+    // Ambiente exclusivo (tipo_uso === 1): debe pertenecer a la misma Unidad Educativa beneficiaria
+    if (tipoUso === 1) {
+      return targetUe !== null && ambUe === targetUe
+    }
+
+    // Ambiente compartido (tipo_uso === 2): debe ser del mismo edificio escolar
+    if (tipoUso === 2) {
+      return targetSie ? ambSie === targetSie : true
+    }
+
+    // Por defecto si no tiene tipoUso definido, exigir coincidencia con la UE
+    return targetUe !== null && ambUe === targetUe
+  }).map(amb => {
+    const tipoUso = Number(amb.tipoUso ?? amb.tipo_uso)
+    const esCompartido = tipoUso === 2
+    return {
+      ...amb,
+      esCompartido,
+      etiquetaTipo: esCompartido ? '(Compartido - Edificio)' : '(Exclusivo)'
+    }
+  })
+}
