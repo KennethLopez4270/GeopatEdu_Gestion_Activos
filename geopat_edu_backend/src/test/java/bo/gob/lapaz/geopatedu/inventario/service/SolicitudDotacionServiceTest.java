@@ -822,5 +822,184 @@ class SolicitudDotacionServiceTest {
                 () -> solicitudDotacionService.obtenerActaFirmada(106));
         assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatusCode());
     }
+
+    @Test
+    void testAprobarYRegistrarDotacion_BeneficiariaSinDirector_AmbienteCompartidoConResponsableConDirector_FallaIllegalStateExceptionSinCrearActivos() {
+        UnidadEducativa ueBeneficiaria = new UnidadEducativa();
+        ueBeneficiaria.setIdUe(1);
+        ueBeneficiaria.setNombreColegio("Colegio Franz Tamayo");
+        ueBeneficiaria.setUsuarioDirectorTitularActual(null); // Beneficiaria acéfala
+
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(70);
+        sol.setUnidadEducativa(ueBeneficiaria);
+        sol.setUsuarioDirector(null);
+        sol.setCantidad(5);
+        sol.setEstadoFlujo(2); // Derivado a UBM
+
+        Ambiente ambCompartido = new Ambiente();
+        ambCompartido.setIdAmbiente(25);
+        ambCompartido.setTipoUso(2); // Compartido
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(1);
+
+        DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
+                .usuarioUbm(1)
+                .idCatalogo(1)
+                .idAmbienteDestino(25)
+                .cantidad(5)
+                .build();
+
+        when(solicitudDotacionRepository.findById(70)).thenReturn(Optional.of(sol));
+        when(ambienteRepository.findById(25)).thenReturn(Optional.of(ambCompartido));
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> solicitudDotacionService.aprobarYRegistrarDotacion(70, dto));
+
+        assertTrue(ex.getMessage().contains("debe tener un Director Titular activo vinculado para recibir los bienes"),
+                "Debe bloquearse aunque el ambiente sea compartido y la responsable tenga director: " + ex.getMessage());
+
+        verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
+    }
+
+    @Test
+    void testAprobarYRegistrarDotacion_DirectorTitularConMarcaBajaTrue_FallaIllegalStateException() {
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(2);
+        ue.setNombreColegio("Colegio Inactivo");
+        ue.setUsuarioDirectorTitularActual(22);
+
+        Usuario directorInactivo = crearUsuarioDirector(22, "Juan", "Perez");
+        directorInactivo.setMarcaBaja(true); // Dado de baja
+
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(71);
+        sol.setUnidadEducativa(ue);
+        sol.setCantidad(5);
+        sol.setEstadoFlujo(2);
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(30);
+        amb.setTipoUso(1);
+
+        DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
+                .usuarioUbm(1)
+                .idCatalogo(1)
+                .idAmbienteDestino(30)
+                .cantidad(5)
+                .build();
+
+        when(solicitudDotacionRepository.findById(71)).thenReturn(Optional.of(sol));
+        when(ambienteRepository.findById(30)).thenReturn(Optional.of(amb));
+        when(usuarioRepository.findById(22)).thenReturn(Optional.of(directorInactivo));
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> solicitudDotacionService.aprobarYRegistrarDotacion(71, dto));
+
+        assertTrue(ex.getMessage().contains("debe tener un Director Titular activo vinculado"),
+                "Debe fallar si el director titular tiene marca_baja = true: " + ex.getMessage());
+
+        verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
+    }
+
+    @Test
+    void testValidarActaUbm_Aprobar_UeQuedoSinDirectorTitularActivo_FallaIllegalStateException() {
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(3);
+        ue.setNombreColegio("Colegio Sin Titular");
+        ue.setUsuarioDirectorTitularActual(null); // Quedó acéfala
+
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(72);
+        sol.setUnidadEducativa(ue);
+        sol.setUsuarioDirector(null);
+        sol.setEstadoFlujo(5); // Acta cargada
+        sol.setActaFirmadaBase64("JVBERi0xLjQKJcTl8uXr");
+
+        DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                .usuarioUbm(1)
+                .decision("APROBAR")
+                .motivo("Aprobando acta")
+                .build();
+
+        when(solicitudDotacionRepository.findById(72)).thenReturn(Optional.of(sol));
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> solicitudDotacionService.validarActaUbm(72, dto));
+
+        assertTrue(ex.getMessage().contains("debe tener un Director Titular activo vinculado"),
+                "Debe fallar validación de acta con APROBAR si la U.E. quedó sin director: " + ex.getMessage());
+    }
+
+    @Test
+    void testAprobarYRegistrarDotacion_Y_ValidarActaUbm_ConDirectorTitularActivo_Exito() {
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(4);
+        ue.setNombreColegio("Colegio Titular Vigente");
+        ue.setUsuarioDirectorTitularActual(33);
+
+        Usuario dirTitular = crearUsuarioDirector(33, "Carlos", "Mendoza");
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(1);
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(40);
+        amb.setTipoUso(1);
+
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(73);
+        sol.setUnidadEducativa(ue);
+        sol.setCatalogoBien(cat);
+        sol.setUsuarioDirector(null); // Inicialmente null de oficio
+        sol.setCantidad(2);
+        sol.setEstadoFlujo(2);
+
+        DotacionAprobarRegistrarDTO dtoAprobar = DotacionAprobarRegistrarDTO.builder()
+                .usuarioUbm(1)
+                .idCatalogo(1)
+                .idAmbienteDestino(40)
+                .cantidad(2)
+                .build();
+
+        when(solicitudDotacionRepository.findById(73)).thenReturn(Optional.of(sol));
+        when(ambienteRepository.findById(40)).thenReturn(Optional.of(amb));
+        when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
+        when(usuarioRepository.findById(33)).thenReturn(Optional.of(dirTitular));
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 33)).thenReturn(33);
+        when(activoFijoRepository.count()).thenReturn(600L);
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+        when(activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacionAndMarcaBajaFalse(73)).thenReturn(2L);
+
+        // 1. Aprobar y registrar dotación funciona normalmente
+        SolicitudDotacionDTO resAprobacion = solicitudDotacionService.aprobarYRegistrarDotacion(73, dtoAprobar);
+        assertNotNull(resAprobacion);
+        assertEquals(3, resAprobacion.getEstadoFlujo());
+        assertEquals(33, resAprobacion.getUsuarioDirector());
+        assertTrue(resAprobacion.getTieneDirectorTitularActivo());
+
+        // 2. Simular que el director sube acta y UBM valida con APROBAR
+        sol.setEstadoFlujo(5);
+        sol.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0...");
+        sol.setIdAmbienteDestino(40);
+
+        ActivoFijo af1 = new ActivoFijo();
+        af1.setIdActivo(601);
+        af1.setEstadoLegal(2);
+        when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(73)).thenReturn(List.of(af1));
+
+        DotacionValidarActaDTO dtoValidar = DotacionValidarActaDTO.builder()
+                .usuarioUbm(1)
+                .decision("APROBAR")
+                .motivo("Acta conforme")
+                .build();
+
+        SolicitudDotacionDTO resValidacion = solicitudDotacionService.validarActaUbm(73, dtoValidar);
+        assertNotNull(resValidacion);
+        assertEquals(7, resValidacion.getEstadoFlujo());
+        assertEquals(1, af1.getEstadoLegal());
+    }
 }
 

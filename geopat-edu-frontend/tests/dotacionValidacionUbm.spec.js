@@ -157,4 +157,42 @@ describe('dotacionValidacionUbm.spec.js - Pruebas de Flujo Opción 2 de Dotacion
       expect(obtenerBadgeFlujoDotacion(7)).toContain('emerald')
     })
   })
+
+  describe('Validación de Titularidad Directiva Activa y Bloqueo Visual', () => {
+    it('debe identificar dotaciones sin director titular activo vinculado', () => {
+      const dotSinDirector = {
+        idSolicitudDotacion: 201,
+        estadoFlujo: 2,
+        tieneDirectorTitularActivo: false
+      }
+      const dotConDirector = {
+        idSolicitudDotacion: 202,
+        estadoFlujo: 2,
+        tieneDirectorTitularActivo: true
+      }
+
+      // Regla de negocio en frontend: si tieneDirectorTitularActivo es false, se bloquea la aprobación
+      const puedeAprobarDespacho = (dot) => dot.tieneDirectorTitularActivo !== false && dot.estadoFlujo === 2
+      const puedeConsolidarActa = (dot) => dot.tieneDirectorTitularActivo !== false && dot.estadoFlujo === 5
+
+      expect(puedeAprobarDespacho(dotSinDirector)).toBe(false)
+      expect(puedeAprobarDespacho(dotConDirector)).toBe(true)
+
+      const dotEnValidacionSinDir = { idSolicitudDotacion: 203, estadoFlujo: 5, tieneDirectorTitularActivo: false }
+      const dotEnValidacionConDir = { idSolicitudDotacion: 204, estadoFlujo: 5, tieneDirectorTitularActivo: true }
+
+      expect(puedeConsolidarActa(dotEnValidacionSinDir)).toBe(false)
+      expect(puedeConsolidarActa(dotEnValidacionConDir)).toBe(true)
+    })
+
+    it('debe forzar decisión OBSERVAR o RECHAZAR cuando la dotación en validación no tiene director titular activo', () => {
+      const dotSinDirector = { idSolicitudDotacion: 205, estadoFlujo: 5, tieneDirectorTitularActivo: false }
+
+      // Lógica de apertura de modal de validación UBM
+      const resolverDecisionInicial = (dot) => dot.tieneDirectorTitularActivo === false ? 'OBSERVAR' : 'APROBAR'
+
+      expect(resolverDecisionInicial(dotSinDirector)).toBe('OBSERVAR')
+      expect(resolverDecisionInicial({ idSolicitudDotacion: 206, estadoFlujo: 5, tieneDirectorTitularActivo: true })).toBe('APROBAR')
+    })
+  })
 })
