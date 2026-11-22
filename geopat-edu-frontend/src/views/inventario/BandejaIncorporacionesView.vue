@@ -489,6 +489,7 @@ import {
   AlertTriangle
 } from 'lucide-vue-next'
 import { notifyExito, notifyError, notifyAdvertencia } from '@/utils/notify'
+import { resolverCatalogoInicial, validarCatalogoIncompleto } from '@/utils/incorporaciones'
 
 const authStore = useAuthStore()
 
@@ -604,27 +605,8 @@ async function cargarDatos() {
 }
 
 const hayCatalogoIncompleto = computed(() => {
-  if (!formEval.value?.catalogaciones || formEval.value.catalogaciones.length === 0) return false
-  return formEval.value.catalogaciones.some(c => c.idCatalogo == null)
+  return validarCatalogoIncompleto(formEval.value?.catalogaciones)
 })
-
-function resolverCatalogoInicial(d) {
-  if (!d) return null
-  // 1) d.idCatalogo si viene del trámite y existe en el catálogo cargado
-  if (d.idCatalogo && catalogo.value.some(c => c.idCatalogo === d.idCatalogo)) {
-    return d.idCatalogo
-  }
-  // 2) Coincidencia exacta (case-insensitive y trim) de d.nombreBien contra c.nombreBien
-  if (d.nombreBien) {
-    const nombreNormalizado = d.nombreBien.trim().toLowerCase()
-    const match = catalogo.value.find(c => c.nombreBien && c.nombreBien.trim().toLowerCase() === nombreNormalizado)
-    if (match) {
-      return match.idCatalogo
-    }
-  }
-  // 3) Si no coincide, dejar explícitamente en null (sin fallback a catalogo[0])
-  return null
-}
 
 function abrirModalEvaluar(sol) {
   solicitudSeleccionada.value = sol
@@ -636,7 +618,7 @@ function abrirModalEvaluar(sol) {
       const codigoSugerido = generarCodigo15Digitos(sol.idSolicitudInc * 100 + (i + 1))
       return {
         idDetalleInc: d.idDetalleInc,
-        idCatalogo: resolverCatalogoInicial(d),
+        idCatalogo: resolverCatalogoInicial(d, catalogo.value),
         codigoPatrimonial: codigoSugerido
       }
     })

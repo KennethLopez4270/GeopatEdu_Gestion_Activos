@@ -281,5 +281,198 @@ class IncorporacionServiceTest {
                 a.getAmbiente().equals(ambCompartido)
         ));
     }
+
+    @Test
+    void testCrearSolicitudIncorporacion_ConIdCatalogo_AsignaCatalogoBienYExponeEnDTO() {
+        DetalleIncorporacionCreateDTO det = DetalleIncorporacionCreateDTO.builder()
+                .idAmbiente(1)
+                .idCatalogo(17)
+                .nombreBien("Laptop Donada")
+                .estadoFisico(1)
+                .descripcionCaracteristicas("Lenovo ThinkPad 16GB RAM")
+                .costoAdquisicion(BigDecimal.valueOf(4500))
+                .fotoEvidencia(new byte[]{1, 2, 3})
+                .build();
+
+        SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
+                .idUe(1)
+                .usuarioDirector(10)
+                .origenIncorporacion(602)
+                .documentoActa(new byte[]{4, 5, 6})
+                .detalles(List.of(det))
+                .build();
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(1);
+        ue.setNombreColegio("Colegio Bolivar");
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(1);
+        amb.setNombreAmbiente("Aula 101");
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(17);
+        cat.setCodigoClasificador("48111");
+        cat.setNombreBien("Computadora Portátil (Laptop)");
+
+        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
+        when(ambienteRepository.findById(1)).thenReturn(Optional.of(amb));
+        when(catalogoBienRepository.findById(17)).thenReturn(Optional.of(cat));
+        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> {
+            SolicitudIncorporacion s = i.getArgument(0);
+            s.setIdSolicitudInc(6);
+            return s;
+        });
+        when(detalleActivoIncorporacionRepository.save(any(DetalleActivoIncorporacion.class))).thenAnswer(i -> {
+            DetalleActivoIncorporacion d = i.getArgument(0);
+            d.setIdDetalleInc(60);
+            return d;
+        });
+
+        SolicitudIncorporacionDTO res = incorporacionService.crearSolicitudIncorporacion(dto);
+
+        assertNotNull(res);
+        assertEquals(1, res.getDetalles().size());
+        assertEquals(17, res.getDetalles().get(0).getIdCatalogo());
+        assertEquals("48111", res.getDetalles().get(0).getCodigoClasificador());
+        assertEquals("Computadora Portátil (Laptop)", res.getDetalles().get(0).getNombreBienCatalogo());
+        assertEquals("Laptop Donada", res.getDetalles().get(0).getNombreBien());
+
+        verify(detalleActivoIncorporacionRepository).save(org.mockito.ArgumentMatchers.argThat(d ->
+                d.getCatalogoBien() != null && Integer.valueOf(17).equals(d.getCatalogoBien().getIdCatalogo())
+        ));
+    }
+
+    @Test
+    void testCrearSolicitudIncorporacion_SinIdCatalogo_PermiteNull() {
+        DetalleIncorporacionCreateDTO det = DetalleIncorporacionCreateDTO.builder()
+                .idAmbiente(1)
+                .idCatalogo(null)
+                .nombreBien("Bien sin homologar")
+                .estadoFisico(1)
+                .descripcionCaracteristicas("Declaración libre")
+                .costoAdquisicion(BigDecimal.valueOf(100))
+                .fotoEvidencia(new byte[]{1})
+                .build();
+
+        SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
+                .idUe(1)
+                .usuarioDirector(10)
+                .origenIncorporacion(602)
+                .documentoActa(new byte[]{4, 5, 6})
+                .detalles(List.of(det))
+                .build();
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(1);
+        ue.setNombreColegio("Colegio Bolivar");
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(1);
+
+        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
+        when(ambienteRepository.findById(1)).thenReturn(Optional.of(amb));
+        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> {
+            SolicitudIncorporacion s = i.getArgument(0);
+            s.setIdSolicitudInc(7);
+            return s;
+        });
+        when(detalleActivoIncorporacionRepository.save(any(DetalleActivoIncorporacion.class))).thenAnswer(i -> {
+            DetalleActivoIncorporacion d = i.getArgument(0);
+            d.setIdDetalleInc(70);
+            return d;
+        });
+
+        SolicitudIncorporacionDTO res = incorporacionService.crearSolicitudIncorporacion(dto);
+
+        assertNotNull(res);
+        org.junit.jupiter.api.Assertions.assertNull(res.getDetalles().get(0).getIdCatalogo());
+        verify(detalleActivoIncorporacionRepository).save(org.mockito.ArgumentMatchers.argThat(d ->
+                d.getCatalogoBien() == null
+        ));
+    }
+
+    @Test
+    void testEvaluarSolicitudUbm_FaltaIdCatalogoAlAprobar_LanzaExcepcion() {
+        SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
+        solicitud.setIdSolicitudInc(2);
+        solicitud.setUsuarioDirector(10);
+        solicitud.setOrigenIncorporacion(602);
+        solicitud.setEstadoTramite(1);
+
+        DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
+        det.setIdDetalleInc(80);
+
+        when(solicitudIncorporacionRepository.findById(2)).thenReturn(Optional.of(solicitud));
+        when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(2))
+                .thenReturn(List.of(det));
+
+        CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
+                .idDetalleInc(80)
+                .idCatalogo(null)
+                .build();
+
+        EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
+                .usuarioEvaluadorUbm(3)
+                .aprobado(true)
+                .catalogaciones(List.of(catDto))
+                .build();
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> incorporacionService.evaluarSolicitudUbm(2, evaluacion));
+
+        org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("Todos los bienes del lote deben tener un catálogo válido asignado para ser aprobados"));
+    }
+
+    @Test
+    void testEvaluarSolicitudUbm_PreservaIdCatalogoElegido() {
+        SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
+        solicitud.setIdSolicitudInc(3);
+        solicitud.setUsuarioDirector(10);
+        solicitud.setOrigenIncorporacion(602);
+        solicitud.setEstadoTramite(1);
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(1);
+
+        DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
+        det.setIdDetalleInc(90);
+        det.setAmbiente(amb);
+        det.setNombreBien("Computadora Portátil");
+        det.setEstadoFisico(1);
+
+        CatalogoBien catLaptop = new CatalogoBien();
+        catLaptop.setIdCatalogo(17);
+        catLaptop.setCodigoClasificador("48111");
+        catLaptop.setNombreBien("Computadora Portátil (Laptop)");
+
+        when(solicitudIncorporacionRepository.findById(3)).thenReturn(Optional.of(solicitud));
+        when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(3))
+                .thenReturn(List.of(det));
+        when(catalogoBienRepository.findById(17)).thenReturn(Optional.of(catLaptop));
+        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> i.getArgument(0));
+
+        CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
+                .idDetalleInc(90)
+                .idCatalogo(17)
+                .codigoPatrimonial("100000000000099")
+                .build();
+
+        EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
+                .usuarioEvaluadorUbm(3)
+                .aprobado(true)
+                .observacion("Laptop homologada y aprobada")
+                .catalogaciones(List.of(catDto))
+                .build();
+
+        SolicitudIncorporacionDTO res = incorporacionService.evaluarSolicitudUbm(3, evaluacion);
+
+        assertNotNull(res);
+        verify(activoFijoRepository).save(org.mockito.ArgumentMatchers.argThat(a ->
+                a.getCatalogoBien() != null &&
+                Integer.valueOf(17).equals(a.getCatalogoBien().getIdCatalogo()) &&
+                "100000000000099".equals(a.getCodigoPatrimonial())
+        ));
+    }
 }
 
