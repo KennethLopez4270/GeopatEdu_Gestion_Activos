@@ -191,7 +191,7 @@
               <div>
                 <div class="flex items-center gap-2">
                   <span class="text-xs font-black uppercase tracking-wider text-emerald-800">
-                    Director Titular (Gestión Plena)
+                    Mi Unidad Educativa Actual (Director Titular)
                   </span>
                   <span
                     v-if="authStore.isModoTitular"
@@ -219,7 +219,7 @@
                 ? 'bg-emerald-600 text-white'
                 : 'bg-emerald-100 text-emerald-800 group-hover:bg-emerald-600 group-hover:text-white'"
             >
-              Seleccionar Titular
+              Ingresar a mi Colegio
             </button>
           </div>
 
@@ -308,10 +308,8 @@ async function cargarContextoDirectivo() {
       contextoDirectivo.value = ctx
       authStore.setContextoDirectivo(ctx)
 
-      // Evaluar apertura del modal selector post-login si hay múltiples opciones
-      const pendientes = ctx?.unidadesCustodiaPendiente || []
-      const tieneVariasOpciones = (ctx?.unidadTitular && pendientes.length > 0) || pendientes.length > 1
-      if (tieneVariasOpciones && !sessionStorage.getItem('contextoSeleccionado')) {
+      // Para directores (Rol 4), abrir SIEMPRE el modal de selección de contexto directivo al iniciar sesión si no se ha elegido aún
+      if (!sessionStorage.getItem('contextoSeleccionado')) {
         mostrarModalSelector.value = true
       }
     } catch (err) {

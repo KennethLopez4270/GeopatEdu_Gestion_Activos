@@ -450,7 +450,13 @@
           <div>
             <strong class="font-bold text-sm block">Lote validado satisfactoriamente:</strong>
             <p class="mt-0.5">
-              Se ejecutarán {{ vistaPreviaData.totalValidos }} reasignaciones en una sola transacción atómica segura.
+              <span v-if="vistaPreviaData.totalValidos > 0">
+                Se ejecutarán {{ vistaPreviaData.totalValidos }} reasignaciones en una sola transacción atómica segura.
+                <span v-if="vistaPreviaData.totalSinCambio > 0"> ({{ vistaPreviaData.totalSinCambio }} directores ratificados sin cambios).</span>
+              </span>
+              <span v-else>
+                Se procesarán {{ vistaPreviaData.totalSinCambio }} directores ratificados sin cambios ni relevos necesarios.
+              </span>
             </p>
           </div>
         </div>
@@ -492,7 +498,7 @@
                       <CheckCircle2 v-if="f.estadoValidacion === 'VALIDO'" class="w-3 h-3" />
                       <AlertCircle v-else-if="f.estadoValidacion === 'SIN_CAMBIO'" class="w-3 h-3" />
                       <XCircle v-else class="w-3 h-3" />
-                      <span>{{ f.estadoValidacion }}</span>
+                      <span>{{ f.estadoValidacion === 'SIN_CAMBIO' ? 'Sin cambio / Ratificado' : f.estadoValidacion }}</span>
                     </span>
                   </td>
                   <td class="p-3 font-mono font-bold whitespace-nowrap">
@@ -558,7 +564,7 @@
           >
             <RefreshCw v-if="ejecutando" class="w-4 h-4 animate-spin" />
             <CheckCircle2 v-else class="w-4 h-4" />
-            <span>Confirmar y Ejecutar Reasignaciones ({{ vistaPreviaData.totalValidos }})</span>
+            <span>Confirmar y Ejecutar Reasignaciones ({{ vistaPreviaData.totalValidos > 0 ? vistaPreviaData.totalValidos : vistaPreviaData.totalSinCambio + ' ratificados' }})</span>
           </button>
         </div>
       </div>

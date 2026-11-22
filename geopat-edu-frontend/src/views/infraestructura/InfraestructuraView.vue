@@ -487,6 +487,7 @@
                 <th>Nivel Pedagógico</th>
                 <th>Aforo (Capacidad)</th>
                 <th>Estado</th>
+                <th v-if="canEditInfraestructura" class="text-right">Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -524,9 +525,20 @@
                     {{ !amb.marcaBaja ? 'Activo' : 'Inactivo' }}
                   </span>
                 </td>
+                <td v-if="canEditInfraestructura" class="text-right whitespace-nowrap">
+                  <button
+                    type="button"
+                    @click="abrirModalEditarAmbiente(amb)"
+                    class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-indigo-700 hover:text-indigo-800"
+                    title="Editar ambiente escolar"
+                  >
+                    <Edit class="w-3.5 h-3.5" />
+                    <span>Editar</span>
+                  </button>
+                </td>
               </tr>
               <tr v-if="ambientes.length === 0 && !cargando">
-                <td colspan="7" class="p-8 text-center text-slate-400">
+                <td :colspan="canEditInfraestructura ? 8 : 7" class="p-8 text-center text-slate-400">
                   No se registran ambientes para este edificio escolar.
                 </td>
               </tr>
@@ -851,6 +863,30 @@
               </div>
             </div>
 
+            <!-- Selector de Director Titular Actual (Rol 1 UBM o Rol 3 DME) -->
+            <div v-if="modoEdicionUnidad && canEditInfraestructura">
+              <label class="gp-label flex items-center justify-between">
+                <span>Director Titular Actual (Rol 4)</span>
+                <span class="text-[10px] text-slate-400 font-normal">Reasignación directa con relevo automático</span>
+              </label>
+              <select
+                v-model.number="formUnidad.usuarioDirectorTitularActual"
+                class="gp-select font-medium text-xs"
+              >
+                <option :value="null">-- Sin Director Asignado / Vacante --</option>
+                <option
+                  v-for="dir in listaDirectoresDisponibles"
+                  :key="dir.idUsuario"
+                  :value="dir.idUsuario"
+                >
+                  {{ dir.nombres }} {{ dir.apellidos }} (CI: {{ dir.carnetIdentidad }})
+                  <template v-if="dir.nombreColegio && dir.idUe !== idUnidadEditando">
+                    - Titular actual de: {{ dir.nombreColegio }}
+                  </template>
+                </option>
+              </select>
+            </div>
+
             <div v-if="errorModalUnidad" class="gp-alert gp-alert-danger">
               <XCircle class="w-4 h-4 shrink-0" />
               <span>{{ errorModalUnidad }}</span>
@@ -879,14 +915,14 @@
     </div>
 
     <!-- ====================================================================
-         MODAL: REGISTRAR NUEVO AMBIENTE / AULA
+         MODAL: REGISTRAR / EDITAR AMBIENTE / AULA
          ==================================================================== -->
     <div v-if="mostrarModalAmbiente" class="gp-modal-backdrop" @click.self="mostrarModalAmbiente = false">
       <div class="gp-modal">
         <div class="gp-modal-header">
           <div class="gp-modal-title">
             <DoorOpen class="w-5 h-5 text-indigo-600" />
-            <span>Registrar Nuevo Ambiente Escolar</span>
+            <span>{{ modoEdicionAmbiente ? 'Editar Ambiente Escolar' : 'Registrar Nuevo Ambiente Escolar' }}</span>
           </div>
           <button @click="mostrarModalAmbiente = false" class="gp-modal-close">
             <X class="w-5 h-5" />
@@ -899,8 +935,9 @@
               <label class="gp-label">Edificio Escolar *</label>
               <select
                 v-model.number="formAmbiente.idSieInfraestructura"
+                :disabled="modoEdicionAmbiente"
                 required
-                class="gp-select font-semibold"
+                class="gp-select font-semibold disabled:bg-slate-100 disabled:text-slate-500"
               >
                 <option
                   v-for="ed in edificios"
@@ -939,6 +976,20 @@
                   <option :value="2">Administrativo / Dirección / Secretaría</option>
                 </select>
               </div>
+            </div>
+
+            <div v-if="formAmbiente.tipoUso === 1">
+              <label class="gp-label">Unidad Educativa Asignada (Uso Exclusivo) *</label>
+              <select v-model.number="formAmbiente.idUe" required class="gp-select">
+                <option :value="null" disabled>-- Seleccione Unidad Educativa --</option>
+                <option
+                  v-for="ue in unidades"
+                  :key="ue.idUe"
+                  :value="ue.idUe"
+                >
+                  {{ ue.nombreColegio }} (Turno: {{ ue.nombreTurno || ue.turno }})
+                </option>
+              </select>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -985,7 +1036,7 @@
               class="gp-btn gp-btn-primary"
             >
               <Loader2 v-if="guardandoAmbiente" class="w-4 h-4 animate-spin" />
-              <span>{{ guardandoAmbiente ? 'Guardando...' : 'Guardar Ambiente' }}</span>
+              <span>{{ guardandoAmbiente ? 'Guardando...' : (modoEdicionAmbiente ? 'Actualizar Ambiente' : 'Guardar Ambiente') }}</span>
             </button>
           </div>
         </form>
@@ -1203,6 +1254,7 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } 
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
 import infraestructuraService from '@/services/infraestructuraService'
+import { reasignacionService } from '@/services/reasignacionService'
 import { notifyExito, notifyError } from '@/utils/notify'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -1829,6 +1881,7 @@ const modoEdicionUnidad = ref(false)
 const idUnidadEditando = ref(null)
 const guardandoUnidad = ref(false)
 const errorModalUnidad = ref(null)
+const listaDirectoresDisponibles = ref([])
 
 const formUnidad = reactive({
   idSieInfraestructura: 1,
@@ -1836,8 +1889,18 @@ const formUnidad = reactive({
   nombreColegio: '',
   turno: 1,
   nivelEducativo: 3,
-  cantidadEstudiantes: 350
+  cantidadEstudiantes: 350,
+  usuarioDirectorTitularActual: null
 })
+
+async function cargarDirectoresDisponibles() {
+  try {
+    const data = await reasignacionService.obtenerDirectoresDisponibles()
+    listaDirectoresDisponibles.value = Array.isArray(data) ? data : []
+  } catch (err) {
+    console.warn('Error al cargar directores disponibles:', err)
+  }
+}
 
 function abrirModalNuevaUnidad() {
   modoEdicionUnidad.value = false
@@ -1848,11 +1911,12 @@ function abrirModalNuevaUnidad() {
   formUnidad.turno = 1
   formUnidad.nivelEducativo = 3
   formUnidad.cantidadEstudiantes = 350
+  formUnidad.usuarioDirectorTitularActual = null
   errorModalUnidad.value = null
   mostrarModalUnidad.value = true
 }
 
-function abrirModalEditarUnidad(ue) {
+async function abrirModalEditarUnidad(ue) {
   modoEdicionUnidad.value = true
   idUnidadEditando.value = ue.idUe
   formUnidad.idSieInfraestructura = ue.idSieInfraestructura || idEdificioActivo.value || 1
@@ -1861,7 +1925,9 @@ function abrirModalEditarUnidad(ue) {
   formUnidad.turno = ue.turno || 1
   formUnidad.nivelEducativo = ue.nivelEducativo || 3
   formUnidad.cantidadEstudiantes = ue.cantidadEstudiantes || 0
+  formUnidad.usuarioDirectorTitularActual = ue.usuarioDirectorTitularActual ?? ue.idDirectorTitularActual ?? null
   errorModalUnidad.value = null
+  await cargarDirectoresDisponibles()
   mostrarModalUnidad.value = true
 }
 
@@ -1876,6 +1942,7 @@ async function guardarNuevaUnidad() {
         turno: formUnidad.turno,
         nivelEducativo: formUnidad.nivelEducativo,
         cantidadEstudiantes: formUnidad.cantidadEstudiantes,
+        usuarioDirectorTitularActual: formUnidad.usuarioDirectorTitularActual,
         usuarioModificacion: authStore.usuario?.idUsuario || 1
       })
       const idx = unidades.value.findIndex(u => u.idUe === idUnidadEditando.value)
@@ -1911,14 +1978,17 @@ async function guardarNuevaUnidad() {
 }
 
 // ==========================================================================
-// MODAL: NUEVO AMBIENTE
+// MODAL: REGISTRAR / EDITAR AMBIENTE
 // ==========================================================================
 const mostrarModalAmbiente = ref(false)
+const modoEdicionAmbiente = ref(false)
+const idAmbienteEditando = ref(null)
 const guardandoAmbiente = ref(false)
 const errorModalAmbiente = ref(null)
 
 const formAmbiente = reactive({
   idSieInfraestructura: 1,
+  idUe: null,
   nombreAmbiente: '',
   tipoUso: 1,
   categoriaEspacio: 1,
@@ -1927,7 +1997,10 @@ const formAmbiente = reactive({
 })
 
 function abrirModalNuevoAmbiente() {
+  modoEdicionAmbiente.value = false
+  idAmbienteEditando.value = null
   formAmbiente.idSieInfraestructura = idEdificioActivo.value || 1
+  formAmbiente.idUe = unidades.value[0]?.idUe || null
   formAmbiente.nombreAmbiente = ''
   formAmbiente.tipoUso = 1
   formAmbiente.categoriaEspacio = 1
@@ -1937,25 +2010,61 @@ function abrirModalNuevoAmbiente() {
   mostrarModalAmbiente.value = true
 }
 
+function abrirModalEditarAmbiente(amb) {
+  modoEdicionAmbiente.value = true
+  idAmbienteEditando.value = amb.idAmbiente
+  formAmbiente.idSieInfraestructura = amb.idSieInfraestructura || idEdificioActivo.value || 1
+  formAmbiente.idUe = amb.idUe || (unidades.value[0]?.idUe || null)
+  formAmbiente.nombreAmbiente = amb.nombreAmbiente || ''
+  formAmbiente.tipoUso = amb.tipoUso || 1
+  formAmbiente.categoriaEspacio = amb.categoriaEspacio || 1
+  formAmbiente.nivelEscolar = amb.nivelEscolar || 3
+  formAmbiente.capacidadAlumnos = amb.capacidadAlumnos ?? 35
+  errorModalAmbiente.value = null
+  mostrarModalAmbiente.value = true
+}
+
 async function guardarNuevoAmbiente() {
   guardandoAmbiente.value = true
   errorModalAmbiente.value = null
   try {
-    const nuevo = await infraestructuraService.crearAmbiente({
-      idSieInfraestructura: formAmbiente.idSieInfraestructura,
-      nombreAmbiente: formAmbiente.nombreAmbiente,
-      tipoUso: formAmbiente.tipoUso,
-      categoriaEspacio: formAmbiente.categoriaEspacio,
-      nivelEscolar: formAmbiente.nivelEscolar,
-      capacidadAlumnos: formAmbiente.capacidadAlumnos,
-      usuarioCreacion: authStore.usuario?.idUsuario || 1
-    })
-    if (formAmbiente.idSieInfraestructura === idEdificioActivo.value) {
-      ambientes.value.unshift(nuevo)
+    if (modoEdicionAmbiente.value) {
+      const actualizado = await infraestructuraService.actualizarAmbiente(idAmbienteEditando.value, {
+        nombreAmbiente: formAmbiente.nombreAmbiente,
+        tipoUso: formAmbiente.tipoUso,
+        idUe: formAmbiente.tipoUso === 1 ? formAmbiente.idUe : null,
+        categoriaEspacio: formAmbiente.categoriaEspacio,
+        nivelEscolar: formAmbiente.nivelEscolar,
+        capacidadAlumnos: formAmbiente.capacidadAlumnos,
+        usuarioModificacion: authStore.usuario?.idUsuario || 1
+      })
+      const idx = ambientes.value.findIndex(a => a.idAmbiente === idAmbienteEditando.value)
+      if (idx !== -1) {
+        ambientes.value[idx] = { ...ambientes.value[idx], ...actualizado }
+      }
+      notifyExito('Ambiente escolar actualizado exitosamente', 'Ambiente Actualizado')
+      mostrarModalAmbiente.value = false
+      await cargarAmbientesEdificio()
+    } else {
+      const nuevo = await infraestructuraService.crearAmbiente({
+        idSieInfraestructura: formAmbiente.idSieInfraestructura,
+        idUe: formAmbiente.tipoUso === 1 ? formAmbiente.idUe : null,
+        nombreAmbiente: formAmbiente.nombreAmbiente,
+        tipoUso: formAmbiente.tipoUso,
+        categoriaEspacio: formAmbiente.categoriaEspacio,
+        nivelEscolar: formAmbiente.nivelEscolar,
+        capacidadAlumnos: formAmbiente.capacidadAlumnos,
+        usuarioCreacion: authStore.usuario?.idUsuario || 1
+      })
+      if (formAmbiente.idSieInfraestructura === idEdificioActivo.value) {
+        ambientes.value.unshift(nuevo)
+      }
+      notifyExito('Nuevo ambiente registrado exitosamente', 'Ambiente Creado')
+      mostrarModalAmbiente.value = false
+      await cargarAmbientesEdificio()
     }
-    mostrarModalAmbiente.value = false
   } catch (err) {
-    errorModalAmbiente.value = err.response?.data?.mensaje || 'Error al guardar el nuevo ambiente.'
+    errorModalAmbiente.value = err.response?.data?.mensaje || 'Error al guardar el ambiente.'
   } finally {
     guardandoAmbiente.value = false
   }

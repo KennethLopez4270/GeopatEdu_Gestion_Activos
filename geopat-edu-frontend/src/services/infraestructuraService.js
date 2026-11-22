@@ -255,6 +255,16 @@ export const infraestructuraService = {
   async crearAmbiente(dto) {
     const response = await api.post('/infraestructura/ambientes', dto)
     return response.data
+  },
+
+  /**
+   * Actualiza un ambiente escolar existente (UBM Rol 1 o DME Rol 3)
+   * @param {number} idAmbiente ID del ambiente
+   * @param {object} dto { nombreAmbiente, tipoUso, idUe, categoriaEspacio, nivelEscolar, capacidadAlumnos, usuarioModificacion }
+   */
+  async actualizarAmbiente(idAmbiente, dto) {
+    const response = await api.put(`/infraestructura/ambientes/${idAmbiente}`, dto)
+    return response.data
   }
 }
 

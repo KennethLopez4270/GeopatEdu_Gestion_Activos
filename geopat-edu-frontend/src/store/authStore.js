@@ -147,15 +147,16 @@ export const useAuthStore = defineStore('auth', () => {
     const pendientes = ctx.unidadesCustodiaPendiente || []
 
     if (!yaSeleccionado) {
-      if (ctx.unidadTitular && pendientes.length === 0) {
-        // Solo titular: auto-seleccionar
-        seleccionarContexto('TITULAR', ctx.unidadTitular, null)
-      } else if (!ctx.unidadTitular && pendientes.length > 0) {
-        // Solo saliente: auto-seleccionar la primera pendiente
+      if (ctx.unidadTitular) {
+        modoContexto.value = 'TITULAR'
+        ueActiva.value = ctx.unidadTitular
+      } else if (pendientes.length > 0) {
         const primera = pendientes[0]
-        seleccionarContexto('SALIENTE', primera.unidadEducativa, primera)
+        modoContexto.value = 'SALIENTE'
+        ueActiva.value = primera.unidadEducativa
+        resumenRelevoActivo.value = primera
       }
-      // Si tiene titular y pendientes, requiere selección del usuario (modal)
+      // No marcar contextoSeleccionado para que MainLayout.vue abra siempre el modal post-login
     } else {
       if (modoContexto.value === 'SALIENTE' && ueActiva.value) {
         const match = pendientes.find(p => p.idUe === ueActiva.value.idUe)
