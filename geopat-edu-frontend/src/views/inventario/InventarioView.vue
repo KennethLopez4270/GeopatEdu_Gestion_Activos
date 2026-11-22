@@ -1738,7 +1738,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
 import inventarioService from '@/services/inventarioService'
@@ -1882,7 +1882,26 @@ function irARelevoCustodia() {
   router.push('/relevo-custodia')
 }
 
+watch(
+  [() => authStore.modoContexto, () => authStore.ueActiva],
+  ([nuevoModo, nuevaUe]) => {
+    if (nuevoModo === 'SALIENTE') {
+      modoDirectorio.value = 'saliente'
+    } else {
+      modoDirectorio.value = 'entrante'
+    }
+    if (nuevaUe?.idUe) {
+      filtroUe.value = Number(nuevaUe.idUe)
+      if (nuevaUe.idSieInfraestructura) {
+        filtroEdificio.value = Number(nuevaUe.idSieInfraestructura)
+      }
+    }
+  },
+  { immediate: true }
+)
+
 function esModoSalienteFila(item) {
+  if (authStore.isModoSaliente) return true
   return esModoSalienteFilaPura(item, modoDirectorio.value, contextoDirectivo.value)
 }
 

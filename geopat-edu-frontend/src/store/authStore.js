@@ -21,6 +21,18 @@ export const useAuthStore = defineStore('auth', () => {
   const loading = ref(false)
   const errorMensaje = ref(null)
 
+  // Estado de contexto para directores (Titular vs. Saliente con activos a su cargo)
+  const modoContexto = ref(sessionStorage.getItem('modoContexto') || 'TITULAR') // 'TITULAR' | 'SALIENTE'
+  const ueActiva = ref(
+    sessionStorage.getItem('ueActiva') ? JSON.parse(sessionStorage.getItem('ueActiva')) : null
+  )
+  const resumenRelevoActivo = ref(
+    sessionStorage.getItem('resumenRelevoActivo')
+      ? JSON.parse(sessionStorage.getItem('resumenRelevoActivo'))
+      : null
+  )
+  const contextoDirectivo = ref(null)
+
   // Getters
   const isAuthenticated = computed(() => !!token.value)
   const userRole = computed(() => usuario.value?.rol || null)
@@ -36,6 +48,12 @@ export const useAuthStore = defineStore('auth', () => {
     if (!usuario.value) return ''
     return `${usuario.value.nombres || ''} ${usuario.value.apellidos || ''}`.trim()
   })
+
+  // Getters de Contexto Directivo
+  const isModoSaliente = computed(() => isDirector.value && modoContexto.value === 'SALIENTE')
+  const isModoTitular = computed(() => isDirector.value && modoContexto.value === 'TITULAR')
+  const relevoDiasRestantes = computed(() => resumenRelevoActivo.value?.diasRestantes ?? 90)
+  const relevoNivelAlerta = computed(() => resumenRelevoActivo.value?.nivelAlerta ?? 'NORMAL')
 
   // Acciones
   async function login(credentials) {
@@ -76,6 +94,17 @@ export const useAuthStore = defineStore('auth', () => {
       }
 
       localStorage.setItem('usuario', JSON.stringify(usuario.value))
+
+      // Limpiar contexto previo de sesión para evaluar selector post-login
+      sessionStorage.removeItem('contextoSeleccionado')
+      sessionStorage.removeItem('modoContexto')
+      sessionStorage.removeItem('ueActiva')
+      sessionStorage.removeItem('resumenRelevoActivo')
+      modoContexto.value = 'TITULAR'
+      ueActiva.value = null
+      resumenRelevoActivo.value = null
+      contextoDirectivo.value = null
+
       return data
     } catch (err) {
       console.error('Error durante el inicio de sesión:', err)
@@ -92,12 +121,69 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  function seleccionarContexto(modo, ue, resumen = null) {
+    modoContexto.value = modo
+    ueActiva.value = ue
+    resumenRelevoActivo.value = resumen
+    sessionStorage.setItem('modoContexto', modo)
+    if (ue) {
+      sessionStorage.setItem('ueActiva', JSON.stringify(ue))
+    } else {
+      sessionStorage.removeItem('ueActiva')
+    }
+    if (resumen) {
+      sessionStorage.setItem('resumenRelevoActivo', JSON.stringify(resumen))
+    } else {
+      sessionStorage.removeItem('resumenRelevoActivo')
+    }
+    sessionStorage.setItem('contextoSeleccionado', 'true')
+  }
+
+  function setContextoDirectivo(ctx) {
+    contextoDirectivo.value = ctx
+    if (!ctx) return
+
+    const yaSeleccionado = sessionStorage.getItem('contextoSeleccionado') === 'true'
+    const pendientes = ctx.unidadesCustodiaPendiente || []
+
+    if (!yaSeleccionado) {
+      if (ctx.unidadTitular && pendientes.length === 0) {
+        // Solo titular: auto-seleccionar
+        seleccionarContexto('TITULAR', ctx.unidadTitular, null)
+      } else if (!ctx.unidadTitular && pendientes.length > 0) {
+        // Solo saliente: auto-seleccionar la primera pendiente
+        const primera = pendientes[0]
+        seleccionarContexto('SALIENTE', primera.unidadEducativa, primera)
+      }
+      // Si tiene titular y pendientes, requiere selección del usuario (modal)
+    } else {
+      if (modoContexto.value === 'SALIENTE' && ueActiva.value) {
+        const match = pendientes.find(p => p.idUe === ueActiva.value.idUe)
+        if (match) {
+          resumenRelevoActivo.value = match
+          sessionStorage.setItem('resumenRelevoActivo', JSON.stringify(match))
+        }
+      } else if (modoContexto.value === 'TITULAR' && ctx.unidadTitular) {
+        ueActiva.value = ctx.unidadTitular
+        sessionStorage.setItem('ueActiva', JSON.stringify(ctx.unidadTitular))
+      }
+    }
+  }
+
   function logout() {
     token.value = null
     usuario.value = null
     errorMensaje.value = null
     localStorage.removeItem('token')
     localStorage.removeItem('usuario')
+    sessionStorage.removeItem('modoContexto')
+    sessionStorage.removeItem('ueActiva')
+    sessionStorage.removeItem('resumenRelevoActivo')
+    sessionStorage.removeItem('contextoSeleccionado')
+    modoContexto.value = 'TITULAR'
+    ueActiva.value = null
+    resumenRelevoActivo.value = null
+    contextoDirectivo.value = null
   }
 
   function initAuth(routerInstance = null) {
@@ -142,6 +228,10 @@ export const useAuthStore = defineStore('auth', () => {
     usuario,
     loading,
     errorMensaje,
+    modoContexto,
+    ueActiva,
+    resumenRelevoActivo,
+    contextoDirectivo,
     // Getters
     isAuthenticated,
     userRole,
@@ -154,10 +244,16 @@ export const useAuthStore = defineStore('auth', () => {
     isNivelCentral,
     isCustodioEscolar,
     nombreCompleto,
+    isModoSaliente,
+    isModoTitular,
+    relevoDiasRestantes,
+    relevoNivelAlerta,
     // Acciones
     login,
     logout,
-    initAuth
+    initAuth,
+    seleccionarContexto,
+    setContextoDirectivo
   }
 })
 

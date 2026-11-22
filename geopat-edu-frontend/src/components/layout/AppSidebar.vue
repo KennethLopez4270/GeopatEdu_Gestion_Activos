@@ -141,8 +141,8 @@
           <span class="role-badge" :class="roleBadgeClass">
             {{ roleBadgeLabel }}
           </span>
-          <span class="ue-scope" :title="authStore.usuario?.nombreColegio || 'Nivel Central GAMLP'">
-            {{ authStore.usuario?.nombreColegio || 'Nivel Central GAMLP' }}
+          <span class="ue-scope" :title="currentUeTitle">
+            {{ currentUeTitle }}
           </span>
         </div>
       </div>
@@ -302,10 +302,33 @@ const navModules = [
 // Filtrar según el rol actual del usuario autenticado (módulos y sub-ítems RBAC)
 const visibleModules = computed(() => {
   const rol = authStore.userRole || 0
+  const esSaliente = authStore.isModoSaliente
+
   return navModules
-    .filter(m => m.roles.includes(rol))
+    .filter(m => {
+      if (esSaliente) {
+        // En Modo Director Saliente solo se permiten módulos específicos
+        const modulosPermitidosSaliente = ['inicio', 'inventario', 'movimientos', 'bajas']
+        if (!modulosPermitidosSaliente.includes(m.id)) return false
+      }
+      return m.roles.includes(rol)
+    })
     .map(m => {
-      const allowedSubs = m.subItems ? m.subItems.filter(s => !s.roles || s.roles.includes(rol)) : []
+      let allowedSubs = m.subItems ? m.subItems.filter(s => !s.roles || s.roles.includes(rol)) : []
+      if (esSaliente) {
+        // En Modo Director Saliente se ocultan Dotaciones, Altas, Traslados de aula, Ambientes, Cierre, Usuarios
+        const rutasProhibidasSaliente = [
+          '/resumen-directivo',
+          '/movimiento-interno',
+          '/altas',
+          '/carga-plantillas',
+          '/gestion-ambientes',
+          '/cierre-gestion',
+          '/auditoria',
+          '/usuarios'
+        ]
+        allowedSubs = allowedSubs.filter(s => !rutasProhibidasSaliente.includes(s.path))
+      }
       const resolvedBasePath = allowedSubs.length > 0 ? allowedSubs[0].path : m.basePath
       return {
         ...m,
@@ -375,7 +398,17 @@ const avatarInitials = computed(() => {
   return parts[0].substring(0, 2).toUpperCase()
 })
 
+const currentUeTitle = computed(() => {
+  if (authStore.isModoSaliente && authStore.ueActiva?.nombreColegio) {
+    return `Saliente: ${authStore.ueActiva.nombreColegio}`
+  }
+  return authStore.ueActiva?.nombreColegio || authStore.usuario?.nombreColegio || 'Nivel Central GAMLP'
+})
+
 const roleBadgeLabel = computed(() => {
+  if (authStore.userRole === 4 && authStore.isModoSaliente) {
+    return 'Dir. Saliente'
+  }
   switch (authStore.userRole) {
     case 1: return 'Admin UBM'
     case 3: return 'Dir. Educación'

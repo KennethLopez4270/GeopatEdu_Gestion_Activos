@@ -159,6 +159,26 @@
           {{ relevosPendientesUbm.length }}
         </span>
       </button>
+
+      <!-- Pestaña 4: Monitoreo de Plazos de Relevo (UBM - Rol 1) -->
+      <button
+        v-if="authStore.isAdmin"
+        type="button"
+        @click="seccionActiva = 'plazos'"
+        class="px-5 py-3 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition-all relative whitespace-nowrap"
+        :class="seccionActiva === 'plazos'
+          ? 'border-indigo-600 text-indigo-700 bg-indigo-50 rounded-t-xl'
+          : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'"
+      >
+        <Clock class="w-4 h-4" />
+        <span>4. Control de Plazos (90 días)</span>
+        <span
+          v-if="kpisPlazos.alertasOVencidos > 0"
+          class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-300 animate-pulse"
+        >
+          {{ kpisPlazos.alertasOVencidos }}
+        </span>
+      </button>
     </div>
 
     <!-- ============================================================== -->
@@ -806,6 +826,181 @@
       </div>
     </div>
 
+    <!-- ============================================================== -->
+    <!-- ESPACIO 4: CONTROL DE PLAZOS Y RELOJ DE 90 DÍAS (UBM ROL 1) -->
+    <!-- ============================================================== -->
+    <div v-if="seccionActiva === 'plazos' && authStore.isAdmin" class="space-y-6">
+      <!-- KPIs de Monitoreo de Plazos -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-xs">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Seguimiento</span>
+          <p class="text-2xl font-black text-slate-900 mt-1">{{ kpisPlazos.total }}</p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-sky-50 border border-sky-200 shadow-xs">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-sky-700">Regular (&le; 60d)</span>
+          <p class="text-2xl font-black text-sky-900 mt-1">{{ kpisPlazos.normal }}</p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 shadow-xs">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Advertencia (61-80d)</span>
+          <p class="text-2xl font-black text-amber-900 mt-1">{{ kpisPlazos.advertencia }}</p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-orange-50 border border-orange-200 shadow-xs">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-orange-700">Crítico (81-90d)</span>
+          <p class="text-2xl font-black text-orange-900 mt-1">{{ kpisPlazos.critico }}</p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 shadow-xs">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Vencidos (&gt; 90d)</span>
+          <p class="text-2xl font-black text-rose-900 mt-1">{{ kpisPlazos.vencidos }}</p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 shadow-xs">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Completados</span>
+          <p class="text-2xl font-black text-emerald-900 mt-1">{{ kpisPlazos.completados }}</p>
+        </div>
+      </div>
+
+      <!-- Filtros y Búsqueda -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <input
+            v-model.trim="filtroPlazosTexto"
+            type="text"
+            placeholder="Buscar por colegio, director o SIE..."
+            class="w-full sm:w-72 px-3.5 py-2 text-xs rounded-xl border border-slate-300 bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+          />
+        </div>
+
+        <div class="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
+          <button
+            v-for="op in ['TODOS', 'NORMAL', 'ADVERTENCIA', 'CRITICO', 'VENCIDO', 'COMPLETADO']"
+            :key="op"
+            type="button"
+            @click="filtroPlazosAlerta = op"
+            class="px-2.5 py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap"
+            :class="filtroPlazosAlerta === op
+              ? 'bg-indigo-600 text-white'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+          >
+            {{ op }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Tabla de Monitoreo de Plazos -->
+      <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h3 class="font-bold text-sm text-slate-900">
+              Tablero de Cumplimiento de Plazo Legal de 90 Días
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Control exhaustivo de días transcurridos y activos pendientes bajo custodia nominal de Directores Salientes
+            </p>
+          </div>
+          <span class="text-xs font-bold text-slate-500">
+            {{ plazosFiltrados.length }} registro(s)
+          </span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 bg-slate-50/75 text-slate-600 uppercase text-[10px] font-bold tracking-wider">
+                <th class="py-3 px-4">Unidad Educativa / SIE</th>
+                <th class="py-3 px-4">Director Saliente</th>
+                <th class="py-3 px-4">Director Entrante</th>
+                <th class="py-3 px-4">Fecha Inicio</th>
+                <th class="py-3 px-4">Plazo Límite (90d)</th>
+                <th class="py-3 px-4 text-center">Días / Plazo</th>
+                <th class="py-3 px-4 text-center">Activos Pend.</th>
+                <th class="py-3 px-4 text-center">Nivel de Alerta</th>
+                <th class="py-3 px-4 text-center">Estado Relevo</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr v-if="plazosFiltrados.length === 0">
+                <td colspan="9" class="py-8 text-center text-slate-400">
+                  No se encontraron expedientes de relevo con los filtros seleccionados.
+                </td>
+              </tr>
+              <tr
+                v-for="p in plazosFiltrados"
+                :key="p.idRelevo"
+                class="hover:bg-slate-50/80 transition-colors"
+              >
+                <!-- U.E. -->
+                <td class="py-3 px-4">
+                  <p class="font-bold text-slate-900">{{ p.nombreColegio }}</p>
+                  <p class="text-[10px] text-slate-400 font-mono">Edificio SIE: {{ p.idSieInfraestructura || 'N/A' }}</p>
+                </td>
+
+                <!-- Saliente -->
+                <td class="py-3 px-4">
+                  <p class="font-semibold text-slate-800">{{ p.nombreDirectorSaliente || 'No asignado' }}</p>
+                  <p class="text-[10px] text-slate-400 font-mono">CI: {{ p.ciDirectorSaliente || 'N/A' }}</p>
+                </td>
+
+                <!-- Entrante -->
+                <td class="py-3 px-4">
+                  <p class="font-semibold text-slate-800">{{ p.nombreDirectorEntrante || 'Por asignar' }}</p>
+                  <p class="text-[10px] text-slate-400 font-mono">CI: {{ p.ciDirectorEntrante || 'N/A' }}</p>
+                </td>
+
+                <!-- Fecha Inicio -->
+                <td class="py-3 px-4 font-mono text-slate-700">
+                  {{ p.fechaInicioProceso || 'N/D' }}
+                </td>
+
+                <!-- Fecha Límite -->
+                <td class="py-3 px-4 font-mono text-slate-700">
+                  {{ p.fechaLimite || 'N/D' }}
+                </td>
+
+                <!-- Días / Plazo -->
+                <td class="py-3 px-4 text-center">
+                  <span class="font-bold text-slate-900">{{ p.diasTranscurridos }}d transcurridos</span>
+                  <p class="text-[10px] text-slate-500 font-medium">
+                    {{ p.diasRestantes >= 0 ? `${p.diasRestantes}d restantes` : `${Math.abs(p.diasRestantes)}d de retraso` }}
+                  </p>
+                </td>
+
+                <!-- Activos Pendientes -->
+                <td class="py-3 px-4 text-center">
+                  <span
+                    class="inline-block px-2 py-0.5 rounded-full font-black text-xs"
+                    :class="p.activosPendientes > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'"
+                  >
+                    {{ p.activosPendientes }}
+                  </span>
+                </td>
+
+                <!-- Nivel Alerta -->
+                <td class="py-3 px-4 text-center">
+                  <span
+                    class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border"
+                    :class="obtenerClaseBadgeAlertaPlazo(p.nivelAlerta)"
+                  >
+                    {{ p.nivelAlerta }}
+                  </span>
+                </td>
+
+                <!-- Estado Relevo -->
+                <td class="py-3 px-4 text-center">
+                  <span class="text-slate-600 font-medium text-[11px]">
+                    {{ p.estadoRelevoTexto }}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <!-- MODAL DE DICTAMEN / APROBACIÓN FINAL UBM (ESPACIO 3) -->
     <div
       v-if="mostrarModalDictamen"
@@ -936,6 +1131,59 @@ const relevos = ref([])
 const activosUe = ref([])
 const usuariosDirectores = ref([])
 const edificios = ref([])
+
+// Monitoreo de Plazos de Relevo (90 días) UBM
+const monitoreoPlazos = ref([])
+const filtroPlazosTexto = ref('')
+const filtroPlazosAlerta = ref('TODOS')
+
+const kpisPlazos = computed(() => {
+  const lista = monitoreoPlazos.value || []
+  const total = lista.length
+  const normal = lista.filter(m => m.nivelAlerta === 'NORMAL').length
+  const advertencia = lista.filter(m => m.nivelAlerta === 'ADVERTENCIA').length
+  const critico = lista.filter(m => m.nivelAlerta === 'CRITICO').length
+  const vencidos = lista.filter(m => m.nivelAlerta === 'VENCIDO').length
+  const completados = lista.filter(m => m.nivelAlerta === 'COMPLETADO').length
+  const alertasOVencidos = advertencia + critico + vencidos
+  return {
+    total,
+    normal,
+    advertencia,
+    critico,
+    vencidos,
+    completados,
+    alertasOVencidos
+  }
+})
+
+const plazosFiltrados = computed(() => {
+  let lista = monitoreoPlazos.value || []
+  if (filtroPlazosAlerta.value !== 'TODOS') {
+    lista = lista.filter(p => p.nivelAlerta === filtroPlazosAlerta.value)
+  }
+  if (filtroPlazosTexto.value) {
+    const q = filtroPlazosTexto.value.toLowerCase()
+    lista = lista.filter(p =>
+      (p.nombreColegio && p.nombreColegio.toLowerCase().includes(q)) ||
+      (p.nombreDirectorSaliente && p.nombreDirectorSaliente.toLowerCase().includes(q)) ||
+      (p.nombreDirectorEntrante && p.nombreDirectorEntrante.toLowerCase().includes(q)) ||
+      (p.idSieInfraestructura && String(p.idSieInfraestructura).includes(q))
+    )
+  }
+  return lista
+})
+
+function obtenerClaseBadgeAlertaPlazo(nivel) {
+  switch (nivel) {
+    case 'COMPLETADO': return 'bg-emerald-100 text-emerald-800 border-emerald-300'
+    case 'ADVERTENCIA': return 'bg-amber-100 text-amber-800 border-amber-300'
+    case 'CRITICO': return 'bg-orange-100 text-orange-800 border-orange-300 animate-pulse'
+    case 'VENCIDO': return 'bg-rose-100 text-rose-800 border-rose-300 animate-pulse'
+    case 'NORMAL':
+    default: return 'bg-sky-100 text-sky-800 border-sky-300'
+  }
+}
 
 // Responsable de lo compartido y alcance normativo del relevo
 const esUeResponsable = computed(() => {
@@ -1086,6 +1334,17 @@ async function cargarDatos() {
     // 3. Cargar usuarios para selector de director entrante
     const todosUsuarios = await seguridadService.listarUsuarios()
     usuariosDirectores.value = todosUsuarios || []
+
+    // 4. Si es Administrador UBM, cargar el monitoreo de plazos de 90 días
+    if (authStore.isAdmin) {
+      try {
+        const respPlazos = await trazabilidadService.obtenerMonitoreoPlazosRelevo()
+        monitoreoPlazos.value = respPlazos || []
+      } catch (errPlazos) {
+        console.error('Error al cargar monitoreo de plazos:', errPlazos)
+        monitoreoPlazos.value = []
+      }
+    }
   } catch (error) {
     console.error('Error al cargar datos de relevos:', error)
   } finally {

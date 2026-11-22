@@ -148,6 +148,14 @@ export const trazabilidadService = {
     return response.data
   },
 
+  /**
+   * Obtiene el tablero de control de plazos y reloj legal de 90 días para la UBM
+   */
+  async obtenerMonitoreoPlazosRelevo() {
+    const response = await api.get('/trazabilidad/relevos/monitoreo-plazos')
+    return response.data
+  },
+
   // ==========================================
   // 1.2 REPORTES DE DAÑOS Y BAJAS PATRIMONIALES (DIRECTO CON UBM)
   // ==========================================
