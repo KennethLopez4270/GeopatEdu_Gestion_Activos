@@ -18,6 +18,9 @@ public class DetalleIncorporacionCreateDTO {
     @Schema(description = "ID del ambiente donde se ubica provisional o definitivamente el bien", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer idAmbiente;
 
+    @Schema(description = "ID del ítem preseleccionado del catálogo municipal (opcional)", example = "6")
+    private Integer idCatalogo;
+
     @Schema(description = "Nombre o denominación descriptiva del bien donado/adquirido", example = "Mesa de Roble Donada", requiredMode = Schema.RequiredMode.REQUIRED)
     private String nombreBien;
 

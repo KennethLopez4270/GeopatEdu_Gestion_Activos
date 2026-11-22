@@ -115,7 +115,12 @@ public class IncorporacionServiceImpl implements IncorporacionService {
             DetalleActivoIncorporacion detalle = new DetalleActivoIncorporacion();
             detalle.setSolicitudIncorporacion(guardada);
             detalle.setAmbiente(amb);
-            detalle.setCatalogoBien(null); // Pendiente de homologación técnica por UBM
+
+            CatalogoBien catPre = null;
+            if (detDTO.getIdCatalogo() != null) {
+                catPre = catalogoBienRepository.findById(detDTO.getIdCatalogo()).orElse(null);
+            }
+            detalle.setCatalogoBien(catPre);
             detalle.setNombreBien(detDTO.getNombreBien().trim());
             detalle.setEstadoFisico(detDTO.getEstadoFisico() != null ? detDTO.getEstadoFisico() : 1);
             detalle.setDescripcionCaracteristicas(detDTO.getDescripcionCaracteristicas().trim());
@@ -395,6 +400,7 @@ public class IncorporacionServiceImpl implements IncorporacionService {
                             .nombreAmbiente(amb != null ? amb.getNombreAmbiente() : null)
                             .idCatalogo(cat != null ? cat.getIdCatalogo() : null)
                             .codigoClasificador(cat != null ? cat.getCodigoClasificador() : null)
+                            .nombreBienCatalogo(cat != null ? cat.getNombreBien() : null)
                             .nombreBien(d.getNombreBien())
                             .estadoFisico(d.getEstadoFisico())
                             .nombreEstadoFisico(CatalogoActivoServiceImpl.formatearNombreEstadoFisico(d.getEstadoFisico()))

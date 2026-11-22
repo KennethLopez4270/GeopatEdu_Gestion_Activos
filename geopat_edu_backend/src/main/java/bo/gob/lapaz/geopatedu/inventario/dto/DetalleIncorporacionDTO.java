@@ -47,5 +47,8 @@ public class DetalleIncorporacionDTO {
 
     @Schema(description = "Código clasificador del catálogo", example = "43110")
     private String codigoClasificador;
+
+    @Schema(description = "Nombre oficial del bien en catálogo", example = "Computadora de Escritorio Core i7")
+    private String nombreBienCatalogo;
 }
 
