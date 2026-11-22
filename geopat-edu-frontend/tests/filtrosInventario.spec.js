@@ -224,4 +224,105 @@ describe('filtrosInventario.js - Pruebas Unitarias de Lógica Pura de Filtrado',
       expect(res.map(a => a.idActivo)).toEqual([4])
     })
   })
+
+  // Test 7: Normalización de variantes DTO en aIdSie (camelCase, snake_case, anidado)
+  describe('Normalización de variantes DTO en aIdSie e idUe', () => {
+    const mockActivosVariantes = [
+      {
+        idActivo: 1,
+        id_sie_infraestructura: 10,
+        id_ue: 5,
+        tipo_uso: 1,
+        nombreBien: 'Pupitre con snake_case'
+      },
+      {
+        idActivo: 2,
+        ambiente: {
+          idSieInfraestructura: 10,
+          idUe: 5,
+          tipoUso: 1
+        },
+        nombreBien: 'Pupitre con ambiente anidado'
+      },
+      {
+        idActivo: 3,
+        idSieInfraestructura: 10,
+        idUe: null,
+        tipoUsoAmbiente: 2,
+        esAmbienteCompartido: true,
+        nombreBien: 'Pizarra compartida'
+      }
+    ]
+
+    it('debe reconocer id_sie_infraestructura en snake_case y filtrar por edificio', () => {
+      const res = filtrarActivos(mockActivosVariantes, { filtroEdificio: 10 })
+      expect(res).toHaveLength(3)
+    })
+
+    it('debe descartar activo de otro edificio aún con nombres en snake_case', () => {
+      const res = filtrarActivos(mockActivosVariantes, { filtroEdificio: 99 })
+      expect(res).toHaveLength(0)
+    })
+  })
+
+  // Test 8: Bienes en ambientes compartidos de Director/Personal nunca descartados con filtro vacío o sin todasUnidades
+  describe('Protección de Bienes Compartidos y Custodia para Director / Personal de Colegio', () => {
+    const mockActivosJurisdiccion = [
+      {
+        idActivo: 1,
+        idSieInfraestructura: 1,
+        idUe: 1,
+        tipoUsoAmbiente: 1,
+        esAmbienteCompartido: false,
+        usuarioCustodio: 8,
+        nombreBien: 'Escritorio Dirección Secundaria'
+      },
+      {
+        idActivo: 2,
+        idSieInfraestructura: 1,
+        idUe: null, // Aula compartida
+        tipoUsoAmbiente: 2,
+        esAmbienteCompartido: true,
+        usuarioCustodio: 100,
+        nombreBien: 'Proyector Aula Multiuso Compartida'
+      },
+      {
+        idActivo: 3,
+        idSieInfraestructura: 1,
+        idUe: null,
+        tipoUsoAmbiente: 2,
+        esAmbienteCompartido: true,
+        usuarioCustodio: 8, // Bajo custodia del Director 8
+        nombreBien: 'Sistema de Audio Auditorio Compartido'
+      }
+    ]
+
+    it('no debe descartar bienes en ambientes compartidos cuando todasUnidades aún no ha cargado (lista vacía) para roles de colegio', () => {
+      const res = filtrarActivos(
+        mockActivosJurisdiccion,
+        {
+          filtroUe: 1,
+          filtroEdificio: null,
+          esNivelCentral: false
+        },
+        [] // todasUnidades vacía
+      )
+      // Debe incluir activo exclusivo 1 y compartidos 2 y 3
+      expect(res.map(a => a.idActivo)).toEqual([1, 2, 3])
+    })
+
+    it('debe preservar activos bajo la custodia del usuario logueado (item.usuarioCustodio === idUsuario) ante cualquier filtro de UE', () => {
+      const res = filtrarActivos(
+        mockActivosJurisdiccion,
+        {
+          filtroUe: 1,
+          filtroEdificio: 1,
+          idUsuarioCustodio: 8,
+          esNivelCentral: false
+        },
+        [{ idUe: 1, idSieInfraestructura: 1 }]
+      )
+      expect(res.some(a => a.idActivo === 3)).toBe(true)
+    })
+  })
 })

@@ -399,6 +399,20 @@
 
       <!-- Tabla de Datos Principal -->
       <div class="gp-table-container">
+        <!-- Aviso visible si falló la carga de activos -->
+        <div v-if="errorCargaActivos" class="m-4 p-4 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between gap-3 text-rose-800 text-sm">
+          <div class="flex items-center gap-3">
+            <AlertTriangle class="w-5 h-5 text-rose-600 shrink-0" />
+            <div>
+              <span class="font-bold">Error al consultar el inventario de activos:</span>
+              <span class="ml-1 text-xs text-rose-700 font-mono">{{ errorCargaActivos }}</span>
+            </div>
+          </div>
+          <button type="button" @click="cargarDatos" class="px-3 py-1.5 bg-rose-600 text-white font-medium text-xs rounded-lg hover:bg-rose-700 transition-colors shadow-sm shrink-0">
+            Reintentar conexión
+          </button>
+        </div>
+
         <div class="p-4 border-b border-slate-100 flex items-center justify-between">
           <div class="flex items-center gap-2">
             <Package class="w-4 h-4 text-sky-600" />
@@ -427,6 +441,19 @@
                   <div class="flex flex-col items-center justify-center gap-2">
                     <Loader2 class="w-6 h-6 animate-spin text-sky-600" />
                     <span>Cargando padrón oficial de activos fijos...</span>
+                  </div>
+                </td>
+              </tr>
+              <tr v-else-if="errorCargaActivos">
+                <td colspan="8" class="text-center py-10 text-rose-600 bg-rose-50/20">
+                  <div class="flex flex-col items-center justify-center gap-2 max-w-lg mx-auto">
+                    <AlertTriangle class="w-8 h-8 text-rose-500" />
+                    <span class="font-bold text-sm">Fallo de comunicación con el servidor al cargar activos</span>
+                    <span class="text-xs text-rose-700 font-mono">{{ errorCargaActivos }}</span>
+                    <button type="button" @click="cargarDatos" class="mt-2 px-3 py-1.5 bg-white border border-rose-300 rounded-lg text-xs font-semibold hover:bg-rose-50 text-rose-700 shadow-sm inline-flex items-center gap-1.5">
+                      <RotateCcw class="w-3.5 h-3.5" />
+                      Reintentar carga
+                    </button>
                   </div>
                 </td>
               </tr>
@@ -1777,6 +1804,7 @@ const puedeGestionarEnAula = computed(() => isDirector.value || isSecretaria.val
 // Estado de navegación
 const pestanaActiva = ref('padron') // 'padron' | 'catalogo' | 'totales'
 const cargando = ref(false)
+const errorCargaActivos = ref(null)
 
 // Datos maestros
 const activos = ref([])
@@ -2240,7 +2268,8 @@ const activosFiltrados = computed(() => {
       filtroOperatividad: filtroOperatividad.value,
       filtroEstadoPatrimonial: filtroEstadoPatrimonial.value,
       esModoSaliente: modoDirectorio.value === 'saliente',
-      idUsuarioCustodio: authStore.usuario?.idUsuario
+      idUsuarioCustodio: authStore.usuario?.idUsuario,
+      esNivelCentral: isNivelCentral.value
     },
     todasUnidades.value
   )
@@ -2638,10 +2667,41 @@ async function cargarDatos() {
     if (Array.isArray(res?.content)) return res.content
     return []
   }
+
+  const cargarActivosConControlError = async (promise) => {
+    try {
+      errorCargaActivos.value = null
+      const res = await promise
+      return res
+    } catch (err) {
+      console.error('Error al cargar activos del inventario:', err)
+      const status = err.response?.status
+      const msg = err.response?.data?.mensaje || err.response?.data?.message || err.message || 'Error de conexión con el servidor'
+      const detalle = status ? `HTTP ${status}: ${msg}` : msg
+      errorCargaActivos.value = detalle
+      notifyError(`No se pudieron cargar los activos del inventario: ${detalle}`, 'Fallo de Carga de Inventario')
+      return []
+    }
+  }
+
+  const sincronizarEdificioPorUe = (idUeObjetivo) => {
+    if (!idUeObjetivo) return
+    const miUe = todasUnidades.value.find(u => Number(u.idUe ?? u.id_ue) === Number(idUeObjetivo))
+    const idSieMiUe = miUe ? (Number(miUe.idSieInfraestructura ?? miUe.id_sie_infraestructura) || Number(miUe.sieInfraestructura?.idSieInfraestructura)) : null
+    if (idSieMiUe) {
+      filtroEdificio.value = idSieMiUe
+    } else if (authStore.usuario?.idSieInfraestructura) {
+      filtroEdificio.value = Number(authStore.usuario.idSieInfraestructura)
+    } else if (activos.value.length > 0) {
+      const primerSie = activos.value[0]?.idSieInfraestructura ?? activos.value[0]?.id_sie_infraestructura
+      if (primerSie) filtroEdificio.value = Number(primerSie)
+    }
+  }
+
   try {
     if (isNivelCentral.value) {
       const [acts, eds, ues, ambs] = await Promise.all([
-        inventarioService.listarTodosActivos().catch(() => []),
+        cargarActivosConControlError(inventarioService.listarTodosActivos()),
         infraestructuraService.listarEdificios().catch(() => []),
         infraestructuraService.listarTodasUnidades().catch(() => []),
         infraestructuraService.listarAmbientes().catch(() => [])
@@ -2650,13 +2710,17 @@ async function cargarDatos() {
       edificios.value = extractArray(eds)
       todasUnidades.value = extractArray(ues)
       ambientes.value = extractArray(ambs)
+
+      if (filtroUe.value && !filtroEdificio.value) {
+        sincronizarEdificioPorUe(filtroUe.value)
+      }
     } else if (isDirector.value) {
       try {
         const ctx = await trazabilidadService.obtenerMiContextoDirectivo(authStore.usuario?.idUsuario)
         contextoDirectivo.value = ctx
         if (ctx?.tieneDobleJurisdiccion) {
           const [acts, eds, ues, ambs] = await Promise.all([
-            inventarioService.listarActivosParaDirector(authStore.usuario?.idUsuario).catch(() => []),
+            cargarActivosConControlError(inventarioService.listarActivosParaDirector(authStore.usuario?.idUsuario)),
             infraestructuraService.listarEdificios().catch(() => []),
             infraestructuraService.listarTodasUnidades().catch(() => []),
             infraestructuraService.listarAmbientes().catch(() => [])
@@ -2670,19 +2734,23 @@ async function cargarDatos() {
             filtroUe.value = Number(ctx.ueSalienteEnRelevo.idUe)
             if (ctx.ueSalienteEnRelevo.idSieInfraestructura) {
               filtroEdificio.value = Number(ctx.ueSalienteEnRelevo.idSieInfraestructura)
+            } else {
+              sincronizarEdificioPorUe(ctx.ueSalienteEnRelevo.idUe)
             }
           } else if (ctx.ueEntranteTitular) {
             modoDirectorio.value = 'entrante'
             filtroUe.value = Number(ctx.ueEntranteTitular.idUe)
             if (ctx.ueEntranteTitular.idSieInfraestructura) {
               filtroEdificio.value = Number(ctx.ueEntranteTitular.idSieInfraestructura)
+            } else {
+              sincronizarEdificioPorUe(ctx.ueEntranteTitular.idUe)
             }
           }
         } else if (ctx?.ueSalienteEnRelevo && !ctx?.ueEntranteTitular) {
           modoDirectorio.value = 'saliente'
           const salUe = ctx.ueSalienteEnRelevo.idUe
           const [acts, eds, ues, ambs] = await Promise.all([
-            inventarioService.listarActivosPorUnidadEducativa(salUe).catch(() => []),
+            cargarActivosConControlError(inventarioService.listarActivosPorUnidadEducativa(salUe)),
             infraestructuraService.listarEdificios().catch(() => []),
             infraestructuraService.listarTodasUnidades().catch(() => []),
             infraestructuraService.listarAmbientesPorUnidad(salUe).catch(() => [])
@@ -2694,12 +2762,14 @@ async function cargarDatos() {
           filtroUe.value = Number(salUe)
           if (ctx.ueSalienteEnRelevo.idSieInfraestructura) {
             filtroEdificio.value = Number(ctx.ueSalienteEnRelevo.idSieInfraestructura)
+          } else {
+            sincronizarEdificioPorUe(salUe)
           }
         } else {
           modoDirectorio.value = 'entrante'
           const idUe = (ctx?.ueEntranteTitular?.idUe) || authStore.usuario?.idUe || 1
           const [acts, eds, ues, ambs] = await Promise.all([
-            inventarioService.listarActivosPorUnidadEducativa(idUe).catch(() => []),
+            cargarActivosConControlError(inventarioService.listarActivosPorUnidadEducativa(idUe)),
             infraestructuraService.listarEdificios().catch(() => []),
             infraestructuraService.listarTodasUnidades().catch(() => []),
             infraestructuraService.listarAmbientesPorUnidad(idUe).catch(() => [])
@@ -2712,16 +2782,14 @@ async function cargarDatos() {
           if (ctx?.ueEntranteTitular?.idSieInfraestructura) {
             filtroEdificio.value = Number(ctx.ueEntranteTitular.idSieInfraestructura)
           } else {
-            const miUe = todasUnidades.value.find(u => Number(u.idUe ?? u.id_ue) === Number(idUe))
-            const idSieMiUe = miUe ? (Number(miUe.idSieInfraestructura ?? miUe.id_sie_infraestructura) || Number(miUe.sieInfraestructura?.idSieInfraestructura)) : null
-            if (idSieMiUe) filtroEdificio.value = idSieMiUe
+            sincronizarEdificioPorUe(idUe)
           }
         }
       } catch (e) {
         console.warn('Error al cargar contexto directivo:', e)
         const idUe = authStore.usuario?.idUe || 1
         const [acts, eds, ues, ambs] = await Promise.all([
-          inventarioService.listarActivosPorUnidadEducativa(idUe).catch(() => []),
+          cargarActivosConControlError(inventarioService.listarActivosPorUnidadEducativa(idUe)),
           infraestructuraService.listarEdificios().catch(() => []),
           infraestructuraService.listarTodasUnidades().catch(() => []),
           infraestructuraService.listarAmbientesPorUnidad(idUe).catch(() => [])
@@ -2731,11 +2799,12 @@ async function cargarDatos() {
         todasUnidades.value = extractArray(ues)
         ambientes.value = extractArray(ambs)
         filtroUe.value = Number(idUe)
+        sincronizarEdificioPorUe(idUe)
       }
     } else {
       const idUe = authStore.usuario?.idUe || 1
       const [acts, eds, ues, ambs] = await Promise.all([
-        inventarioService.listarActivosPorUnidadEducativa(idUe).catch(() => []),
+        cargarActivosConControlError(inventarioService.listarActivosPorUnidadEducativa(idUe)),
         infraestructuraService.listarEdificios().catch(() => []),
         infraestructuraService.listarTodasUnidades().catch(() => []),
         infraestructuraService.listarAmbientesPorUnidad(idUe).catch(() => [])
@@ -2747,15 +2816,7 @@ async function cargarDatos() {
 
       // Fijar automáticamente Edificio y Unidad Educativa para Roles 5 y 6 (colegio asignado)
       filtroUe.value = Number(idUe)
-      const miUe = todasUnidades.value.find(u => Number(u.idUe ?? u.id_ue) === Number(idUe))
-      const idSieMiUe = miUe ? (Number(miUe.idSieInfraestructura ?? miUe.id_sie_infraestructura) || Number(miUe.sieInfraestructura?.idSieInfraestructura)) : null
-      if (idSieMiUe) {
-        filtroEdificio.value = idSieMiUe
-      } else if (authStore.usuario?.idSieInfraestructura) {
-        filtroEdificio.value = Number(authStore.usuario.idSieInfraestructura)
-      } else if (activos.value.length > 0 && activos.value[0]?.idSieInfraestructura) {
-        filtroEdificio.value = Number(activos.value[0].idSieInfraestructura)
-      }
+      sincronizarEdificioPorUe(idUe)
     }
 
     // Cargar catálogo oficial de bienes
@@ -2771,16 +2832,17 @@ function onCambioEdificio() {
   if (!isNivelCentral.value) return
   // Si la UE actualmente seleccionada no pertenece al nuevo edificio, limpiarla
   if (filtroUe.value && filtroEdificio.value) {
-    const ue = todasUnidades.value.find(u => Number(u.idUe) === Number(filtroUe.value))
-    const idSie = ue ? (Number(ue.idSieInfraestructura) || Number(ue.sieInfraestructura?.idSieInfraestructura)) : null
+    const ue = todasUnidades.value.find(u => Number(u.idUe ?? u.id_ue) === Number(filtroUe.value))
+    const idSie = ue ? (Number(ue.idSieInfraestructura ?? ue.id_sie_infraestructura) || Number(ue.sieInfraestructura?.idSieInfraestructura)) : null
     if (idSie && idSie !== Number(filtroEdificio.value)) {
       filtroUe.value = null
     }
   }
   // Si el ambiente seleccionado no pertenece a este edificio, limpiarlo
   if (filtroAmbiente.value && filtroEdificio.value) {
-    const amb = ambientes.value.find(a => Number(a.idAmbiente) === Number(filtroAmbiente.value))
-    if (amb && amb.idSieInfraestructura && Number(amb.idSieInfraestructura) !== Number(filtroEdificio.value)) {
+    const amb = ambientes.value.find(a => Number(a.idAmbiente ?? a.id_ambiente) === Number(filtroAmbiente.value))
+    const idSieAmb = amb ? Number(amb.idSieInfraestructura ?? amb.id_sie_infraestructura ?? amb.sieInfraestructura?.idSieInfraestructura) : null
+    if (idSieAmb && idSieAmb !== Number(filtroEdificio.value)) {
       filtroAmbiente.value = null
     }
   }
@@ -2789,8 +2851,8 @@ function onCambioEdificio() {
 function onCambioUe() {
   if (!isNivelCentral.value) return
   if (filtroUe.value) {
-    const ue = todasUnidades.value.find(u => Number(u.idUe) === Number(filtroUe.value))
-    const idSie = ue ? (Number(ue.idSieInfraestructura) || Number(ue.sieInfraestructura?.idSieInfraestructura)) : null
+    const ue = todasUnidades.value.find(u => Number(u.idUe ?? u.id_ue) === Number(filtroUe.value))
+    const idSie = ue ? (Number(ue.idSieInfraestructura ?? ue.id_sie_infraestructura) || Number(ue.sieInfraestructura?.idSieInfraestructura)) : null
     if (idSie && !filtroEdificio.value) {
       filtroEdificio.value = idSie
     }

@@ -64,11 +64,21 @@ export function filtrarActivos(activos = [], filtros = {}, todasUnidades = []) {
     if (!item) return false
 
     // 0. Normalización de atributos del activo (propiedades planas o anidadas)
-    const aIdSie = Number(item.idSieInfraestructura ?? item.ambiente?.idSieInfraestructura ?? item.ambiente?.sieInfraestructura?.idSieInfraestructura)
-    const aIdUe = Number(item.idUe ?? item.ambiente?.idUe ?? item.ambiente?.unidadEducativa?.idUe ?? item.unidadEducativa?.idUe)
-    const aIdAmbiente = Number(item.idAmbiente ?? item.ambiente?.idAmbiente)
-    const aTipoUso = Number(item.tipoUsoAmbiente ?? item.tipoUso ?? item.ambiente?.tipoUso ?? (item.esAmbienteCompartido ? 2 : 1))
+    const rawSie = item.idSieInfraestructura ?? item.id_sie_infraestructura ?? item.ambiente?.idSieInfraestructura ?? item.ambiente?.id_sie_infraestructura ?? item.ambiente?.sieInfraestructura?.idSieInfraestructura ?? item.sieInfraestructura?.idSieInfraestructura
+    const aIdSie = rawSie !== null && rawSie !== undefined && rawSie !== '' && !isNaN(Number(rawSie)) ? Number(rawSie) : null
+
+    const rawUe = item.idUe ?? item.id_ue ?? item.ambiente?.idUe ?? item.ambiente?.id_ue ?? item.ambiente?.unidadEducativa?.idUe ?? item.unidadEducativa?.idUe
+    const aIdUe = rawUe !== null && rawUe !== undefined && rawUe !== '' && !isNaN(Number(rawUe)) ? Number(rawUe) : null
+
+    const rawAmbiente = item.idAmbiente ?? item.id_ambiente ?? item.ambiente?.idAmbiente ?? item.ambiente?.id_ambiente
+    const aIdAmbiente = rawAmbiente !== null && rawAmbiente !== undefined && rawAmbiente !== '' && !isNaN(Number(rawAmbiente)) ? Number(rawAmbiente) : null
+
+    const aTipoUso = Number(item.tipoUsoAmbiente ?? item.tipoUso ?? item.tipo_uso ?? item.ambiente?.tipoUso ?? item.ambiente?.tipo_uso ?? (item.esAmbienteCompartido ? 2 : 1))
     const esCompartido = aTipoUso === 2 || item.esAmbienteCompartido === true
+
+    const rawCustodio = item.usuarioCustodio ?? item.idUsuarioCustodio ?? item.id_usuario_custodio
+    const aIdCustodio = rawCustodio !== null && rawCustodio !== undefined && rawCustodio !== '' && !isNaN(Number(rawCustodio)) ? Number(rawCustodio) : null
+    const esBajoMiCustodia = Boolean(filtros.idUsuarioCustodio && aIdCustodio !== null && aIdCustodio === Number(filtros.idUsuarioCustodio))
 
     // 1. Filtro por texto libre (Buscador instantáneo en tiempo real)
     if (filtroBusqueda) {
@@ -108,7 +118,9 @@ export function filtrarActivos(activos = [], filtros = {}, todasUnidades = []) {
 
     // 2. Filtro por edificio escolar
     if (filtroEdificio !== null && filtroEdificio !== '' && filtroEdificio !== undefined) {
-      if (aIdSie !== Number(filtroEdificio)) return false
+      const idEdificioSel = Number(filtroEdificio)
+      const coincideEdificio = aIdSie !== null && aIdSie === idEdificioSel
+      if (!coincideEdificio && !esBajoMiCustodia) return false
     }
 
     // 3. Filtro por unidad educativa (Regla de uso exclusivo y uso compartido en edificio, o custodia saliente)
@@ -124,7 +136,7 @@ export function filtrarActivos(activos = [], filtros = {}, todasUnidades = []) {
       if (filtros.esModoSaliente) {
         // En modo saliente, muestra activos de esa UE que correspondan a la custodia del director saliente
         const coincideUe = aIdUe === idUeSel || (idSieDeLaUe && aIdSie === idSieDeLaUe)
-        const coincideCustodio = !filtros.idUsuarioCustodio || Number(item.usuarioCustodio) === Number(filtros.idUsuarioCustodio)
+        const coincideCustodio = !filtros.idUsuarioCustodio || aIdCustodio === Number(filtros.idUsuarioCustodio)
         if (!coincideUe || !coincideCustodio) {
           return false
         }
@@ -133,13 +145,19 @@ export function filtrarActivos(activos = [], filtros = {}, todasUnidades = []) {
         const esExclusivoDeEstaUe = !esCompartido && aIdUe === idUeSel
 
         // Activos en aulas compartidas del mismo edificio escolar
-        const esCompartidoDelMismoEdificio = esCompartido && (
+        // Si el usuario es Director o personal de colegio (!filtros.esNivelCentral) y el backend ya filtró
+        // los activos de su jurisdicción, los bienes en ambientes compartidos de su edificio
+        // o bajo su custodia nunca deben ser descartados por un filtroEdificio vacío o falta de idSieDeLaUe.
+        const esMismoPredio = idSieDeLaUe && aIdSie ? aIdSie === idSieDeLaUe : true
+        const esCompartidoDelMismoEdificio = esCompartido && esMismoPredio && (
           (idSieDeLaUe && aIdSie && aIdSie === idSieDeLaUe) ||
           (aIdSie && filtroEdificio && aIdSie === Number(filtroEdificio)) ||
-          (aIdUe === idUeSel)
+          (aIdUe === idUeSel) ||
+          (filtros.esNivelCentral === false) ||
+          (!idSieDeLaUe && !filtroEdificio)
         )
 
-        if (!esExclusivoDeEstaUe && !esCompartidoDelMismoEdificio) {
+        if (!esExclusivoDeEstaUe && !esCompartidoDelMismoEdificio && !esBajoMiCustodia) {
           return false
         }
       }
