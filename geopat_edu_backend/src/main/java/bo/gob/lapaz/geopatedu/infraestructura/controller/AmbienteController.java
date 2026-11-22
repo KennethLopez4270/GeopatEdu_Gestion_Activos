@@ -2,6 +2,7 @@ package bo.gob.lapaz.geopatedu.infraestructura.controller;
 
 import bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteCreateDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteDTO;
+import bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteUpdateDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.service.AmbienteService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -84,6 +86,17 @@ public class AmbienteController {
             @PathVariable Integer nivelEscolar) {
         log.info("REST: Solicitud para listar ambientes de edificio ID: {} nivel: {}", idSieInfraestructura, nivelEscolar);
         return ResponseEntity.ok(ambienteService.listarPorInfraestructuraYNivel(idSieInfraestructura, nivelEscolar));
+    }
+
+    @PutMapping("/{idAmbiente}")
+    @Operation(summary = "Actualizar ambiente escolar", description = "Actualiza nombre, tipo de uso, aforo o U.E. asignada de un ambiente escolar (UBM Rol 1 o DME Rol 3)")
+    public ResponseEntity<AmbienteDTO> actualizar(
+            @Parameter(description = "ID del ambiente escolar", example = "1")
+            @PathVariable Integer idAmbiente,
+            @RequestBody AmbienteUpdateDTO dto) {
+        log.info("REST: Solicitud para actualizar ambiente ID: {}", idAmbiente);
+        AmbienteDTO actualizado = ambienteService.actualizarAmbiente(idAmbiente, dto);
+        return ResponseEntity.ok(actualizado);
     }
 
     @PatchMapping("/{idAmbiente}/baja")

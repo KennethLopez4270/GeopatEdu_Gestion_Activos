@@ -83,8 +83,16 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
     @org.springframework.data.jpa.repository.Query("""
         SELECT COUNT(a) FROM ActivoFijo a
         WHERE a.usuarioCustodio = :usuarioCustodio
-          AND a.ambiente.unidadEducativa.idUe = :idUe
           AND a.marcaBaja = false
+          AND (
+            a.ambiente.unidadEducativa.idUe = :idUe
+            OR (
+              a.ambiente.sieInfraestructura.idSieInfraestructura = (
+                SELECT u.sieInfraestructura.idSieInfraestructura FROM UnidadEducativa u WHERE u.idUe = :idUe
+              )
+              AND (a.ambiente.tipoUso = 2 OR a.ambiente.unidadEducativa IS NULL)
+            )
+          )
     """)
     long contarActivosCustodioEnUe(@org.springframework.data.repository.query.Param("usuarioCustodio") Integer usuarioCustodio,
                                   @org.springframework.data.repository.query.Param("idUe") Integer idUe);

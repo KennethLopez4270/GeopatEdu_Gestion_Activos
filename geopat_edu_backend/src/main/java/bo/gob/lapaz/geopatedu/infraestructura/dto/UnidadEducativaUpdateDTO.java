@@ -28,6 +28,16 @@ public class UnidadEducativaUpdateDTO {
     @Schema(description = "Cantidad de estudiantes matriculados en este turno", example = "450")
     private Integer cantidadEstudiantes;
 
+    @Schema(description = "ID del usuario Director Titular Actual asignado (Rol 4)", example = "4")
+    private Integer usuarioDirectorTitularActual;
+
+    @Schema(description = "Alias para ID del Director Titular Actual asignado (Rol 4)", example = "4")
+    private Integer idDirectorTitularActual;
+
     @Schema(description = "ID del usuario que realiza la modificación (UBM Rol 1 o DME Rol 3)", example = "1")
     private Integer usuarioModificacion;
+
+    public Integer getDirectorTitularActualId() {
+        return usuarioDirectorTitularActual != null ? usuarioDirectorTitularActual : idDirectorTitularActual;
+    }
 }

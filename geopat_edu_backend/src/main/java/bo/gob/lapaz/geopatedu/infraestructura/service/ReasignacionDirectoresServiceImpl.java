@@ -23,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -194,10 +195,10 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             boolean primera = true;
             while ((linea = reader.readLine()) != null) {
                 linea = linea.trim();
-                if (linea.isEmpty()) continue;
+                if (linea.isBlank()) continue;
                 if (primera) {
                     primera = false;
-                    if (linea.toLowerCase().contains("codigo_sie") || linea.toLowerCase().contains("sie")) {
+                    if (linea.toLowerCase().contains("sie") || linea.toLowerCase().contains("codigo")) {
                         continue;
                     }
                 }
@@ -207,32 +208,8 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
 
                 String sie = partes[0].trim().replace("\"", "");
                 String ci = partes[1].trim().replace("\"", "");
-
-                filas.add(ReasignacionFilaDTO.builder()
-                        .codigoSie(sie)
-                        .ciDirectorNuevo(ci)
-                        .build());
-            }
-        }
-        return filas;
-    }
-
-    private List<ReasignacionFilaDTO> parsearExcel(MultipartFile archivo) throws Exception {
-        List<ReasignacionFilaDTO> filas = new ArrayList<>();
-        try (Workbook workbook = WorkbookFactory.create(archivo.getInputStream())) {
-            Sheet sheet = workbook.getSheetAt(0);
-            boolean primera = true;
-            for (Row row : sheet) {
-                if (primera) {
-                    primera = false;
-                    continue;
-                }
-                Cell cSie = row.getCell(0);
-                Cell cCi = row.getCell(1);
-                if (cSie == null || cCi == null) continue;
-
-                String sie = extraerValorCelda(cSie);
-                String ci = extraerValorCelda(cCi);
+                if (sie.endsWith(".0")) sie = sie.substring(0, sie.length() - 2);
+                if (ci.endsWith(".0")) ci = ci.substring(0, ci.length() - 2);
 
                 if (!sie.isBlank() && !ci.isBlank()) {
                     filas.add(ReasignacionFilaDTO.builder()
@@ -245,16 +222,44 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
         return filas;
     }
 
-    private String extraerValorCelda(Cell cell) {
+    private List<ReasignacionFilaDTO> parsearExcel(MultipartFile archivo) throws Exception {
+        List<ReasignacionFilaDTO> filas = new ArrayList<>();
+        DataFormatter formatter = new DataFormatter();
+        try (Workbook workbook = WorkbookFactory.create(archivo.getInputStream())) {
+            Sheet sheet = workbook.getSheetAt(0);
+            boolean primera = true;
+            for (Row row : sheet) {
+                if (primera) {
+                    primera = false;
+                    continue;
+                }
+                Cell cSie = row.getCell(0);
+                Cell cCi = row.getCell(1);
+                if (cSie == null || cCi == null) continue;
+
+                String sie = extraerValorCelda(cSie, formatter);
+                String ci = extraerValorCelda(cCi, formatter);
+
+                if (!sie.isBlank() && !ci.isBlank()) {
+                    filas.add(ReasignacionFilaDTO.builder()
+                            .codigoSie(sie)
+                            .ciDirectorNuevo(ci)
+                            .build());
+                }
+            }
+        }
+        return filas;
+    }
+
+    private String extraerValorCelda(Cell cell, DataFormatter formatter) {
         if (cell == null) return "";
-        if (cell.getCellType() == CellType.NUMERIC) {
-            long val = (long) cell.getNumericCellValue();
-            return String.valueOf(val);
+        String val = formatter.formatCellValue(cell);
+        if (val == null) return "";
+        val = val.trim().replace("\"", "");
+        if (val.endsWith(".0")) {
+            val = val.substring(0, val.length() - 2);
         }
-        if (cell.getCellType() == CellType.STRING) {
-            return cell.getStringCellValue().trim();
-        }
-        return cell.toString().trim();
+        return val;
     }
 
     @Override
@@ -272,13 +277,13 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
         }
 
         List<ReasignacionFilaDTO> filasValidadas = new ArrayList<>();
-        Set<String> siesEnLote = new HashSet<>();
-        Map<String, String> directorCiToSieEnLote = new HashMap<>();
 
         // Paso 1: Mapeo y validaciones individuales
         for (ReasignacionFilaDTO f : filasEntrada) {
-            String sie = f.getCodigoSie() != null ? f.getCodigoSie().trim() : "";
-            String ci = f.getCiDirectorNuevo() != null ? f.getCiDirectorNuevo().trim() : "";
+            String sie = f.getCodigoSie() != null ? f.getCodigoSie().trim().replace("\"", "") : "";
+            if (sie.endsWith(".0")) sie = sie.substring(0, sie.length() - 2);
+            String ci = f.getCiDirectorNuevo() != null ? f.getCiDirectorNuevo().trim().replace("\"", "") : "";
+            if (ci.endsWith(".0")) ci = ci.substring(0, ci.length() - 2);
 
             ReasignacionFilaDTO res = ReasignacionFilaDTO.builder()
                     .codigoSie(sie)
@@ -347,10 +352,12 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             res.setIdDirectorNuevo(nuevoDir.getIdUsuario());
             res.setNombreDirectorNuevo((nuevoDir.getNombres() + " " + nuevoDir.getApellidos()).trim());
 
-            // Comparar si es el mismo
+            // Comparar si es el mismo (Ratificación de Director en la misma UE)
             if (directorActual != null && Objects.equals(directorActual.getIdUsuario(), nuevoDir.getIdUsuario())) {
                 res.setEstadoValidacion("SIN_CAMBIO");
-                res.setMensaje("El director propuesto ya ejerce como titular de esta Unidad Educativa.");
+                res.setMensaje("Director ratificado en la misma Unidad Educativa.");
+                res.setTotalActivosCustodioSaliente(0);
+                res.setRequiereRelevo(false);
                 filasValidadas.add(res);
                 continue;
             }
@@ -384,7 +391,7 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
         // B. Verificar Directores propuestos duplicados en el lote
         Map<String, String> dirVisto = new HashMap<>();
         for (ReasignacionFilaDTO f : filasValidadas) {
-            if ("VALIDO".equals(f.getEstadoValidacion()) && f.getCiDirectorNuevo() != null) {
+            if (("VALIDO".equals(f.getEstadoValidacion()) || "SIN_CAMBIO".equals(f.getEstadoValidacion())) && f.getCiDirectorNuevo() != null) {
                 if (dirVisto.containsKey(f.getCiDirectorNuevo())) {
                     f.setEstadoValidacion("ERROR");
                     f.setMensaje("El director propuesto (CI: " + f.getCiDirectorNuevo() + ") fue asignado a múltiples colegios en el mismo lote.");
@@ -438,7 +445,8 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             else totalErrores++;
         }
 
-        boolean esValidoParaEjecutar = (totalErrores == 0 && totalValidos > 0);
+        // Es válido para ejecutar si no hay errores y al menos hay 1 fila procesable (sea cambio válido o ratificación)
+        boolean esValidoParaEjecutar = (totalErrores == 0 && (totalValidos > 0 || totalSinCambio > 0));
 
         return ValidacionReasignacionResponseDTO.builder()
                 .totalFilas(filasValidadas.size())
@@ -521,6 +529,17 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             entrante.setUsuarioModificacion(idUsuarioUbm);
             usuarioRepository.save(entrante);
 
+            // Si el saliente no está asignado a otra escuela en este mismo lote, desvincular id_ue
+            if (saliente != null && Objects.equals(saliente.getUnidadEducativa() != null ? saliente.getUnidadEducativa().getIdUe() : null, ue.getIdUe())) {
+                boolean salienteEsEntranteEnOtro = validos.stream().anyMatch(v -> Objects.equals(v.getIdDirectorNuevo(), saliente.getIdUsuario()));
+                if (!salienteEsEntranteEnOtro) {
+                    saliente.setUnidadEducativa(null);
+                    saliente.setFechaModificacion(ahora);
+                    saliente.setUsuarioModificacion(idUsuarioUbm);
+                    usuarioRepository.save(saliente);
+                }
+            }
+
             // Determinar si corresponde Relevo de Custodia automático
             RelevoCustodia relevoGuardado = null;
             String obsDetalle;
@@ -569,16 +588,24 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
         }
 
         // 4. Registro en Bitácora de Auditoría
+        int totalSinCambio = (int) validacion.getFilas().stream().filter(f -> "SIN_CAMBIO".equals(f.getEstadoValidacion())).count();
         bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
                 .idUsuario(idUsuarioUbm)
                 .accionRealizada("REASIGNACION_MASIVA_DIRECTORES")
-                .detalleCambio("Reasignación masiva de directores ejecutada exitosamente: " + reasignados
-                        + " unidades educativas actualizadas, " + relevosCreados + " relevos iniciados.")
+                .detalleCambio("Reasignación masiva de directores procesada: " + reasignados
+                        + " unidades educativas actualizadas, " + relevosCreados + " relevos iniciados, "
+                        + totalSinCambio + " ratificados.")
                 .ipOrigen("127.0.0.1")
                 .build());
 
-        String msg = String.format("Se reasignaron %d directores exitosamente (%d relevos de custodia iniciados, %d reasignaciones directas).",
-                reasignados, relevosCreados, sinRelevo);
+        String msg;
+        if (reasignados == 0 && totalSinCambio > 0) {
+            msg = String.format("Se procesaron %d directores ratificados exitosamente sin cambios de titularidad ni relevos pendientes.", totalSinCambio);
+        } else {
+            msg = String.format("Se reasignaron %d directores exitosamente (%d relevos de custodia iniciados, %d reasignaciones directas%s).",
+                    reasignados, relevosCreados, sinRelevo,
+                    totalSinCambio > 0 ? ", " + totalSinCambio + " ratificados sin cambio" : "");
+        }
         log.info(msg);
 
         return EjecutarReasignacionResponseDTO.builder()

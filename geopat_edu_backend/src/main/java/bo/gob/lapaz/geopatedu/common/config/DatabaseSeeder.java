@@ -548,53 +548,58 @@ public class DatabaseSeeder implements CommandLineRunner {
             // 2. Activos Fijos con Códigos Luhn de 15 Dígitos
             // EDIFICIO 1 (Copacabana): Activos 1 a 15 (10 operativos de Cat. 1 -> Déficit Crítico con matrícula 420: Saldo = -410)
             // EDIFICIO 2 (Simón Bolívar): Activos 16 a 52 (36 operativos de Cat. 1 -> Equilibrado/Superávit con matrícula 30: Saldo = +6)
+            int idRamiro = usuarioRepository.findByCarnetIdentidad("4000007").map(Usuario::getIdUsuario).orElse(7);
+            int idVictorHugo = usuarioRepository.findByCarnetIdentidad("4000004").map(Usuario::getIdUsuario).orElse(4);
+            int idElenaChoque = usuarioRepository.findByCarnetIdentidad("4000008").map(Usuario::getIdUsuario).orElse(8);
+            int idCarlosMendoza = usuarioRepository.findByCarnetIdentidad("4000009").map(Usuario::getIdUsuario).orElse(9);
+
             StringBuilder sqlActivos = new StringBuilder();
             sqlActivos.append("INSERT INTO activos_fijos (id_activo, codigo_patrimonial, origen_adquisicion, estado_fisico, es_operativo, usuario_custodio, estado_legal, id_ambiente, id_catalogo, marca_baja, fecha_creacion, usuario_creacion) VALUES\n");
 
             // Edificio 1 - Copacabana (Ambientes 1 a 7)
-            // Activo 1: Ambiente 1 (Dirección Sec.), Cat 2 (Escritorio), Custodio 7 (Ramiro Quispe, titular)
-            sqlActivos.append(String.format("(1, '%s', 1, 1, true, 7, 1, 1, 2, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(1)));
-            // Activo 2: Ambiente 1 (Dirección Sec.), Cat 3 (Silla), Custodio 7
-            sqlActivos.append(String.format("(2, '%s', 1, 1, true, 7, 1, 1, 3, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(2)));
-            // Activo 3: Ambiente 1 (Dirección Sec.), Cat 6 (Computadora i7 - Cat 2), Custodio 7
-            sqlActivos.append(String.format("(3, '%s', 1, 1, true, 7, 1, 1, 6, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(3)));
-            // Activos 4 a 6: Ambiente 2 (Aula 101 compartida), Custodio 4 (Víctor Hugo Morales, saliente en relevo)
-            sqlActivos.append(String.format("(4, '%s', 1, 1, true, 4, 1, 2, 1, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(4)));
-            sqlActivos.append(String.format("(5, '%s', 1, 1, true, 4, 1, 2, 1, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(5)));
-            sqlActivos.append(String.format("(6, '%s', 1, 1, true, 4, 1, 2, 5, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(6)));
-            // Activos 7 y 8: Ambiente 3 (Aula 102 compartida), Custodio 4
-            sqlActivos.append(String.format("(7, '%s', 1, 1, true, 4, 1, 3, 1, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(7)));
-            sqlActivos.append(String.format("(8, '%s', 1, 1, true, 4, 1, 3, 1, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(8)));
-            // Activo 9: Ambiente 4 (Lab Computación compartido), Cat 6 (Computadora i7 - Cat 2), Custodio 4
-            sqlActivos.append(String.format("(9, '%s', 1, 1, true, 4, 1, 4, 6, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(9)));
-            // Activo 10: Ambiente 5 (Depósito), Pizarra rajada (Cat 1), estado_legal = 3 (Baja en trámite), es_operativo = false, marca_baja = false, Custodio 7
-            sqlActivos.append(String.format("(10, '%s', 1, 3, false, 7, 3, 5, 5, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(10)));
-            // Activo 11: Ambiente 5 (Depósito), Estante destruido (Cat 4), estado_legal = 3, es_operativo = false, marca_baja = true (Baja definitiva aprobada), Custodio 7
-            sqlActivos.append(String.format("(11, '%s', 1, 4, false, 7, 3, 5, 10, true, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(11)));
-            // Activos 12 y 13: Ambiente 6 (Dirección Primaria), Custodio 4 (Víctor Hugo Morales, titular UE 2)
-            sqlActivos.append(String.format("(12, '%s', 1, 1, true, 4, 1, 6, 2, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(12)));
-            sqlActivos.append(String.format("(13, '%s', 1, 1, true, 4, 1, 6, 3, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(13)));
-            // Activos 14 y 15: Ambiente 7 (Dirección CEA), Custodio 8 (Elena Choque, titular UE 3)
-            sqlActivos.append(String.format("(14, '%s', 1, 1, true, 8, 1, 7, 2, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(14)));
-            sqlActivos.append(String.format("(15, '%s', 1, 1, true, 8, 1, 7, 10, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(15)));
+            // Activo 1: Ambiente 1 (Dirección Sec.), Cat 2 (Escritorio), Custodio (Ramiro Quispe, titular)
+            sqlActivos.append(String.format("(1, '%s', 1, 1, true, %d, 1, 1, 2, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(1), idRamiro));
+            // Activo 2: Ambiente 1 (Dirección Sec.), Cat 3 (Silla), Custodio
+            sqlActivos.append(String.format("(2, '%s', 1, 1, true, %d, 1, 1, 3, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(2), idRamiro));
+            // Activo 3: Ambiente 1 (Dirección Sec.), Cat 6 (Computadora i7 - Cat 2), Custodio
+            sqlActivos.append(String.format("(3, '%s', 1, 1, true, %d, 1, 1, 6, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(3), idRamiro));
+            // Activos 4 a 6: Ambiente 2 (Aula 101 compartida), Custodio (Víctor Hugo Morales, saliente en relevo)
+            sqlActivos.append(String.format("(4, '%s', 1, 1, true, %d, 1, 2, 1, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(4), idVictorHugo));
+            sqlActivos.append(String.format("(5, '%s', 1, 1, true, %d, 1, 2, 1, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(5), idVictorHugo));
+            sqlActivos.append(String.format("(6, '%s', 1, 1, true, %d, 1, 2, 5, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(6), idVictorHugo));
+            // Activos 7 y 8: Ambiente 3 (Aula 102 compartida), Custodio
+            sqlActivos.append(String.format("(7, '%s', 1, 1, true, %d, 1, 3, 1, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(7), idVictorHugo));
+            sqlActivos.append(String.format("(8, '%s', 1, 1, true, %d, 1, 3, 1, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(8), idVictorHugo));
+            // Activo 9: Ambiente 4 (Lab Computación compartido), Cat 6 (Computadora i7 - Cat 2), Custodio
+            sqlActivos.append(String.format("(9, '%s', 1, 1, true, %d, 1, 4, 6, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(9), idVictorHugo));
+            // Activo 10: Ambiente 5 (Depósito), Pizarra rajada (Cat 1), estado_legal = 3 (Baja en trámite), es_operativo = false, marca_baja = false, Custodio
+            sqlActivos.append(String.format("(10, '%s', 1, 3, false, %d, 3, 5, 5, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(10), idRamiro));
+            // Activo 11: Ambiente 5 (Depósito), Estante destruido (Cat 4), estado_legal = 3, es_operativo = false, marca_baja = true (Baja definitiva aprobada), Custodio
+            sqlActivos.append(String.format("(11, '%s', 1, 4, false, %d, 3, 5, 10, true, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(11), idRamiro));
+            // Activos 12 y 13: Ambiente 6 (Dirección Primaria), Custodio (Víctor Hugo Morales, titular UE 2)
+            sqlActivos.append(String.format("(12, '%s', 1, 1, true, %d, 1, 6, 2, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(12), idVictorHugo));
+            sqlActivos.append(String.format("(13, '%s', 1, 1, true, %d, 1, 6, 3, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(13), idVictorHugo));
+            // Activos 14 y 15: Ambiente 7 (Dirección CEA), Custodio (Elena Choque, titular UE 3)
+            sqlActivos.append(String.format("(14, '%s', 1, 1, true, %d, 1, 7, 2, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(14), idElenaChoque));
+            sqlActivos.append(String.format("(15, '%s', 1, 1, true, %d, 1, 7, 10, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(15), idElenaChoque));
 
-            // Edificio 2 - Simón Bolívar (Ambientes 8 a 10), Custodio 9 (Carlos Mendoza, titular UE 4)
+            // Edificio 2 - Simón Bolívar (Ambientes 8 a 10), Custodio (Carlos Mendoza, titular UE 4)
             // Activos 16 al 18: Ambiente 8 (Dirección)
-            sqlActivos.append(String.format("(16, '%s', 1, 1, true, 9, 1, 8, 2, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(16)));
-            sqlActivos.append(String.format("(17, '%s', 1, 1, true, 9, 1, 8, 3, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(17)));
-            sqlActivos.append(String.format("(18, '%s', 1, 1, true, 9, 1, 8, 6, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(18)));
+            sqlActivos.append(String.format("(16, '%s', 1, 1, true, %d, 1, 8, 2, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(16), idCarlosMendoza));
+            sqlActivos.append(String.format("(17, '%s', 1, 1, true, %d, 1, 8, 3, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(17), idCarlosMendoza));
+            sqlActivos.append(String.format("(18, '%s', 1, 1, true, %d, 1, 8, 6, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(18), idCarlosMendoza));
 
             // Activos 19 al 35 (17 pupitres) y 36 (pizarra) en Ambiente 9 (Aula 201)
             for (int i = 19; i <= 35; i++) {
-                sqlActivos.append(String.format("(%d, '%s', 1, 1, true, 9, 1, 9, 1, false, CURRENT_TIMESTAMP, 1),\n", i, CodigoPatrimonialGenerator.generarCodigo15Digitos(i)));
+                sqlActivos.append(String.format("(%d, '%s', 1, 1, true, %d, 1, 9, 1, false, CURRENT_TIMESTAMP, 1),\n", i, CodigoPatrimonialGenerator.generarCodigo15Digitos(i), idCarlosMendoza));
             }
-            sqlActivos.append(String.format("(36, '%s', 1, 1, true, 9, 1, 9, 5, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(36)));
+            sqlActivos.append(String.format("(36, '%s', 1, 1, true, %d, 1, 9, 5, false, CURRENT_TIMESTAMP, 1),\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(36), idCarlosMendoza));
 
             // Activos 37 al 51 (15 pupitres) y 52 (pizarra) en Ambiente 10 (Aula 202)
             for (int i = 37; i <= 51; i++) {
-                sqlActivos.append(String.format("(%d, '%s', 1, 1, true, 9, 1, 10, 1, false, CURRENT_TIMESTAMP, 1),\n", i, CodigoPatrimonialGenerator.generarCodigo15Digitos(i)));
+                sqlActivos.append(String.format("(%d, '%s', 1, 1, true, %d, 1, 10, 1, false, CURRENT_TIMESTAMP, 1),\n", i, CodigoPatrimonialGenerator.generarCodigo15Digitos(i), idCarlosMendoza));
             }
-            sqlActivos.append(String.format("(52, '%s', 1, 1, true, 9, 1, 10, 5, false, CURRENT_TIMESTAMP, 1)\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(52)));
+            sqlActivos.append(String.format("(52, '%s', 1, 1, true, %d, 1, 10, 5, false, CURRENT_TIMESTAMP, 1)\n", CodigoPatrimonialGenerator.generarCodigo15Digitos(52), idCarlosMendoza));
 
             sqlActivos.append("""
                 ON CONFLICT (id_activo) DO UPDATE SET
@@ -610,6 +615,12 @@ public class DatabaseSeeder implements CommandLineRunner {
             """);
 
             jdbcTemplate.execute(sqlActivos.toString());
+
+            // Sincronización explícita de custodio según directores titulares oficiales
+            jdbcTemplate.update("UPDATE activos_fijos SET usuario_custodio = ? WHERE id_activo IN (1, 2, 3, 10, 11)", idRamiro);
+            jdbcTemplate.update("UPDATE activos_fijos SET usuario_custodio = ? WHERE id_activo IN (4, 5, 6, 7, 8, 9, 12, 13)", idVictorHugo);
+            jdbcTemplate.update("UPDATE activos_fijos SET usuario_custodio = ? WHERE id_activo IN (14, 15)", idElenaChoque);
+            jdbcTemplate.update("UPDATE activos_fijos SET usuario_custodio = ? WHERE id_activo >= 16 AND id_activo <= 52", idCarlosMendoza);
 
             // Depuración de activos obsoletos mayores a 52 si venían de cargas anteriores
             try {

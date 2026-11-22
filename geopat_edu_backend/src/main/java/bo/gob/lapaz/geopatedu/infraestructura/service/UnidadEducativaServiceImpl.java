@@ -3,8 +3,10 @@ package bo.gob.lapaz.geopatedu.infraestructura.service;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaCreateDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.HistorialAsignacionDirector;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.HistorialAsignacionDirectorRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.SieInfraestructuraRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.util.TurnoUtil;
@@ -13,6 +15,7 @@ import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -36,6 +40,7 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
     private final ActivoFijoRepository activoFijoRepository;
     private final HistorialMovimientoRepository historialMovimientoRepository;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
+    private final HistorialAsignacionDirectorRepository historialAsignacionDirectorRepository;
 
     @Override
     @Transactional
@@ -186,6 +191,87 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
                 throw new IllegalArgumentException("La cantidad de estudiantes debe ser un número entero mayor o igual a cero");
             }
             ue.setCantidadEstudiantes(dto.getCantidadEstudiantes());
+        }
+
+        Integer nuevoDirectorId = dto.getDirectorTitularActualId();
+        if (nuevoDirectorId != null && !Objects.equals(nuevoDirectorId, ue.getUsuarioDirectorTitularActual())) {
+            Usuario nuevoDirector = usuarioRepository.findById(nuevoDirectorId)
+                    .orElseThrow(() -> new IllegalArgumentException("Director titular no encontrado con ID: " + nuevoDirectorId));
+
+            if (nuevoDirector.getRol() == null || nuevoDirector.getRol() != 4) {
+                throw new IllegalArgumentException("El usuario seleccionado (CI: " + nuevoDirector.getCarnetIdentidad()
+                        + ") no tiene asignado el rol normativo de Director de Unidad Educativa (Rol 4).");
+            }
+
+            Optional<UnidadEducativa> ueOtra = unidadEducativaRepository
+                    .findByUsuarioDirectorTitularActualAndMarcaBajaFalse(nuevoDirectorId);
+            if (ueOtra.isPresent() && !Objects.equals(ueOtra.get().getIdUe(), ue.getIdUe())) {
+                throw new IllegalArgumentException("El director seleccionado ya es titular de otra Unidad Educativa: "
+                        + ueOtra.get().getNombreColegio() + " (SIE: " + ueOtra.get().getCodigoSieAcademico() + ")");
+            }
+
+            Integer salienteId = ue.getUsuarioDirectorTitularActual();
+            Usuario saliente = salienteId != null ? usuarioRepository.findById(salienteId).orElse(null) : null;
+
+            ue.setUsuarioDirectorTitularActual(nuevoDirector.getIdUsuario());
+            nuevoDirector.setUnidadEducativa(ue);
+            nuevoDirector.setFechaModificacion(LocalDateTime.now());
+            nuevoDirector.setUsuarioModificacion(dto.getUsuarioModificacion());
+            usuarioRepository.save(nuevoDirector);
+
+            RelevoCustodia relevoGuardado = null;
+            if (saliente != null) {
+                long activosSaliente = activoFijoRepository != null
+                        ? activoFijoRepository.contarActivosCustodioEnUe(saliente.getIdUsuario(), ue.getIdUe())
+                        : 0L;
+
+                if (activosSaliente > 0 && relevoCustodiaRepository != null) {
+                    SieInfraestructura infraUe = ue.getSieInfraestructura();
+                    boolean esResp = (infraUe != null && infraUe.getUeResponsable() != null
+                            && Objects.equals(infraUe.getUeResponsable().getIdUe(), ue.getIdUe()));
+                    int tipoAlcance = esResp ? 3 : 1;
+
+                    LocalDateTime ahora = LocalDateTime.now();
+                    RelevoCustodia relevo = RelevoCustodia.builder()
+                            .unidadEducativa(ue)
+                            .directorSaliente(saliente)
+                            .directorEntrante(nuevoDirector)
+                            .estadoRelevo("PENDIENTE_FIRMA")
+                            .tipoAlcance(tipoAlcance)
+                            .fechaInicioProceso(ahora)
+                            .fechaLimiteEstimada(ahora.plusDays(90))
+                            .build();
+
+                    relevoGuardado = relevoCustodiaRepository.save(relevo);
+                    log.info("Relevo de custodia #{} generado automáticamente por cambio manual de director en UE ID: {}",
+                            relevoGuardado.getIdRelevo(), ue.getIdUe());
+                }
+
+                if (Objects.equals(saliente.getUnidadEducativa() != null ? saliente.getUnidadEducativa().getIdUe() : null, ue.getIdUe())) {
+                    saliente.setUnidadEducativa(null);
+                    saliente.setFechaModificacion(LocalDateTime.now());
+                    saliente.setUsuarioModificacion(dto.getUsuarioModificacion());
+                    usuarioRepository.save(saliente);
+                }
+            }
+
+            if (historialAsignacionDirectorRepository != null) {
+                Usuario operadorUsuario = dto.getUsuarioModificacion() != null
+                        ? usuarioRepository.findById(dto.getUsuarioModificacion()).orElse(null)
+                        : null;
+                HistorialAsignacionDirector hist = HistorialAsignacionDirector.builder()
+                        .unidadEducativa(ue)
+                        .directorSaliente(saliente)
+                        .directorEntrante(nuevoDirector)
+                        .usuarioUbm(operadorUsuario)
+                        .fechaAsignacion(LocalDateTime.now())
+                        .gestion(LocalDateTime.now().getYear())
+                        .tipoAsignacion("EDICION_MANUAL")
+                        .relevoGenerado(relevoGuardado)
+                        .observaciones("Asignación de director titular mediante edición manual de Unidad Educativa.")
+                        .build();
+                historialAsignacionDirectorRepository.save(hist);
+            }
         }
 
         ue.setUsuarioModificacion(dto.getUsuarioModificacion());
