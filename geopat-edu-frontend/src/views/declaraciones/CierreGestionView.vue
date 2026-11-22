@@ -1109,7 +1109,16 @@ const edificioActual = computed(() => {
 // Determina si la UE seleccionada es la responsable de los bienes compartidos del edificio
 const esUeResponsable = computed(() => {
   if (!edificioActual.value || !idUeSeleccionada.value) return false
-  return edificioActual.value.idUeResponsable === idUeSeleccionada.value
+  if (edificioActual.value.idUeResponsable) {
+    return edificioActual.value.idUeResponsable === idUeSeleccionada.value
+  }
+  const uesDelEdificio = ues.value.filter(u =>
+    (u.idSieInfraestructura === edificioActual.value.idSieInfraestructura) ||
+    (u.sieInfraestructura?.idSieInfraestructura === edificioActual.value.idSieInfraestructura)
+  )
+  if (uesDelEdificio.length <= 1) return true
+  const miUe = ues.value.find(u => u.idUe === idUeSeleccionada.value)
+  return miUe && (miUe.turno === 1 || miUe.turno === 101 || miUe.turno === 301 || String(miUe.turno).toLowerCase().includes('mañan') || String(miUe.turno).toLowerCase().includes('manan'))
 })
 
 // Declaraciones de esta gestión y UE

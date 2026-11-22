@@ -231,7 +231,17 @@
                 <td class="text-right">
                   <div class="inline-flex items-center gap-1.5">
                     <button
-                      v-if="esAdminUbm"
+                      v-if="canEditInfraestructura"
+                      @click="abrirModalEditarEdificio(ed)"
+                      class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-indigo-700 hover:text-indigo-800"
+                      title="Editar datos del Edificio Escolar"
+                    >
+                      <Edit class="w-3.5 h-3.5" />
+                      <span>Editar</span>
+                    </button>
+
+                    <button
+                      v-if="canEditInfraestructura"
                       @click="abrirModalDesignarResponsable(ed)"
                       class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-amber-700 hover:text-amber-800"
                       title="Designar Unidad Educativa Responsable de Espacios Compartidos"
@@ -327,6 +337,7 @@
                 <th>Nivel Educativo</th>
                 <th>Matrícula Estudiantil</th>
                 <th>Estado</th>
+                <th class="text-right">Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -362,9 +373,20 @@
                     {{ !ue.marcaBaja ? 'Activo' : 'Inactivo' }}
                   </span>
                 </td>
+                <td class="text-right">
+                  <button
+                    v-if="canEditInfraestructura"
+                    @click="abrirModalEditarUnidad(ue)"
+                    class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-indigo-700 hover:text-indigo-800"
+                    title="Editar Unidad Educativa y Turno"
+                  >
+                    <Edit class="w-3.5 h-3.5" />
+                    <span>Editar</span>
+                  </button>
+                </td>
               </tr>
               <tr v-if="unidades.length === 0 && !cargando">
-                <td colspan="7" class="p-8 text-center text-slate-400">
+                <td colspan="8" class="p-8 text-center text-slate-400">
                   No hay unidades educativas registradas para este edificio escolar.
                 </td>
               </tr>
@@ -522,7 +544,7 @@
         <div class="gp-modal-header">
           <div class="gp-modal-title">
             <Building2 class="w-5 h-5 text-sky-600" />
-            <span>Registrar Nuevo Edificio Escolar (SIE)</span>
+            <span>{{ modoEdicionEdificio ? 'Editar Edificio Escolar (SIE)' : 'Registrar Nuevo Edificio Escolar (SIE)' }}</span>
           </div>
           <button @click="mostrarModalEdificio = false" class="gp-modal-close">
             <X class="w-5 h-5" />
@@ -619,7 +641,7 @@
               class="gp-btn gp-btn-primary"
             >
               <Loader2 v-if="guardandoEdificio" class="w-4 h-4 animate-spin" />
-              <span>{{ guardandoEdificio ? 'Guardando...' : 'Guardar Edificio' }}</span>
+              <span>{{ guardandoEdificio ? 'Guardando...' : (modoEdicionEdificio ? 'Actualizar Edificio' : 'Guardar Edificio') }}</span>
             </button>
           </div>
         </form>
@@ -634,7 +656,7 @@
         <div class="gp-modal-header">
           <div class="gp-modal-title">
             <School class="w-5 h-5 text-emerald-600" />
-            <span>Registrar Nueva Unidad Educativa</span>
+            <span>{{ modoEdicionUnidad ? 'Editar Unidad Educativa' : 'Registrar Nueva Unidad Educativa' }}</span>
           </div>
           <button @click="mostrarModalUnidad = false" class="gp-modal-close">
             <X class="w-5 h-5" />
@@ -740,7 +762,7 @@
               class="gp-btn gp-btn-primary"
             >
               <Loader2 v-if="guardandoUnidad" class="w-4 h-4 animate-spin" />
-              <span>{{ guardandoUnidad ? 'Guardando...' : 'Guardar Unidad' }}</span>
+              <span>{{ guardandoUnidad ? 'Guardando...' : (modoEdicionUnidad ? 'Actualizar Unidad' : 'Guardar Unidad') }}</span>
             </button>
           </div>
         </form>
@@ -1091,6 +1113,7 @@ import {
   Shield,
   AlertTriangle,
   User,
+  Edit,
   X
 } from 'lucide-vue-next'
 
@@ -1320,9 +1343,11 @@ async function guardarDesignacionResponsable() {
 }
 
 // ==========================================================================
-// MODAL: NUEVO EDIFICIO
+// MODAL: NUEVO / EDITAR EDIFICIO
 // ==========================================================================
 const mostrarModalEdificio = ref(false)
+const modoEdicionEdificio = ref(false)
+const idEdificioEditando = ref(null)
 const guardandoEdificio = ref(false)
 const errorModalEdificio = ref(null)
 
@@ -1334,10 +1359,23 @@ const formEdificio = reactive({
 })
 
 function abrirModalNuevoEdificio() {
+  modoEdicionEdificio.value = false
+  idEdificioEditando.value = null
   formEdificio.codigoSieInfraestructura = ''
   formEdificio.nombreEdificio = ''
   formEdificio.idDistrito = distritosTodos.value[0]?.idDistrito || null
   formEdificio.areaPoligonoGps = ''
+  errorModalEdificio.value = null
+  mostrarModalEdificio.value = true
+}
+
+function abrirModalEditarEdificio(ed) {
+  modoEdicionEdificio.value = true
+  idEdificioEditando.value = ed.idSieInfraestructura
+  formEdificio.codigoSieInfraestructura = ed.codigoSieInfraestructura || ''
+  formEdificio.nombreEdificio = ed.nombreEdificio || ''
+  formEdificio.idDistrito = ed.idDistrito || (distritosTodos.value[0]?.idDistrito || null)
+  formEdificio.areaPoligonoGps = ed.areaPoligonoGps || ''
   errorModalEdificio.value = null
   mostrarModalEdificio.value = true
 }
@@ -1350,27 +1388,47 @@ async function guardarNuevoEdificio() {
   guardandoEdificio.value = true
   errorModalEdificio.value = null
   try {
-    const nuevo = await infraestructuraService.crearEdificio({
-      codigoSieInfraestructura: formEdificio.codigoSieInfraestructura,
-      nombreEdificio: formEdificio.nombreEdificio,
-      idDistrito: formEdificio.idDistrito,
-      areaPoligonoGps: formEdificio.areaPoligonoGps,
-      usuarioCreacion: authStore.usuario?.idUsuario || 1
-    })
-    edificios.value.unshift(nuevo)
-    idEdificioActivo.value = nuevo.idSieInfraestructura
-    mostrarModalEdificio.value = false
+    if (modoEdicionEdificio.value) {
+      const actualizado = await infraestructuraService.actualizarEdificio(idEdificioEditando.value, {
+        codigoSieInfraestructura: formEdificio.codigoSieInfraestructura,
+        nombreEdificio: formEdificio.nombreEdificio,
+        idDistrito: formEdificio.idDistrito,
+        areaPoligonoGps: formEdificio.areaPoligonoGps,
+        usuarioModificacion: authStore.usuario?.idUsuario || 1
+      })
+      const idx = edificios.value.findIndex(e => e.idSieInfraestructura === idEdificioEditando.value)
+      if (idx !== -1) {
+        edificios.value[idx] = { ...edificios.value[idx], ...actualizado }
+      }
+      notifyExito('Edificio escolar actualizado exitosamente', 'Edificio Actualizado')
+      mostrarModalEdificio.value = false
+      await cargarEdificios()
+    } else {
+      const nuevo = await infraestructuraService.crearEdificio({
+        codigoSieInfraestructura: formEdificio.codigoSieInfraestructura,
+        nombreEdificio: formEdificio.nombreEdificio,
+        idDistrito: formEdificio.idDistrito,
+        areaPoligonoGps: formEdificio.areaPoligonoGps,
+        usuarioCreacion: authStore.usuario?.idUsuario || 1
+      })
+      edificios.value.unshift(nuevo)
+      idEdificioActivo.value = nuevo.idSieInfraestructura
+      notifyExito('Nuevo edificio escolar registrado exitosamente', 'Edificio Registrado')
+      mostrarModalEdificio.value = false
+    }
   } catch (err) {
-    errorModalEdificio.value = err.response?.data?.mensaje || 'Error al guardar el nuevo edificio escolar.'
+    errorModalEdificio.value = err.response?.data?.mensaje || 'Error al guardar el edificio escolar.'
   } finally {
     guardandoEdificio.value = false
   }
 }
 
 // ==========================================================================
-// MODAL: NUEVA UNIDAD EDUCATIVA
+// MODAL: NUEVA / EDITAR UNIDAD EDUCATIVA
 // ==========================================================================
 const mostrarModalUnidad = ref(false)
+const modoEdicionUnidad = ref(false)
+const idUnidadEditando = ref(null)
 const guardandoUnidad = ref(false)
 const errorModalUnidad = ref(null)
 
@@ -1384,6 +1442,8 @@ const formUnidad = reactive({
 })
 
 function abrirModalNuevaUnidad() {
+  modoEdicionUnidad.value = false
+  idUnidadEditando.value = null
   formUnidad.idSieInfraestructura = idEdificioActivo.value || 1
   formUnidad.codigoSieAcademico = ''
   formUnidad.nombreColegio = ''
@@ -1394,25 +1454,59 @@ function abrirModalNuevaUnidad() {
   mostrarModalUnidad.value = true
 }
 
+function abrirModalEditarUnidad(ue) {
+  modoEdicionUnidad.value = true
+  idUnidadEditando.value = ue.idUe
+  formUnidad.idSieInfraestructura = ue.idSieInfraestructura || idEdificioActivo.value || 1
+  formUnidad.codigoSieAcademico = ue.codigoSieAcademico || ''
+  formUnidad.nombreColegio = ue.nombreColegio || ''
+  formUnidad.turno = ue.turno || 1
+  formUnidad.nivelEducativo = ue.nivelEducativo || 3
+  formUnidad.cantidadEstudiantes = ue.cantidadEstudiantes || 0
+  errorModalUnidad.value = null
+  mostrarModalUnidad.value = true
+}
+
 async function guardarNuevaUnidad() {
   guardandoUnidad.value = true
   errorModalUnidad.value = null
   try {
-    const nueva = await infraestructuraService.crearUnidadEducativa({
-      idSieInfraestructura: formUnidad.idSieInfraestructura,
-      codigoSieAcademico: formUnidad.codigoSieAcademico,
-      nombreColegio: formUnidad.nombreColegio,
-      turno: formUnidad.turno,
-      nivelEducativo: formUnidad.nivelEducativo,
-      cantidadEstudiantes: formUnidad.cantidadEstudiantes,
-      usuarioCreacion: authStore.usuario?.idUsuario || 1
-    })
-    if (formUnidad.idSieInfraestructura === idEdificioActivo.value) {
-      unidades.value.unshift(nueva)
+    if (modoEdicionUnidad.value) {
+      const actualizada = await infraestructuraService.actualizarUnidadEducativa(idUnidadEditando.value, {
+        nombreColegio: formUnidad.nombreColegio,
+        codigoSieAcademico: formUnidad.codigoSieAcademico,
+        turno: formUnidad.turno,
+        nivelEducativo: formUnidad.nivelEducativo,
+        cantidadEstudiantes: formUnidad.cantidadEstudiantes,
+        usuarioModificacion: authStore.usuario?.idUsuario || 1
+      })
+      const idx = unidades.value.findIndex(u => u.idUe === idUnidadEditando.value)
+      if (idx !== -1) {
+        unidades.value[idx] = { ...unidades.value[idx], ...actualizada }
+      }
+      notifyExito('Unidad Educativa actualizada exitosamente', 'Unidad Actualizada')
+      mostrarModalUnidad.value = false
+      await cargarEdificios()
+      await cargarUnidadesEdificio()
+    } else {
+      const nueva = await infraestructuraService.crearUnidadEducativa({
+        idSieInfraestructura: formUnidad.idSieInfraestructura,
+        codigoSieAcademico: formUnidad.codigoSieAcademico,
+        nombreColegio: formUnidad.nombreColegio,
+        turno: formUnidad.turno,
+        nivelEducativo: formUnidad.nivelEducativo,
+        cantidadEstudiantes: formUnidad.cantidadEstudiantes,
+        usuarioCreacion: authStore.usuario?.idUsuario || 1
+      })
+      if (formUnidad.idSieInfraestructura === idEdificioActivo.value) {
+        unidades.value.unshift(nueva)
+      }
+      notifyExito('Nueva Unidad Educativa registrada exitosamente', 'Unidad Registrada')
+      mostrarModalUnidad.value = false
+      await cargarEdificios()
     }
-    mostrarModalUnidad.value = false
   } catch (err) {
-    errorModalUnidad.value = err.response?.data?.mensaje || 'Error al guardar la nueva unidad educativa.'
+    errorModalUnidad.value = err.response?.data?.mensaje || 'Error al guardar la unidad educativa.'
   } finally {
     guardandoUnidad.value = false
   }

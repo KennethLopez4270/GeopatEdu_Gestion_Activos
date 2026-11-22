@@ -40,6 +40,16 @@ export const infraestructuraService = {
   },
 
   /**
+   * Actualiza un edificio escolar existente (UBM Rol 1 o DME Rol 3)
+   * @param {number} idSieInfraestructura ID del predio
+   * @param {object} dto { codigoSieInfraestructura, nombreEdificio, areaPoligonoGps, idDistrito, idUeResponsable, usuarioModificacion, observaciones }
+   */
+  async actualizarEdificio(idSieInfraestructura, dto) {
+    const response = await api.put(`/infraestructura/edificios/${idSieInfraestructura}`, dto)
+    return response.data
+  },
+
+  /**
    * Valida si un par de coordenadas GPS se encuentra dentro de la geocerca perimetral escolar (HU-08)
    * @param {number} idSieInfraestructura ID del predio
    * @param {number} latitud Latitud geográfica
@@ -132,6 +142,16 @@ export const infraestructuraService = {
    */
   async crearUnidadEducativa(dto) {
     const response = await api.post('/infraestructura/unidades-educativas', dto)
+    return response.data
+  },
+
+  /**
+   * Actualiza una unidad educativa existente (UBM Rol 1 o DME Rol 3)
+   * @param {number} idUe ID de la Unidad Educativa
+   * @param {object} dto { nombreColegio, codigoSieAcademico, turno, nivelEducativo, cantidadEstudiantes, usuarioModificacion }
+   */
+  async actualizarUnidadEducativa(idUe, dto) {
+    const response = await api.put(`/infraestructura/unidades-educativas/${idUe}`, dto)
     return response.data
   },
 
