@@ -394,6 +394,11 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             if (usuarioEjecutor != null && usuarioEjecutor.getRol() != null && usuarioEjecutor.getRol() == 5) {
                 throw new IllegalArgumentException("La Secretaría debe solicitar el traslado de aula desde Movimiento interno; el Director lo aprueba.");
             }
+            if (usuarioEjecutor != null && usuarioEjecutor.getRol() != null && usuarioEjecutor.getRol() == 4) {
+                if (!Objects.equals(activo.getUsuarioCustodio(), usuarioEjecutor.getIdUsuario())) {
+                    throw new SecurityException("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.");
+                }
+            }
             ambienteNuevo = ambienteRepository.findById(dto.getIdAmbiente())
                     .orElseThrow(() -> new IllegalArgumentException("Ambiente destino no encontrado con ID: " + dto.getIdAmbiente()));
             TrasladoActivoValidator.validarTrasladoActivo(activo, ambienteNuevo);

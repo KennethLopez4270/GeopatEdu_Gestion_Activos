@@ -273,7 +273,9 @@ class CatalogoActivoServiceTest {
         when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
         when(unidadEducativaRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(1))
                 .thenReturn(List.of(ue));
-        when(activoFijoRepository.countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndEstadoLegalAndCatalogoBien_Categoria(1, 1, 1))
+        when(activoFijoRepository
+                .countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndEstadoLegalAndCatalogoBien_Categoria(
+                        1, 1, 1))
                 .thenReturn(350L);
 
         DeficitMobiliarioDTO res = catalogoActivoService.calcularDeficitPorInfraestructura(1);
@@ -298,9 +300,13 @@ class CatalogoActivoServiceTest {
         when(sieInfraestructuraRepository.findById(2)).thenReturn(Optional.of(infra));
         when(unidadEducativaRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(2))
                 .thenReturn(List.of(ue));
-        // El repositorio filtra estrictamente por categoria = 1 (Mobiliario), operativo = true, marcaBaja = false y estadoLegal = 1.
-        // Si existen 80 computadoras (Cat 2) y 30 activos dados de baja, no se cuentan aquí:
-        when(activoFijoRepository.countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndEstadoLegalAndCatalogoBien_Categoria(2, 1, 1))
+        // El repositorio filtra estrictamente por categoria = 1 (Mobiliario), operativo
+        // = true, marcaBaja = false y estadoLegal = 1.
+        // Si existen 80 computadoras (Cat 2) y 30 activos dados de baja, no se cuentan
+        // aquí:
+        when(activoFijoRepository
+                .countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndEstadoLegalAndCatalogoBien_Categoria(
+                        2, 1, 1))
                 .thenReturn(200L);
 
         DeficitMobiliarioDTO res = catalogoActivoService.calcularDeficitPorInfraestructura(2);
@@ -310,7 +316,9 @@ class CatalogoActivoServiceTest {
         assertEquals(200L, res.getTotalMobiliarioOperativo());
         assertEquals(-50L, res.getDiferenciaDeficitSuperavit());
         assertEquals("DEFICIT_CRITICO", res.getEstadoSemaforo());
-        verify(activoFijoRepository).countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndEstadoLegalAndCatalogoBien_Categoria(2, 1, 1);
+        verify(activoFijoRepository)
+                .countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalseAndEstadoLegalAndCatalogoBien_Categoria(
+                        2, 1, 1);
     }
 
     @Test
@@ -750,6 +758,7 @@ class CatalogoActivoServiceTest {
         activo.setIdActivo(21);
         activo.setCodigoPatrimonial("PAT-DIR-021");
         activo.setAmbiente(origen);
+        activo.setUsuarioCustodio(4);
 
         Usuario dir = new Usuario();
         dir.setIdUsuario(4);
@@ -771,5 +780,38 @@ class CatalogoActivoServiceTest {
         assertNotNull(res);
         assertEquals(destino, activo.getAmbiente());
         verify(activoFijoRepository).save(activo);
+    }
+
+    @Test
+    void testGestionarActivoEnAula_Rol4Director_OtroCustodio_RechazadoConSecurityException() {
+        Ambiente origen = new Ambiente();
+        origen.setIdAmbiente(1);
+
+        Ambiente destino = new Ambiente();
+        destino.setIdAmbiente(2);
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(22);
+        activo.setCodigoPatrimonial("PAT-DIR-022");
+        activo.setAmbiente(origen);
+        activo.setUsuarioCustodio(12); // Custodio es otro usuario
+
+        Usuario dir = new Usuario();
+        dir.setIdUsuario(4);
+        dir.setRol(4);
+
+        GestionAulaDTO dto = GestionAulaDTO.builder()
+                .idUsuario(4)
+                .idAmbiente(2)
+                .observacion("Intento de reubicación sin ser custodio")
+                .build();
+
+        when(activoFijoRepository.findById(22)).thenReturn(Optional.of(activo));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir));
+
+        SecurityException ex = assertThrows(SecurityException.class,
+                () -> catalogoActivoService.gestionarActivoEnAula(22, dto));
+
+        assertEquals("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.", ex.getMessage());
     }
 }

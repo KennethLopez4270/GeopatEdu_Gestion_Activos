@@ -913,5 +913,94 @@ class MovimientoTrazabilidadServiceTest {
         verify(activoFijoRepository).save(activo);
         verify(historialMovimientoRepository).save(mov);
     }
+
+    @Test
+    void testSolicitarTrasladoAmbiente_DirectorNoCustodio_LanzaSecurityException() {
+        Ambiente destino = new Ambiente();
+        destino.setIdAmbiente(2);
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(15);
+        activo.setUsuarioCustodio(12); // Custodio es Director 12
+
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario solicitante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        solicitante.setIdUsuario(4);
+        solicitante.setRol(4); // Director 4 (Turno Mañana) que intenta mover bien de Director 12 (Turno Tarde)
+
+        TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
+                .idActivo(15)
+                .idAmbienteDestino(2)
+                .usuarioSolicitante(4)
+                .esDirectorCustodio(true)
+                .build();
+
+        when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
+        when(activoFijoRepository.findById(15)).thenReturn(Optional.of(activo));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(solicitante));
+
+        SecurityException ex = assertThrows(SecurityException.class, () ->
+                movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto)
+        );
+
+        assertEquals("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.", ex.getMessage());
+    }
+
+    @Test
+    void testIniciarTraspasoCustodia_DirectorNoCustodio_LanzaSecurityException() {
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(20);
+        activo.setUsuarioCustodio(12); // Custodio es Director 12
+
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario emisor = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        emisor.setIdUsuario(4);
+        emisor.setRol(4); // Director 4
+
+        TraspasoCustodiaCreateDTO dto = TraspasoCustodiaCreateDTO.builder()
+                .idsActivos(List.of(20))
+                .usuarioEmisor(4)
+                .usuarioReceptor(15)
+                .observaciones("Intento de traspaso no autorizado")
+                .build();
+
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(emisor));
+        when(activoFijoRepository.findById(20)).thenReturn(Optional.of(activo));
+
+        SecurityException ex = assertThrows(SecurityException.class, () ->
+                movimientoTrazabilidadService.iniciarTraspasoCustodia(dto)
+        );
+
+        assertEquals("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.", ex.getMessage());
+    }
+
+    @Test
+    void testIniciarTraspasoCustodia_DirectorCustodio_Exitoso() {
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(21);
+        activo.setUsuarioCustodio(4); // Custodio legítimo es Director 4
+
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario emisor = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        emisor.setIdUsuario(4);
+        emisor.setRol(4); // Director 4
+
+        TraspasoCustodiaCreateDTO dto = TraspasoCustodiaCreateDTO.builder()
+                .idsActivos(List.of(21))
+                .usuarioEmisor(4)
+                .usuarioReceptor(15)
+                .observaciones("Traspaso legítimo de custodia")
+                .build();
+
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(emisor));
+        when(activoFijoRepository.findById(21)).thenReturn(Optional.of(activo));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+
+        List<HistorialMovimientoDTO> resultado = movimientoTrazabilidadService.iniciarTraspasoCustodia(dto);
+
+        assertNotNull(resultado);
+        assertEquals(1, resultado.size());
+        assertEquals(2, activo.getEstadoLegal()); // Custodia Pendiente
+        verify(activoFijoRepository).save(activo);
+        verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+    }
 }
 

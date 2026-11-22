@@ -248,6 +248,13 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             ActivoFijo activo = activoFijoRepository.findById(idAct)
                     .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + idAct));
 
+            // Si el solicitante es Rol 4 (Director), exigir estrictamente que sea el custodio actual del bien
+            if (solicitante != null && solicitante.getRol() != null && solicitante.getRol() == 4) {
+                if (!Objects.equals(activo.getUsuarioCustodio(), solicitante.getIdUsuario())) {
+                    throw new SecurityException("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.");
+                }
+            }
+
             // Validar restricción de Director Saliente en la UE del activo
             if (relevoCustodiaRepository != null && solicitante != null && solicitante.getRol() != null && solicitante.getRol() == 4) {
                 Integer idUeActivo = (activo.getAmbiente() != null && activo.getAmbiente().getUnidadEducativa() != null)
@@ -339,11 +346,31 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             throw new IllegalArgumentException("Debe seleccionar al menos un activo para el traspaso");
         }
 
+        Usuario emisor = (dto.getUsuarioEmisor() != null)
+                ? usuarioRepository.findById(dto.getUsuarioEmisor()).orElse(null)
+                : null;
+
         List<HistorialMovimientoDTO> movimientosGenerados = new ArrayList<>();
 
         for (Integer idActivo : dto.getIdsActivos()) {
             ActivoFijo activo = activoFijoRepository.findById(idActivo)
                     .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + idActivo));
+
+            // Si el emisor es Rol 4 (Director), exigir estrictamente que sea el custodio actual del bien
+            if (emisor != null && emisor.getRol() != null && emisor.getRol() == 4) {
+                if (!Objects.equals(activo.getUsuarioCustodio(), emisor.getIdUsuario())) {
+                    throw new SecurityException("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.");
+                }
+                if (relevoCustodiaRepository != null) {
+                    Integer idUeActivo = (activo.getAmbiente() != null && activo.getAmbiente().getUnidadEducativa() != null)
+                            ? activo.getAmbiente().getUnidadEducativa().getIdUe()
+                            : (emisor.getUnidadEducativa() != null ? emisor.getUnidadEducativa().getIdUe() : null);
+                    if (idUeActivo != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                            idUeActivo, emisor.getIdUsuario(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+                        throw new IllegalStateException("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
+                    }
+                }
+            }
 
             activo.setEstadoLegal(2); // 2 = Custodia Pendiente
             activo.setFechaModificacion(LocalDateTime.now());
@@ -457,15 +484,20 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             throw new IllegalStateException("No se puede solicitar baja: El activo " + cod + " se encuentra en trámite transitorio de dotación/incorporación pendiente de validación final");
         }
 
-        if (relevoCustodiaRepository != null && dto.getUsuarioEmisor() != null) {
+        if (dto.getUsuarioEmisor() != null) {
             Usuario emisor = usuarioRepository.findById(dto.getUsuarioEmisor()).orElse(null);
             if (emisor != null && emisor.getRol() != null && emisor.getRol() == 4) {
-                Integer idUeActivo = (activo.getAmbiente() != null && activo.getAmbiente().getUnidadEducativa() != null)
-                        ? activo.getAmbiente().getUnidadEducativa().getIdUe()
-                        : null;
-                if (idUeActivo != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                        idUeActivo, dto.getUsuarioEmisor(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
-                    throw new IllegalStateException("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
+                if (dto.isEsDirectorCustodio() && !Objects.equals(activo.getUsuarioCustodio(), dto.getUsuarioEmisor())) {
+                    throw new SecurityException("Acceso denegado: Solo el custodio asignado a este activo puede remitirlo a la UBM para baja.");
+                }
+                if (relevoCustodiaRepository != null) {
+                    Integer idUeActivo = (activo.getAmbiente() != null && activo.getAmbiente().getUnidadEducativa() != null)
+                            ? activo.getAmbiente().getUnidadEducativa().getIdUe()
+                            : null;
+                    if (idUeActivo != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                            idUeActivo, dto.getUsuarioEmisor(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+                        throw new IllegalStateException("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
+                    }
                 }
             }
         }
@@ -551,6 +583,14 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             // APROBADO
             if (mov.getTipoMovimiento() == 2) {
                 // Traslado de Ambiente
+                if (dto.getUsuarioAutorizador() != null) {
+                    Usuario autorizador = usuarioRepository.findById(dto.getUsuarioAutorizador()).orElse(null);
+                    if (autorizador != null && autorizador.getRol() != null && autorizador.getRol() == 4) {
+                        if (!Objects.equals(activo != null ? activo.getUsuarioCustodio() : null, autorizador.getIdUsuario())) {
+                            throw new SecurityException("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.");
+                        }
+                    }
+                }
                 if (activo != null) {
                     activo.setAmbiente(mov.getAmbienteDestino());
                     Integer nuevoCustodio = resolutorCustodioService != null
@@ -1783,11 +1823,11 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         }
 
         if (dto.getIdUsuarioDirector() == null) {
-            throw new SecurityException("No se pudo identificar al Director solicitante");
+            throw new SecurityException("Acceso denegado: Solo el custodio asignado a este activo puede remitirlo a la UBM para baja.");
         }
 
         Usuario director = usuarioRepository.findById(dto.getIdUsuarioDirector())
-                .orElseThrow(() -> new SecurityException("Director no encontrado con ID: " + dto.getIdUsuarioDirector()));
+                .orElseThrow(() -> new SecurityException("Acceso denegado: Solo el custodio asignado a este activo puede remitirlo a la UBM para baja."));
 
         ActivoFijo activo = mov.getActivoFijo();
         UnidadEducativa ueJurisdiccion = validarJurisdiccionDirectivaActivo(director, activo, mov.getAmbienteOrigen());
@@ -1933,21 +1973,18 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         }
 
         if (idUsuario == null) {
-            throw new SecurityException("No se pudo identificar al usuario que solicita subir o reemplazar el expediente");
+            throw new SecurityException("Acceso denegado: Solo el custodio asignado a este activo puede remitirlo a la UBM para baja.");
         }
 
         Usuario usuario = usuarioRepository.findById(idUsuario)
-                .orElseThrow(() -> new SecurityException("Usuario no encontrado con ID: " + idUsuario));
+                .orElseThrow(() -> new SecurityException("Acceso denegado: Solo el custodio asignado a este activo puede remitirlo a la UBM para baja."));
 
         ActivoFijo activo = mov.getActivoFijo();
-        boolean esReportante = mov.getUsuarioEmisor() != null && mov.getUsuarioEmisor().equals(idUsuario);
-        boolean esReportanteEnEstado1 = esReportante && (mov.getEstadoMovimiento() != null && mov.getEstadoMovimiento() == 1);
-
-        if (usuario.getRol() != null && usuario.getRol() == 4) {
-            validarJurisdiccionDirectivaActivo(usuario, activo, mov.getAmbienteOrigen(), true);
-        } else if (!esReportanteEnEstado1) {
-            throw new SecurityException("Acceso denegado: Solo el Director custodio asignado a este activo o el reportante en estado inicial pueden subir o reemplazar el expediente PDF");
+        if (usuario.getRol() == null || usuario.getRol() != 4 || Boolean.TRUE.equals(usuario.getMarcaBaja())) {
+            throw new SecurityException("Acceso denegado: Solo el custodio asignado a este activo puede remitirlo a la UBM para baja.");
         }
+
+        validarJurisdiccionDirectivaActivo(usuario, activo, mov.getAmbienteOrigen(), true);
 
         validarArchivoPdf(bytesPdf, nombreArchivo);
         String sha256 = calcularSha256(bytesPdf);
@@ -2709,12 +2746,12 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
 
     private UnidadEducativa validarJurisdiccionDirectivaActivo(Usuario director, ActivoFijo activo, Ambiente ambienteOrigen, boolean esModificacion) {
         if (director == null || director.getIdUsuario() == null || director.getRol() == null || director.getRol() != 4 || Boolean.TRUE.equals(director.getMarcaBaja())) {
-            throw new SecurityException("Acceso denegado: El usuario no es un Director escolar activo");
+            throw new SecurityException("Acceso denegado: Solo el custodio asignado a este activo puede remitirlo a la UBM para baja.");
         }
 
         Integer idCustodio = activo != null ? activo.getUsuarioCustodio() : null;
         if (!Objects.equals(idCustodio, director.getIdUsuario())) {
-            throw new SecurityException("Acceso denegado: Solo el Director custodio asignado a este activo puede procesar este trámite.");
+            throw new SecurityException("Acceso denegado: Solo el custodio asignado a este activo puede remitirlo a la UBM para baja.");
         }
 
         UnidadEducativa ue = director.getUnidadEducativa();
