@@ -404,6 +404,15 @@
             ></textarea>
           </div>
 
+          <!-- Advertencia de Catálogo Incompleto para Aprobación -->
+          <div
+            v-if="hayCatalogoIncompleto"
+            class="flex items-center gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium"
+          >
+            <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0" />
+            <span>Seleccione el ítem oficial del catálogo para todos los bienes antes de aprobar</span>
+          </div>
+
           <!-- Botones de Acción -->
           <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
             <button
@@ -427,8 +436,8 @@
 
               <button
                 type="submit"
-                :disabled="evaluando"
-                class="gp-btn gp-btn-primary bg-emerald-600 hover:bg-emerald-700"
+                :disabled="evaluando || hayCatalogoIncompleto"
+                class="gp-btn gp-btn-primary bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Loader2 v-if="evaluando" class="w-4 h-4 animate-spin" />
                 <CheckCircle2 v-else class="w-4 h-4" />
@@ -476,8 +485,10 @@ import {
   Filter,
   RotateCcw,
   FileText,
-  Camera
+  Camera,
+  AlertTriangle
 } from 'lucide-vue-next'
+import { notifyExito, notifyError, notifyAdvertencia } from '@/utils/notify'
 
 const authStore = useAuthStore()
 
@@ -592,9 +603,31 @@ async function cargarDatos() {
   }
 }
 
+const hayCatalogoIncompleto = computed(() => {
+  if (!formEval.value?.catalogaciones || formEval.value.catalogaciones.length === 0) return false
+  return formEval.value.catalogaciones.some(c => c.idCatalogo == null)
+})
+
+function resolverCatalogoInicial(d) {
+  if (!d) return null
+  // 1) d.idCatalogo si viene del trámite y existe en el catálogo cargado
+  if (d.idCatalogo && catalogo.value.some(c => c.idCatalogo === d.idCatalogo)) {
+    return d.idCatalogo
+  }
+  // 2) Coincidencia exacta (case-insensitive y trim) de d.nombreBien contra c.nombreBien
+  if (d.nombreBien) {
+    const nombreNormalizado = d.nombreBien.trim().toLowerCase()
+    const match = catalogo.value.find(c => c.nombreBien && c.nombreBien.trim().toLowerCase() === nombreNormalizado)
+    if (match) {
+      return match.idCatalogo
+    }
+  }
+  // 3) Si no coincide, dejar explícitamente en null (sin fallback a catalogo[0])
+  return null
+}
+
 function abrirModalEvaluar(sol) {
   solicitudSeleccionada.value = sol
-  const anio = new Date().getFullYear()
 
   formEval.value = {
     aprobado: true,
@@ -603,7 +636,7 @@ function abrirModalEvaluar(sol) {
       const codigoSugerido = generarCodigo15Digitos(sol.idSolicitudInc * 100 + (i + 1))
       return {
         idDetalleInc: d.idDetalleInc,
-        idCatalogo: catalogo.value.length > 0 ? catalogo.value[0].idCatalogo : null,
+        idCatalogo: resolverCatalogoInicial(d),
         codigoPatrimonial: codigoSugerido
       }
     })
@@ -644,8 +677,12 @@ function obtenerCostoDetalle(idDetalleInc) {
 
 async function guardarEvaluacion(aprobado) {
   if (!solicitudSeleccionada.value) return
+  if (aprobado && hayCatalogoIncompleto.value) {
+    notifyAdvertencia('Seleccione el ítem oficial del catálogo para todos los bienes antes de aprobar')
+    return
+  }
   evaluando.value = true
-  const idUsuarioUbm = authStore.usuario?.idUsuario || 1
+  const idUsuarioUbm = authStore.usuario?.idUsuario || null
 
   const payload = {
     usuarioEvaluadorUbm: idUsuarioUbm,
@@ -665,9 +702,11 @@ async function guardarEvaluacion(aprobado) {
       solicitudes.value[idx] = actualizada
     }
 
+    notifyExito(aprobado ? 'Solicitud aprobada e incorporada exitosamente al padrón.' : 'Solicitud observada exitosamente.')
     mostrarModalEvaluar.value = false
   } catch (err) {
     console.error('Error al evaluar solicitud de incorporación:', err)
+    notifyError(err.response?.data?.mensaje || 'Error al procesar la evaluación de la solicitud.')
   } finally {
     evaluando.value = false
   }

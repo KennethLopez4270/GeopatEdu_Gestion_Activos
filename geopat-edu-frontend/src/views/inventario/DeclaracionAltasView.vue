@@ -1079,6 +1079,7 @@ async function enviarDeclaracionFinal() {
         : (it.evidenciaFoto || '')
       return {
         idAmbiente: it.idAmbiente,
+        idCatalogo: it.idCatalogo || null,
         nombreBien: it.nombreBien,
         estadoFisico: it.estadoFisico,
         descripcionCaracteristicas: it.descripcionCaracteristicas || it.nombreBien,
