@@ -610,7 +610,9 @@
                         ? 'Modo solo lectura: Activo en custodia de U.E. Saliente para traspaso'
                         : esDotacionEnTramite(item)
                           ? 'Inhabilitado: Bien en custodia transitoria de dotación hasta consolidación por UBM'
-                          : 'Gestionar Activo en Aula (Estado, Operatividad, Ambiente y Auditoría)'"
+                          : (authStore.isDirector && !esCustodioActivo(item))
+                            ? ('Solo el custodio actual puede reubicar este activo (Custodia: ' + (item.nombreCustodio || item.usuarioCustodio || 'Otro custodio') + ')')
+                            : 'Gestionar Activo en Aula (Estado, Operatividad, Ambiente y Auditoría)'"
                     >
                       <Edit3 class="w-4 h-4" />
                     </button>
@@ -1221,7 +1223,15 @@
           <!-- Ambiente / Aula Escolar (Reubicación interna - Oculto para Secretaría) -->
           <div v-if="!isSecretaria">
             <label class="block text-xs font-semibold text-slate-700 mb-1">Ambiente o Aula Asignada (Reubicación)</label>
+            <div
+              v-if="authStore.isDirector && !esCustodioActivo(activoSeleccionado)"
+              class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2"
+            >
+              <AlertTriangle class="w-4 h-4 shrink-0 text-amber-600" />
+              <span>Solo el custodio actual puede reubicar este activo (Custodia: <strong>{{ activoSeleccionado?.nombreCustodio || activoSeleccionado?.usuarioCustodio || 'Otro custodio' }}</strong>).</span>
+            </div>
             <SearchableSelect
+              v-else
               v-model="formGestionAula.idAmbiente"
               :options="opcionesAmbientesEdicion"
               placeholder="Mantener ambiente actual o seleccionar nuevo..."
@@ -1874,6 +1884,13 @@ function irARelevoCustodia() {
 
 function esModoSalienteFila(item) {
   return esModoSalienteFilaPura(item, modoDirectorio.value, contextoDirectivo.value)
+}
+
+function esCustodioActivo(item) {
+  if (!item) return false
+  if (!authStore.isDirector) return true
+  const idCustodio = item.usuarioCustodio
+  return idCustodio != null && Number(idCustodio) === Number(authStore.usuario?.idUsuario)
 }
 
 function limpiarFiltrosExcluyentes() {
@@ -2943,7 +2960,7 @@ async function guardarGestionAula() {
   const usuarioId = authStore.usuario?.idUsuario || 1
 
   const payload = {
-    idAmbiente: formGestionAula.value.idAmbiente,
+    idAmbiente: (authStore.isDirector && !esCustodioActivo(activoSeleccionado.value)) ? null : formGestionAula.value.idAmbiente,
     estadoFisico: formGestionAula.value.estadoFisico,
     esOperativo: formGestionAula.value.esOperativo,
     observacion: formGestionAula.value.observacion,

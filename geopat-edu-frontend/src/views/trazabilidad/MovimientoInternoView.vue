@@ -186,20 +186,33 @@
               <label
                 v-for="activo in activosAulaOrigen"
                 :key="activo.idActivo"
-                class="flex items-center gap-3 p-3 hover:bg-slate-50 cursor-pointer transition-colors"
-                :class="{ 'bg-sky-50/70': idsActivosSeleccionados.includes(activo.idActivo) }"
+                class="flex items-center gap-3 p-3 transition-colors"
+                :class="[
+                  authStore.isDirector && !esCustodioActivo(activo)
+                    ? 'opacity-60 cursor-not-allowed bg-slate-50'
+                    : 'hover:bg-slate-50 cursor-pointer',
+                  idsActivosSeleccionados.includes(activo.idActivo) ? 'bg-sky-50/70' : ''
+                ]"
+                :title="authStore.isDirector && !esCustodioActivo(activo) ? ('Solo el custodio actual puede trasladar este activo (Custodia: ' + (activo.nombreCustodio || activo.usuarioCustodio || 'Otro custodio') + ')') : ''"
               >
                 <input
                   type="checkbox"
                   :value="activo.idActivo"
                   v-model="idsActivosSeleccionados"
-                  class="rounded border-slate-300 text-sky-600 focus:ring-sky-500 bg-white"
+                  :disabled="authStore.isDirector && !esCustodioActivo(activo)"
+                  class="rounded border-slate-300 text-sky-600 focus:ring-sky-500 bg-white disabled:opacity-40"
                 />
                 <div class="flex-1 min-w-0">
                   <div class="flex items-center gap-2">
                     <span class="font-mono text-xs font-bold text-slate-900">{{ activo.codigoPatrimonial }}</span>
                     <span class="gp-badge text-[10px]" :class="obtenerBadgeEstadoFisico(activo.estadoFisico).clase">
                       {{ obtenerBadgeEstadoFisico(activo.estadoFisico).texto }}
+                    </span>
+                    <span
+                      v-if="authStore.isDirector && !esCustodioActivo(activo)"
+                      class="gp-badge gp-badge-warning text-[10px]"
+                    >
+                      Custodia: {{ activo.nombreCustodio || ('ID ' + activo.usuarioCustodio) }}
                     </span>
                   </div>
                   <p class="text-xs text-slate-600 truncate mt-0.5">
@@ -405,6 +418,11 @@
                 <td>
                   <div class="font-mono text-xs font-bold text-slate-900">{{ mov.codigoPatrimonial }}</div>
                   <div class="text-[11px] text-slate-500">{{ mov.nombreBien || 'Activo Escolar' }}</div>
+                  <div v-if="authStore.isDirector && !esCustodioMovimiento(mov)" class="mt-0.5">
+                    <span class="gp-badge gp-badge-warning text-[9px]">
+                      Custodia: {{ mov.nombreUsuarioCustodio || ('ID ' + mov.usuarioCustodio) }}
+                    </span>
+                  </div>
                 </td>
 
                 <!-- Origen -->
@@ -467,9 +485,10 @@
                       <button
                         type="button"
                         @click="aprobarMovimientoDirecto(mov)"
-                        :disabled="procesandoResolucion"
+                        :disabled="procesandoResolucion || !esCustodioMovimiento(mov)"
                         class="gp-btn gp-btn-success text-xs py-1 px-2.5"
-                        title="Aprobar y reubicar bien ahora"
+                        :class="{ 'opacity-50 cursor-not-allowed': !esCustodioMovimiento(mov) }"
+                        :title="!esCustodioMovimiento(mov) ? ('Custodia asignada a ' + (mov.nombreUsuarioCustodio || mov.usuarioCustodio || 'otro Director')) : 'Aprobar y reubicar bien ahora'"
                       >
                         <Check class="w-3.5 h-3.5" />
                         <span>Aprobar</span>
@@ -478,9 +497,10 @@
                       <button
                         type="button"
                         @click="abrirModalRechazo(mov)"
-                        :disabled="procesandoResolucion"
+                        :disabled="procesandoResolucion || !esCustodioMovimiento(mov)"
                         class="gp-btn gp-btn-danger text-xs py-1 px-2.5"
-                        title="Rechazar solicitud"
+                        :class="{ 'opacity-50 cursor-not-allowed': !esCustodioMovimiento(mov) }"
+                        :title="!esCustodioMovimiento(mov) ? ('Custodia asignada a ' + (mov.nombreUsuarioCustodio || mov.usuarioCustodio || 'otro Director')) : 'Rechazar solicitud'"
                       >
                         <X class="w-3.5 h-3.5" />
                         <span>Rechazar</span>
@@ -739,10 +759,29 @@ const aulaDestinoSeleccionada = computed(() => {
   return ambientes.value.find(a => a.idAmbiente === idAmbienteDestino.value) || null
 })
 
+const esCustodioActivo = (activo) => {
+  if (!activo) return false
+  if (!authStore.isDirector) return true
+  const idCustodio = activo.usuarioCustodio
+  return idCustodio != null && Number(idCustodio) === Number(authStore.usuario?.idUsuario)
+}
+
+const esCustodioMovimiento = (mov) => {
+  if (!mov) return false
+  if (!authStore.isDirector) return true
+  const idCustodio = mov.usuarioCustodio
+  return idCustodio != null && Number(idCustodio) === Number(authStore.usuario?.idUsuario)
+}
+
+const activosSeleccionables = computed(() => {
+  if (!authStore.isDirector) return activosAulaOrigen.value
+  return activosAulaOrigen.value.filter(a => esCustodioActivo(a))
+})
+
 const todosSeleccionados = computed(() => {
   return (
-    activosAulaOrigen.value.length > 0 &&
-    idsActivosSeleccionados.value.length === activosAulaOrigen.value.length
+    activosSeleccionables.value.length > 0 &&
+    idsActivosSeleccionados.value.length === activosSeleccionables.value.length
   )
 })
 
@@ -846,12 +885,22 @@ function toggleSeleccionarTodos() {
   if (todosSeleccionados.value) {
     idsActivosSeleccionados.value = []
   } else {
-    idsActivosSeleccionados.value = activosAulaOrigen.value.map(a => a.idActivo)
+    idsActivosSeleccionados.value = activosSeleccionables.value.map(a => a.idActivo)
   }
 }
 
 async function ejecutarOEnviarTraslado() {
   if (!formularioValido.value) return
+
+  if (authStore.isDirector) {
+    const hayAjenos = activosAulaOrigen.value.some(
+      a => idsActivosSeleccionados.value.includes(a.idActivo) && !esCustodioActivo(a)
+    )
+    if (hayAjenos) {
+      await notifyError('Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.')
+      return
+    }
+  }
 
   guardando.value = true
   try {
@@ -884,6 +933,11 @@ async function ejecutarOEnviarTraslado() {
 }
 
 async function aprobarMovimientoDirecto(mov) {
+  if (!esCustodioMovimiento(mov)) {
+    await notifyError('Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.')
+    return
+  }
+
   const ok = await confirmar({
     titulo: 'Autorizar Traslado Inmediato',
     mensaje: `¿Desea autorizar y reubicar de inmediato el activo ${mov.codigoPatrimonial} al aula ${mov.nombreAmbienteDestino}?`,
@@ -911,6 +965,11 @@ async function aprobarMovimientoDirecto(mov) {
 }
 
 function abrirModalRechazo(mov) {
+  if (!esCustodioMovimiento(mov)) {
+    notifyError('Acceso denegado: Solo el custodio actual del activo puede resolver su traslado.')
+    return
+  }
+
   movimientoSeleccionado.value = mov
   motivoRechazo.value = ''
   mostrarModalRechazo.value = true

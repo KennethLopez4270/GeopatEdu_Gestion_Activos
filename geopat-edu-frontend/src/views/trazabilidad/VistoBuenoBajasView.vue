@@ -123,6 +123,18 @@
             <option value="6">6. Rechazadas Definitivamente por UBM</option>
           </select>
         </div>
+
+        <!-- Filtro Solo Mis Custodias para Director -->
+        <div v-if="authStore.isDirector" class="flex items-center gap-2 pt-2 md:col-span-3">
+          <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              v-model="filtroSoloMisCustodias"
+              class="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+            />
+            <span class="font-medium">Mostrar únicamente bienes bajo mi custodia directa</span>
+          </label>
+        </div>
       </div>
     </div>
 
@@ -200,6 +212,11 @@
                 <div v-if="exp.nombreUsuarioCustodio" class="text-[11px] text-slate-500 mt-0.5">
                   Custodio: <span class="font-medium text-slate-700">{{ exp.nombreUsuarioCustodio }}</span>
                 </div>
+                <div v-if="!esCustodioExpediente(exp)" class="mt-1">
+                  <span class="gp-badge gp-badge-warning text-[10px] font-semibold">
+                    Custodia: {{ exp.nombreUsuarioCustodio || ('ID ' + exp.usuarioCustodio) || 'Otro custodio' }}
+                  </span>
+                </div>
               </td>
 
               <!-- Aula -->
@@ -262,8 +279,10 @@
                   <button
                     type="button"
                     @click="abrirModalVistoBueno(exp)"
+                    :disabled="!esCustodioExpediente(exp)"
                     class="gp-btn gp-btn-danger py-1 px-2.5 text-xs font-bold flex items-center gap-1 shadow-xs"
-                    title="Dar Visto Bueno y Solicitar Baja a UBM"
+                    :class="{ 'opacity-50 cursor-not-allowed': !esCustodioExpediente(exp) }"
+                    :title="!esCustodioExpediente(exp) ? getAvisoCustodiaExpediente(exp) : 'Dar Visto Bueno y Solicitar Baja a UBM'"
                   >
                     <Send class="w-3.5 h-3.5" />
                     <span>Solicitar Baja UBM</span>
@@ -272,8 +291,10 @@
                   <button
                     type="button"
                     @click="abrirModalReparacion(exp)"
+                    :disabled="!esCustodioExpediente(exp)"
                     class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-emerald-700 hover:text-emerald-800 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 font-bold flex items-center gap-1"
-                    title="Desestimar baja y ordenar reparación interna"
+                    :class="{ 'opacity-50 cursor-not-allowed': !esCustodioExpediente(exp) }"
+                    :title="!esCustodioExpediente(exp) ? getAvisoCustodiaExpediente(exp) : 'Desestimar baja y ordenar reparación interna'"
                   >
                     <Wrench class="w-3.5 h-3.5" />
                     <span>Reparar en Colegio</span>
@@ -299,8 +320,10 @@
                   <button
                     type="button"
                     @click="abrirModalVistoBueno(exp)"
+                    :disabled="!esCustodioExpediente(exp)"
                     class="gp-btn gp-btn-danger py-1 px-2.5 text-xs font-bold flex items-center gap-1 shadow-xs"
-                    title="Subsanar observaciones de UBM y reenviar solicitud de baja"
+                    :class="{ 'opacity-50 cursor-not-allowed': !esCustodioExpediente(exp) }"
+                    :title="!esCustodioExpediente(exp) ? getAvisoCustodiaExpediente(exp) : 'Subsanar observaciones de UBM y reenviar solicitud de baja'"
                   >
                     <Send class="w-3.5 h-3.5" />
                     <span>Subsanar y Reenviar a UBM</span>
@@ -349,7 +372,7 @@
     <div v-if="mostrarModalVistoBueno" class="gp-modal-backdrop" @click.self="cerrarModalVistoBueno">
       <div class="gp-modal max-w-xl bg-white border border-slate-200 shadow-2xl rounded-2xl">
         <div class="gp-modal-header border-b border-slate-100">
-          <div class="gp-modal-title text-slate-900 flex items-center gap-2">
+          <div class="gp-title text-slate-900 flex items-center gap-2">
             <Send class="w-5 h-5 text-rose-600" />
             <span v-if="esSubsanacion">Subsanar y Reenviar a UBM &bull; Trámite Observado</span>
             <span v-else>Visto Bueno Directivo &bull; Remisión a UBM</span>
@@ -360,6 +383,19 @@
         </div>
 
         <div class="gp-modal-body space-y-4">
+          <!-- Alerta de Bloqueo si el usuario autenticado no es el Custodio Nominal del activo -->
+          <div
+            v-if="!esCustodioExpediente(expedienteSeleccionado)"
+            class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5"
+          >
+            <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div class="leading-relaxed text-[11px]">
+              <strong class="text-amber-950 block mb-0.5">Acceso denegado: Custodia no asignada a su usuario</strong>
+              Solo el custodio asignado a este activo puede remitirlo a la UBM para baja.
+              Custodia actual: <strong>{{ expedienteSeleccionado?.nombreUsuarioCustodio || (expedienteSeleccionado?.usuarioCustodio ? ('ID ' + expedienteSeleccionado.usuarioCustodio) : 'No asignado') }}</strong>.
+            </div>
+          </div>
+
           <!-- Resumen del Activo -->
           <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
             <div class="flex items-start justify-between">
@@ -551,9 +587,10 @@
           <button
             type="button"
             @click="confirmarVistoBuenoUbm"
-            :disabled="justificacionDirectiva.trim().length < 10 || !tieneExpedientePdfValido || procesando"
+            :disabled="justificacionDirectiva.trim().length < 10 || !tieneExpedientePdfValido || procesando || !esCustodioExpediente(expedienteSeleccionado)"
             class="gp-btn gp-btn-danger text-xs font-bold flex items-center gap-1.5"
-            :title="!tieneExpedientePdfValido ? 'Debe adjuntar el expediente escaneado en PDF para remitir la solicitud de baja a la UBM' : ''"
+            :class="{ 'opacity-50 cursor-not-allowed': !esCustodioExpediente(expedienteSeleccionado) }"
+            :title="!esCustodioExpediente(expedienteSeleccionado) ? getAvisoCustodiaExpediente(expedienteSeleccionado) : (!tieneExpedientePdfValido ? 'Debe adjuntar el expediente escaneado en PDF para remitir la solicitud de baja a la UBM' : '')"
           >
             <Send class="w-3.5 h-3.5" :class="{ 'animate-pulse': procesando }" />
             <span>{{ procesando ? 'Remitiendo...' : (esSubsanacion ? 'Subsanar y Reenviar a UBM' : 'Confirmar y Remitir a UBM') }}</span>
@@ -576,6 +613,19 @@
         </div>
 
         <div class="gp-modal-body space-y-4">
+          <!-- Alerta de Bloqueo si el usuario autenticado no es el Custodio Nominal del activo -->
+          <div
+            v-if="!esCustodioExpediente(expedienteSeleccionado)"
+            class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5"
+          >
+            <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div class="leading-relaxed text-[11px]">
+              <strong class="text-amber-950 block mb-0.5">Acceso denegado: Custodia no asignada a su usuario</strong>
+              Solo el custodio asignado a este activo puede ordenar su reparación interna.
+              Custodia actual: <strong>{{ expedienteSeleccionado?.nombreUsuarioCustodio || (expedienteSeleccionado?.usuarioCustodio ? ('ID ' + expedienteSeleccionado.usuarioCustodio) : 'No asignado') }}</strong>.
+            </div>
+          </div>
+
           <!-- Resumen del Activo -->
           <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
             <div>
@@ -619,8 +669,10 @@
           <button
             type="button"
             @click="confirmarReparacionColegio"
-            :disabled="instruccionReparacion.trim().length < 10 || procesando"
+            :disabled="instruccionReparacion.trim().length < 10 || procesando || !esCustodioExpediente(expedienteSeleccionado)"
             class="gp-btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 px-4 py-2 rounded-xl transition-colors shadow-sm"
+            :class="{ 'opacity-50 cursor-not-allowed': !esCustodioExpediente(expedienteSeleccionado) }"
+            :title="!esCustodioExpediente(expedienteSeleccionado) ? getAvisoCustodiaExpediente(expedienteSeleccionado) : ''"
           >
             <Check class="w-3.5 h-3.5" :class="{ 'animate-pulse': procesando }" />
             <span>{{ procesando ? 'Guardando...' : 'Confirmar Orden de Reparación' }}</span>
@@ -801,6 +853,21 @@ const mostrarModalReparacion = ref(false)
 const mostrarModalZoom = ref(false)
 const mostrarModalDetalle = ref(false)
 
+const filtroSoloMisCustodias = ref(false)
+
+const esCustodioExpediente = (exp) => {
+  if (!exp) return false
+  if (!authStore.isDirector) return true
+  const idCustodio = exp.usuarioCustodio
+  return idCustodio != null && Number(idCustodio) === Number(authStore.usuario?.idUsuario)
+}
+
+const getAvisoCustodiaExpediente = (exp) => {
+  if (esCustodioExpediente(exp)) return ''
+  const nombre = exp?.nombreUsuarioCustodio || (exp?.usuarioCustodio ? `ID ${exp.usuarioCustodio}` : 'otro custodio')
+  return `Custodia asignada a ${nombre}`
+}
+
 const expedienteSeleccionado = ref(null)
 const justificacionDirectiva = ref('')
 const instruccionReparacion = ref('')
@@ -845,8 +912,8 @@ const opcionesAmbientes = computed(() => {
 // Expedientes Filtrados
 const expedientesFiltrados = computed(() => {
   return expedientes.value.filter(exp => {
-    // Si el usuario autenticado es Director, mostrar únicamente expedientes bajo su custodia directa
-    if (authStore.isDirector && authStore.usuario?.idUsuario) {
+    // Si el usuario autenticado es Director y activó el filtro de solo mis custodias
+    if (authStore.isDirector && filtroSoloMisCustodias.value && authStore.usuario?.idUsuario) {
       if (exp.usuarioCustodio && exp.usuarioCustodio !== authStore.usuario.idUsuario) {
         return false
       }
@@ -965,6 +1032,11 @@ async function descargarExpedientePdf(exp) {
 async function confirmarVistoBuenoUbm() {
   if (!expedienteSeleccionado.value || justificacionDirectiva.value.trim().length < 10) return
 
+  if (!esCustodioExpediente(expedienteSeleccionado.value)) {
+    await notifyError('Acceso denegado: Solo el custodio asignado a este activo puede remitirlo a la UBM para baja.', 'Custodia Requerida')
+    return
+  }
+
   const idDirectorActual = authStore.usuario?.idUsuario
   if (!idDirectorActual) {
     await notifyAdvertencia('No se pudo identificar la sesión activa del Director. Por favor inicie sesión nuevamente.', 'Sesión Requerida')
@@ -1026,6 +1098,11 @@ function cerrarModalReparacion() {
 
 async function confirmarReparacionColegio() {
   if (!expedienteSeleccionado.value || instruccionReparacion.value.trim().length < 10) return
+
+  if (!esCustodioExpediente(expedienteSeleccionado.value)) {
+    await notifyError('Acceso denegado: Solo el custodio asignado a este activo puede ordenar su reparación interna.', 'Custodia Requerida')
+    return
+  }
 
   const idDirectorActual = authStore.usuario?.idUsuario
   if (!idDirectorActual) {
