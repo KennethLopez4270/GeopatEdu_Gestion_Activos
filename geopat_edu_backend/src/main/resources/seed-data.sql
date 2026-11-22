@@ -253,7 +253,19 @@ INSERT INTO catalogo_bienes (id_catalogo, codigo_clasificador, nombre_bien, cate
 (10, '43130', 'Estante Metálico de Archivo', 4, 203, 'Estante metálico de 5 niveles reforzado para kárdex y archivo institucional', false, CURRENT_TIMESTAMP, 1),
 (11, '48140', 'Pizarra Interactiva Táctil Smart', 2, 203, 'Pantalla interactiva táctil 65 pulgadas 4K con software pedagógico', false, CURRENT_TIMESTAMP, 1),
 (12, '45120', 'Balanza de Precisión Analítica', 3, 203, 'Balanza digital de precisión 0.01g para laboratorio de química', false, CURRENT_TIMESTAMP, 1),
-(13, '43150', 'Torno y Cortadora de Banco', 4, 203, 'Maquinaria de carpintería y enseres para formación técnica tecnológica', false, CURRENT_TIMESTAMP, 1);
+(13, '43150', 'Torno y Cortadora de Banco', 4, 203, 'Maquinaria de carpintería y enseres para formación técnica tecnológica', false, CURRENT_TIMESTAMP, 1),
+(14, '43113', 'Mesa para Computadora', 1, 203, 'Mesa escolar con estructura metálica y bandeja deslizable para teclado', false, CURRENT_TIMESTAMP, 1),
+(15, '43114', 'Armario Metálico de Dos Puertas', 1, 203, 'Armario metálico con cerradura para resguardo de material pedagógico', false, CURRENT_TIMESTAMP, 1),
+(16, '43115', 'Vitrina / Librero Escolar', 1, 203, 'Mueble de madera y vidrio para biblioteca y archivo de aula', false, CURRENT_TIMESTAMP, 1),
+(17, '48111', 'Computadora Portátil (Laptop)', 2, 203, 'Equipo portátil para apoyo docente y prácticas estudiantiles', false, CURRENT_TIMESTAMP, 1),
+(18, '48121', 'Televisor Smart TV 55 Pulgadas', 2, 203, 'Pantalla 4K para apoyo audiovisual en aula', false, CURRENT_TIMESTAMP, 1),
+(19, '48131', 'Fotocopiadora Multifuncional', 2, 203, 'Equipo de copiado y escaneo de alto rendimiento para dirección y secretaría', false, CURRENT_TIMESTAMP, 1),
+(20, '48141', 'Sistema de Sonido / Parlante Amplificado', 2, 203, 'Parlante portátil amplificado con micrófono para actos cívicos', false, CURRENT_TIMESTAMP, 1),
+(21, '48150', 'Router / Switch de Red Institucional', 2, 203, 'Equipo de conectividad y distribución de red para laboratorio o dirección', false, CURRENT_TIMESTAMP, 1),
+(22, '45130', 'Kit Educativo de Robótica y Electrónica', 3, 203, 'Kit didáctico con microcontroladores y sensores para formación técnica', false, CURRENT_TIMESTAMP, 1),
+(23, '45140', 'Instrumento Musical de Banda Escolar', 3, 203, 'Instrumento de percusión o viento para banda estudiantil', false, CURRENT_TIMESTAMP, 1),
+(24, '43160', 'Casillero Metálico Escolar (Locker)', 4, 203, 'Locker metálico de múltiples compartimentos con porta candado', false, CURRENT_TIMESTAMP, 1),
+(25, '43170', 'Calefactor / Estufa Eléctrica de Aula', 4, 203, 'Equipo térmico de seguridad para aulas en clima frío', false, CURRENT_TIMESTAMP, 1);
 
 -- Tabla: activos_fijos (52 activos patrimoniales con códigos Luhn de 15 dígitos)
 INSERT INTO activos_fijos (id_activo, codigo_patrimonial, origen_adquisicion, estado_fisico, es_operativo, usuario_custodio, estado_legal, id_ambiente, id_catalogo, marca_baja, fecha_creacion, usuario_creacion) VALUES

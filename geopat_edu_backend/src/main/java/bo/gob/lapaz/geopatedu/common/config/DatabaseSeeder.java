@@ -543,6 +543,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                     marca_baja = false;
             """;
             jdbcTemplate.execute(sqlCatalogo);
+            asegurarCatalogoBienesDonacion();
 
             // 2. Activos Fijos con Códigos Luhn de 15 Dígitos
             // EDIFICIO 1 (Copacabana): Activos 1 a 15 (10 operativos de Cat. 1 -> Déficit Crítico con matrícula 420: Saldo = -410)
@@ -620,9 +621,46 @@ public class DatabaseSeeder implements CommandLineRunner {
                 log.debug("Aviso en limpieza de activos heredados: {}", ex.getMessage());
             }
 
-            log.info("Catálogo (13 ítems) y activos patrimoniales (52 ítems con código Luhn de 15 dígitos) asegurados con éxito.");
+            log.info("Catálogo oficial y activos patrimoniales (52 ítems con código Luhn de 15 dígitos) asegurados con éxito.");
         } catch (Exception e) {
             log.warn("Aviso al asegurar catálogo y activos: {}", e.getMessage());
+        }
+    }
+
+    private void asegurarCatalogoBienesDonacion() {
+        try {
+            String[][] bienesDonacion = {
+                {"43113", "Mesa para Computadora", "1", "203", "Mesa escolar con estructura metálica y bandeja deslizable para teclado"},
+                {"43114", "Armario Metálico de Dos Puertas", "1", "203", "Armario metálico con cerradura para resguardo de material pedagógico"},
+                {"43115", "Vitrina / Librero Escolar", "1", "203", "Mueble de madera y vidrio para biblioteca y archivo de aula"},
+                {"48111", "Computadora Portátil (Laptop)", "2", "203", "Equipo portátil para apoyo docente y prácticas estudiantiles"},
+                {"48121", "Televisor Smart TV 55 Pulgadas", "2", "203", "Pantalla 4K para apoyo audiovisual en aula"},
+                {"48131", "Fotocopiadora Multifuncional", "2", "203", "Equipo de copiado y escaneo de alto rendimiento para dirección y secretaría"},
+                {"48141", "Sistema de Sonido / Parlante Amplificado", "2", "203", "Parlante portátil amplificado con micrófono para actos cívicos"},
+                {"48150", "Router / Switch de Red Institucional", "2", "203", "Equipo de conectividad y distribución de red para laboratorio o dirección"},
+                {"45130", "Kit Educativo de Robótica y Electrónica", "3", "203", "Kit didáctico con microcontroladores y sensores para formación técnica"},
+                {"45140", "Instrumento Musical de Banda Escolar", "3", "203", "Instrumento de percusión o viento para banda estudiantil"},
+                {"43160", "Casillero Metálico Escolar (Locker)", "4", "203", "Locker metálico de múltiples compartimentos con porta candado"},
+                {"43170", "Calefactor / Estufa Eléctrica de Aula", "4", "203", "Equipo térmico de seguridad para aulas en clima frío"}
+            };
+
+            for (String[] bien : bienesDonacion) {
+                Integer count = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = ?",
+                    Integer.class,
+                    bien[0]
+                );
+                if (count == null || count == 0) {
+                    jdbcTemplate.update("""
+                        INSERT INTO catalogo_bienes (codigo_clasificador, nombre_bien, categoria, nivel_recomendado, descripcion, marca_baja, fecha_creacion, usuario_creacion)
+                        VALUES (?, ?, ?, ?, ?, false, CURRENT_TIMESTAMP, 1)
+                    """, bien[0], bien[1], Integer.parseInt(bien[2]), Integer.parseInt(bien[3]), bien[4]);
+                    log.info("Catálogo donaciones: registrado bien clasificador {} - {}", bien[0], bien[1]);
+                }
+            }
+            log.info("Carga idempotente de catálogo para bienes comunes de donación completada.");
+        } catch (Exception e) {
+            log.warn("Aviso al asegurar catálogo de bienes de donación: {}", e.getMessage());
         }
     }
 
