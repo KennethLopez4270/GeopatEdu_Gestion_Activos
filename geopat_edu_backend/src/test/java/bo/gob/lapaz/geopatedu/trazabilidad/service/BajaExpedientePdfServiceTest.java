@@ -47,7 +47,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -128,6 +130,7 @@ class BajaExpedientePdfServiceTest {
         activo.setIdActivo(100);
         activo.setCodigoPatrimonial("100000000000001");
         activo.setAmbiente(ambiente);
+        activo.setUsuarioCustodio(4);
         activo.setEstadoFisico(1);
         activo.setEsOperativo(true);
         activo.setCatalogoBien(cat);
@@ -407,7 +410,7 @@ class BajaExpedientePdfServiceTest {
                 service.descargarExpedientePdf(50, 99)
         );
 
-        assertTrue(ex.getMessage().contains("Acceso denegado: Solo el reportante, el Director de la Unidad Educativa o la UBM pueden descargar este expediente"));
+        assertTrue(ex.getMessage().contains("Solo el reportante, el Director custodio del bien o la UBM pueden descargar este expediente"));
     }
 
     @Test
@@ -729,7 +732,7 @@ class BajaExpedientePdfServiceTest {
                 service.procesarVistoBuenoDirector(83, dto)
         );
 
-        assertTrue(ex.getMessage().contains("Solo el Director titular de la Unidad Educativa del activo"));
+        assertTrue(ex.getMessage().contains("Solo el Director custodio asignado a este activo puede procesar este trámite"));
     }
 
     @Test
@@ -776,12 +779,13 @@ class BajaExpedientePdfServiceTest {
     @Test
     @DisplayName("Doble Jurisdicción: Director saliente en UE A con relevo abierto NO puede subsanar bajas en UE A (403)")
     void testDirectorSalienteConRelevoAbiertoNoPuedeSubsanarBajaEnUeAnterior() {
-        // En UE 10, el nuevo titular es el usuario 7
-        ue.setUsuarioDirectorTitularActual(7);
+        // En UE 10, director 4 es saliente con relevo abierto
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                eq(10), eq(4), anyList())).thenReturn(true);
 
         HistorialMovimiento mov = new HistorialMovimiento();
         mov.setIdMovimiento(85);
-        mov.setActivoFijo(activo); // Activo en UE 10
+        mov.setActivoFijo(activo); // Activo en UE 10, custodio = 4
         mov.setEstadoMovimiento(5); // Observado en UE 10
         mov.setExpedientePdf(pdfValidoBytes);
 
@@ -799,7 +803,7 @@ class BajaExpedientePdfServiceTest {
                 service.procesarVistoBuenoDirector(85, dtoSaliente)
         );
 
-        assertTrue(ex.getMessage().contains("Solo el Director titular de la Unidad Educativa del activo puede procesar este trámite"));
+        assertTrue(ex.getMessage().contains("Relevo de Custodia como Director Saliente"));
     }
 
     @Test
@@ -818,6 +822,7 @@ class BajaExpedientePdfServiceTest {
         activoB.setIdActivo(200);
         activoB.setCodigoPatrimonial("200000000000001");
         activoB.setAmbiente(ambB);
+        activoB.setUsuarioCustodio(4);
 
         HistorialMovimiento movB = new HistorialMovimiento();
         movB.setIdMovimiento(86);
@@ -856,6 +861,7 @@ class BajaExpedientePdfServiceTest {
 
         HistorialMovimiento mov = new HistorialMovimiento();
         mov.setIdMovimiento(87);
+        activo.setUsuarioCustodio(7); // Custodio transferido al nuevo director titular
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(5);
         mov.setDictamenUbm("Se requiere aclaración");
@@ -950,13 +956,13 @@ class BajaExpedientePdfServiceTest {
     }
 
     @Test
-    @DisplayName("esDirectorTitularDeLaUe: Deniega por defecto (403) cuando usuarioDirectorTitularActual es NULL")
-    void testEsDirectorTitularDeLaUeDeniegaPorDefectoCuandoDirectorTitularEsNull() {
-        ue.setUsuarioDirectorTitularActual(null); // Vacancia / Acefalía en la UE
+    @DisplayName("Director no custodio: Deniega por defecto (403) con mensaje de Director custodio asignado")
+    void testDirectorNoCustodioDeniegaPorDefectoConMensajeCustodio() {
+        activo.setUsuarioCustodio(99); // Custodio es otro usuario (o null)
 
         HistorialMovimiento mov = new HistorialMovimiento();
         mov.setIdMovimiento(90);
-        mov.setActivoFijo(activo); // Activo en UE 10
+        mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(1);
         mov.setExpedientePdf(pdfValidoBytes);
 
@@ -966,19 +972,19 @@ class BajaExpedientePdfServiceTest {
         VistoBuenoDirectorDTO dto = VistoBuenoDirectorDTO.builder()
                 .idUsuarioDirector(4)
                 .accion("SOLICITAR_BAJA_UBM")
-                .observacionesDirectivas("Intento en UE sin director titular asignado")
+                .observacionesDirectivas("Intento por director no custodio")
                 .archivoExpedientePdf(pdfValidoBytes)
                 .build();
 
         SecurityException exVistoBueno = assertThrows(SecurityException.class, () ->
                 service.procesarVistoBuenoDirector(90, dto)
         );
-        assertTrue(exVistoBueno.getMessage().contains("Solo el Director titular de la Unidad Educativa del activo puede procesar este trámite"));
+        assertTrue(exVistoBueno.getMessage().contains("Solo el Director custodio asignado a este activo puede procesar este trámite"));
 
         SecurityException exPdf = assertThrows(SecurityException.class, () ->
-                service.adjuntarOReemplazarExpedientePdf(90, 4, pdfValidoBytes, "intento_sin_titular.pdf")
+                service.adjuntarOReemplazarExpedientePdf(90, 4, pdfValidoBytes, "intento_no_custodio.pdf")
         );
-        assertTrue(exPdf.getMessage().contains("Solo el Director titular de la Unidad Educativa o el reportante"));
+        assertTrue(exPdf.getMessage().contains("Solo el Director custodio asignado a este activo puede procesar este trámite"));
     }
 
     @Test
@@ -1599,6 +1605,7 @@ class BajaExpedientePdfServiceTest {
         activoCompartido.setIdActivo(500);
         activoCompartido.setCodigoPatrimonial("100000000000500");
         activoCompartido.setAmbiente(ambCompartido);
+        activoCompartido.setUsuarioCustodio(4);
         activoCompartido.setEstadoLegal(1);
 
         HistorialMovimiento mov = new HistorialMovimiento();
@@ -1622,7 +1629,7 @@ class BajaExpedientePdfServiceTest {
         SecurityException ex = assertThrows(SecurityException.class, () ->
                 service.procesarVistoBuenoDirector(150, dtoAjeno)
         );
-        assertTrue(ex.getMessage().contains("jurisdicción corresponde exclusivamente al Director Titular de la U.E. Responsable"));
+        assertTrue(ex.getMessage().contains("Solo el Director custodio asignado a este activo puede procesar este trámite"));
 
         // 2. Intento por director titular de la U.E. Responsable -> Permitido
         VistoBuenoDirectorDTO dtoResponsable = VistoBuenoDirectorDTO.builder()
@@ -1687,7 +1694,7 @@ class BajaExpedientePdfServiceTest {
         SecurityException ex = assertThrows(SecurityException.class, () ->
                 service.procesarVistoBuenoDirector(8, dtoAjeno)
         );
-        assertTrue(ex.getMessage().contains("Solo el Director custodio actual del bien puede procesar el trámite"));
+        assertTrue(ex.getMessage().contains("Solo el Director custodio asignado a este activo puede procesar este trámite"));
 
         // 2. Intento por director custodio actual -> Aprobado y derivado a UBM
         VistoBuenoDirectorDTO dtoCustodio = VistoBuenoDirectorDTO.builder()
@@ -1750,5 +1757,143 @@ class BajaExpedientePdfServiceTest {
         assertNotNull(dto.getNombreColegio(), "nombreColegio no debe ser null en ambiente compartido");
         assertEquals("U.E. República de Cuba", dto.getNombreColegio());
         assertEquals(10, dto.getIdUe());
+        assertEquals(13, dto.getUsuarioCustodio());
+        assertEquals("Director Mañana", dto.getNombreUsuarioCustodio());
+    }
+
+    @Test
+    @DisplayName("PASO 2.1: Director custodio asignado puede emitir visto bueno (1->3, estadoLegal=3), reemplazar PDF y descargar PDF")
+    void testDirectorCustodioAsignadoPuedeEmitirVistoBuenoReemplazarYDescargarPdf() {
+        // Ambiente Compartido (tipo_uso = 2)
+        SieInfraestructura sie = new SieInfraestructura();
+        sie.setIdSieInfraestructura(5);
+        sie.setNombreEdificio("Edificio Compartido");
+
+        Ambiente ambCompartido = new Ambiente();
+        ambCompartido.setIdAmbiente(60);
+        ambCompartido.setNombreAmbiente("Taller General");
+        ambCompartido.setTipoUso(2);
+        ambCompartido.setSieInfraestructura(sie);
+
+        ActivoFijo activoComp = new ActivoFijo();
+        activoComp.setIdActivo(601);
+        activoComp.setCodigoPatrimonial("100000000000601");
+        activoComp.setAmbiente(ambCompartido);
+        activoComp.setUsuarioCustodio(4); // Director 4 es el custodio
+        activoComp.setEstadoLegal(1);
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(160);
+        mov.setActivoFijo(activoComp);
+        mov.setEstadoMovimiento(1);
+        mov.setExpedientePdf(pdfValidoBytes);
+        mov.setExpedienteNombreArchivo("expediente_inicial.pdf");
+        mov.setAmbienteOrigen(ambCompartido);
+
+        when(historialMovimientoRepository.findById(160)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+
+        // 1. Visto bueno directivo (1 -> 3 y activo.estadoLegal = 3)
+        VistoBuenoDirectorDTO dtoVoBo = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(4)
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Custodio confirma baja de activo en ambiente compartido")
+                .build();
+
+        HistorialMovimientoDTO resVoBo = service.procesarVistoBuenoDirector(160, dtoVoBo);
+        assertNotNull(resVoBo);
+        assertEquals(3, resVoBo.getEstadoMovimiento());
+        assertEquals(3, activoComp.getEstadoLegal());
+
+        // 2. Reemplazo de PDF (en estado 1 con nuevo movimiento)
+        mov.setEstadoMovimiento(1);
+        byte[] nuevoPdfBytes = "%PDF-1.4 Nuevo Expediente Actualizado".getBytes(StandardCharsets.UTF_8);
+        HistorialMovimientoDTO resPdf = service.adjuntarOReemplazarExpedientePdf(160, 4, nuevoPdfBytes, "nuevo_expediente.pdf");
+        assertNotNull(resPdf);
+        assertEquals("nuevo_expediente.pdf", resPdf.getExpedienteNombreArchivo());
+
+        // 3. Descarga de PDF
+        byte[] descargado = service.descargarExpedientePdf(160, 4);
+        assertNotNull(descargado);
+        assertTrue(descargado.length > 0);
+    }
+
+    @Test
+    @DisplayName("PASO 2.2: Director activo que NO es el custodio del activo es rechazado con SecurityException 403")
+    void testDirectorNoCustodioRechazadoConSecurityException403MensajeCustodio() {
+        ActivoFijo activoAjeno = new ActivoFijo();
+        activoAjeno.setIdActivo(602);
+        activoAjeno.setCodigoPatrimonial("100000000000602");
+        activoAjeno.setAmbiente(ambiente);
+        activoAjeno.setUsuarioCustodio(13); // Custodio es usuario 13, NO usuario 4
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(161);
+        mov.setActivoFijo(activoAjeno);
+        mov.setEstadoMovimiento(1);
+        mov.setExpedientePdf(pdfValidoBytes);
+
+        when(historialMovimientoRepository.findById(161)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+
+        VistoBuenoDirectorDTO dto = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(4) // Director 4 intenta tramitar
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Intento por director no custodio")
+                .build();
+
+        // 1. VoBo rechazado
+        SecurityException exVoBo = assertThrows(SecurityException.class, () ->
+                service.procesarVistoBuenoDirector(161, dto)
+        );
+        assertEquals("Acceso denegado: Solo el Director custodio asignado a este activo puede procesar este trámite.", exVoBo.getMessage());
+
+        // 2. Subida/Reemplazo PDF rechazado
+        SecurityException exPdf = assertThrows(SecurityException.class, () ->
+                service.adjuntarOReemplazarExpedientePdf(161, 4, pdfValidoBytes, "rechazado.pdf")
+        );
+        assertEquals("Acceso denegado: Solo el Director custodio asignado a este activo puede procesar este trámite.", exPdf.getMessage());
+    }
+
+    @Test
+    @DisplayName("PASO 2.3: Director saliente con relevo abierto bloqueado para remitir bajas o reemplazar PDF, pero permite descarga consulta")
+    void testDirectorSalienteConRelevoAbiertoBloqueadoParaMutacionPeroPermiteDescargaConsulta() {
+        // Director 4 es custodio pero está en relevo saliente abierto en UE 10
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                eq(10), eq(4), anyList())).thenReturn(true);
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(162);
+        mov.setActivoFijo(activo); // activo.usuarioCustodio = 4
+        mov.setEstadoMovimiento(1);
+        mov.setExpedientePdf(pdfValidoBytes);
+        mov.setExpedienteNombreArchivo("expediente_relevo.pdf");
+
+        when(historialMovimientoRepository.findById(162)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+
+        VistoBuenoDirectorDTO dto = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(4)
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Intento por director saliente")
+                .build();
+
+        // 1. Visto Bueno bloqueado
+        SecurityException exVoBo = assertThrows(SecurityException.class, () ->
+                service.procesarVistoBuenoDirector(162, dto)
+        );
+        assertTrue(exVoBo.getMessage().contains("Relevo de Custodia como Director Saliente"));
+
+        // 2. Reemplazo PDF bloqueado
+        SecurityException exPdf = assertThrows(SecurityException.class, () ->
+                service.adjuntarOReemplazarExpedientePdf(162, 4, pdfValidoBytes, "intento_reemplazo.pdf")
+        );
+        assertTrue(exPdf.getMessage().contains("Relevo de Custodia como Director Saliente"));
+
+        // 3. Descarga para consulta permitida
+        byte[] descargado = service.descargarExpedientePdf(162, 4);
+        assertNotNull(descargado);
+        assertArrayEquals(pdfValidoBytes, descargado);
     }
 }

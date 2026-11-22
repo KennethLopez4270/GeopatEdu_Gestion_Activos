@@ -339,4 +339,38 @@ describe('bajaExpedientePdf.spec.js - Manejo de Expediente PDF Escaneado en Baja
     expect(resolverNombreColegio(expCompartidoSinUe)).not.toBe('U.E. República de Cuba')
     expect(resolverNombreColegio(expConUe)).toBe('U.E. Copacabana "C" Secundaria')
   })
+
+  it('autorización en visto bueno: no usa fallback silencioso || 4 en el payload de Visto Bueno ni en Reparación', async () => {
+    const fs = await import('fs')
+    const path = await import('path')
+    const viewContent = fs.readFileSync(path.resolve(__dirname, '../src/views/trazabilidad/VistoBuenoBajasView.vue'), 'utf-8')
+
+    expect(viewContent).not.toContain('authStore.usuario?.idUsuario || 4')
+    expect(viewContent).toContain('const idDirectorActual = authStore.usuario?.idUsuario')
+    expect(viewContent).toContain('exp.nombreUsuarioCustodio')
+  })
+
+  it('filtrado de expedientes: Director escolar solo visualiza expedientes de activos bajo su custodia', () => {
+    const usuarioDirector = { idUsuario: 13, rol: 4 }
+    const isDirector = true
+
+    const listaExpedientes = [
+      { idMovimiento: 1, usuarioCustodio: 13, nombreBien: 'Pupitre Escolar' },
+      { idMovimiento: 2, usuarioCustodio: 4, nombreBien: 'Pizarra Acrílica' },
+      { idMovimiento: 3, usuarioCustodio: 13, nombreBien: 'Escritorio Docente' },
+      { idMovimiento: 4, usuarioCustodio: 99, nombreBien: 'Mesa de Laboratorio' }
+    ]
+
+    const expedientesFiltrados = listaExpedientes.filter(exp => {
+      if (isDirector && usuarioDirector?.idUsuario) {
+        if (exp.usuarioCustodio && exp.usuarioCustodio !== usuarioDirector.idUsuario) {
+          return false
+        }
+      }
+      return true
+    })
+
+    expect(expedientesFiltrados.length).toBe(2)
+    expect(expedientesFiltrados.map(e => e.idMovimiento)).toEqual([1, 3])
+  })
 })
