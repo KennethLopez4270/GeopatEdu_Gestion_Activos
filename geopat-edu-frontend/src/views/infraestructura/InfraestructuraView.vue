@@ -537,107 +537,216 @@
     </div>
 
     <!-- ====================================================================
-         MODAL: REGISTRAR NUEVO EDIFICIO SIE
+         MODAL: REGISTRAR / EDITAR EDIFICIO SIE CON MAPA INTERACTIVO
          ==================================================================== -->
-    <div v-if="mostrarModalEdificio" class="gp-modal-backdrop" @click.self="mostrarModalEdificio = false">
-      <div class="gp-modal gp-modal-lg">
+    <div v-if="mostrarModalEdificio" class="gp-modal-backdrop" @click.self="cerrarModalEdificio">
+      <div class="gp-modal max-w-5xl w-full">
         <div class="gp-modal-header">
-          <div class="gp-modal-title">
+          <div class="gp-modal-title flex items-center gap-2">
             <Building2 class="w-5 h-5 text-sky-600" />
-            <span>{{ modoEdicionEdificio ? 'Editar Edificio Escolar (SIE)' : 'Registrar Nuevo Edificio Escolar (SIE)' }}</span>
+            <div class="flex items-center gap-2">
+              <span>{{ modoEdicionEdificio ? 'Editar Edificio Escolar (SIE)' : 'Registrar Nuevo Edificio Escolar (SIE)' }}</span>
+              <span v-if="modoEdicionEdificio && idEdificioEditando" class="gp-badge gp-badge-info text-xs font-mono">
+                ID #{{ idEdificioEditando }}
+              </span>
+            </div>
           </div>
-          <button @click="mostrarModalEdificio = false" class="gp-modal-close">
+          <button @click="cerrarModalEdificio" class="gp-modal-close" type="button" title="Cerrar modal">
             <X class="w-5 h-5" />
           </button>
         </div>
 
         <form @submit.prevent="guardarNuevoEdificio">
-          <div class="gp-modal-body">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label class="gp-label">Código SIE Infraestructura *</label>
-                <input
-                  v-model.trim="formEdificio.codigoSieInfraestructura"
-                  type="text"
-                  inputmode="numeric"
-                  pattern="[0-9]*"
-                  required
-                  placeholder="Ej. 80730099"
-                  class="gp-input"
-                  @input="formEdificio.codigoSieInfraestructura = formEdificio.codigoSieInfraestructura.replace(/\D/g, '')"
-                />
+          <div class="gp-modal-body p-5 max-h-[75vh] overflow-y-auto">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <!-- Columna Izquierda: Metadatos y Formulario (5 de 12) -->
+              <div class="lg:col-span-5 space-y-4">
+                <div>
+                  <label class="gp-label">Código SIE Infraestructura *</label>
+                  <input
+                    v-model.trim="formEdificio.codigoSieInfraestructura"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    required
+                    placeholder="Ej. 80730099"
+                    class="gp-input"
+                    @input="formEdificio.codigoSieInfraestructura = formEdificio.codigoSieInfraestructura.replace(/\D/g, '')"
+                  />
+                  <p class="text-[11px] text-slate-400 mt-1">Estrictamente numérico sin prefijo SIE-.</p>
+                </div>
+
+                <div>
+                  <label class="gp-label">Nombre del Edificio / Módulo *</label>
+                  <input
+                    v-model.trim="formEdificio.nombreEdificio"
+                    type="text"
+                    required
+                    placeholder="Ej. Módulo Educativo Copacabana"
+                    class="gp-input"
+                  />
+                </div>
+
+                <div>
+                  <label class="gp-label">Distrito Municipal *</label>
+                  <select
+                    v-model.number="formEdificio.idDistrito"
+                    required
+                    class="gp-select"
+                  >
+                    <option :value="null" disabled>Seleccione un distrito municipal</option>
+                    <option
+                      v-for="dist in distritosTodos"
+                      :key="dist.idDistrito"
+                      :value="dist.idDistrito"
+                    >
+                      Distrito {{ dist.numeroDistrito }} &bull; {{ dist.nombreSubalcaldia }}
+                    </option>
+                  </select>
+                </div>
+
+                <!-- Resumen de estado de vértices -->
+                <div class="p-3.5 rounded-xl border transition-colors" :class="verticesCount >= 3 ? 'bg-emerald-50/60 border-emerald-200' : 'bg-amber-50/60 border-amber-200'">
+                  <div class="flex items-center gap-2 mb-1">
+                    <CheckCircle2 v-if="verticesCount >= 3" class="w-4 h-4 text-emerald-600 shrink-0" />
+                    <AlertCircle v-else class="w-4 h-4 text-amber-600 shrink-0" />
+                    <span class="text-xs font-bold" :class="verticesCount >= 3 ? 'text-emerald-800' : 'text-amber-800'">
+                      {{ verticesCount >= 3 ? `Polígono Válido (${verticesCount} vértices)` : `Trazo Incompleto (${verticesCount}/3 requeridos)` }}
+                    </span>
+                  </div>
+                  <p class="text-[11px] leading-relaxed" :class="verticesCount >= 3 ? 'text-emerald-700' : 'text-amber-700'">
+                    {{ verticesCount >= 3
+                      ? 'Geocerca perimetral cerrada. Arrastre los círculos numerados para ajustar las esquinas del predio.'
+                      : 'Haga clic en el mapa sobre las esquinas del predio escolar para trazar su polígono georreferenciado.' }}
+                  </p>
+                </div>
+
+                <!-- Bloque Técnico WKT Colapsable -->
+                <div class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
+                  <button
+                    type="button"
+                    @click="mostrarWktTecnico = !mostrarWktTecnico"
+                    class="w-full py-2 px-3 text-xs font-medium text-slate-700 flex items-center justify-between hover:bg-slate-100 transition-colors"
+                  >
+                    <span class="flex items-center gap-1.5">
+                      <Layers class="w-3.5 h-3.5 text-slate-500" />
+                      <span>Especificación Técnica WKT (EPSG:4326)</span>
+                    </span>
+                    <ChevronDown v-if="!mostrarWktTecnico" class="w-4 h-4 text-slate-400" />
+                    <ChevronUp v-else class="w-4 h-4 text-slate-400" />
+                  </button>
+
+                  <div v-show="mostrarWktTecnico" class="p-3 border-t border-slate-200 bg-white space-y-2">
+                    <textarea
+                      :value="formEdificio.areaPoligonoGps || 'Sin polígono trazado aún (marque al menos 3 vértices)'"
+                      readonly
+                      rows="3"
+                      class="gp-textarea font-mono text-[11px] bg-slate-50 text-slate-600 cursor-default"
+                    ></textarea>
+                    <div class="flex items-center justify-between text-[10px] text-slate-400">
+                      <span>PostGIS OGC Estándar</span>
+                      <button
+                        v-if="!modoEdicionEdificio"
+                        type="button"
+                        @click="autocompletarWktLaPaz"
+                        class="text-sky-600 hover:text-sky-700 font-semibold"
+                      >
+                        Autocompletar muestra
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div v-if="errorModalEdificio" class="gp-alert gp-alert-danger">
+                  <XCircle class="w-4 h-4 shrink-0" />
+                  <span>{{ errorModalEdificio }}</span>
+                </div>
               </div>
 
-              <div>
-                <label class="gp-label">Nombre del Edificio / Módulo *</label>
-                <input
-                  v-model.trim="formEdificio.nombreEdificio"
-                  type="text"
-                  required
-                  placeholder="Ej. Módulo Educativo Copacabana"
-                  class="gp-input"
-                />
+              <!-- Columna Derecha: Mapa Interactivo Leaflet (7 de 12) -->
+              <div class="lg:col-span-7 flex flex-col space-y-2">
+                <!-- Barra de herramientas del mapa -->
+                <div class="flex items-center justify-between flex-wrap gap-2 bg-slate-50 border border-slate-200 p-2 rounded-xl text-xs">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      @click="deshacerUltimoPunto"
+                      :disabled="puntosPoligono.length === 0"
+                      class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-slate-700"
+                      :class="{ 'opacity-50 cursor-not-allowed': puntosPoligono.length === 0 }"
+                      title="Deshacer el último vértice marcado"
+                    >
+                      <Undo2 class="w-3.5 h-3.5 text-slate-600" />
+                      <span>Deshacer punto</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      @click="limpiarPuntosMapa"
+                      :disabled="puntosPoligono.length === 0"
+                      class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-rose-600 hover:bg-rose-50 border-rose-200"
+                      :class="{ 'opacity-50 cursor-not-allowed': puntosPoligono.length === 0 }"
+                      title="Eliminar todos los puntos y redibujar"
+                    >
+                      <Trash2 class="w-3.5 h-3.5 text-rose-600" />
+                      <span>Limpiar</span>
+                    </button>
+
+                    <button
+                      v-if="modoEdicionEdificio && wktOriginalEdificio"
+                      type="button"
+                      @click="restaurarPoligonoOriginal"
+                      class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-indigo-700 hover:bg-indigo-50 border-indigo-200"
+                      title="Restaurar el polígono que tenía originalmente este edificio"
+                    >
+                      <RotateCcw class="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Restaurar original</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      @click="centrarEnPoligono"
+                      :disabled="puntosPoligono.length === 0"
+                      class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-sky-700"
+                      :class="{ 'opacity-50 cursor-not-allowed': puntosPoligono.length === 0 }"
+                      title="Centrar y encuadrar el mapa en el polígono trazado"
+                    >
+                      <Crosshair class="w-3.5 h-3.5 text-sky-600" />
+                      <span>Centrar</span>
+                    </button>
+                  </div>
+
+                  <span class="gp-badge gp-badge-neutral text-[11px] font-mono font-bold">
+                    {{ verticesCount }} vértice(s)
+                  </span>
+                </div>
+
+                <!-- Contenedor del Mapa Leaflet Interactivo -->
+                <div
+                  id="mapa-modal-edificio-edit"
+                  class="w-full h-80 lg:h-96 rounded-xl border border-slate-300 relative z-0 shadow-inner overflow-hidden"
+                ></div>
+
+                <!-- Pie del Mapa con instrucciones -->
+                <div class="flex items-center justify-between text-[11px] text-slate-500 px-1">
+                  <span>Haga clic en el mapa para marcar esquinas</span>
+                  <span class="text-sky-700 font-medium">Vértices arrastrables</span>
+                </div>
               </div>
-            </div>
-
-            <div>
-              <label class="gp-label">Distrito Municipal *</label>
-              <select
-                v-model.number="formEdificio.idDistrito"
-                required
-                class="gp-select"
-              >
-                <option :value="null" disabled>Seleccione un distrito municipal</option>
-                <option
-                  v-for="dist in distritosTodos"
-                  :key="dist.idDistrito"
-                  :value="dist.idDistrito"
-                >
-                  Distrito {{ dist.numeroDistrito }} &bull; {{ dist.nombreSubalcaldia }}
-                </option>
-              </select>
-            </div>
-
-            <div>
-              <div class="flex items-center justify-between mb-1">
-                <label class="gp-label mb-0">Polígono WKT Georreferenciado *</label>
-                <button
-                  type="button"
-                  @click="autocompletarWktLaPaz"
-                  class="text-[11px] text-sky-600 hover:text-sky-700 font-semibold"
-                >
-                  Autocompletar WKT Válido (La Paz)
-                </button>
-              </div>
-              <textarea
-                v-model.trim="formEdificio.areaPoligonoGps"
-                required
-                rows="3"
-                placeholder="POLYGON((-68.1200 -16.4950, -68.1180 -16.4950, -68.1180 -16.4965, -68.1200 -16.4965, -68.1200 -16.4950))"
-                class="gp-textarea font-mono text-xs"
-              ></textarea>
-              <p class="text-[11px] text-slate-400 mt-1">
-                Formato PostGIS estándar WKT con coordenadas EPSG:4326.
-              </p>
-            </div>
-
-            <div v-if="errorModalEdificio" class="gp-alert gp-alert-danger">
-              <XCircle class="w-4 h-4 shrink-0" />
-              <span>{{ errorModalEdificio }}</span>
             </div>
           </div>
 
           <div class="gp-modal-footer">
             <button
               type="button"
-              @click="mostrarModalEdificio = false"
+              @click="cerrarModalEdificio"
               class="gp-btn gp-btn-secondary"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              :disabled="guardandoEdificio"
+              :disabled="guardandoEdificio || verticesCount < 3"
               class="gp-btn gp-btn-primary"
             >
               <Loader2 v-if="guardandoEdificio" class="w-4 h-4 animate-spin" />
@@ -1090,11 +1199,19 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
 import infraestructuraService from '@/services/infraestructuraService'
 import { notifyExito, notifyError } from '@/utils/notify'
+import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
+import {
+  parsearWktAPuntos,
+  serializarPuntosAWkt,
+  calcularCentroide,
+  COORDENADAS_DEFECTO_LA_PAZ
+} from '@/utils/wktPoligono'
 import {
   Building2,
   School,
@@ -1112,9 +1229,15 @@ import {
   Crosshair,
   Shield,
   AlertTriangle,
+  AlertCircle,
   User,
   Edit,
-  X
+  X,
+  RotateCcw,
+  Undo2,
+  Trash2,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -1343,13 +1466,14 @@ async function guardarDesignacionResponsable() {
 }
 
 // ==========================================================================
-// MODAL: NUEVO / EDITAR EDIFICIO
+// MODAL: NUEVO / EDITAR EDIFICIO CON MAPA INTERACTIVO PUNTO POR PUNTO
 // ==========================================================================
 const mostrarModalEdificio = ref(false)
 const modoEdicionEdificio = ref(false)
 const idEdificioEditando = ref(null)
 const guardandoEdificio = ref(false)
 const errorModalEdificio = ref(null)
+const mostrarWktTecnico = ref(false)
 
 const formEdificio = reactive({
   codigoSieInfraestructura: '',
@@ -1358,33 +1482,307 @@ const formEdificio = reactive({
   areaPoligonoGps: ''
 })
 
-function abrirModalNuevoEdificio() {
+// Estado reactivo del mapa interactivo
+const mapaEdificio = ref(null)
+const polygonLayer = ref(null)
+const markersLayers = ref([])
+const puntosPoligono = ref([])
+const wktOriginalEdificio = ref('')
+const verticesCount = computed(() => puntosPoligono.value.length)
+
+const COORDENADAS_DISTRITOS = {
+  1: { lat: -16.4980, lng: -68.1340 },
+  2: { lat: -16.4930, lng: -68.1300 },
+  3: { lat: -16.5080, lng: -68.1450 },
+  4: { lat: -16.5150, lng: -68.1550 },
+  5: { lat: -16.5200, lng: -68.1600 },
+  6: { lat: -16.4900, lng: -68.1500 },
+  7: { lat: -16.4850, lng: -68.1600 },
+  8: { lat: -16.4800, lng: -68.1650 },
+  9: { lat: -16.4750, lng: -68.1700 },
+  10: { lat: -16.4700, lng: -68.1750 },
+  11: { lat: -16.4700, lng: -68.1350 },
+  12: { lat: -16.4650, lng: -68.1300 },
+  13: { lat: -16.4600, lng: -68.1250 },
+  14: { lat: -16.4950, lng: -68.1150 },
+  15: { lat: -16.4900, lng: -68.1100 },
+  16: { lat: -16.4850, lng: -68.1050 },
+  17: { lat: -16.4800, lng: -68.1000 },
+  18: { lat: -16.5350, lng: -68.0900 },
+  19: { lat: -16.5400, lng: -68.0850 },
+  20: { lat: -16.5450, lng: -68.0800 },
+  21: { lat: -16.5700, lng: -68.0800 }
+}
+
+watch(
+  () => formEdificio.idDistrito,
+  (nuevoIdDistrito) => {
+    if (!mapaEdificio.value || puntosPoligono.value.length > 0 || !nuevoIdDistrito) return
+    const dist = distritosTodos.value.find(d => d.idDistrito === nuevoIdDistrito)
+    const numDist = dist?.numeroDistrito || nuevoIdDistrito
+    const coord = COORDENADAS_DISTRITOS[numDist] || COORDENADAS_DEFECTO_LA_PAZ
+    mapaEdificio.value.setView([coord.lat, coord.lng], 15)
+  }
+)
+
+function crearIconoVertice(indice) {
+  return L.divIcon({
+    className: 'custom-vertex-marker',
+    html: `<div style="
+      background-color: #0284c7;
+      color: white;
+      border: 2px solid white;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.4);
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: grab;
+      user-select: none;
+    ">${indice + 1}</div>`,
+    iconSize: [22, 22],
+    iconAnchor: [11, 11]
+  })
+}
+
+function sincronizarWktDesdePuntos() {
+  if (puntosPoligono.value.length >= 3) {
+    formEdificio.areaPoligonoGps = serializarPuntosAWkt(puntosPoligono.value)
+  } else {
+    formEdificio.areaPoligonoGps = ''
+  }
+}
+
+function actualizarCapaPoligono() {
+  if (!mapaEdificio.value) return
+  const latlngs = puntosPoligono.value.map(p => [p.lat, p.lng])
+
+  if (latlngs.length >= 3) {
+    if (polygonLayer.value) {
+      polygonLayer.value.setLatLngs(latlngs)
+    } else {
+      polygonLayer.value = L.polygon(latlngs, {
+        color: '#0284c7',
+        fillColor: '#38bdf8',
+        fillOpacity: 0.35,
+        weight: 2.5
+      }).addTo(mapaEdificio.value)
+    }
+  } else {
+    if (polygonLayer.value) {
+      mapaEdificio.value.removeLayer(polygonLayer.value)
+      polygonLayer.value = null
+    }
+  }
+}
+
+function redibujarPoligonoYMarcadores(ajustarBounds = false) {
+  if (!mapaEdificio.value) return
+
+  // Limpiar marcadores anteriores
+  markersLayers.value.forEach(m => {
+    if (mapaEdificio.value) mapaEdificio.value.removeLayer(m)
+  })
+  markersLayers.value = []
+
+  // Recrear marcadores arrastrables
+  puntosPoligono.value.forEach((pt, idx) => {
+    const marker = L.marker([pt.lat, pt.lng], {
+      icon: crearIconoVertice(idx),
+      draggable: true
+    })
+
+    marker.on('drag', (e) => {
+      const pos = e.target.getLatLng()
+      puntosPoligono.value[idx] = { lat: pos.lat, lng: pos.lng }
+      actualizarCapaPoligono()
+    })
+
+    marker.on('dragend', () => {
+      sincronizarWktDesdePuntos()
+    })
+
+    marker.bindTooltip(`Vértice #${idx + 1} (arrastre para ajustar)`, {
+      direction: 'top',
+      offset: [0, -10]
+    })
+
+    marker.addTo(mapaEdificio.value)
+    markersLayers.value.push(marker)
+  })
+
+  actualizarCapaPoligono()
+  sincronizarWktDesdePuntos()
+
+  if (ajustarBounds && puntosPoligono.value.length > 0) {
+    const bounds = L.latLngBounds(puntosPoligono.value.map(p => [p.lat, p.lng]))
+    mapaEdificio.value.fitBounds(bounds, { padding: [40, 40], maxZoom: 18 })
+  }
+}
+
+function onMapaEdificioClick(e) {
+  const { lat, lng } = e.latlng
+  puntosPoligono.value.push({ lat, lng })
+  redibujarPoligonoYMarcadores(false)
+}
+
+function deshacerUltimoPunto() {
+  if (puntosPoligono.value.length > 0) {
+    puntosPoligono.value.pop()
+    redibujarPoligonoYMarcadores(false)
+  }
+}
+
+function limpiarPuntosMapa() {
+  puntosPoligono.value = []
+  redibujarPoligonoYMarcadores(false)
+}
+
+function restaurarPoligonoOriginal() {
+  if (wktOriginalEdificio.value) {
+    puntosPoligono.value = parsearWktAPuntos(wktOriginalEdificio.value)
+    redibujarPoligonoYMarcadores(true)
+  }
+}
+
+function centrarEnPoligono() {
+  if (!mapaEdificio.value) return
+  if (puntosPoligono.value.length > 0) {
+    const bounds = L.latLngBounds(puntosPoligono.value.map(p => [p.lat, p.lng]))
+    mapaEdificio.value.fitBounds(bounds, { padding: [40, 40], maxZoom: 18 })
+  } else {
+    mapaEdificio.value.setView([COORDENADAS_DEFECTO_LA_PAZ.lat, COORDENADAS_DEFECTO_LA_PAZ.lng], 15)
+  }
+}
+
+function autocompletarWktLaPaz() {
+  const wktEjemplo = 'POLYGON((-68.1200 -16.4950, -68.1180 -16.4950, -68.1180 -16.4965, -68.1200 -16.4965, -68.1200 -16.4950))'
+  puntosPoligono.value = parsearWktAPuntos(wktEjemplo)
+  redibujarPoligonoYMarcadores(true)
+}
+
+function destruirMapaEdificio() {
+  if (mapaEdificio.value) {
+    try {
+      mapaEdificio.value.off()
+      mapaEdificio.value.remove()
+    } catch (e) {
+      console.warn('Error al desmontar mapa de edificio:', e)
+    }
+    mapaEdificio.value = null
+  }
+  polygonLayer.value = null
+  markersLayers.value = []
+}
+
+function cerrarModalEdificio() {
+  mostrarModalEdificio.value = false
+  destruirMapaEdificio()
+}
+
+async function inicializarMapaEdificio(puntosIniciales = []) {
+  destruirMapaEdificio()
+
+  const container = document.getElementById('mapa-modal-edificio-edit')
+  if (!container) return
+
+  if (container._leaflet_id) {
+    delete container._leaflet_id
+  }
+
+  let centroInicial = [COORDENADAS_DEFECTO_LA_PAZ.lat, COORDENADAS_DEFECTO_LA_PAZ.lng]
+  let zoomInicial = 16
+
+  if (puntosIniciales && puntosIniciales.length > 0) {
+    const centroide = calcularCentroide(puntosIniciales)
+    centroInicial = [centroide.lat, centroide.lng]
+  } else if (formEdificio.idDistrito) {
+    const dist = distritosTodos.value.find(d => d.idDistrito === formEdificio.idDistrito)
+    const numDist = dist?.numeroDistrito || formEdificio.idDistrito
+    const coord = COORDENADAS_DISTRITOS[numDist]
+    if (coord) {
+      centroInicial = [coord.lat, coord.lng]
+      zoomInicial = 15
+    }
+  }
+
+  const map = L.map(container, {
+    center: centroInicial,
+    zoom: zoomInicial,
+    zoomControl: true
+  })
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap'
+  }).addTo(map)
+
+  map.on('click', onMapaEdificioClick)
+  mapaEdificio.value = map
+
+  redibujarPoligonoYMarcadores(puntosIniciales && puntosIniciales.length > 0)
+
+  setTimeout(() => {
+    if (mapaEdificio.value) {
+      mapaEdificio.value.invalidateSize()
+      if (puntosPoligono.value.length > 0) {
+        const bounds = L.latLngBounds(puntosPoligono.value.map(p => [p.lat, p.lng]))
+        mapaEdificio.value.fitBounds(bounds, { padding: [40, 40], maxZoom: 18 })
+      }
+    }
+  }, 250)
+}
+
+async function abrirModalNuevoEdificio() {
   modoEdicionEdificio.value = false
   idEdificioEditando.value = null
   formEdificio.codigoSieInfraestructura = ''
   formEdificio.nombreEdificio = ''
   formEdificio.idDistrito = distritosTodos.value[0]?.idDistrito || null
   formEdificio.areaPoligonoGps = ''
+  puntosPoligono.value = []
+  wktOriginalEdificio.value = ''
+  mostrarWktTecnico.value = false
   errorModalEdificio.value = null
   mostrarModalEdificio.value = true
+
+  await nextTick()
+  await inicializarMapaEdificio([])
 }
 
-function abrirModalEditarEdificio(ed) {
+async function abrirModalEditarEdificio(ed) {
   modoEdicionEdificio.value = true
   idEdificioEditando.value = ed.idSieInfraestructura
   formEdificio.codigoSieInfraestructura = ed.codigoSieInfraestructura || ''
   formEdificio.nombreEdificio = ed.nombreEdificio || ''
   formEdificio.idDistrito = ed.idDistrito || (distritosTodos.value[0]?.idDistrito || null)
   formEdificio.areaPoligonoGps = ed.areaPoligonoGps || ''
+  wktOriginalEdificio.value = ed.areaPoligonoGps || ''
+  puntosPoligono.value = parsearWktAPuntos(ed.areaPoligonoGps)
+  mostrarWktTecnico.value = false
   errorModalEdificio.value = null
   mostrarModalEdificio.value = true
-}
 
-function autocompletarWktLaPaz() {
-  formEdificio.areaPoligonoGps = 'POLYGON((-68.1200 -16.4950, -68.1180 -16.4950, -68.1180 -16.4965, -68.1200 -16.4965, -68.1200 -16.4950))'
+  await nextTick()
+  await inicializarMapaEdificio(puntosPoligono.value)
 }
 
 async function guardarNuevoEdificio() {
+  if (puntosPoligono.value.length < 3) {
+    errorModalEdificio.value = 'Debe marcar al menos 3 vértices en el mapa para formar el perímetro del predio escolar.'
+    return
+  }
+
+  formEdificio.areaPoligonoGps = serializarPuntosAWkt(puntosPoligono.value)
+  if (!formEdificio.areaPoligonoGps) {
+    errorModalEdificio.value = 'El polígono trazado no es válido. Verifique los vértices marcados.'
+    return
+  }
+
   guardandoEdificio.value = true
   errorModalEdificio.value = null
   try {
@@ -1401,7 +1799,7 @@ async function guardarNuevoEdificio() {
         edificios.value[idx] = { ...edificios.value[idx], ...actualizado }
       }
       notifyExito('Edificio escolar actualizado exitosamente', 'Edificio Actualizado')
-      mostrarModalEdificio.value = false
+      cerrarModalEdificio()
       await cargarEdificios()
     } else {
       const nuevo = await infraestructuraService.crearEdificio({
@@ -1414,7 +1812,7 @@ async function guardarNuevoEdificio() {
       edificios.value.unshift(nuevo)
       idEdificioActivo.value = nuevo.idSieInfraestructura
       notifyExito('Nuevo edificio escolar registrado exitosamente', 'Edificio Registrado')
-      mostrarModalEdificio.value = false
+      cerrarModalEdificio()
     }
   } catch (err) {
     errorModalEdificio.value = err.response?.data?.mensaje || 'Error al guardar el edificio escolar.'
@@ -1666,5 +2064,9 @@ function formatearNivel(n) {
 
 onMounted(() => {
   cargarDatosIniciales()
+})
+
+onBeforeUnmount(() => {
+  destruirMapaEdificio()
 })
 </script>
