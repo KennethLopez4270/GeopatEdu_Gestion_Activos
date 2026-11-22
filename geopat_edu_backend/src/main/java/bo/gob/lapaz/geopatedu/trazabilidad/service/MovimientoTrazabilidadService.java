@@ -67,5 +67,7 @@ public interface MovimientoTrazabilidadService {
     List<bo.gob.lapaz.geopatedu.trazabilidad.dto.UuidRecienteDTO> listarUuidsRecientes();
 
     bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO obtenerContextoJurisdiccionDirectiva(Integer idUsuario);
+
+    List<bo.gob.lapaz.geopatedu.trazabilidad.dto.MonitoreoPlazoRelevoDTO> monitorearPlazosRelevos();
 }
 

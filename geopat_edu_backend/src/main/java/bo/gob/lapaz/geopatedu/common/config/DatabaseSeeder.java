@@ -1002,7 +1002,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                         estado_relevo, tipo_alcance, fecha_inicio_proceso, fecha_limite_estimada
                     ) VALUES (
                         1, 1, ?, ?,
-                        'PENDIENTE_FIRMA', 3, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '12 days'
+                        'PENDIENTE_FIRMA', 3, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '87 days'
                     )
                     ON CONFLICT (id_relevo) DO UPDATE SET
                         id_ue = EXCLUDED.id_ue,

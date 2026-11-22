@@ -3,6 +3,7 @@ package bo.gob.lapaz.geopatedu.trazabilidad.controller;
 import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.MonitoreoPlazoRelevoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.service.MovimientoTrazabilidadService;
@@ -32,7 +33,7 @@ import java.util.List;
 
 @Slf4j
 @RestController
-@RequestMapping({"/api/trazabilidad/relevos", "/api/relevos-custodia"})
+@RequestMapping({"/api/trazabilidad/relevos", "/api/relevos-custodia", "/api/trazabilidad"})
 @Tag(name = "Trazabilidad - Relevo de Custodia Directiva en 3 Etapas", description = "Procedimiento multipartito de traspaso de inventario entre Director Saliente, Director Entrante y homologación UBM")
 @RequiredArgsConstructor
 public class RelevoCustodiaController {
@@ -40,7 +41,7 @@ public class RelevoCustodiaController {
     private final MovimientoTrazabilidadService movimientoTrazabilidadService;
     private final JwtService jwtService;
 
-    @GetMapping({"/mi-contexto-directivo", "/contexto-directivo"})
+    @GetMapping({"/mi-contexto-directivo", "/contexto-directivo", "/mi-contexto"})
     @Operation(summary = "Obtener contexto de jurisdicción directiva (Saliente vs. Entrante)", description = "Retorna las Unidades Educativas vinculadas al director autenticado, distinguiendo acceso pleno de solo revisión de traspaso")
     public ResponseEntity<ContextoJurisdiccionDirectivaDTO> obtenerMiContextoDirectivo(
             @Parameter(description = "ID del usuario director (opcional si se envía Bearer token)")
@@ -69,6 +70,13 @@ public class RelevoCustodiaController {
 
         ContextoJurisdiccionDirectivaDTO contexto = movimientoTrazabilidadService.obtenerContextoJurisdiccionDirectiva(idTarget);
         return ResponseEntity.ok(contexto);
+    }
+
+    @GetMapping("/monitoreo-plazos")
+    @Operation(summary = "Control de plazos de relevo de custodia y semáforo de 90 días para monitoreo UBM", description = "Retorna todos los procesos de relevo con semáforo legal de 90 días, días transcurridos y activos pendientes")
+    public ResponseEntity<List<MonitoreoPlazoRelevoDTO>> monitorearPlazos() {
+        log.info("REST: Consultando tablero de control de plazos de relevo (90 días) para UBM");
+        return ResponseEntity.ok(movimientoTrazabilidadService.monitorearPlazosRelevos());
     }
 
     @GetMapping

@@ -539,7 +539,7 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
                         .estadoRelevo("PENDIENTE_FIRMA")
                         .tipoAlcance(tipoAlcance)
                         .fechaInicioProceso(ahora)
-                        .fechaLimiteEstimada(ahora.plusDays(15))
+                        .fechaLimiteEstimada(ahora.plusDays(90))
                         .build();
 
                 relevoGuardado = relevoCustodiaRepository.save(relevo);

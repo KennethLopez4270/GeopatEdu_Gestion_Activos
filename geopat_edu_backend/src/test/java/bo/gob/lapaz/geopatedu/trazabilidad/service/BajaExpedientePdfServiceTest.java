@@ -776,12 +776,8 @@ class BajaExpedientePdfServiceTest {
     }
 
     @Test
-    @DisplayName("Doble Jurisdicción: Director saliente en UE A con relevo abierto NO puede subsanar bajas en UE A (403)")
+    @DisplayName("Doble Jurisdicción: Director saliente en UE A con relevo abierto puede subsanar bajas de activo bajo su custodia nominal")
     void testDirectorSalienteConRelevoAbiertoNoPuedeSubsanarBajaEnUeAnterior() {
-        // En UE 10, director 4 es saliente con relevo abierto
-        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                eq(10), eq(4), anyList())).thenReturn(true);
-
         HistorialMovimiento mov = new HistorialMovimiento();
         mov.setIdMovimiento(85);
         mov.setActivoFijo(activo); // Activo en UE 10, custodio = 4
@@ -790,19 +786,19 @@ class BajaExpedientePdfServiceTest {
 
         when(historialMovimientoRepository.findById(85)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         VistoBuenoDirectorDTO dtoSaliente = VistoBuenoDirectorDTO.builder()
                 .idUsuarioDirector(4) // Director saliente
                 .accion("SOLICITAR_BAJA_UBM")
-                .observacionesDirectivas("Intento de subsanación por director saliente")
+                .observacionesDirectivas("Subsanación por director saliente custodio")
                 .archivoExpedientePdf(pdfValidoBytes)
+                .nombreArchivoExpedientePdf("subsanado_saliente.pdf")
                 .build();
 
-        SecurityException ex = assertThrows(SecurityException.class, () ->
-                service.procesarVistoBuenoDirector(85, dtoSaliente)
-        );
-
-        assertTrue(ex.getMessage().contains("Relevo de Custodia como Director Saliente"));
+        HistorialMovimientoDTO res = service.procesarVistoBuenoDirector(85, dtoSaliente);
+        assertNotNull(res);
+        assertEquals(3, res.getEstadoMovimiento());
     }
 
     @Test
@@ -1856,12 +1852,8 @@ class BajaExpedientePdfServiceTest {
     }
 
     @Test
-    @DisplayName("PASO 2.3: Director saliente con relevo abierto bloqueado para remitir bajas o reemplazar PDF, pero permite descarga consulta")
+    @DisplayName("PASO 2.3: Director saliente con relevo abierto puede mutar baja y reemplazar PDF si es custodio nominal")
     void testDirectorSalienteConRelevoAbiertoBloqueadoParaMutacionPeroPermiteDescargaConsulta() {
-        // Director 4 es custodio pero está en relevo saliente abierto en UE 10
-        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                eq(10), eq(4), anyList())).thenReturn(true);
-
         HistorialMovimiento mov = new HistorialMovimiento();
         mov.setIdMovimiento(162);
         mov.setActivoFijo(activo); // activo.usuarioCustodio = 4
@@ -1871,24 +1863,25 @@ class BajaExpedientePdfServiceTest {
 
         when(historialMovimientoRepository.findById(162)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         VistoBuenoDirectorDTO dto = VistoBuenoDirectorDTO.builder()
                 .idUsuarioDirector(4)
                 .accion("SOLICITAR_BAJA_UBM")
-                .observacionesDirectivas("Intento por director saliente")
+                .observacionesDirectivas("Trámite por director saliente custodio")
+                .archivoExpedientePdf(pdfValidoBytes)
+                .nombreArchivoExpedientePdf("relevo_saliente.pdf")
                 .build();
 
-        // 1. Visto Bueno bloqueado
-        SecurityException exVoBo = assertThrows(SecurityException.class, () ->
-                service.procesarVistoBuenoDirector(162, dto)
-        );
-        assertTrue(exVoBo.getMessage().contains("Relevo de Custodia como Director Saliente"));
+        // 1. Visto Bueno permitido para custodio
+        HistorialMovimientoDTO resVoBo = service.procesarVistoBuenoDirector(162, dto);
+        assertNotNull(resVoBo);
+        assertEquals(3, resVoBo.getEstadoMovimiento());
 
-        // 2. Reemplazo PDF bloqueado
-        SecurityException exPdf = assertThrows(SecurityException.class, () ->
-                service.adjuntarOReemplazarExpedientePdf(162, 4, pdfValidoBytes, "intento_reemplazo.pdf")
-        );
-        assertTrue(exPdf.getMessage().contains("Relevo de Custodia como Director Saliente"));
+        // 2. Reemplazo PDF permitido para custodio (simulado en estado previo o editable 1)
+        mov.setEstadoMovimiento(1);
+        HistorialMovimientoDTO resPdf = service.adjuntarOReemplazarExpedientePdf(162, 4, pdfValidoBytes, "reemplazo_saliente.pdf");
+        assertNotNull(resPdf);
 
         // 3. Descarga para consulta permitida
         byte[] descargado = service.descargarExpedientePdf(162, 4);

@@ -7,6 +7,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Getter
 @Setter
 @Builder
@@ -25,8 +28,31 @@ public class ContextoJurisdiccionDirectivaDTO {
     private boolean tieneDobleJurisdiccion;
 
     @Schema(description = "Unidad Educativa donde ejerce como Titular Actual o Entrante (con gestión total)")
+    private JurisdiccionUeDTO unidadTitular;
+
+    @Schema(description = "Campo retrocompatible con cliente existente para titular/entrante")
     private JurisdiccionUeDTO ueEntranteTitular;
 
-    @Schema(description = "Unidad Educativa previa de donde está saliendo y mantiene activos bajo su custodia para entrega")
+    @Schema(description = "Campo retrocompatible con cliente existente para primer relevo saliente")
     private JurisdiccionUeDTO ueSalienteEnRelevo;
+
+    @Builder.Default
+    @Schema(description = "Listado de Unidades Educativas previas donde el director mantiene activos bajo su custodia para entrega")
+    private List<JurisdiccionUeDTO> unidadesCustodiaPendiente = new ArrayList<>();
+
+    public JurisdiccionUeDTO getUeEntranteTitular() {
+        return ueEntranteTitular != null ? ueEntranteTitular : unidadTitular;
+    }
+
+    public JurisdiccionUeDTO getUnidadTitular() {
+        return unidadTitular != null ? unidadTitular : ueEntranteTitular;
+    }
+
+    public JurisdiccionUeDTO getUeSalienteEnRelevo() {
+        if (ueSalienteEnRelevo != null) return ueSalienteEnRelevo;
+        if (unidadesCustodiaPendiente != null && !unidadesCustodiaPendiente.isEmpty()) {
+            return unidadesCustodiaPendiente.get(0);
+        }
+        return null;
+    }
 }

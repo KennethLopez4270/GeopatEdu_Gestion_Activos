@@ -264,6 +264,11 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         UnidadEducativa ue = unidadEducativaRepository.findById(idUe)
                 .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada con ID: " + idUe));
 
+        if (dto.getUsuarioDirector() != null && ue.getUsuarioDirectorTitularActual() != null
+                && !Objects.equals(ue.getUsuarioDirectorTitularActual(), dto.getUsuarioDirector())) {
+            throw new SecurityException("Acceso denegado: Únicamente el Director Titular en ejercicio de la Unidad Educativa puede emitir la Declaración Jurada y Cierre de Gestión Anual.");
+        }
+
         SieInfraestructura infra = ue.getSieInfraestructura();
         if (infra == null) {
             throw new IllegalArgumentException("La Unidad Educativa no tiene asignado un predio escolar");

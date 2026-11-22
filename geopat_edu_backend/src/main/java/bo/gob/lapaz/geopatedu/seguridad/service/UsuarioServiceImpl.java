@@ -268,7 +268,7 @@ public class UsuarioServiceImpl implements UsuarioService {
                             .estadoRelevo("PENDIENTE_FIRMA")
                             .tipoAlcance(tipoAlcance)
                             .fechaInicioProceso(ahora)
-                            .fechaLimiteEstimada(ahora.plusDays(15))
+                            .fechaLimiteEstimada(ahora.plusDays(90))
                             .build();
 
                     if (relevoCustodiaRepository != null) {

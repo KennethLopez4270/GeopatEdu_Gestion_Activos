@@ -7,6 +7,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDateTime;
+
 @Getter
 @Setter
 @Builder
@@ -50,4 +52,41 @@ public class JurisdiccionUeDTO {
 
     @Schema(description = "Cantidad de activos que aún permanecen bajo la custodia de este director", example = "24")
     private Long totalActivosACustodia;
+
+    @Schema(description = "Modo de contexto directivo: 'TITULAR' o 'SALIENTE'", example = "TITULAR")
+    private String modo;
+
+    @Schema(description = "ID del Director Entrante / Titular", example = "7")
+    private Integer idDirectorEntrante;
+
+    @Schema(description = "Nombre completo del Director Entrante / Titular", example = "Ramiro Paz")
+    private String nombreDirectorEntrante;
+
+    @Schema(description = "Fecha de cambio de director / inicio del relevo", example = "2026-11-01T08:00:00")
+    private LocalDateTime fechaCambioDirector;
+
+    @Schema(description = "Fecha límite legal de 90 días para entrega de custodia", example = "2027-01-30T08:00:00")
+    private LocalDateTime fechaLimite;
+
+    @Schema(description = "Días transcurridos desde el cambio de director", example = "22")
+    private Long diasTranscurridos;
+
+    @Schema(description = "Días restantes para regularizar antes del vencimiento (90 - diasTranscurridos)", example = "68")
+    private Long diasRestantes;
+
+    @Schema(description = "Nivel de alerta del semáforo: NORMAL, ADVERTENCIA, CRITICO, VENCIDO, COMPLETADO", example = "NORMAL")
+    private String nivelAlerta;
+
+    @Schema(description = "Activos pendientes de entrega bajo su custodia", example = "12")
+    private Long activosPendientes;
+
+    public Long getActivosPendientes() {
+        if (activosPendientes != null) return activosPendientes;
+        return totalActivosACustodia != null ? totalActivosACustodia : 0L;
+    }
+
+    public Long getTotalActivosACustodia() {
+        if (totalActivosACustodia != null) return totalActivosACustodia;
+        return activosPendientes != null ? activosPendientes : 0L;
+    }
 }

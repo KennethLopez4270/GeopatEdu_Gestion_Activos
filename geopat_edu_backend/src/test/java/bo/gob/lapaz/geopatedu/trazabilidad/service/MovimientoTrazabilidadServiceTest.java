@@ -663,7 +663,7 @@ class MovimientoTrazabilidadServiceTest {
     }
 
     @Test
-    void testSolicitarBajaActivo_DirectorSalienteBloqueado() {
+    void testSolicitarBajaActivo_DirectorSalienteHabilitadoParaCustodio() {
         bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue1 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
         ue1.setIdUe(1);
 
@@ -674,6 +674,7 @@ class MovimientoTrazabilidadServiceTest {
         ActivoFijo activo = new ActivoFijo();
         activo.setIdActivo(50);
         activo.setAmbiente(aula);
+        activo.setUsuarioCustodio(4); // Saliente es custodio
 
         bo.gob.lapaz.geopatedu.seguridad.entity.Usuario directorSaliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
         directorSaliente.setIdUsuario(4);
@@ -682,19 +683,22 @@ class MovimientoTrazabilidadServiceTest {
         SolicitudBajaCreateDTO dto = SolicitudBajaCreateDTO.builder()
                 .idActivo(50)
                 .usuarioEmisor(4)
-                .observaciones("Baja en UE saliente no permitida")
+                .esDirectorCustodio(true)
+                .observaciones("Baja de activo inservible bajo custodia de director saliente")
                 .archivoFotografia("foto.jpg".getBytes())
                 .build();
 
         when(activoFijoRepository.findById(50)).thenReturn(Optional.of(activo));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorSaliente));
-        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(4), any())).thenReturn(true);
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
+            HistorialMovimiento m = i.getArgument(0);
+            m.setIdMovimiento(150);
+            return m;
+        });
 
-        IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> movimientoTrazabilidadService.solicitarBajaActivo(dto));
-
-        assertTrue(ex.getMessage().contains("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
+        HistorialMovimientoDTO resultado = movimientoTrazabilidadService.solicitarBajaActivo(dto);
+        assertNotNull(resultado);
+        assertEquals(50, resultado.getIdActivo());
     }
 
     @Test
