@@ -3,6 +3,7 @@ package bo.gob.lapaz.geopatedu.trazabilidad.controller;
 import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.JurisdiccionUeDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.MonitoreoPlazoRelevoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.service.MovimientoTrazabilidadService;
 import org.junit.jupiter.api.Test;
@@ -90,5 +91,51 @@ class RelevoCustodiaControllerTest {
                 .andExpect(jsonPath("$[0].estadoRelevo").value("PENDIENTE_FIRMA"));
 
         verify(movimientoTrazabilidadService).listarRelevosCustodia();
+    }
+
+    @Test
+    void testMonitorearPlazosRelevos_Exitoso() throws Exception {
+        MonitoreoPlazoRelevoDTO m1 = MonitoreoPlazoRelevoDTO.builder()
+                .idRelevo(1)
+                .idUe(10)
+                .nombreColegio("U.E. República de Cuba")
+                .diasTranscurridos(45L)
+                .diasRestantes(45L)
+                .nivelAlerta("NORMAL")
+                .activosPendientesCustodia(8L)
+                .build();
+
+        when(movimientoTrazabilidadService.monitorearPlazosRelevos()).thenReturn(List.of(m1));
+
+        mockMvc.perform(get("/api/trazabilidad/relevos/monitoreo-plazos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idRelevo").value(1))
+                .andExpect(jsonPath("$[0].nombreColegio").value("U.E. República de Cuba"))
+                .andExpect(jsonPath("$[0].nivelAlerta").value("NORMAL"))
+                .andExpect(jsonPath("$[0].diasRestantes").value(45));
+
+        verify(movimientoTrazabilidadService).monitorearPlazosRelevos();
+    }
+
+    @Test
+    void testMonitorearPlazosRelevos_RutaAlias() throws Exception {
+        MonitoreoPlazoRelevoDTO m1 = MonitoreoPlazoRelevoDTO.builder()
+                .idRelevo(2)
+                .idUe(12)
+                .nombreColegio("U.E. Brasil")
+                .diasTranscurridos(95L)
+                .diasRestantes(-5L)
+                .nivelAlerta("VENCIDO")
+                .activosPendientesCustodia(3L)
+                .build();
+
+        when(movimientoTrazabilidadService.monitorearPlazosRelevos()).thenReturn(List.of(m1));
+
+        mockMvc.perform(get("/api/relevos-custodia/monitoreo-plazos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idRelevo").value(2))
+                .andExpect(jsonPath("$[0].nivelAlerta").value("VENCIDO"));
+
+        verify(movimientoTrazabilidadService).monitorearPlazosRelevos();
     }
 }

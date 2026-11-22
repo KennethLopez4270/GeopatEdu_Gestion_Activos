@@ -17,12 +17,14 @@ import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.HistorialMovimientoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.InspeccionGpsCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ReasignacionMasivaUbmDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.MonitoreoPlazoRelevoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionMovimientoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.SolicitudBajaCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TrasladoAmbienteCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TraspasoCustodiaCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.EvidenciaDigital;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.EvidenciaDigitalRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -1005,6 +1008,116 @@ class MovimientoTrazabilidadServiceTest {
         assertEquals(2, activo.getEstadoLegal()); // Custodia Pendiente
         verify(activoFijoRepository).save(activo);
         verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+    }
+
+    @Test
+    void testMonitorearPlazosRelevos_CalculosNivelAlerta() {
+        LocalDateTime ahora = LocalDateTime.now();
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue =
+                new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setNombreColegio("U.E. República de Cuba");
+
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario saliente =
+                new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        saliente.setIdUsuario(4);
+        saliente.setNombres("Carlos");
+        saliente.setApellidos("Mamani");
+        saliente.setCarnetIdentidad("4567890");
+
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario entrante =
+                new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        entrante.setIdUsuario(7);
+        entrante.setNombres("Patricia");
+        entrante.setApellidos("Flores");
+        entrante.setCarnetIdentidad("7891234");
+
+        // Caso 1: NORMAL (30 días transcurridos)
+        RelevoCustodia rNormal = RelevoCustodia.builder()
+                .idRelevo(1)
+                .unidadEducativa(ue)
+                .directorSaliente(saliente)
+                .directorEntrante(entrante)
+                .fechaInicioProceso(ahora.minusDays(30))
+                .fechaLimiteEstimada(ahora.minusDays(30).plusDays(90))
+                .estadoRelevo("PENDIENTE_FIRMA")
+                .build();
+
+        // Caso 2: ADVERTENCIA (70 días transcurridos)
+        RelevoCustodia rAdvertencia = RelevoCustodia.builder()
+                .idRelevo(2)
+                .unidadEducativa(ue)
+                .directorSaliente(saliente)
+                .directorEntrante(entrante)
+                .fechaInicioProceso(ahora.minusDays(70))
+                .fechaLimiteEstimada(ahora.minusDays(70).plusDays(90))
+                .estadoRelevo("PENDIENTE_FIRMA")
+                .build();
+
+        // Caso 3: CRITICO (85 días transcurridos)
+        RelevoCustodia rCritico = RelevoCustodia.builder()
+                .idRelevo(3)
+                .unidadEducativa(ue)
+                .directorSaliente(saliente)
+                .directorEntrante(entrante)
+                .fechaInicioProceso(ahora.minusDays(85))
+                .fechaLimiteEstimada(ahora.minusDays(85).plusDays(90))
+                .estadoRelevo("EN_VALIDACION_UBM")
+                .build();
+
+        // Caso 4: VENCIDO (95 días transcurridos)
+        RelevoCustodia rVencido = RelevoCustodia.builder()
+                .idRelevo(4)
+                .unidadEducativa(ue)
+                .directorSaliente(saliente)
+                .directorEntrante(entrante)
+                .fechaInicioProceso(ahora.minusDays(95))
+                .fechaLimiteEstimada(ahora.minusDays(95).plusDays(90))
+                .estadoRelevo("PENDIENTE_FIRMA")
+                .build();
+
+        // Caso 5: COMPLETADO (0 activos pendientes)
+        RelevoCustodia rCompletado = RelevoCustodia.builder()
+                .idRelevo(5)
+                .unidadEducativa(ue)
+                .directorSaliente(saliente)
+                .directorEntrante(entrante)
+                .fechaInicioProceso(ahora.minusDays(95))
+                .fechaLimiteEstimada(ahora.minusDays(95).plusDays(90))
+                .estadoRelevo("APROBADO_FINAL")
+                .build();
+
+        when(relevoCustodiaRepository.findAllByOrderByFechaInicioProcesoDesc())
+                .thenReturn(List.of(rNormal, rAdvertencia, rCritico, rVencido, rCompletado));
+
+        when(activoFijoRepository.contarActivosCustodioEnUe(4, 10)).thenAnswer(inv -> 3L);
+
+        List<MonitoreoPlazoRelevoDTO> lista = movimientoTrazabilidadService.monitorearPlazosRelevos();
+
+        assertNotNull(lista);
+        assertEquals(5, lista.size());
+
+        MonitoreoPlazoRelevoDTO dtoVencido = lista.stream().filter(m -> m.getIdRelevo().equals(4)).findFirst().orElseThrow();
+        assertEquals("VENCIDO", dtoVencido.getNivelAlerta());
+        assertTrue(dtoVencido.getDiasTranscurridos() >= 95);
+        assertTrue(dtoVencido.getDiasRestantes() < 0);
+
+        MonitoreoPlazoRelevoDTO dtoCritico = lista.stream().filter(m -> m.getIdRelevo().equals(3)).findFirst().orElseThrow();
+        assertEquals("CRITICO", dtoCritico.getNivelAlerta());
+        assertTrue(dtoCritico.getDiasTranscurridos() >= 85);
+        assertTrue(dtoCritico.getDiasRestantes() > 0 && dtoCritico.getDiasRestantes() <= 10);
+
+        MonitoreoPlazoRelevoDTO dtoAdv = lista.stream().filter(m -> m.getIdRelevo().equals(2)).findFirst().orElseThrow();
+        assertEquals("ADVERTENCIA", dtoAdv.getNivelAlerta());
+        assertTrue(dtoAdv.getDiasTranscurridos() >= 70);
+
+        MonitoreoPlazoRelevoDTO dtoNorm = lista.stream().filter(m -> m.getIdRelevo().equals(1)).findFirst().orElseThrow();
+        assertEquals("NORMAL", dtoNorm.getNivelAlerta());
+        assertTrue(dtoNorm.getDiasTranscurridos() <= 60);
+
+        MonitoreoPlazoRelevoDTO dtoComp = lista.stream().filter(m -> m.getIdRelevo().equals(5)).findFirst().orElseThrow();
+        assertEquals("COMPLETADO", dtoComp.getNivelAlerta());
     }
 }
 

@@ -538,4 +538,28 @@ class DeclaracionJuradaServiceTest {
         assertTrue(cuadre.getActivosSobrantes().isEmpty());
         assertEquals(1, cuadre.getCantidadActas());
     }
+
+    @Test
+    void testGenerarCierreGestionAnual_DirectorSalienteNoTitular_LanzaSecurityException() {
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setNombreColegio("U.E. República de Cuba");
+        ue.setUsuarioDirectorTitularActual(15); // Titular actual es 15
+
+        bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO dto =
+                bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO.builder()
+                        .idUe(10)
+                        .usuarioDirector(4) // Usuario 4 intenta firmar siendo saliente
+                        .gestion(2026)
+                        .tipoAlcance(1)
+                        .build();
+
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+
+        SecurityException ex = assertThrows(SecurityException.class, () ->
+                declaracionJuradaService.generarCierreGestionAnual(dto)
+        );
+
+        assertTrue(ex.getMessage().contains("Acceso denegado: Únicamente el Director Titular en ejercicio"));
+    }
 }
