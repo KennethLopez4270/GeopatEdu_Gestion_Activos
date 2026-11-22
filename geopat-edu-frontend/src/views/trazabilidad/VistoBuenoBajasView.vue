@@ -197,6 +197,9 @@
               <td>
                 <div class="font-mono text-xs font-bold text-slate-900">{{ exp.codigoPatrimonial || 'S/C' }}</div>
                 <div class="text-xs text-slate-700 font-medium truncate max-w-xs">{{ exp.nombreBien }}</div>
+                <div v-if="exp.nombreUsuarioCustodio" class="text-[11px] text-slate-500 mt-0.5">
+                  Custodio: <span class="font-medium text-slate-700">{{ exp.nombreUsuarioCustodio }}</span>
+                </div>
               </td>
 
               <!-- Aula -->
@@ -842,6 +845,13 @@ const opcionesAmbientes = computed(() => {
 // Expedientes Filtrados
 const expedientesFiltrados = computed(() => {
   return expedientes.value.filter(exp => {
+    // Si el usuario autenticado es Director, mostrar únicamente expedientes bajo su custodia directa
+    if (authStore.isDirector && authStore.usuario?.idUsuario) {
+      if (exp.usuarioCustodio && exp.usuarioCustodio !== authStore.usuario.idUsuario) {
+        return false
+      }
+    }
+
     // Filtro por Estado de Trámite
     if (filtroEstadoTramite.value !== 'TODOS') {
       const estado = exp.estadoTramite || exp.estadoMovimiento
@@ -955,6 +965,12 @@ async function descargarExpedientePdf(exp) {
 async function confirmarVistoBuenoUbm() {
   if (!expedienteSeleccionado.value || justificacionDirectiva.value.trim().length < 10) return
 
+  const idDirectorActual = authStore.usuario?.idUsuario
+  if (!idDirectorActual) {
+    await notifyAdvertencia('No se pudo identificar la sesión activa del Director. Por favor inicie sesión nuevamente.', 'Sesión Requerida')
+    return
+  }
+
   if (!tieneExpedientePdfValido.value) {
     notifyAdvertencia('Debe adjuntar el expediente escaneado en PDF para remitir la solicitud de baja a la UBM.', 'Expediente PDF Requerido')
     return
@@ -964,14 +980,14 @@ async function confirmarVistoBuenoUbm() {
   try {
     if (archivoPdfVistoBueno.value) {
       const formData = new FormData()
-      formData.append('idUsuarioDirector', authStore.usuario?.idUsuario || 4)
+      formData.append('idUsuarioDirector', idDirectorActual)
       formData.append('accion', 'SOLICITAR_BAJA_UBM')
       formData.append('observacionesDirectivas', justificacionDirectiva.value.trim())
       formData.append('archivoExpedientePdf', archivoPdfVistoBueno.value)
       await trazabilidadService.vistoBuenoDirector(expedienteSeleccionado.value.idMovimiento, formData)
     } else {
       const dto = {
-        idUsuarioDirector: authStore.usuario?.idUsuario || 4,
+        idUsuarioDirector: idDirectorActual,
         accion: 'SOLICITAR_BAJA_UBM',
         observacionesDirectivas: justificacionDirectiva.value.trim()
       }
@@ -1011,10 +1027,16 @@ function cerrarModalReparacion() {
 async function confirmarReparacionColegio() {
   if (!expedienteSeleccionado.value || instruccionReparacion.value.trim().length < 10) return
 
+  const idDirectorActual = authStore.usuario?.idUsuario
+  if (!idDirectorActual) {
+    await notifyAdvertencia('No se pudo identificar la sesión activa del Director. Por favor inicie sesión nuevamente.', 'Sesión Requerida')
+    return
+  }
+
   procesando.value = true
   try {
     const dto = {
-      idUsuarioDirector: authStore.usuario?.idUsuario || 4,
+      idUsuarioDirector: idDirectorActual,
       accion: 'REPARAR_EN_COLEGIO',
       observacionesDirectivas: instruccionReparacion.value.trim()
     }

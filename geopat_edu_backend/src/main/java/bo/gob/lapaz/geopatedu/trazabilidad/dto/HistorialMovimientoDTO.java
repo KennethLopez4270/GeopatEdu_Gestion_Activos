@@ -143,5 +143,11 @@ public class HistorialMovimientoDTO {
 
     @Schema(description = "Fecha de la observación previa emitida por la UBM si el trámite fue observado")
     private LocalDateTime fechaObservacionUbm;
+
+    @Schema(description = "ID del usuario custodio asignado al activo", example = "4")
+    private Integer usuarioCustodio;
+
+    @Schema(description = "Nombre y apellido del usuario custodio asignado al activo", example = "Víctor Hugo Morales")
+    private String nombreUsuarioCustodio;
 }
 

@@ -1503,6 +1503,15 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             }
         }
 
+        Integer idCustodio = act != null ? act.getUsuarioCustodio() : null;
+        String nombreCustodio = null;
+        if (idCustodio != null) {
+            Usuario uCustodio = usuarioRepository.findById(idCustodio).orElse(null);
+            if (uCustodio != null) {
+                nombreCustodio = ((uCustodio.getNombres() != null ? uCustodio.getNombres() : "") + " " + (uCustodio.getApellidos() != null ? uCustodio.getApellidos() : "")).trim();
+            }
+        }
+
         return HistorialMovimientoDTO.builder()
                 .idMovimiento(m.getIdMovimiento())
                 .idActivo(act != null ? act.getIdActivo() : null)
@@ -1547,6 +1556,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .expedienteFechaSubida(m.getExpedienteFechaSubida())
                 .expedienteUsuarioSubida(m.getExpedienteUsuarioSubida())
                 .expedienteNombreUsuarioSubida(nombreSubioExp)
+                .usuarioCustodio(idCustodio)
+                .nombreUsuarioCustodio(nombreCustodio)
                 .build();
     }
 
@@ -1932,18 +1943,10 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         boolean esReportante = mov.getUsuarioEmisor() != null && mov.getUsuarioEmisor().equals(idUsuario);
         boolean esReportanteEnEstado1 = esReportante && (mov.getEstadoMovimiento() != null && mov.getEstadoMovimiento() == 1);
 
-        boolean esDirectorConJurisdiccion = false;
         if (usuario.getRol() != null && usuario.getRol() == 4) {
-            try {
-                validarJurisdiccionDirectivaActivo(usuario, activo, mov.getAmbienteOrigen());
-                esDirectorConJurisdiccion = true;
-            } catch (SecurityException ignored) {
-                esDirectorConJurisdiccion = false;
-            }
-        }
-
-        if (!esDirectorConJurisdiccion && !esReportanteEnEstado1) {
-            throw new SecurityException("Acceso denegado: Solo el Director titular de la Unidad Educativa o el reportante en estado inicial pueden subir o reemplazar el expediente PDF");
+            validarJurisdiccionDirectivaActivo(usuario, activo, mov.getAmbienteOrigen(), true);
+        } else if (!esReportanteEnEstado1) {
+            throw new SecurityException("Acceso denegado: Solo el Director custodio asignado a este activo o el reportante en estado inicial pueden subir o reemplazar el expediente PDF");
         }
 
         validarArchivoPdf(bytesPdf, nombreArchivo);
@@ -2014,7 +2017,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         boolean esDirectorConJurisdiccion = false;
         if (usuario.getRol() != null && usuario.getRol() == 4) {
             try {
-                validarJurisdiccionDirectivaActivo(usuario, mov.getActivoFijo(), mov.getAmbienteOrigen());
+                validarJurisdiccionDirectivaActivo(usuario, mov.getActivoFijo(), mov.getAmbienteOrigen(), false);
                 esDirectorConJurisdiccion = true;
             } catch (SecurityException ignored) {
                 esDirectorConJurisdiccion = false;
@@ -2022,7 +2025,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         }
 
         if (!esUbm && !esReportante && !esDirectorConJurisdiccion) {
-            throw new SecurityException("Acceso denegado: Solo el reportante, el Director de la Unidad Educativa o la UBM pueden descargar este expediente");
+            throw new SecurityException("Acceso denegado: Solo el reportante, el Director custodio del bien o la UBM pueden descargar este expediente");
         }
 
         return mov.getExpedientePdf();
@@ -2689,82 +2692,67 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     }
 
     /**
-     * Resuelve y valida la jurisdicción directiva sobre un activo para trámites de baja patrimonial.
-     * Soporta tanto ambientes exclusivos como compartidos (tipo_uso = 2 o ambiente sin UE directa asignada):
-     * 1) Exclusivo: exige que el director sea su titular actual (bloqueando saliente en relevo).
-     * 2) Compartido con U.E. Responsable designada: autoriza únicamente al Director Titular activo de ueResponsable (bloqueando saliente).
-     * 3) Compartido sin U.E. Responsable (fallback): autoriza si el director (rol 4, activo) es el custodio actual del bien y no está en relevo saliente.
+     * Valida la autorización directiva sobre un activo para trámites de baja patrimonial.
+     * Regla principal: el usuario debe ser un Director activo (rol == 4 y !marcaBaja) y
+     * coincidir exactamente con el custodio del bien (activos_fijos.usuario_custodio).
+     * Si es mutación (VoBo o reemplazo PDF), bloquea a directores salientes en proceso de relevo.
      *
      * @param director Usuario Director que procesa la acción
      * @param activo Activo fijo sobre el que recae el trámite
      * @param ambienteOrigen Ambiente origen o registrado en el movimiento
      * @return UnidadEducativa con jurisdicción sobre el trámite
-     * @throws SecurityException si el usuario no tiene la jurisdicción requerida
+     * @throws SecurityException si el usuario no tiene la autorización requerida
      */
     private UnidadEducativa validarJurisdiccionDirectivaActivo(Usuario director, ActivoFijo activo, Ambiente ambienteOrigen) {
+        return validarJurisdiccionDirectivaActivo(director, activo, ambienteOrigen, true);
+    }
+
+    private UnidadEducativa validarJurisdiccionDirectivaActivo(Usuario director, ActivoFijo activo, Ambiente ambienteOrigen, boolean esModificacion) {
         if (director == null || director.getIdUsuario() == null || director.getRol() == null || director.getRol() != 4 || Boolean.TRUE.equals(director.getMarcaBaja())) {
             throw new SecurityException("Acceso denegado: El usuario no es un Director escolar activo");
         }
 
-        Ambiente amb = (activo != null && activo.getAmbiente() != null)
-                ? activo.getAmbiente()
-                : ambienteOrigen;
+        Integer idCustodio = activo != null ? activo.getUsuarioCustodio() : null;
+        if (!Objects.equals(idCustodio, director.getIdUsuario())) {
+            throw new SecurityException("Acceso denegado: Solo el Director custodio asignado a este activo puede procesar este trámite.");
+        }
 
-        boolean esCompartido = amb == null
-                || (amb.getTipoUso() != null && amb.getTipoUso() == 2)
-                || amb.getUnidadEducativa() == null;
+        UnidadEducativa ue = director.getUnidadEducativa();
+        if (ue == null && activo != null && activo.getAmbiente() != null) {
+            ue = activo.getAmbiente().getUnidadEducativa();
+        }
+        if (ue == null && ambienteOrigen != null) {
+            ue = ambienteOrigen.getUnidadEducativa();
+        }
 
-        if (!esCompartido) {
-            // Caso 1: Ambiente exclusivo (ambiente.getUnidadEducativa() != null)
-            UnidadEducativa ue = amb.getUnidadEducativa();
-            Integer idUe = ue != null ? ue.getIdUe() : null;
-            if (idUe == null) {
-                throw new SecurityException("Acceso denegado: No se pudo determinar la Unidad Educativa del ambiente exclusivo");
+        if (esModificacion && relevoCustodiaRepository != null) {
+            List<Integer> uesToCheck = new ArrayList<>();
+            if (director.getUnidadEducativa() != null && director.getUnidadEducativa().getIdUe() != null) {
+                uesToCheck.add(director.getUnidadEducativa().getIdUe());
             }
-            if (relevoCustodiaRepository != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                    idUe, director.getIdUsuario(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
-                throw new SecurityException("Acceso denegado: Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en la Unidad Educativa "
-                        + (ue.getNombreColegio() != null ? ue.getNombreColegio() : idUe) + "; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
+            if (activo != null && activo.getAmbiente() != null && activo.getAmbiente().getUnidadEducativa() != null && activo.getAmbiente().getUnidadEducativa().getIdUe() != null) {
+                Integer ambUe = activo.getAmbiente().getUnidadEducativa().getIdUe();
+                if (!uesToCheck.contains(ambUe)) {
+                    uesToCheck.add(ambUe);
+                }
             }
-            if (!esDirectorTitularDeLaUe(director, idUe, ue)) {
-                throw new SecurityException("Acceso denegado: Solo el Director titular de la Unidad Educativa del activo puede procesar este trámite");
+            if (ambienteOrigen != null && ambienteOrigen.getUnidadEducativa() != null && ambienteOrigen.getUnidadEducativa().getIdUe() != null) {
+                Integer origUe = ambienteOrigen.getUnidadEducativa().getIdUe();
+                if (!uesToCheck.contains(origUe)) {
+                    uesToCheck.add(origUe);
+                }
             }
-            return ue;
-        } else {
-            // Caso 2: Ambiente compartido (tipo_uso == 2 o ambiente.getUnidadEducativa() == null)
-            SieInfraestructura sie = amb != null ? amb.getSieInfraestructura() : null;
-            UnidadEducativa ueResp = sie != null ? sie.getUeResponsable() : null;
-
-            if (ueResp != null) {
-                Integer idUeResp = ueResp.getIdUe();
-                if (relevoCustodiaRepository != null && idUeResp != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                        idUeResp, director.getIdUsuario(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
-                    throw new SecurityException("Acceso denegado: Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en la U.E. Responsable "
-                            + (ueResp.getNombreColegio() != null ? ueResp.getNombreColegio() : idUeResp) + "; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
+            for (Integer checkIdUe : uesToCheck) {
+                if (relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                        checkIdUe, director.getIdUsuario(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+                    String nomColegio = (ue != null && ue.getNombreColegio() != null) ? ue.getNombreColegio() : String.valueOf(checkIdUe);
+                    throw new SecurityException("Acceso denegado: Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en la Unidad Educativa "
+                            + nomColegio + "; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
                 }
-                if (!esDirectorTitularDeLaUe(director, idUeResp, ueResp)) {
-                    String nomEdificio = (sie != null && sie.getNombreEdificio() != null) ? sie.getNombreEdificio() : "escolar";
-                    String nomUe = ueResp.getNombreColegio() != null ? ueResp.getNombreColegio() : ("ID " + idUeResp);
-                    throw new SecurityException("Acceso denegado: El activo se encuentra en un ambiente compartido del edificio "
-                            + nomEdificio + ". La jurisdicción corresponde exclusivamente al Director Titular de la U.E. Responsable (" + nomUe + ")");
-                }
-                return ueResp;
-            } else {
-                // Caso 3: Edificio compartido sin U.E. responsable designada aún (fallback consistente con ResolutorCustodioServiceImpl)
-                Integer custodioActual = activo != null ? activo.getUsuarioCustodio() : null;
-                if (!Objects.equals(custodioActual, director.getIdUsuario())) {
-                    String nomEdificio = (sie != null && sie.getNombreEdificio() != null) ? sie.getNombreEdificio() : "escolar";
-                    throw new SecurityException("Acceso denegado: El activo se encuentra en un ambiente compartido sin U.E. responsable designada en el edificio "
-                            + nomEdificio + ". Solo el Director custodio actual del bien puede procesar el trámite.");
-                }
-                Integer idUeDir = director.getUnidadEducativa() != null ? director.getUnidadEducativa().getIdUe() : null;
-                if (relevoCustodiaRepository != null && idUeDir != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                        idUeDir, director.getIdUsuario(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
-                    throw new SecurityException("Acceso denegado: Usted se encuentra en proceso de Relevo de Custodia como Director Saliente; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
-                }
-                return director.getUnidadEducativa();
             }
         }
+
+        return ue;
     }
 
     private boolean esDirectorTitularDeLaUe(Usuario director, Integer idUeActivo, UnidadEducativa ueActivo) {
