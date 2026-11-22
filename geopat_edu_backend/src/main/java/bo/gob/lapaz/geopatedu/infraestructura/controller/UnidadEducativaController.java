@@ -2,6 +2,7 @@ package bo.gob.lapaz.geopatedu.infraestructura.controller;
 
 import bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaCreateDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaDTO;
+import bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.service.UnidadEducativaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -65,6 +67,17 @@ public class UnidadEducativaController {
             @RequestParam Integer usuarioModificacion) {
         log.info("REST: Solicitud para actualizar matrícula de UE ID: {} a {} alumnos", idUe, cantidadEstudiantes);
         UnidadEducativaDTO actualizada = unidadEducativaService.actualizarMatricula(idUe, cantidadEstudiantes, usuarioModificacion);
+        return ResponseEntity.ok(actualizada);
+    }
+
+    @PutMapping("/{idUe}")
+    @Operation(summary = "Actualizar unidad educativa", description = "Actualiza nombre, SIE académico, turno, nivel educativo y/o matrícula (UBM Rol 1 o DME Rol 3)")
+    public ResponseEntity<UnidadEducativaDTO> actualizar(
+            @Parameter(description = "ID de la Unidad Educativa", example = "1")
+            @PathVariable Integer idUe,
+            @RequestBody UnidadEducativaUpdateDTO dto) {
+        log.info("REST: Solicitud para actualizar datos de UE ID: {}", idUe);
+        UnidadEducativaDTO actualizada = unidadEducativaService.actualizarUnidadEducativa(idUe, dto);
         return ResponseEntity.ok(actualizada);
     }
 }

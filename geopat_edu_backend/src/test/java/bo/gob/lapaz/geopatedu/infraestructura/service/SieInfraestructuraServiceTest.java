@@ -61,6 +61,9 @@ class SieInfraestructuraServiceTest {
     @Mock
     private bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService bitacoraAuditoriaService;
 
+    @Mock
+    private bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
+
     @InjectMocks
     private SieInfraestructuraServiceImpl sieInfraestructuraService;
 
@@ -234,6 +237,11 @@ class SieInfraestructuraServiceTest {
                 .observaciones("Designación de responsable turno mañana")
                 .build();
 
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario operadorUbm = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        operadorUbm.setIdUsuario(1);
+        operadorUbm.setRol(1);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(operadorUbm));
         when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
         when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
@@ -326,6 +334,118 @@ class SieInfraestructuraServiceTest {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> sieInfraestructuraService.designarUeResponsable(1, dto));
         assertTrue(ex.getMessage().contains("director titular"));
+    }
+
+    @Test
+    void testActualizarInfraestructura_PorDme_Success() {
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dme = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3); // DME Rol 3
+
+        DistritoMunicipal distrito = new DistritoMunicipal();
+        distrito.setIdDistrito(2);
+        distrito.setNumeroDistrito(2);
+
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+        infra.setCodigoSieInfraestructura("INFRA-001");
+        infra.setNombreEdificio("Edificio Antiguo");
+        infra.setMarcaBaja(false);
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO dto =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO.builder()
+                        .nombreEdificio("Edificio Renombrado por DME")
+                        .codigoSieInfraestructura("INFRA-001-MOD")
+                        .idDistrito(2)
+                        .areaPoligonoGps("POLYGON((-68.1 -16.4, -68.2 -16.4, -68.2 -16.5, -68.1 -16.5, -68.1 -16.4))")
+                        .usuarioModificacion(3)
+                        .build();
+
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+        when(sieInfraestructuraRepository.findByCodigoSieInfraestructuraAndIdSieInfraestructuraNotAndMarcaBajaFalse("INFRA-001-MOD", 1))
+                .thenReturn(Optional.empty());
+        when(distritoMunicipalRepository.findById(2)).thenReturn(Optional.of(distrito));
+        when(sieInfraestructuraRepository.save(any(SieInfraestructura.class))).thenAnswer(i -> i.getArgument(0));
+
+        SieInfraestructuraDTO result = sieInfraestructuraService.actualizarInfraestructura(1, dto);
+
+        assertNotNull(result);
+        assertEquals("Edificio Renombrado por DME", result.getNombreEdificio());
+        assertEquals("INFRA-001-MOD", result.getCodigoSieInfraestructura());
+    }
+
+    @Test
+    void testActualizarInfraestructura_RolNoAutorizado_LanzaSecurityException() {
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario director = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        director.setIdUsuario(4);
+        director.setRol(4);
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO dto =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO.builder()
+                        .nombreEdificio("Nombre no autorizado")
+                        .usuarioModificacion(4)
+                        .build();
+
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+
+        assertThrows(SecurityException.class, () -> sieInfraestructuraService.actualizarInfraestructura(1, dto));
+    }
+
+    @Test
+    void testDesignarUeResponsable_ConRelevoAbierto_LanzaIllegalStateException() {
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario ubm = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        ubm.setIdUsuario(1);
+        ubm.setRol(1);
+
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+
+        UnidadEducativa ueRespAnterior = new UnidadEducativa();
+        ueRespAnterior.setIdUe(5);
+        infra.setUeResponsable(ueRespAnterior);
+
+        UnidadEducativa nuevaUe = new UnidadEducativa();
+        nuevaUe.setIdUe(10);
+        nuevaUe.setSieInfraestructura(infra);
+        nuevaUe.setMarcaBaja(false);
+        nuevaUe.setUsuarioDirectorTitularActual(2);
+
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dir = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        dir.setIdUsuario(2);
+        dir.setMarcaBaja(false);
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO dto =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO.builder()
+                        .idUeResponsable(10)
+                        .usuarioUbm(1)
+                        .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(nuevaUe));
+        when(usuarioRepository.findById(2)).thenReturn(Optional.of(dir));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(10, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))
+                .thenReturn(true);
+
+        assertThrows(IllegalStateException.class, () -> sieInfraestructuraService.designarUeResponsable(1, dto));
+    }
+
+    @Test
+    void testDesignarUeResponsable_RolNoAutorizado_LanzaSecurityException() {
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario director = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        director.setIdUsuario(4);
+        director.setRol(4);
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO dto =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO.builder()
+                        .idUeResponsable(10)
+                        .usuarioUbm(4)
+                        .build();
+
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+
+        assertThrows(SecurityException.class, () -> sieInfraestructuraService.designarUeResponsable(1, dto));
     }
 }
 

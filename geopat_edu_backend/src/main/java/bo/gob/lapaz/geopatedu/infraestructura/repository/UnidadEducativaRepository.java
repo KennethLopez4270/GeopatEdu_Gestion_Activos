@@ -16,6 +16,8 @@ public interface UnidadEducativaRepository extends JpaRepository<UnidadEducativa
 
     Optional<UnidadEducativa> findByCodigoSieAcademicoAndMarcaBajaFalse(String codigoSieAcademico);
 
+    Optional<UnidadEducativa> findByCodigoSieAcademicoAndIdUeNotAndMarcaBajaFalse(String codigoSieAcademico, Integer idUe);
+
     Optional<UnidadEducativa> findByUsuarioDirectorTitularActualAndMarcaBajaFalse(Integer idUsuario);
 
     boolean existsByUsuarioDirectorTitularActualAndMarcaBajaFalse(Integer idUsuario);

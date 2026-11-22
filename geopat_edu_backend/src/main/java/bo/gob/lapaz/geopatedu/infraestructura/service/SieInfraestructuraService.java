@@ -22,5 +22,7 @@ public interface SieInfraestructuraService {
     ValidacionGpsResponseDTO validarPerimetroGps(ValidacionGpsRequestDTO dto);
 
     SieInfraestructuraDTO designarUeResponsable(Integer idSieInfraestructura, bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO dto);
+
+    SieInfraestructuraDTO actualizarInfraestructura(Integer idSieInfraestructura, bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO dto);
 }
 

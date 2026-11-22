@@ -100,5 +100,15 @@ public class SieInfraestructuraController {
         log.info("REST: Solicitud para designar responsable de compartidos en edificio ID: {}", idSieInfraestructura);
         return ResponseEntity.ok(sieInfraestructuraService.designarUeResponsable(idSieInfraestructura, dto));
     }
+
+    @PutMapping("/{idSieInfraestructura}")
+    @Operation(summary = "Actualizar infraestructura física y predio escolar", description = "Actualiza nombre de edificio, código SIE, polígono geográfico y/o UE responsable (UBM Rol 1 o DME Rol 3)")
+    public ResponseEntity<SieInfraestructuraDTO> actualizar(
+            @Parameter(description = "ID del edificio de infraestructura", example = "1")
+            @PathVariable Integer idSieInfraestructura,
+            @RequestBody bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO dto) {
+        log.info("REST: Solicitud para actualizar infraestructura ID: {}", idSieInfraestructura);
+        return ResponseEntity.ok(sieInfraestructuraService.actualizarInfraestructura(idSieInfraestructura, dto));
+    }
 }
 

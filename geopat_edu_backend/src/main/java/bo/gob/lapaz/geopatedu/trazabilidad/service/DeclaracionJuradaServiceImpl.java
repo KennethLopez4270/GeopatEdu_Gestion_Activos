@@ -4,6 +4,7 @@ import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.SieInfraestructuraRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.infraestructura.util.TurnoUtil;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
@@ -273,10 +274,22 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
 
         // Regla 5: Alcances 2 y 3 SOLO los puede emitir la unidad responsable de lo compartido de ese edificio
         UnidadEducativa ueResp = infra.getUeResponsable();
+        if (ueResp == null) {
+            List<UnidadEducativa> uesDelEdificio = unidadEducativaRepository
+                    .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(infra.getIdSieInfraestructura());
+            boolean esUnica = uesDelEdificio.size() <= 1;
+            boolean esManana = TurnoUtil.esTurnoManana(ue.getTurno());
+            if (esUnica || esManana) {
+                infra.setUeResponsable(ue);
+                sieInfraestructuraRepository.save(infra);
+                ueResp = ue;
+            }
+        }
         boolean esResponsable = (ueResp != null && Objects.equals(ueResp.getIdUe(), idUe));
 
         if ((tipoAlcance == 2 || tipoAlcance == 3) && !esResponsable) {
-            throw new IllegalArgumentException("Los alcances 2 (solo compartidos) y 3 (completa) únicamente pueden ser emitidos por la Unidad Educativa designada como responsable de bienes compartidos del edificio.");
+            String colegioResp = (ueResp != null) ? ueResp.getNombreColegio() : "otra Unidad Educativa";
+            throw new IllegalArgumentException("Los alcances 2 (solo compartidos) y 3 (completa) únicamente pueden ser emitidos por la Unidad Educativa designada como responsable de bienes compartidos del edificio (" + colegioResp + ").");
         }
 
         // Regla 5: Una misma unidad emite o bien 3 (completa), o bien dos actas separadas (1 y 2). Si ya tiene 3, no puede 1 ni 2; si ya emitió 1 o 2, no puede 3.

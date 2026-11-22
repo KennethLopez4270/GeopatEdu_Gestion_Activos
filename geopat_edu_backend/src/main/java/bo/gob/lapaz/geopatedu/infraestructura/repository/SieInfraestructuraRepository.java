@@ -12,6 +12,8 @@ public interface SieInfraestructuraRepository extends JpaRepository<SieInfraestr
 
     Optional<SieInfraestructura> findByCodigoSieInfraestructuraAndMarcaBajaFalse(String codigoSieInfraestructura);
 
+    Optional<SieInfraestructura> findByCodigoSieInfraestructuraAndIdSieInfraestructuraNotAndMarcaBajaFalse(String codigoSieInfraestructura, Integer idSieInfraestructura);
+
     List<SieInfraestructura> findByMarcaBajaFalseOrderByNombreEdificioAsc();
 
     List<SieInfraestructura> findByDistritoMunicipal_IdDistritoAndMarcaBajaFalse(Integer idDistrito);

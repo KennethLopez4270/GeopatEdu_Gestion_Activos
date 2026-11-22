@@ -35,6 +35,15 @@ class UnidadEducativaServiceTest {
     @Mock
     private UsuarioRepository usuarioRepository;
 
+    @Mock
+    private bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository activoFijoRepository;
+
+    @Mock
+    private bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository historialMovimientoRepository;
+
+    @Mock
+    private bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
+
     @InjectMocks
     private UnidadEducativaServiceImpl unidadEducativaService;
 
@@ -134,6 +143,162 @@ class UnidadEducativaServiceTest {
     @Test
     void testActualizarMatricula_NegativeStudents_ThrowsException() {
         assertThrows(IllegalArgumentException.class, () -> unidadEducativaService.actualizarMatricula(5, -10, 2));
+    }
+
+    @Test
+    void testRegistrarUnidadEducativa_TurnoManana_DesplazaNoManana_SinRelevo() {
+        UnidadEducativa ueRespActual = new UnidadEducativa();
+        ueRespActual.setIdUe(10);
+        ueRespActual.setTurno(2); // Tarde (no manana)
+
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+        infra.setCodigoSieInfraestructura("INFRA-001");
+        infra.setUeResponsable(ueRespActual);
+
+        UnidadEducativaCreateDTO dto = UnidadEducativaCreateDTO.builder()
+                .idSieInfraestructura(1)
+                .nombreColegio("Colegio Manana")
+                .codigoSieAcademico("80730099")
+                .turno(1) // Manana
+                .nivelEducativo(201)
+                .cantidadEstudiantes(350)
+                .usuarioCreacion(1)
+                .build();
+
+        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730099")).thenReturn(Optional.empty());
+        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+        when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(invocation -> {
+            UnidadEducativa u = invocation.getArgument(0);
+            u.setIdUe(20);
+            return u;
+        });
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(10, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))
+                .thenReturn(false);
+
+        UnidadEducativaDTO result = unidadEducativaService.registrarUnidadEducativa(dto);
+
+        assertNotNull(result);
+        assertEquals(20, result.getIdUe());
+        assertEquals(20, infra.getUeResponsable().getIdUe());
+        verify(sieInfraestructuraRepository).save(infra);
+    }
+
+    @Test
+    void testRegistrarUnidadEducativa_TurnoManana_NoDesplazaSiTieneRelevoAbierto() {
+        UnidadEducativa ueRespActual = new UnidadEducativa();
+        ueRespActual.setIdUe(10);
+        ueRespActual.setTurno(2); // Tarde
+
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+        infra.setCodigoSieInfraestructura("INFRA-001");
+        infra.setUeResponsable(ueRespActual);
+
+        UnidadEducativaCreateDTO dto = UnidadEducativaCreateDTO.builder()
+                .idSieInfraestructura(1)
+                .nombreColegio("Colegio Manana")
+                .codigoSieAcademico("80730099")
+                .turno(1) // Manana
+                .nivelEducativo(201)
+                .cantidadEstudiantes(350)
+                .usuarioCreacion(1)
+                .build();
+
+        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730099")).thenReturn(Optional.empty());
+        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+        when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(invocation -> {
+            UnidadEducativa u = invocation.getArgument(0);
+            u.setIdUe(20);
+            return u;
+        });
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(10, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))
+                .thenReturn(true);
+
+        UnidadEducativaDTO result = unidadEducativaService.registrarUnidadEducativa(dto);
+
+        assertNotNull(result);
+        assertEquals(10, infra.getUeResponsable().getIdUe()); // Conserva la actual
+    }
+
+    @Test
+    void testActualizarUnidadEducativa_PorDme_Success() {
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dme = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3); // DME Rol 3
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(5);
+        ue.setNombreColegio("Colegio Original");
+        ue.setCodigoSieAcademico("80730005");
+        ue.setTurno(2);
+        ue.setCantidadEstudiantes(200);
+        ue.setMarcaBaja(false);
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO updateDTO =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO.builder()
+                        .nombreColegio("Colegio Modificado por DME")
+                        .codigoSieAcademico("80730005-MOD")
+                        .turno(1)
+                        .cantidadEstudiantes(320)
+                        .usuarioModificacion(3)
+                        .build();
+
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+        when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
+        when(unidadEducativaRepository.findByCodigoSieAcademicoAndIdUeNotAndMarcaBajaFalse("80730005-MOD", 5))
+                .thenReturn(Optional.empty());
+        when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(i -> i.getArgument(0));
+
+        UnidadEducativaDTO result = unidadEducativaService.actualizarUnidadEducativa(5, updateDTO);
+
+        assertNotNull(result);
+        assertEquals("Colegio Modificado por DME", result.getNombreColegio());
+        assertEquals("80730005-MOD", result.getCodigoSieAcademico());
+        assertEquals(320, result.getCantidadEstudiantes());
+        assertEquals(1, result.getTurno());
+    }
+
+    @Test
+    void testActualizarUnidadEducativa_RolNoAutorizado_LanzaSecurityException() {
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario director = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        director.setIdUsuario(4);
+        director.setRol(4); // Rol 4 (Director) no autorizado para editar catalogo educativo
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO updateDTO =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO.builder()
+                        .nombreColegio("Intento no autorizado")
+                        .usuarioModificacion(4)
+                        .build();
+
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+
+        assertThrows(SecurityException.class, () -> unidadEducativaService.actualizarUnidadEducativa(5, updateDTO));
+    }
+
+    @Test
+    void testActualizarUnidadEducativa_SieDuplicado_LanzaException() {
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario ubm = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        ubm.setIdUsuario(1);
+        ubm.setRol(1);
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(5);
+        ue.setCodigoSieAcademico("80730005");
+        ue.setMarcaBaja(false);
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO updateDTO =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO.builder()
+                        .codigoSieAcademico("80739999")
+                        .usuarioModificacion(1)
+                        .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+        when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
+        when(unidadEducativaRepository.findByCodigoSieAcademicoAndIdUeNotAndMarcaBajaFalse("80739999", 5))
+                .thenReturn(Optional.of(new UnidadEducativa()));
+
+        assertThrows(IllegalArgumentException.class, () -> unidadEducativaService.actualizarUnidadEducativa(5, updateDTO));
     }
 }
 

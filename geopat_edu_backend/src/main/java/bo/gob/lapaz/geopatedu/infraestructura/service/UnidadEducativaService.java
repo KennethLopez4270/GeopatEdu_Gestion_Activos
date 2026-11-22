@@ -14,5 +14,7 @@ public interface UnidadEducativaService {
     List<UnidadEducativaDTO> listarPorInfraestructura(Integer idSieInfraestructura);
 
     UnidadEducativaDTO actualizarMatricula(Integer idUe, Integer cantidadEstudiantes, Integer usuarioModificacion);
+
+    UnidadEducativaDTO actualizarUnidadEducativa(Integer idUe, bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO dto);
 }
 
