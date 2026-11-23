@@ -143,144 +143,17 @@
       </footer>
     </div>
 
-    <!-- Modal Selector de Contexto Directivo Post-Login o Bajo Demanda -->
-    <div
+    <!-- Modal Selector de Contexto Directivo Post-Login o Bajo Demanda (Pantalla Completa Dark Obsidian) -->
+    <SelectorContextoDirectivo
       v-if="mostrarModalSelector"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn"
-    >
-      <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full p-6 overflow-hidden">
-        <div class="flex items-start justify-between pb-4 border-b border-slate-200">
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
-              <School :size="22" />
-            </div>
-            <div>
-              <h3 class="text-lg font-bold text-slate-900 leading-tight">
-                Seleccione el Contexto de Operación
-              </h3>
-              <p class="text-xs text-slate-500 mt-0.5">
-                Usted posee funciones directivas titulares o custodia de bienes pendiente de entrega
-              </p>
-            </div>
-          </div>
-          <button
-            v-if="sessionStorageValido"
-            type="button"
-            @click="mostrarModalSelector = false"
-            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
-            title="Cerrar modal"
-          >
-            <X :size="18" />
-          </button>
-        </div>
-
-        <div class="py-5 space-y-4 max-h-[65vh] overflow-y-auto pr-1">
-          <!-- Opción 1: Unidad Educativa Actual (Director Titular) -->
-          <div
-            v-if="contextoDirectivo?.unidadTitular"
-            @click="elegirContextoTitular"
-            class="group p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-            :class="authStore.isModoTitular && authStore.ueActiva?.idUe === contextoDirectivo.unidadTitular.idUe
-              ? 'border-emerald-500 bg-emerald-50/60 shadow-xs'
-              : 'border-slate-200 hover:border-emerald-400 hover:bg-slate-50'"
-          >
-            <div class="flex items-start gap-3">
-              <div class="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
-                <CheckCircle2 :size="20" />
-              </div>
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="text-xs font-black uppercase tracking-wider text-emerald-800">
-                    Mi Unidad Educativa Actual (Director Titular)
-                  </span>
-                  <span
-                    v-if="authStore.isModoTitular"
-                    class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-200 text-emerald-900"
-                  >
-                    Activo
-                  </span>
-                </div>
-                <h4 class="text-sm font-bold text-slate-900 mt-1">
-                  {{ contextoDirectivo.unidadTitular.nombreColegio }}
-                </h4>
-                <p class="text-xs text-slate-500 mt-0.5">
-                  Turno: {{ contextoDirectivo.unidadTitular.turno || 'Regular' }} &bull; Edificio SIE: {{ contextoDirectivo.unidadTitular.idSieInfraestructura || 'N/A' }}
-                </p>
-                <p class="text-[11px] text-emerald-700 mt-1 font-medium">
-                  Operaciones habilitadas: altas, inventario pleno, traslados internos y firma de Declaración Jurada anual.
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              class="px-4 py-2 rounded-lg text-xs font-bold shrink-0 transition-colors"
-              :class="authStore.isModoTitular
-                ? 'bg-emerald-600 text-white'
-                : 'bg-emerald-100 text-emerald-800 group-hover:bg-emerald-600 group-hover:text-white'"
-            >
-              Ingresar a mi Colegio
-            </button>
-          </div>
-
-          <!-- Opción 2: Unidades Educativas Anteriores con Activos a su Cargo (Director Saliente) -->
-          <div
-            v-for="item in (contextoDirectivo?.unidadesCustodiaPendiente || [])"
-            :key="item.idUe"
-            @click="elegirContextoSaliente(item)"
-            class="group p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-            :class="authStore.isModoSaliente && authStore.ueActiva?.idUe === item.idUe
-              ? 'border-amber-500 bg-amber-50/60 shadow-xs'
-              : 'border-slate-200 hover:border-amber-400 hover:bg-slate-50'"
-          >
-            <div class="flex items-start gap-3">
-              <div class="w-9 h-9 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
-                <Clock :size="20" />
-              </div>
-              <div>
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="text-xs font-black uppercase tracking-wider text-amber-800">
-                    Director Saliente (Entrega de Custodia)
-                  </span>
-                  <span
-                    class="px-2 py-0.5 rounded-full text-[10px] font-bold"
-                    :class="obtenerClaseBadgeAlertaModal(item.nivelAlerta)"
-                  >
-                    {{ item.nivelAlerta }} &bull; {{ item.diasRestantes }}d restantes
-                  </span>
-                </div>
-                <h4 class="text-sm font-bold text-slate-900 mt-1">
-                  {{ item.nombreColegio }}
-                </h4>
-                <p class="text-xs text-slate-500 mt-0.5">
-                  Director Entrante: <strong>{{ item.nombreDirectorEntrante || 'Por asignar' }}</strong> &bull;
-                  Activos pendientes de entrega: <strong class="text-amber-800">{{ item.activosPendientes }}</strong>
-                </p>
-                <p class="text-[11px] text-slate-500 mt-1">
-                  Plazo legal de 90 días: {{ item.diasTranscurridos }} días transcurridos desde el {{ item.fechaCambioDirector || 'relevo' }}.
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              class="px-4 py-2 rounded-lg text-xs font-bold shrink-0 transition-colors"
-              :class="authStore.isModoSaliente && authStore.ueActiva?.idUe === item.idUe
-                ? 'bg-amber-600 text-white'
-                : 'bg-amber-100 text-amber-800 group-hover:bg-amber-600 group-hover:text-white'"
-            >
-              Regularizar Custodia
-            </button>
-          </div>
-        </div>
-
-        <div class="pt-4 border-t border-slate-200 text-right">
-          <p class="text-[11px] text-slate-400">
-            Podrá cambiar de contexto en cualquier momento desde el selector superior de la cabecera.
-          </p>
-        </div>
-      </div>
-    </div>
+      :mostrar="mostrarModalSelector"
+      :contexto-directivo="contextoDirectivo"
+      :puede-cerrar="sessionStorageValido"
+      @seleccionar-titular="elegirContextoTitular"
+      @seleccionar-saliente="elegirContextoSaliente"
+      @cerrar="mostrarModalSelector = false"
+      @reintentar="cargarContextoDirectivo"
+    />
   </div>
 </template>
 
@@ -289,7 +162,8 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
-import { Bell, ArrowLeftRight, Clock, School, CheckCircle2, X } from 'lucide-vue-next'
+import SelectorContextoDirectivo from '@/components/SelectorContextoDirectivo.vue'
+import { Bell, ArrowLeftRight, Clock } from 'lucide-vue-next'
 import trazabilidadService from '@/services/trazabilidadService'
 import { toast } from '@/utils/notify'
 
@@ -340,16 +214,18 @@ function abrirModalContexto() {
   mostrarModalSelector.value = true
 }
 
-function elegirContextoTitular() {
-  if (!contextoDirectivo.value?.unidadTitular) return
-  authStore.seleccionarContexto('TITULAR', contextoDirectivo.value.unidadTitular, null)
+function elegirContextoTitular(unidad) {
+  const target = unidad || contextoDirectivo.value?.unidadTitular
+  if (!target) return
+  authStore.seleccionarContexto('TITULAR', target, null)
   mostrarModalSelector.value = false
-  toast(`Contexto activo: Director Titular — ${contextoDirectivo.value.unidadTitular.nombreColegio}`, 'success')
+  toast(`Contexto activo: Director Titular — ${target.nombreColegio}`, 'success')
 }
 
 function elegirContextoSaliente(item) {
   if (!item) return
-  authStore.seleccionarContexto('SALIENTE', item.unidadEducativa, item)
+  const ue = item.unidadEducativa || item
+  authStore.seleccionarContexto('SALIENTE', ue, item)
   mostrarModalSelector.value = false
   toast(`Contexto activo: Director Saliente — ${item.nombreColegio}`, 'info')
 
@@ -485,15 +361,4 @@ const clasePuntoAlerta = computed(() => {
     default: return 'bg-sky-500'
   }
 })
-
-function obtenerClaseBadgeAlertaModal(nivel) {
-  switch (nivel) {
-    case 'COMPLETADO': return 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-    case 'ADVERTENCIA': return 'bg-amber-100 text-amber-800 border border-amber-300'
-    case 'CRITICO': return 'bg-orange-100 text-orange-800 border border-orange-300'
-    case 'VENCIDO': return 'bg-rose-100 text-rose-800 border border-rose-300'
-    case 'NORMAL':
-    default: return 'bg-sky-100 text-sky-800 border border-sky-300'
-  }
-}
 </script>

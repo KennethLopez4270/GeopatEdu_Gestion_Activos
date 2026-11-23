@@ -1,9 +1,30 @@
 <template>
-  <div class="min-h-screen w-full flex flex-col justify-between items-center p-4 sm:p-6 bg-gradient-to-br from-[#0b1120] via-[#0f172a] to-[#1e293b] relative overflow-hidden select-none">
-    <!-- Patrón geométrico sutil y resplandor radial de fondo Dark Obsidian -->
-    <div class="absolute inset-0 bg-[linear-gradient(to_right,#1e293b18_1px,transparent_1px),linear-gradient(to_bottom,#1e293b18_1px,transparent_1px)] bg-[size:32px_32px] pointer-events-none"></div>
-    <div class="absolute -top-32 -left-32 w-80 h-80 bg-sky-500/10 rounded-full blur-3xl pointer-events-none"></div>
-    <div class="absolute -bottom-32 -right-32 w-80 h-80 bg-purple-500/10 rounded-full blur-3xl pointer-events-none"></div>
+  <div class="min-h-screen w-full flex flex-col justify-between items-center p-4 sm:p-6 bg-[#070e1b] relative overflow-hidden select-none">
+    <!-- Fondo Institucional GAMLP: Trama topografica municipal y resplandores Dark Obsidian -->
+    <div
+      class="absolute inset-0 opacity-[0.035] pointer-events-none"
+      style="background-image: radial-gradient(circle at 1px 1px, #ffffff 1px, transparent 0); background-size: 28px 28px;"
+    ></div>
+
+    <svg
+      class="absolute inset-0 w-full h-full opacity-[0.045] pointer-events-none"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <pattern id="topomesh-login" width="120" height="120" patternUnits="userSpaceOnUse">
+          <path d="M 0 60 Q 30 30, 60 60 T 120 60" fill="none" stroke="#38bdf8" stroke-width="1" />
+          <path d="M 0 30 Q 30 0, 60 30 T 120 30" fill="none" stroke="#38bdf8" stroke-width="0.7" />
+          <path d="M 0 90 Q 30 60, 60 90 T 120 90" fill="none" stroke="#38bdf8" stroke-width="0.7" />
+          <circle cx="60" cy="60" r="1.5" fill="#38bdf8" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#topomesh-login)" />
+    </svg>
+
+    <!-- Resplandores radiales suaves de profundidad visual -->
+    <div class="absolute -top-40 -left-40 w-[550px] h-[550px] bg-sky-600/12 rounded-full blur-[130px] pointer-events-none"></div>
+    <div class="absolute top-1/2 -right-40 -translate-y-1/2 w-[600px] h-[600px] bg-teal-600/10 rounded-full blur-[140px] pointer-events-none"></div>
+    <div class="absolute -bottom-40 left-1/3 w-[500px] h-[500px] bg-indigo-600/12 rounded-full blur-[130px] pointer-events-none"></div>
 
     <!-- Encabezado Institucional Superior -->
     <header class="relative z-10 text-center pt-2 sm:pt-4">
