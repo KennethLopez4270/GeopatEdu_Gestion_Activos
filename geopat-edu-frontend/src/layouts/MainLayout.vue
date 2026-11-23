@@ -1,10 +1,10 @@
 <template>
   <div class="min-h-screen bg-slate-100 flex font-sans antialiased">
     <!-- 1. Barra Lateral Inteligente Colapsable (Tema Dark Obsidian) -->
-    <AppSidebar />
+    <AppSidebar v-if="!mostrarSelectorContexto" />
 
-    <!-- 2. Shell Principal de Contenido -->
-    <div class="main-wrapper">
+    <!-- 2. Shell Principal de Contenido (Oculto mientras el selector de contexto directivo este activo) -->
+    <div v-if="!mostrarSelectorContexto" class="main-wrapper">
       <!-- Barra Superior / Topbar del Shell -->
       <header class="bg-white border-b border-slate-200/80 sticky top-0 z-30 shadow-xs">
         <div class="px-6 h-16 flex items-center justify-between">
@@ -145,13 +145,13 @@
 
     <!-- Modal Selector de Contexto Directivo Post-Login o Bajo Demanda (Pantalla Completa Dark Obsidian) -->
     <SelectorContextoDirectivo
-      v-if="mostrarModalSelector"
-      :mostrar="mostrarModalSelector"
+      v-if="mostrarSelectorContexto"
+      :mostrar="mostrarSelectorContexto"
       :contexto-directivo="contextoDirectivo"
       :puede-cerrar="sessionStorageValido"
       @seleccionar-titular="elegirContextoTitular"
       @seleccionar-saliente="elegirContextoSaliente"
-      @cerrar="mostrarModalSelector = false"
+      @cerrar="mostrarSelectorContexto = false"
       @reintentar="cargarContextoDirectivo"
     />
   </div>
@@ -172,7 +172,8 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 const contextoDirectivo = ref(null)
-const mostrarModalSelector = ref(false)
+const mostrarSelectorContexto = ref(authStore.userRole === 4 && !sessionStorage.getItem('contextoSeleccionado'))
+const mostrarModalSelector = mostrarSelectorContexto
 const sessionStorageValido = computed(() => sessionStorage.getItem('contextoSeleccionado') === 'true')
 
 async function cargarContextoDirectivo() {
@@ -184,7 +185,7 @@ async function cargarContextoDirectivo() {
 
       // Para directores (Rol 4), abrir SIEMPRE el modal de selección de contexto directivo al iniciar sesión si no se ha elegido aún
       if (!sessionStorage.getItem('contextoSeleccionado')) {
-        mostrarModalSelector.value = true
+        mostrarSelectorContexto.value = true
       }
     } catch (err) {
       contextoDirectivo.value = null
@@ -211,14 +212,14 @@ const tieneMultiplesContextos = computed(() => {
 })
 
 function abrirModalContexto() {
-  mostrarModalSelector.value = true
+  mostrarSelectorContexto.value = true
 }
 
 function elegirContextoTitular(unidad) {
   const target = unidad || contextoDirectivo.value?.unidadTitular
   if (!target) return
   authStore.seleccionarContexto('TITULAR', target, null)
-  mostrarModalSelector.value = false
+  mostrarSelectorContexto.value = false
   toast(`Contexto activo: Director Titular — ${target.nombreColegio}`, 'success')
 }
 
@@ -226,7 +227,7 @@ function elegirContextoSaliente(item) {
   if (!item) return
   const ue = item.unidadEducativa || item
   authStore.seleccionarContexto('SALIENTE', ue, item)
-  mostrarModalSelector.value = false
+  mostrarSelectorContexto.value = false
   toast(`Contexto activo: Director Saliente — ${item.nombreColegio}`, 'info')
 
   const rutasBloqueadas = [

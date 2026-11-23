@@ -1,16 +1,30 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { useAuthStore } from '@/store/authStore'
 import { formatearTurno } from '@/utils/formatoEducativo'
 import SelectorContextoDirectivo from '@/components/SelectorContextoDirectivo.vue'
+import MainLayout from '@/layouts/MainLayout.vue'
 
 const mockPush = vi.fn()
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({
     push: mockPush
+  }),
+  useRoute: () => ({
+    path: '/dashboard',
+    meta: { title: 'Panel de Control' }
   })
+}))
+
+vi.mock('@/services/trazabilidadService', () => ({
+  default: {
+    obtenerMiContextoDirectivo: vi.fn().mockResolvedValue({
+      unidadTitular: { idUe: 1, nombreColegio: 'Colegio Demo', turno: 1 },
+      unidadesCustodiaPendiente: []
+    })
+  }
 }))
 
 describe('Selector de Contexto Directivo y Utilidades de Formato Educativo', () => {
@@ -310,6 +324,81 @@ describe('Selector de Contexto Directivo y Utilidades de Formato Educativo', () 
       expect(authStore.token).toBeNull()
       expect(authStore.usuario).toBeNull()
       expect(mockPush).toHaveBeenCalledWith('/login')
+    })
+  })
+
+  describe('5. MainLayout - Aislamiento Completo y Ocultamiento del Sidebar y Contenido', () => {
+    it('debe ocultar AppSidebar y main-wrapper cuando mostrarSelectorContexto esta activo', async () => {
+      const authStore = useAuthStore()
+      authStore.usuario = {
+        idUsuario: 4,
+        rol: 4,
+        nombres: 'Carlos',
+        apellidos: 'Mamani'
+      }
+      // Sin seleccion previa en sessionStorage para que se abra automaticamente
+      sessionStorage.removeItem('contextoSeleccionado')
+
+      const wrapper = mount(MainLayout, {
+        global: {
+          stubs: {
+            'router-view': true,
+            'router-link': true
+          }
+        }
+      })
+      await flushPromises()
+
+      // Al no haber contexto seleccionado, mostrarSelectorContexto se activa
+      // Verificar que AppSidebar y main-wrapper NO estan en el arbol de componentes
+      expect(wrapper.find('aside.app-sidebar').exists()).toBe(false)
+      expect(wrapper.find('.main-wrapper').exists()).toBe(false)
+      expect(wrapper.findComponent(SelectorContextoDirectivo).exists()).toBe(true)
+    })
+
+    it('debe renderizar AppSidebar y main-wrapper cuando mostrarSelectorContexto es falso', async () => {
+      const authStore = useAuthStore()
+      authStore.usuario = {
+        idUsuario: 1,
+        rol: 1,
+        nombres: 'Gonzalo',
+        apellidos: 'Alarcon'
+      }
+      sessionStorage.setItem('contextoSeleccionado', 'true')
+
+      const wrapper = mount(MainLayout, {
+        global: {
+          stubs: {
+            'router-view': true,
+            'router-link': true
+          }
+        }
+      })
+      await flushPromises()
+
+      // Para usuario UBM o contexto ya seleccionado, el selector no se muestra
+      expect(wrapper.find('aside.app-sidebar').exists()).toBe(true)
+      expect(wrapper.find('.main-wrapper').exists()).toBe(true)
+      expect(wrapper.findComponent(SelectorContextoDirectivo).exists()).toBe(false)
+    })
+
+    it('debe contar con clases fixed inset-0 w-screen h-screen z-[9999] overflow-y-auto en el contenedor del selector', () => {
+      const wrapper = mount(SelectorContextoDirectivo, {
+        props: {
+          mostrar: true,
+          contextoDirectivo: {
+            unidadTitular: { idUe: 1, nombreColegio: 'Colegio Demo', turno: 1 },
+            unidadesCustodiaPendiente: []
+          }
+        }
+      })
+
+      const root = wrapper.find('.fixed.inset-0')
+      expect(root.exists()).toBe(true)
+      expect(root.classes()).toContain('w-screen')
+      expect(root.classes()).toContain('h-screen')
+      expect(root.classes()).toContain('z-[9999]')
+      expect(root.classes()).toContain('overflow-y-auto')
     })
   })
 })

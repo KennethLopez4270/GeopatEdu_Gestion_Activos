@@ -1,8 +1,9 @@
 <template>
-  <div
-    v-if="mostrar"
-    class="fixed inset-0 z-50 flex flex-col bg-[#070e1b] text-white select-none overflow-hidden"
-  >
+  <Teleport to="body" :disabled="desactivarTeleport">
+    <div
+      v-if="mostrar"
+      class="fixed inset-0 w-screen h-screen z-[9999] flex flex-col bg-[#070e1b] text-white select-none overflow-y-auto"
+    >
     <!-- Fondo Institucional Dark Obsidian GAMLP: Topografia + Malla + Resplandores -->
     <div
       class="absolute inset-0 opacity-[0.035] pointer-events-none"
@@ -365,6 +366,7 @@
       </p>
     </footer>
   </div>
+  </Teleport>
 </template>
 
 <script setup>
@@ -399,6 +401,10 @@ const props = defineProps({
   puedeCerrar: {
     type: Boolean,
     default: false
+  },
+  desactivarTeleport: {
+    type: Boolean,
+    default: () => (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') || (import.meta.env && import.meta.env.MODE === 'test')
   }
 })
 
