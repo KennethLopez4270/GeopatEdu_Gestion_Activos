@@ -152,5 +152,40 @@ class AmbienteControllerTest {
                 .andExpect(jsonPath("$[0].idUe").value(1))
                 .andExpect(jsonPath("$[0].nombreUnidadEducativa").value("U.E. Copacabana"));
     }
+
+    @Test
+    void testActualizarAmbiente() throws Exception {
+        bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteUpdateDTO updateDTO =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteUpdateDTO.builder()
+                        .nombreAmbiente("Aula 101 Actualizada")
+                        .tipoUso(1)
+                        .idUe(1)
+                        .categoriaEspacio(1)
+                        .nivelEscolar(3)
+                        .capacidadAlumnos(40)
+                        .usuarioModificacion(3)
+                        .build();
+
+        AmbienteDTO responseDTO = AmbienteDTO.builder()
+                .idAmbiente(1)
+                .nombreAmbiente("Aula 101 Actualizada")
+                .tipoUso(1)
+                .idUe(1)
+                .capacidadAlumnos(40)
+                .build();
+
+        when(ambienteService.actualizarAmbiente(eq(1), any(bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteUpdateDTO.class)))
+                .thenReturn(responseDTO);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/infraestructura/ambientes/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateDTO)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idAmbiente").value(1))
+                .andExpect(jsonPath("$.nombreAmbiente").value("Aula 101 Actualizada"))
+                .andExpect(jsonPath("$.capacidadAlumnos").value(40));
+
+        verify(ambienteService).actualizarAmbiente(eq(1), any(bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteUpdateDTO.class));
+    }
 }
 

@@ -64,7 +64,7 @@ describe('reasignacionDirectores.spec.js - Reasignación Masiva de Directores y 
       const validos = filas.filter(f => f.estadoSemaforo === 'VALIDO').length
       const sinCambio = filas.filter(f => f.estadoSemaforo === 'SIN_CAMBIO').length
       const errores = filas.filter(f => f.estadoSemaforo === 'ERROR').length
-      const esValidoParaEjecutar = errores === 0 && validos > 0
+      const esValidoParaEjecutar = errores === 0 && (validos > 0 || sinCambio > 0)
       return { validos, sinCambio, errores, esValidoParaEjecutar }
     }
 
@@ -127,7 +127,7 @@ describe('reasignacionDirectores.spec.js - Reasignación Masiva de Directores y 
       expect(resumen.esValidoParaEjecutar).toBe(true)
     })
 
-    it('no permite ejecución si no hay cambios (todos SIN_CAMBIO)', () => {
+    it('permite ejecución cuando todos son ratificaciones (SIN_CAMBIO) sin errores bloqueantes', () => {
       const filas = [
         {
           codigoSie: '80730091',
@@ -138,7 +138,9 @@ describe('reasignacionDirectores.spec.js - Reasignación Masiva de Directores y 
 
       const resumen = categorizarSemaforo(filas)
       expect(resumen.validos).toBe(0)
-      expect(resumen.esValidoParaEjecutar).toBe(false)
+      expect(resumen.sinCambio).toBe(1)
+      expect(resumen.errores).toBe(0)
+      expect(resumen.esValidoParaEjecutar).toBe(true)
     })
   })
 

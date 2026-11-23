@@ -232,5 +232,107 @@ class AmbienteServiceTest {
         assertEquals(1, list.size());
         assertEquals("Aula 101", list.get(0).getNombreAmbiente());
     }
+
+    @Test
+    void testActualizarAmbiente_PorDme_Exitoso() {
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dme = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3); // DME autorizado
+
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setNombreColegio("Colegio Copacabana");
+        ue.setSieInfraestructura(infra);
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(5);
+        amb.setNombreAmbiente("Aula Antigua");
+        amb.setTipoUso(1);
+        amb.setCategoriaEspacio(1);
+        amb.setNivelEscolar(3);
+        amb.setCapacidadAlumnos(30);
+        amb.setSieInfraestructura(infra);
+        amb.setMarcaBaja(false);
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteUpdateDTO updateDTO =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteUpdateDTO.builder()
+                        .nombreAmbiente("Aula Modificada")
+                        .tipoUso(1)
+                        .idUe(10)
+                        .categoriaEspacio(1)
+                        .nivelEscolar(3)
+                        .capacidadAlumnos(40)
+                        .usuarioModificacion(3)
+                        .build();
+
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+        when(ambienteRepository.findById(5)).thenReturn(Optional.of(amb));
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(ambienteRepository.save(any(Ambiente.class))).thenAnswer(i -> i.getArgument(0));
+
+        AmbienteDTO result = ambienteService.actualizarAmbiente(5, updateDTO);
+
+        assertNotNull(result);
+        assertEquals("Aula Modificada", result.getNombreAmbiente());
+        assertEquals(40, result.getCapacidadAlumnos());
+        assertEquals(10, result.getIdUe());
+    }
+
+    @Test
+    void testActualizarAmbiente_RolNoAutorizado_LanzaSecurityException() {
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario director = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        director.setIdUsuario(4);
+        director.setRol(4); // Rol 4 no autorizado para editar catalogo de infraestructura
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteUpdateDTO updateDTO =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteUpdateDTO.builder()
+                        .nombreAmbiente("Intento No Autorizado")
+                        .usuarioModificacion(4)
+                        .build();
+
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+
+        assertThrows(SecurityException.class, () -> ambienteService.actualizarAmbiente(5, updateDTO));
+    }
+
+    @Test
+    void testActualizarAmbiente_UsoCompartido_SeteaIdUeNull() {
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario ubm = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        ubm.setIdUsuario(1);
+        ubm.setRol(1); // UBM autorizado
+
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(5);
+        amb.setNombreAmbiente("Cancha Polifuncional");
+        amb.setSieInfraestructura(infra);
+        amb.setMarcaBaja(false);
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteUpdateDTO updateDTO =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteUpdateDTO.builder()
+                        .nombreAmbiente("Cancha Polifuncional Compartida")
+                        .tipoUso(2) // Compartido
+                        .idUe(999) // Se ignora y debe guardarse en null
+                        .categoriaEspacio(1)
+                        .nivelEscolar(4)
+                        .capacidadAlumnos(100)
+                        .usuarioModificacion(1)
+                        .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+        when(ambienteRepository.findById(5)).thenReturn(Optional.of(amb));
+        when(ambienteRepository.save(any(Ambiente.class))).thenAnswer(i -> i.getArgument(0));
+
+        AmbienteDTO result = ambienteService.actualizarAmbiente(5, updateDTO);
+
+        assertNotNull(result);
+        assertNull(result.getIdUe());
+        assertEquals(2, result.getTipoUso());
+    }
 }
 

@@ -33,8 +33,8 @@ describe('infraestructuraDme.spec.js - Permisos de Edición DME (Rol 3) y UBM (R
     expect(resultado).toEqual(mockRes)
   })
 
-  it('actualizarUnidadEducativa invoca PUT /infraestructura/unidades-educativas/:id con el payload correcto', async () => {
-    const mockRes = { idUe: 10, nombreColegio: 'Colegio Bolivar Mañana Actualizado' }
+  it('actualizarUnidadEducativa invoca PUT /infraestructura/unidades-educativas/:id con el payload correcto incluyendo usuarioDirectorTitularActual', async () => {
+    const mockRes = { idUe: 10, nombreColegio: 'Colegio Bolivar Mañana Actualizado', usuarioDirectorTitularActual: 7 }
     api.put.mockResolvedValueOnce({ data: mockRes })
 
     const payload = {
@@ -43,12 +43,33 @@ describe('infraestructuraDme.spec.js - Permisos de Edición DME (Rol 3) y UBM (R
       turno: 1,
       nivelEducativo: 3,
       cantidadEstudiantes: 520,
+      usuarioDirectorTitularActual: 7,
       usuarioModificacion: 3
     }
 
     const resultado = await infraestructuraService.actualizarUnidadEducativa(10, payload)
 
     expect(api.put).toHaveBeenCalledWith('/infraestructura/unidades-educativas/10', payload)
+    expect(resultado).toEqual(mockRes)
+  })
+
+  it('actualizarAmbiente invoca PUT /infraestructura/ambientes/:id con el payload correcto', async () => {
+    const mockRes = { idAmbiente: 5, nombreAmbiente: 'Laboratorio de Computación Modificado', tipoUso: 1, idUe: 10 }
+    api.put.mockResolvedValueOnce({ data: mockRes })
+
+    const payload = {
+      nombreAmbiente: 'Laboratorio de Computación Modificado',
+      tipoUso: 1,
+      idUe: 10,
+      categoriaEspacio: 1,
+      nivelEscolar: 3,
+      capacidadAlumnos: 40,
+      usuarioModificacion: 3
+    }
+
+    const resultado = await infraestructuraService.actualizarAmbiente(5, payload)
+
+    expect(api.put).toHaveBeenCalledWith('/infraestructura/ambientes/5', payload)
     expect(resultado).toEqual(mockRes)
   })
 

@@ -69,6 +69,7 @@ describe('authStore - Gestión de Autenticación y RBAC', () => {
     store.usuario = { idUsuario: 1, rol: 1 }
     localStorage.setItem('token', 'token.valido')
     localStorage.setItem('usuario', JSON.stringify({ idUsuario: 1, rol: 1 }))
+    sessionStorage.setItem('contextoSeleccionado', 'true')
 
     store.logout()
 
@@ -77,6 +78,7 @@ describe('authStore - Gestión de Autenticación y RBAC', () => {
     expect(store.isAuthenticated).toBe(false)
     expect(localStorage.getItem('token')).toBeNull()
     expect(localStorage.getItem('usuario')).toBeNull()
+    expect(sessionStorage.getItem('contextoSeleccionado')).toBeNull()
   })
 
   describe('initAuth y Expiración de Token JWT', () => {

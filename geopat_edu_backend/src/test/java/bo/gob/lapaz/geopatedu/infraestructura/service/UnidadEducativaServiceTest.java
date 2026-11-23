@@ -300,5 +300,62 @@ class UnidadEducativaServiceTest {
 
         assertThrows(IllegalArgumentException.class, () -> unidadEducativaService.actualizarUnidadEducativa(5, updateDTO));
     }
+
+    @Test
+    void testActualizarUnidadEducativa_CambioDirectorTitular_GeneraRelevoSiTieneActivos() {
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dme = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3); // DME autorizado
+
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dirNuevo = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        dirNuevo.setIdUsuario(7);
+        dirNuevo.setRol(4); // Rol 4 (Director)
+        dirNuevo.setNombres("Carlos");
+        dirNuevo.setApellidos("Condori");
+
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dirViejo = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        dirViejo.setIdUsuario(4);
+        dirViejo.setRol(4);
+
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(5);
+        ue.setNombreColegio("Colegio Franz Tamayo");
+        ue.setCodigoSieAcademico("80730005");
+        ue.setSieInfraestructura(infra);
+        ue.setUsuarioDirectorTitularActual(4); // Director actual es 4
+        ue.setMarcaBaja(false);
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO updateDTO =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO.builder()
+                        .nombreColegio("Colegio Franz Tamayo")
+                        .codigoSieAcademico("80730005")
+                        .usuarioDirectorTitularActual(7) // Se asigna nuevo director 7
+                        .usuarioModificacion(3)
+                        .build();
+
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+        when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirNuevo));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirViejo));
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(7)).thenReturn(Optional.empty());
+        when(activoFijoRepository.contarActivosCustodioEnUe(4, 5)).thenReturn(6L);
+        bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia relGuardado =
+                bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.builder()
+                        .idRelevo(101)
+                        .estadoRelevo("PENDIENTE_FIRMA")
+                        .build();
+        when(relevoCustodiaRepository.save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class))).thenReturn(relGuardado);
+        when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(i -> i.getArgument(0));
+
+        UnidadEducativaDTO result = unidadEducativaService.actualizarUnidadEducativa(5, updateDTO);
+
+        assertNotNull(result);
+        assertEquals(7, ue.getUsuarioDirectorTitularActual());
+        assertEquals(7, result.getUsuarioDirectorTitularActual());
+        verify(relevoCustodiaRepository).save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class));
+    }
 }
 

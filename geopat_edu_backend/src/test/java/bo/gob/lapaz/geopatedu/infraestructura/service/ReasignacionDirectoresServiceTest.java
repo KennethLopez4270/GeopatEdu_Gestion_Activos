@@ -317,4 +317,97 @@ class ReasignacionDirectoresServiceTest {
         assertEquals(1, res.getTotalFilas());
         assertEquals(1, res.getTotalValidos());
     }
+
+    @Test
+    void testValidarMasivo_RatificacionMismoDirector_MarcaSinCambioYValido() {
+        // En este caso, el director nuevo es el mismo que el actual (dirA con CI 4000004 en UE1)
+        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091")).thenReturn(Optional.of(ue1));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("4000004")).thenReturn(Optional.of(dirA));
+
+        ReasignacionFilaDTO fila = ReasignacionFilaDTO.builder()
+                .codigoSie("80730091")
+                .ciDirectorNuevo("4000004")
+                .build();
+
+        ValidacionReasignacionResponseDTO resp = reasignacionService.validarMasivo(List.of(fila));
+
+        assertTrue(resp.isEsValidoParaEjecutar());
+        assertEquals(0, resp.getTotalValidos());
+        assertEquals(1, resp.getTotalSinCambio());
+        assertEquals(0, resp.getTotalErrores());
+
+        ReasignacionFilaDTO f = resp.getFilas().get(0);
+        assertEquals("SIN_CAMBIO", f.getEstadoValidacion());
+        assertFalse(f.isRequiereRelevo());
+        assertEquals(0L, f.getTotalActivosCustodioSaliente());
+        assertTrue(f.getMensaje().contains("Director ratificado en la misma Unidad Educativa"));
+    }
+
+    @Test
+    void testEjecutarReasignacion_Ratificacion_NoCreaRelevosNiMueveTitularidad() {
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091")).thenReturn(Optional.of(ue1));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("4000004")).thenReturn(Optional.of(dirA));
+
+        EjecutarReasignacionRequestDTO dto = EjecutarReasignacionRequestDTO.builder()
+                .filas(List.of(ReasignacionFilaDTO.builder().codigoSie("80730091").ciDirectorNuevo("4000004").build()))
+                .gestion(2026)
+                .tipoAsignacion("MASIVA_ARCHIVO")
+                .observaciones("Ratificación sin cambios")
+                .build();
+
+        EjecutarReasignacionResponseDTO res = reasignacionService.ejecutarReasignacion(dto, 1);
+
+        assertEquals(0, res.getTotalReasignados());
+        assertEquals(0, res.getTotalRelevosCreados());
+        assertEquals(0, res.getTotalSinRelevo());
+        assertTrue(res.getMensaje().contains("directores ratificados exitosamente"));
+
+        verify(relevoCustodiaRepository, never()).save(any());
+        verify(historialAsignacionDirectorRepository, never()).save(any());
+        assertEquals(4, ue1.getUsuarioDirectorTitularActual());
+    }
+
+    @Test
+    void testEjecutarReasignacion_RotacionCruzadaAtomica_Exitoso() {
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091")).thenReturn(Optional.of(ue1));
+        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730092")).thenReturn(Optional.of(ue2));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("4000004")).thenReturn(Optional.of(dirA));
+        when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(4L);
+        when(activoFijoRepository.contarActivosCustodioEnUe(7, 2)).thenReturn(8L);
+
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(7)).thenReturn(Optional.of(ue2));
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4)).thenReturn(Optional.of(ue1));
+
+        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue1));
+        when(unidadEducativaRepository.findById(2)).thenReturn(Optional.of(ue2));
+
+        RelevoCustodia rel1 = RelevoCustodia.builder().idRelevo(101).estadoRelevo("PENDIENTE_FIRMA").build();
+        RelevoCustodia rel2 = RelevoCustodia.builder().idRelevo(102).estadoRelevo("PENDIENTE_FIRMA").build();
+        when(relevoCustodiaRepository.save(any(RelevoCustodia.class))).thenReturn(rel1).thenReturn(rel2);
+
+        List<ReasignacionFilaDTO> filas = List.of(
+                ReasignacionFilaDTO.builder().codigoSie("80730091").ciDirectorNuevo("7000007").build(),
+                ReasignacionFilaDTO.builder().codigoSie("80730092").ciDirectorNuevo("4000004").build()
+        );
+
+        EjecutarReasignacionRequestDTO dto = EjecutarReasignacionRequestDTO.builder()
+                .filas(filas)
+                .gestion(2026)
+                .tipoAsignacion("MASIVA_ARCHIVO")
+                .build();
+
+        EjecutarReasignacionResponseDTO res = reasignacionService.ejecutarReasignacion(dto, 1);
+
+        assertEquals(2, res.getTotalReasignados());
+        assertEquals(2, res.getTotalRelevosCreados());
+        assertEquals(7, ue1.getUsuarioDirectorTitularActual());
+        assertEquals(4, ue2.getUsuarioDirectorTitularActual());
+    }
 }
