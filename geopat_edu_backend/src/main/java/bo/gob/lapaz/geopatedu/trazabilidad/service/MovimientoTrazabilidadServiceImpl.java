@@ -478,15 +478,6 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             throw new IllegalStateException("No se puede solicitar baja: El activo " + cod + " se encuentra en trámite transitorio de dotación/incorporación pendiente de validación final");
         }
 
-        if (dto.getUsuarioEmisor() != null) {
-            Usuario emisor = usuarioRepository.findById(dto.getUsuarioEmisor()).orElse(null);
-            if (emisor != null && emisor.getRol() != null && emisor.getRol() == 4) {
-                if (dto.isEsDirectorCustodio() && !Objects.equals(activo.getUsuarioCustodio(), dto.getUsuarioEmisor())) {
-                    throw new SecurityException("Acceso denegado: Solo el custodio asignado a este activo puede remitirlo a la UBM para baja.");
-                }
-            }
-        }
-
         activo.setEstadoFisico(4); // 4 = Daño Grave / Irreparable
         activo.setEsOperativo(false);
         activo.setEstadoLegal(3); // 3 = Congelado por Pendiente Baja
@@ -494,7 +485,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         activo.setUsuarioModificacion(dto.getUsuarioEmisor());
         activoFijoRepository.save(activo);
 
-        int estadoMov = dto.isEsDirectorCustodio() ? 2 : 1; // 2 = VoBo Director, 1 = Pendiente
+        boolean esCustodioReal = Objects.equals(activo.getUsuarioCustodio(), dto.getUsuarioEmisor());
+        int estadoMov = (esCustodioReal && dto.isEsDirectorCustodio()) ? 2 : 1; // 2 = VoBo Director, 1 = Pendiente
         String uuid = UUID.randomUUID().toString();
 
         HistorialMovimiento mov = new HistorialMovimiento();
@@ -1587,8 +1579,11 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     }
 
     private void validarArchivoPdf(byte[] bytes, String nombreArchivo) {
-        if (bytes == null || bytes.length < 4) {
-            throw new IllegalArgumentException("El archivo del expediente proporcionado está vacío o no es válido");
+        if (bytes == null || bytes.length == 0) {
+            throw new IllegalArgumentException("El archivo PDF del expediente está vacío (0 bytes)");
+        }
+        if (bytes.length < 4) {
+            throw new IllegalArgumentException("El archivo debe ser un documento PDF válido (cabecera %PDF no encontrada)");
         }
         long maxBytes = 15L * 1024 * 1024; // 15 MB
         if (bytes.length > maxBytes) {
@@ -1676,7 +1671,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         mov.setCodigoVerificacionUuid(uuid);
         mov.setFechaHoraMovimiento(LocalDateTime.now());
 
-        if (dto.getArchivoExpedientePdf() != null && dto.getArchivoExpedientePdf().length > 0) {
+        if (dto.getArchivoExpedientePdf() != null) {
             validarArchivoPdf(dto.getArchivoExpedientePdf(), dto.getNombreArchivoExpedientePdf());
             String sha256 = calcularSha256(dto.getArchivoExpedientePdf());
             mov.setExpedientePdf(dto.getArchivoExpedientePdf());
@@ -1965,11 +1960,21 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .orElseThrow(() -> new SecurityException("Acceso denegado: Solo el custodio asignado a este activo puede remitirlo a la UBM para baja."));
 
         ActivoFijo activo = mov.getActivoFijo();
-        if (usuario.getRol() == null || usuario.getRol() != 4 || Boolean.TRUE.equals(usuario.getMarcaBaja())) {
+        Integer idCustodio = activo != null ? activo.getUsuarioCustodio() : null;
+        boolean esCustodioNominal = usuario.getRol() != null && usuario.getRol() == 4
+                && !Boolean.TRUE.equals(usuario.getMarcaBaja())
+                && Objects.equals(idCustodio, idUsuario);
+        boolean esReportanteInicial = mov.getEstadoMovimiento() != null && mov.getEstadoMovimiento() == 1
+                && Objects.equals(mov.getUsuarioEmisor(), idUsuario)
+                && (mov.getExpedientePdf() == null || mov.getExpedientePdf().length == 0);
+
+        if (!esCustodioNominal && !esReportanteInicial) {
             throw new SecurityException("Acceso denegado: Solo el custodio asignado a este activo puede remitirlo a la UBM para baja.");
         }
 
-        validarJurisdiccionDirectivaActivo(usuario, activo, mov.getAmbienteOrigen(), true);
+        if (esCustodioNominal) {
+            validarJurisdiccionDirectivaActivo(usuario, activo, mov.getAmbienteOrigen(), true);
+        }
 
         validarArchivoPdf(bytesPdf, nombreArchivo);
         String sha256 = calcularSha256(bytesPdf);

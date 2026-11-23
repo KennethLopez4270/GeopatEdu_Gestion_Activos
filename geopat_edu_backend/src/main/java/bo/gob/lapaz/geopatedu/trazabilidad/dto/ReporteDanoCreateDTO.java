@@ -31,6 +31,9 @@ public class ReporteDanoCreateDTO {
     @Schema(description = "Evidencia fotográfica obligatoria en formato DataURL o Base64", requiredMode = Schema.RequiredMode.REQUIRED)
     private String evidenciaFoto;
 
+    @Schema(description = "Indica si el usuario que reporta es el custodio nominal asignado al activo")
+    private Boolean esDirectorCustodio;
+
     @Schema(description = "Contenido binario opcional del archivo PDF del expediente escaneado")
     private byte[] archivoExpedientePdf;
 

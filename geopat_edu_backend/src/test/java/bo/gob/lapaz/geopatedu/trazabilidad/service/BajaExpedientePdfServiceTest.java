@@ -691,13 +691,13 @@ class BajaExpedientePdfServiceTest {
     }
 
     @Test
-    @DisplayName("Subir o reemplazar expediente PDF denegado para personal no custodio (Conserje): Lanza SecurityException (403)")
+    @DisplayName("Subir o reemplazar expediente PDF denegado para personal no custodio ajeno al reporte: Lanza SecurityException (403)")
     void testSubirOReemplazarExpedientePdfDenegadoPersonalNoCustodio() {
         HistorialMovimiento mov = new HistorialMovimiento();
         mov.setIdMovimiento(82);
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(1); // Estado 1 (Inicial)
-        mov.setUsuarioEmisor(6); // Conserje reportante
+        mov.setUsuarioEmisor(5); // Reportado por Secretaría (Usuario 5), no por Conserje 6
 
         when(historialMovimientoRepository.findById(82)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(6)).thenReturn(Optional.of(usuarioConserje));
@@ -707,6 +707,26 @@ class BajaExpedientePdfServiceTest {
         );
 
         assertEquals("Acceso denegado: Solo el custodio asignado a este activo puede remitirlo a la UBM para baja.", ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("Subir expediente PDF inicial permitido para el mismo reportante en Estado 1 sin expediente previo")
+    void testSubirOReemplazarExpedientePdfPermitidoReportanteEnEstado1() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(82);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(1); // Estado 1 (Inicial)
+        mov.setUsuarioEmisor(6); // Conserje reportante inicial
+
+        when(historialMovimientoRepository.findById(82)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(6)).thenReturn(Optional.of(usuarioConserje));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        HistorialMovimientoDTO resultado = service.adjuntarOReemplazarExpedientePdf(82, 6, pdfValidoBytes, "pdf_por_reportante.pdf");
+
+        assertNotNull(resultado);
+        assertTrue(Boolean.TRUE.equals(resultado.getTieneExpedientePdf()));
+        assertEquals("pdf_por_reportante.pdf", resultado.getExpedienteNombreArchivo());
     }
 
     @Test

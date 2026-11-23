@@ -452,7 +452,7 @@
                 </div>
                 <div class="min-w-0">
                   <p class="text-xs font-bold text-slate-800 truncate">{{ archivoPdfSeleccionado.name }}</p>
-                  <p class="text-[10px] text-slate-500 font-mono">{{ (archivoPdfSeleccionado.size / (1024 * 1024)).toFixed(2) }} MB</p>
+                  <p class="text-[10px] text-slate-500 font-mono">{{ formatearTamanoArchivo(archivoPdfSeleccionado.size) }}</p>
                 </div>
               </div>
               <button
@@ -869,6 +869,12 @@ const activoSeleccionado = computed(() => {
   return activos.value.find(a => a.idActivo === idActivoSeleccionado.value) || null
 })
 
+// Validación estricta de custodio nominal (coincidencia real por idUsuario, no por rol)
+const esDirectorCustodio = computed(() => {
+  if (!activoSeleccionado.value || !authStore.usuario?.idUsuario) return false
+  return Number(activoSeleccionado.value.usuarioCustodio) === Number(authStore.usuario.idUsuario)
+})
+
 // Ambiente del activo seleccionado
 const ambienteDelActivo = computed(() => {
   if (!activoSeleccionado.value?.idAmbiente) return null
@@ -988,6 +994,14 @@ function eliminarFoto() {
 }
 
 // Manejo de expediente escaneado PDF
+function formatearTamanoArchivo(bytes) {
+  if (!bytes || bytes <= 0) return '0 KB'
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
 function manejarSeleccionPdf(event) {
   const file = event.target.files?.[0]
   if (file) procesarArchivoPdf(file)
@@ -996,6 +1010,10 @@ function manejarSeleccionPdf(event) {
 function procesarArchivoPdf(file) {
   if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
     notifyAdvertencia('Solo se admiten documentos en formato PDF.', 'Formato no Válido')
+    return
+  }
+  if (!file.size || file.size === 0) {
+    notifyAdvertencia('El archivo PDF seleccionado está vacío (0 bytes).', 'Archivo Vacío')
     return
   }
   if (file.size > 15 * 1024 * 1024) {
@@ -1087,6 +1105,7 @@ async function enviarReporteDano() {
       if (evidenciaFotoBase64.value) {
         formData.append('evidenciaFoto', evidenciaFotoBase64.value)
       }
+      formData.append('esDirectorCustodio', esDirectorCustodio.value)
       formData.append('archivoExpedientePdf', archivoPdfSeleccionado.value)
       await trazabilidadService.reportarDano(formData)
     } else {
@@ -1096,7 +1115,8 @@ async function enviarReporteDano() {
         nuevoEstadoFisico: nuevoEstadoFisico.value,
         esOperativo: esOperativo.value,
         observacion: descripcionDano.value.trim(),
-        evidenciaFoto: evidenciaFotoBase64.value
+        evidenciaFoto: evidenciaFotoBase64.value,
+        esDirectorCustodio: esDirectorCustodio.value
       }
       await trazabilidadService.reportarDano(dto)
     }
@@ -1114,7 +1134,12 @@ async function enviarReporteDano() {
     await notifyExito('Reporte de daño registrado con éxito. Se ha notificado formalmente a la Dirección conforme al régimen del espacio.', 'Reporte Registrado')
   } catch (error) {
     console.error('Error al registrar reporte de daño:', error)
-    await notifyError('Error al registrar el reporte. Por favor verifique los datos.')
+    const mensajeError = error.response?.data?.mensaje ||
+      error.response?.data?.message ||
+      error.response?.data?.error ||
+      error.message ||
+      'Error al registrar el reporte. Por favor verifique los datos.'
+    await notifyError(mensajeError, 'Error al Registrar')
   } finally {
     enviando.value = false
   }

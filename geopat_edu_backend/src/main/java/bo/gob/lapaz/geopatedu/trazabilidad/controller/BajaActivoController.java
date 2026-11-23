@@ -75,11 +75,20 @@ public class BajaActivoController {
             @RequestParam("observacion") String observacion,
             @Parameter(description = "Evidencia fotográfica en DataURL o Base64", example = "data:image/jpeg;base64,...")
             @RequestParam(value = "evidenciaFoto", required = false) String evidenciaFoto,
+            @Parameter(description = "Indica si el usuario que reporta es el custodio nominal del bien", example = "false")
+            @RequestParam(value = "esDirectorCustodio", required = false) Boolean esDirectorCustodio,
             @Parameter(description = "Archivo PDF escaneado con antecedentes o informe técnico (máx 15MB)")
             @RequestPart(value = "archivoExpedientePdf", required = false) MultipartFile archivoExpedientePdf) throws IOException {
         log.info("REST: Solicitud multipart de reporte de daño para activo ID: {}", idActivo);
-        byte[] bytesPdf = (archivoExpedientePdf != null && !archivoExpedientePdf.isEmpty()) ? archivoExpedientePdf.getBytes() : null;
-        String nombrePdf = (archivoExpedientePdf != null && !archivoExpedientePdf.isEmpty()) ? archivoExpedientePdf.getOriginalFilename() : null;
+        byte[] bytesPdf = null;
+        String nombrePdf = null;
+        if (archivoExpedientePdf != null) {
+            if (archivoExpedientePdf.isEmpty() || archivoExpedientePdf.getSize() == 0) {
+                throw new IllegalArgumentException("El archivo PDF del expediente está vacío (0 bytes)");
+            }
+            bytesPdf = archivoExpedientePdf.getBytes();
+            nombrePdf = archivoExpedientePdf.getOriginalFilename();
+        }
 
         ReporteDanoCreateDTO dto = ReporteDanoCreateDTO.builder()
                 .idActivo(idActivo)
@@ -88,6 +97,7 @@ public class BajaActivoController {
                 .esOperativo(esOperativo)
                 .observacion(observacion)
                 .evidenciaFoto(evidenciaFoto)
+                .esDirectorCustodio(esDirectorCustodio)
                 .archivoExpedientePdf(bytesPdf)
                 .nombreArchivoExpedientePdf(nombrePdf)
                 .build();
@@ -121,8 +131,15 @@ public class BajaActivoController {
             @Parameter(description = "Archivo PDF escaneado del expediente (máx 15MB, obligatorio si no fue subido antes)")
             @RequestPart(value = "archivoExpedientePdf", required = false) MultipartFile archivoExpedientePdf) throws IOException {
         log.info("REST: Visto bueno directivo multipart para movimiento ID: {}, acción: {}", idMovimiento, accion);
-        byte[] bytesPdf = (archivoExpedientePdf != null && !archivoExpedientePdf.isEmpty()) ? archivoExpedientePdf.getBytes() : null;
-        String nombrePdf = (archivoExpedientePdf != null && !archivoExpedientePdf.isEmpty()) ? archivoExpedientePdf.getOriginalFilename() : null;
+        byte[] bytesPdf = null;
+        String nombrePdf = null;
+        if (archivoExpedientePdf != null) {
+            if (archivoExpedientePdf.isEmpty() || archivoExpedientePdf.getSize() == 0) {
+                throw new IllegalArgumentException("El archivo PDF del expediente está vacío (0 bytes)");
+            }
+            bytesPdf = archivoExpedientePdf.getBytes();
+            nombrePdf = archivoExpedientePdf.getOriginalFilename();
+        }
 
         VistoBuenoDirectorDTO dto = VistoBuenoDirectorDTO.builder()
                 .idUsuarioDirector(idUsuarioDirector)
@@ -143,8 +160,11 @@ public class BajaActivoController {
             @RequestParam Integer idUsuario,
             @RequestPart("archivo") MultipartFile archivo) throws IOException {
         log.info("REST: Subiendo o reemplazando expediente PDF para movimiento ID: {} por usuario ID: {}", idMovimiento, idUsuario);
-        byte[] bytes = (archivo != null && !archivo.isEmpty()) ? archivo.getBytes() : null;
-        String nombre = (archivo != null) ? archivo.getOriginalFilename() : null;
+        if (archivo == null || archivo.isEmpty() || archivo.getSize() == 0) {
+            throw new IllegalArgumentException("El archivo PDF del expediente está vacío (0 bytes)");
+        }
+        byte[] bytes = archivo.getBytes();
+        String nombre = archivo.getOriginalFilename();
         HistorialMovimientoDTO resultado = movimientoTrazabilidadService.adjuntarOReemplazarExpedientePdf(idMovimiento, idUsuario, bytes, nombre);
         return ResponseEntity.ok(resultado);
     }
