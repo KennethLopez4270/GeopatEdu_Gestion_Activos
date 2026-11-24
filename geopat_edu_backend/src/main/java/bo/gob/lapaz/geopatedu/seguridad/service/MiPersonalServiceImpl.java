@@ -5,10 +5,12 @@ import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaReposito
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.MiPersonalResumenDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.RegistrarPersonalApoyoDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +29,7 @@ public class MiPersonalServiceImpl implements MiPersonalService {
     private final UsuarioRepository usuarioRepository;
     private final UnidadEducativaRepository unidadEducativaRepository;
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
+    private final PasswordEncoder passwordEncoder;
 
     @Override
     @Transactional(readOnly = true)
@@ -57,6 +60,60 @@ public class MiPersonalServiceImpl implements MiPersonalService {
 
     @Override
     @Transactional
+    public PersonalApoyoDTO registrarPersonal(Integer idDirectorAutenticado, RegistrarPersonalApoyoDTO dto) {
+        UnidadEducativa ueTitular = resolverUeTitularDeDirector(idDirectorAutenticado);
+
+        if (dto == null) {
+            throw new IllegalArgumentException("Los datos del nuevo funcionario son obligatorios.");
+        }
+
+        String ci = dto.getCarnetIdentidad() != null ? dto.getCarnetIdentidad().trim() : "";
+        String nombres = dto.getNombres() != null ? dto.getNombres().trim() : "";
+        String apellidos = dto.getApellidos() != null ? dto.getApellidos().trim() : "";
+        String password = dto.getPassword() != null ? dto.getPassword() : "";
+
+        if (ci.isBlank() || nombres.isBlank() || apellidos.isBlank()) {
+            throw new IllegalArgumentException("Carnet de identidad, nombres y apellidos son obligatorios.");
+        }
+        if (password.length() < 6) {
+            throw new IllegalArgumentException("La contraseña inicial debe tener al menos 6 caracteres.");
+        }
+        if (dto.getRol() == null || !ROLES_APOYO.contains(dto.getRol())) {
+            throw new IllegalArgumentException("Solo se puede registrar personal de apoyo con Rol 5 (Secretaría) o Rol 6 (Conserje).");
+        }
+        if (usuarioRepository.existsByCarnetIdentidad(ci)) {
+            throw new IllegalArgumentException("Ya existe un usuario registrado con el carnet de identidad: " + ci);
+        }
+
+        // Regla consistente de cupo máximo: 1 Secretaría (Rol 5) y 1 Conserje (Rol 6) activos por U.E.
+        validarCupoPuestoEnUe(dto.getRol(), ueTitular.getIdUe());
+
+        Usuario nuevo = new Usuario();
+        nuevo.setCarnetIdentidad(ci);
+        nuevo.setNombres(nombres);
+        nuevo.setApellidos(apellidos);
+        nuevo.setContrasenaHash(passwordEncoder.encode(password));
+        nuevo.setRol(dto.getRol());
+        // Asignación automática y forzada a la U.E. titular del Director autenticado
+        nuevo.setUnidadEducativa(ueTitular);
+        nuevo.setMarcaBaja(false);
+        nuevo.setFechaCreacion(LocalDateTime.now());
+        nuevo.setUsuarioCreacion(idDirectorAutenticado);
+
+        Usuario guardado = usuarioRepository.save(nuevo);
+
+        registrarBitacoraSegura(idDirectorAutenticado,
+                "REGISTRAR_PERSONAL_APOYO_UE_" + ueTitular.getIdUe() + "_USUARIO_" + guardado.getIdUsuario());
+
+        log.info("Director ID {} registró al nuevo funcionario ID {} (CI: {}, Rol {}) en la UE ID {}",
+                idDirectorAutenticado, guardado.getIdUsuario(), guardado.getCarnetIdentidad(),
+                guardado.getRol(), ueTitular.getIdUe());
+
+        return mapToPersonalDTO(guardado);
+    }
+
+    @Override
+    @Transactional
     public PersonalApoyoDTO vincularPersonal(Integer idDirectorAutenticado, Integer idUsuarioObjetivo) {
         UnidadEducativa ueTitular = resolverUeTitularDeDirector(idDirectorAutenticado);
 
@@ -75,6 +132,9 @@ public class MiPersonalServiceImpl implements MiPersonalService {
         if (objetivo.getUnidadEducativa() != null) {
             throw new IllegalArgumentException("El funcionario ya se encuentra vinculado a otra Unidad Educativa.");
         }
+
+        // Regla consistente de cupo máximo: 1 Secretaría (Rol 5) y 1 Conserje (Rol 6) activos por U.E.
+        validarCupoPuestoEnUe(objetivo.getRol(), ueTitular.getIdUe());
 
         objetivo.setUnidadEducativa(ueTitular);
         objetivo.setUsuarioModificacion(idDirectorAutenticado);
@@ -125,6 +185,15 @@ public class MiPersonalServiceImpl implements MiPersonalService {
                 idDirectorAutenticado, guardado.getIdUsuario(), guardado.getRol(), ueTitular.getIdUe());
 
         return mapToPersonalDTO(guardado);
+    }
+
+    private void validarCupoPuestoEnUe(Integer rol, Integer idUe) {
+        if (usuarioRepository.existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(rol, idUe)) {
+            String nombreCargo = rol == 5 ? "Secretaría (Rol 5)" : "Conserje (Rol 6)";
+            throw new IllegalArgumentException(
+                    "La Unidad Educativa ya cuenta con un(a) " + nombreCargo
+                            + " activo(a) (máx. 1 por puesto). Desvincule primero al funcionario actual para registrar o vincular otro.");
+        }
     }
 
     private UnidadEducativa resolverUeTitularDeDirector(Integer idDirector) {
