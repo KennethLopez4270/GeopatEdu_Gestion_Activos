@@ -592,13 +592,13 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     public static String formatearNombreCategoria(Integer cat) {
         if (cat == null) return "Mobiliario Escolar";
         return switch (cat) {
-            case 1, 501 -> "Mobiliario Escolar";
-            case 2, 502 -> "Equipamiento Tecnológico y Computación";
-            case 3, 503 -> "Equipamiento de Laboratorio";
-            case 4, 504 -> "Maquinaria, Herramientas y Enseres";
-            case 5, 505 -> "Equipamiento Deportivo y Educación Física";
-            case 6, 506 -> "Equipamiento de Educación Musical";
-            case 7, 507 -> "Juegos y Material Didáctico";
+            case 1 -> "Mobiliario Escolar";
+            case 2 -> "Equipamiento Tecnológico y Computación";
+            case 3 -> "Equipamiento de Laboratorio";
+            case 4 -> "Maquinaria, Herramientas y Enseres";
+            case 5 -> "Equipamiento Deportivo y Educación Física";
+            case 6 -> "Equipamiento de Educación Musical";
+            case 7 -> "Juegos y Material Didáctico";
             default -> "Clasificador General";
         };
     }
@@ -629,9 +629,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         if (cat == null) {
             return formatearNombreCategoria(null);
         }
-        int codigoNormalizado = (cat >= 501 && cat <= 599) ? cat - 500 : cat;
-        if (mapaConceptos != null && mapaConceptos.containsKey(codigoNormalizado)) {
-            return mapaConceptos.get(codigoNormalizado);
+        if (mapaConceptos != null && mapaConceptos.containsKey(cat)) {
+            return mapaConceptos.get(cat);
         }
         return formatearNombreCategoria(cat);
     }
@@ -639,10 +638,10 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     public static String formatearNombreEstadoFisico(Integer est) {
         if (est == null) return "BUENO";
         return switch (est) {
-            case 1, 701 -> "BUENO";
-            case 2, 702 -> "REGULAR";
-            case 3, 703 -> "MALO";
-            case 4, 704 -> "IRREPARABLE / PARA BAJA";
+            case 1 -> "BUENO";
+            case 2 -> "REGULAR";
+            case 3 -> "MALO";
+            case 4 -> "IRREPARABLE / PARA BAJA";
             default -> "BUENO";
         };
     }
@@ -650,9 +649,10 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     public static String formatearNombreEstadoLegal(Integer est) {
         if (est == null) return "Consolidado GAMLP";
         return switch (est) {
-            case 1, 801 -> "Consolidado GAMLP";
-            case 2, 802 -> "En Trámite de Homologación";
-            case 3, 803 -> "Dado de Baja";
+            case 1 -> "Consolidado GAMLP";
+            case 2 -> "En Trámite de Homologación";
+            case 3 -> "Dado de Baja";
+            case 4 -> "Baja Definitiva (Desincorporado)";
             default -> "Consolidado GAMLP";
         };
     }
@@ -660,9 +660,9 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     public static String formatearNombreOrigen(Integer orig) {
         if (orig == null) return "Dotación Municipal GAMLP";
         return switch (orig) {
-            case 1, 601 -> "Dotación Municipal GAMLP";
-            case 2, 602 -> "Donación (ONG / Junta Escolar / Externa)";
-            case 3, 603, 604 -> "Adquisición con Recursos Propios (Con Factura)";
+            case 1 -> "Dotación Municipal GAMLP";
+            case 2 -> "Donación (ONG / Junta Escolar / Externa)";
+            case 3 -> "Adquisición con Recursos Propios (Con Factura)";
             default -> "Dotación Municipal GAMLP";
         };
     }
@@ -670,9 +670,9 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     public static String formatearNombreNivelRecomendado(Integer nivel) {
         if (nivel == null) return "General / Todos";
         return switch (nivel) {
-            case 201, 1 -> "Inicial";
-            case 202, 2 -> "Primaria";
-            case 203, 3 -> "Secundaria";
+            case 1 -> "Inicial";
+            case 2 -> "Primaria";
+            case 3 -> "Secundaria";
             case 4 -> "Educación Especial";
             case 5 -> "Educación Alternativa / Adultos";
             default -> "General / Todos";

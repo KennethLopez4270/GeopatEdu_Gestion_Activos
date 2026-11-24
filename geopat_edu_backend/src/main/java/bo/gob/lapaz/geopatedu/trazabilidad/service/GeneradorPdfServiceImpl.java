@@ -566,10 +566,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
     private String formatearTurno(Integer turno) {
         if (turno == null) return "N/A";
         return switch (turno) {
-            case 1, 301 -> "Mañana";
-            case 2, 302 -> "Tarde";
-            case 3, 303 -> "Noche";
-            case 4, 304 -> "Continuo";
+            case 1 -> "Mañana";
+            case 2 -> "Tarde";
+            case 3 -> "Noche";
+            case 4 -> "Continuo";
             default -> "Turno #" + turno;
         };
     }
@@ -822,10 +822,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
     private String formatearEstadoFisico(Integer estado) {
         if (estado == null) return "N/A";
         return switch (estado) {
-            case 1, 701 -> "Bueno";
-            case 2, 702 -> "Regular";
-            case 3, 703 -> "Malo";
-            case 4, 704 -> "Irreparable";
+            case 1 -> "Bueno";
+            case 2 -> "Regular";
+            case 3 -> "Malo";
+            case 4 -> "Irreparable";
             default -> String.valueOf(estado);
         };
     }
@@ -833,10 +833,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
     private String formatearTipoActa(Integer tipo) {
         if (tipo == null) return "Ordinaria";
         return switch (tipo) {
-            case 1001 -> "Acta de Inicio de Gestión";
-            case 1002 -> "Acta de Medio Término (Invernal)";
-            case 1003 -> "Acta de Cierre de Gestión";
-            case 1004 -> "Acta Extraordinaria Relevo";
+            case 1 -> "Acta de Inicio de Gestión";
+            case 2 -> "Acta de Medio Término (Invernal)";
+            case 3 -> "Acta de Cierre de Gestión";
+            case 4 -> "Acta Extraordinaria Relevo";
             default -> "Acta #" + tipo;
         };
     }
@@ -1117,8 +1117,8 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             document.add(metaTable);
 
             // 3 Cajas KPI
-            long enMalo = activos != null ? activos.stream().filter(a -> a.getEstadoFisico() != null && (a.getEstadoFisico() == 3 || a.getEstadoFisico() == 703)).count() : 0;
-            long irreparables = activos != null ? activos.stream().filter(a -> a.getEstadoFisico() != null && (a.getEstadoFisico() == 4 || a.getEstadoFisico() == 704)).count() : 0;
+            long enMalo = activos != null ? activos.stream().filter(a -> a.getEstadoFisico() != null && a.getEstadoFisico() == 3).count() : 0;
+            long irreparables = activos != null ? activos.stream().filter(a -> a.getEstadoFisico() != null && a.getEstadoFisico() == 4).count() : 0;
             long bajasDef = activos != null ? activos.stream().filter(a -> Boolean.TRUE.equals(a.getMarcaBaja())).count() : 0;
 
             PdfPTable statsTable = new PdfPTable(3);

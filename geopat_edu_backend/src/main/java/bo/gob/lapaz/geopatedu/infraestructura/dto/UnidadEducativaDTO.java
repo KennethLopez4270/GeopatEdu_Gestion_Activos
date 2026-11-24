@@ -31,10 +31,10 @@ public class UnidadEducativaDTO {
     @Schema(description = "Código SIE académico oficial", example = "80730001")
     private String codigoSieAcademico;
 
-    @Schema(description = "Código de turno escolar", example = "101")
+    @Schema(description = "Código de turno escolar", example = "1")
     private Integer turno;
 
-    @Schema(description = "Código de nivel escolar", example = "201")
+    @Schema(description = "Código de nivel escolar", example = "1")
     private Integer nivelEducativo;
 
     @Schema(description = "Matrícula o cantidad de estudiantes en este turno", example = "450")

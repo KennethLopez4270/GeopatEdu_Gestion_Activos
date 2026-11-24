@@ -21,10 +21,10 @@ public class ActivoFijoDTO {
     @Schema(description = "Código patrimonial oficial del activo", example = "PAT-2026-00001")
     private String codigoPatrimonial;
 
-    @Schema(description = "Código del origen de adquisición", example = "601")
+    @Schema(description = "Código del origen de adquisición", example = "1")
     private Integer origenAdquisicion;
 
-    @Schema(description = "Código del estado físico actual", example = "701")
+    @Schema(description = "Código del estado físico actual", example = "1")
     private Integer estadoFisico;
 
     @Schema(description = "Indica si el activo se encuentra plenamente operativo para su uso", example = "true")
@@ -45,7 +45,7 @@ public class ActivoFijoDTO {
     @Schema(description = "Detalle de directores co-responsables cuando el aula es de uso compartido", example = "Co-custodios: Prof. Mario Conde (Turno Mañana, CI: 3341201 LP) • Prof. Ana Quispe (Turno Tarde, CI: 4452119 LP)")
     private String detalleCustodiaCompartida;
 
-    @Schema(description = "Código del estado legal actual", example = "801")
+    @Schema(description = "Código del estado legal actual", example = "1")
     private Integer estadoLegal;
 
     @Schema(description = "ID del ambiente donde se encuentra ubicado", example = "1")
@@ -81,10 +81,10 @@ public class ActivoFijoDTO {
     @Schema(description = "Nombre oficial del bien según catálogo", example = "Pupitre Unipersonal Escolar")
     private String nombreBien;
 
-    @Schema(description = "Código de categoría del bien", example = "501")
+    @Schema(description = "Código de categoría del bien", example = "1")
     private Integer categoria;
 
-    @Schema(description = "Código de nivel escolar recomendado", example = "201")
+    @Schema(description = "Código de nivel escolar recomendado", example = "1")
     private Integer nivelRecomendado;
 
     @Schema(description = "Tipo de uso del ambiente donde está ubicado (1 = Exclusivo, 2 = Compartido, etc.)", example = "2")

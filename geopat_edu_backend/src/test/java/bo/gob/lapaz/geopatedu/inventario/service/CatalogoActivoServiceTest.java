@@ -831,10 +831,7 @@ class CatalogoActivoServiceTest {
                 CatalogoActivoServiceImpl.formatearNombreCategoria(5));
         assertEquals("Equipamiento de Educación Musical", CatalogoActivoServiceImpl.formatearNombreCategoria(6));
         assertEquals("Juegos y Material Didáctico", CatalogoActivoServiceImpl.formatearNombreCategoria(7));
-        assertEquals("Equipamiento Deportivo y Educación Física",
-                CatalogoActivoServiceImpl.formatearNombreCategoria(505));
-        assertEquals("Equipamiento de Educación Musical", CatalogoActivoServiceImpl.formatearNombreCategoria(506));
-        assertEquals("Juegos y Material Didáctico", CatalogoActivoServiceImpl.formatearNombreCategoria(507));
+        assertEquals("Clasificador General", CatalogoActivoServiceImpl.formatearNombreCategoria(505));
     }
 
     @Test
@@ -844,7 +841,7 @@ class CatalogoActivoServiceTest {
         balon.setCodigoClasificador("45210");
         balon.setNombreBien("Set de Balones Deportivos");
         balon.setCategoria(5);
-        balon.setNivelRecomendado(203);
+        balon.setNivelRecomendado(3);
         balon.setDescripcion("Balones reglamentarios");
         balon.setMarcaBaja(false);
 

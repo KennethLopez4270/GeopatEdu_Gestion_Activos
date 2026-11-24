@@ -25,7 +25,7 @@ public class AmbienteUpdateDTO {
     @Schema(description = "Código de categoría de espacio pedagógico", example = "1")
     private Integer categoriaEspacio;
 
-    @Schema(description = "Código de nivel escolar preferente", example = "201")
+    @Schema(description = "Código de nivel escolar preferente", example = "1")
     private Integer nivelEscolar;
 
     @Schema(description = "Capacidad estándar o aforo de estudiantes del ambiente", example = "35")

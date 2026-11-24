@@ -25,7 +25,7 @@ public class InspeccionGpsCreateDTO {
     @Schema(description = "Longitud GPS capturada in situ", example = "-68.132450", requiredMode = Schema.RequiredMode.REQUIRED)
     private Double longitud;
 
-    @Schema(description = "Código del nuevo estado físico constatado (Bueno, Regular, Malo, Irreparable)", example = "702", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Código del nuevo estado físico constatado (Bueno, Regular, Malo, Irreparable)", example = "2", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer nuevoEstadoFisico;
 
     @Schema(description = "Indica si el activo continúa operativo para su uso educativo", example = "true")

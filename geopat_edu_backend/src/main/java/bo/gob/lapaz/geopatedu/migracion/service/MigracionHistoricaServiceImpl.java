@@ -470,7 +470,7 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
         ActivoFijo nuevoActivo = new ActivoFijo();
         nuevoActivo.setCodigoPatrimonial(codigoPat);
         nuevoActivo.setOrigenAdquisicion(1); // 1 = Inventario Histórico
-        nuevoActivo.setEstadoFisico(dto.getEstadoFisico() != null ? dto.getEstadoFisico() : 701);
+        nuevoActivo.setEstadoFisico(dto.getEstadoFisico() != null ? dto.getEstadoFisico() : 1);
         nuevoActivo.setEsOperativo(dto.getEstadoFisico() == null || dto.getEstadoFisico() != 4);
         Integer custodioHomologado = resolutorCustodioService != null
                 ? resolutorCustodioService.resolverCustodioPorAmbiente(amb, dto.getUsuarioCustodio())

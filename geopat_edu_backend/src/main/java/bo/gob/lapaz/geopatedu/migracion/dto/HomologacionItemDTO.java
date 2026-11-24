@@ -28,7 +28,7 @@ public class HomologacionItemDTO {
     @Schema(description = "ID del usuario custodio legal (ej. Director de la U.E.)", example = "4", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer usuarioCustodio;
 
-    @Schema(description = "Código del estado físico del activo", example = "701", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Código del estado físico del activo", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer estadoFisico;
 
     @Schema(description = "ID del usuario técnico UBM que ejecuta la homologación", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)

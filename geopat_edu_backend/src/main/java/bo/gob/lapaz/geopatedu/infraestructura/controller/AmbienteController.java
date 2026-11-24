@@ -82,7 +82,7 @@ public class AmbienteController {
     public ResponseEntity<List<AmbienteDTO>> listarPorEdificioYNivel(
             @Parameter(description = "ID del edificio de infraestructura", example = "1")
             @PathVariable Integer idSieInfraestructura,
-            @Parameter(description = "Código de nivel escolar según catálogo", example = "201")
+            @Parameter(description = "Código de nivel escolar según catálogo", example = "1")
             @PathVariable Integer nivelEscolar) {
         log.info("REST: Solicitud para listar ambientes de edificio ID: {} nivel: {}", idSieInfraestructura, nivelEscolar);
         return ResponseEntity.ok(ambienteService.listarPorInfraestructuraYNivel(idSieInfraestructura, nivelEscolar));

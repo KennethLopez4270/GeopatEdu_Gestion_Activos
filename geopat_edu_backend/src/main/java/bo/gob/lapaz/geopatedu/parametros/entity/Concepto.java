@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -18,7 +19,12 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
-@Table(name = "conceptos")
+@Table(
+        name = "conceptos",
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uq_conceptos_grupo_codigo", columnNames = { "grupo_id", "codigo" })
+        }
+)
 public class Concepto {
 
     @Id

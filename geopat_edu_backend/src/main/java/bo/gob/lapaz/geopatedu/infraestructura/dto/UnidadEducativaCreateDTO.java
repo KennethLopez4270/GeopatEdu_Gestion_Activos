@@ -22,10 +22,10 @@ public class UnidadEducativaCreateDTO {
     @Schema(description = "Código SIE académico oficial asignado por el Ministerio de Educación", example = "80730001", requiredMode = Schema.RequiredMode.REQUIRED)
     private String codigoSieAcademico;
 
-    @Schema(description = "Código del turno (Concepto catálogo: Mañana, Tarde, Noche)", example = "101", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Código del turno (Concepto catálogo: Mañana, Tarde, Noche)", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer turno;
 
-    @Schema(description = "Código del nivel educativo (Concepto catálogo: Inicial, Primaria, Secundaria)", example = "201", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Código del nivel educativo (Concepto catálogo: Inicial, Primaria, Secundaria)", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer nivelEducativo;
 
     @Schema(description = "Cantidad de estudiantes matriculados en este turno", example = "450", requiredMode = Schema.RequiredMode.REQUIRED)

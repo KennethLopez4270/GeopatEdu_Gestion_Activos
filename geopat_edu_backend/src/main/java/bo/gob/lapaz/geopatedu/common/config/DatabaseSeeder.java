@@ -87,9 +87,10 @@ public class DatabaseSeeder implements CommandLineRunner {
         // 4. Sincronización de ambientes semilla exclusivos y compartidos
         sincronizarEsquemaYAmbientes();
 
-        // 5. Estandarización de roles oficiales en conceptos (Grupo 1) y categorías de
-        // bienes (Grupo 6)
+        // 5. Estandarización de roles oficiales en conceptos (Grupo 1), normalización
+        // correlativa 1..N de todos los grupos de conceptos y categorías de bienes (Grupo 6)
         estandarizarRolesConceptos();
+        normalizarCodigosConceptosCorrelativos(jdbcTemplate);
         asegurarCategoriasBienesConceptos(jdbcTemplate);
 
         // 6. Verificación y reparación idempotente de usuarios institucionales y
@@ -151,30 +152,34 @@ public class DatabaseSeeder implements CommandLineRunner {
                 // Ignorar si ya tiene longitud compatible o motor de pruebas
             }
 
-            // Asegurar tabla idempotente verificaciones_perimetrales (Inspección Perimetral GPS)
+            // Asegurar tabla idempotente verificaciones_perimetrales (Inspección Perimetral
+            // GPS)
             try {
-                jdbcTemplate.execute("""
-                    CREATE TABLE IF NOT EXISTS verificaciones_perimetrales (
-                        id_verificacion SERIAL PRIMARY KEY,
-                        id_activo INTEGER NOT NULL REFERENCES activos_fijos(id_activo),
-                        id_sie_infraestructura INTEGER NOT NULL REFERENCES sie_infraestructura(id_sie_infraestructura),
-                        id_ue_contexto INTEGER NULL REFERENCES unidades_educativas(id_ue),
-                        id_ambiente_escaneado INTEGER NULL REFERENCES ambientes(id_ambiente),
-                        id_ambiente_registrado INTEGER NULL REFERENCES ambientes(id_ambiente),
-                        usuario_verificador INTEGER NOT NULL REFERENCES usuarios(id_usuario),
-                        modo_escaneo VARCHAR(20) NOT NULL,
-                        latitud DOUBLE PRECISION NULL,
-                        longitud DOUBLE PRECISION NULL,
-                        precision_gps_m DOUBLE PRECISION NULL,
-                        distancia_perimetro_m DOUBLE PRECISION NULL,
-                        dentro_perimetro BOOLEAN NOT NULL DEFAULT false,
-                        coincide_ambiente BOOLEAN NULL,
-                        observacion VARCHAR(300) NULL,
-                        fecha_verificacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    )
-                """);
-                jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_verif_perim_activo_fecha ON verificaciones_perimetrales (id_activo, fecha_verificacion DESC)");
-                jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_verif_perim_ambiente ON verificaciones_perimetrales (id_ambiente_escaneado, fecha_verificacion DESC)");
+                jdbcTemplate.execute(
+                        """
+                                    CREATE TABLE IF NOT EXISTS verificaciones_perimetrales (
+                                        id_verificacion SERIAL PRIMARY KEY,
+                                        id_activo INTEGER NOT NULL REFERENCES activos_fijos(id_activo),
+                                        id_sie_infraestructura INTEGER NOT NULL REFERENCES sie_infraestructura(id_sie_infraestructura),
+                                        id_ue_contexto INTEGER NULL REFERENCES unidades_educativas(id_ue),
+                                        id_ambiente_escaneado INTEGER NULL REFERENCES ambientes(id_ambiente),
+                                        id_ambiente_registrado INTEGER NULL REFERENCES ambientes(id_ambiente),
+                                        usuario_verificador INTEGER NOT NULL REFERENCES usuarios(id_usuario),
+                                        modo_escaneo VARCHAR(20) NOT NULL,
+                                        latitud DOUBLE PRECISION NULL,
+                                        longitud DOUBLE PRECISION NULL,
+                                        precision_gps_m DOUBLE PRECISION NULL,
+                                        distancia_perimetro_m DOUBLE PRECISION NULL,
+                                        dentro_perimetro BOOLEAN NOT NULL DEFAULT false,
+                                        coincide_ambiente BOOLEAN NULL,
+                                        observacion VARCHAR(300) NULL,
+                                        fecha_verificacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                    )
+                                """);
+                jdbcTemplate.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_verif_perim_activo_fecha ON verificaciones_perimetrales (id_activo, fecha_verificacion DESC)");
+                jdbcTemplate.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_verif_perim_ambiente ON verificaciones_perimetrales (id_ambiente_escaneado, fecha_verificacion DESC)");
             } catch (Exception ignored) {
                 // Ignorar si el esquema aún está en inicialización previa a tablas base
             }
@@ -425,70 +430,70 @@ public class DatabaseSeeder implements CommandLineRunner {
             jdbcTemplate.execute(
                     """
                                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                                VALUES (1, 1, 1, 'Dirección y Secretaría Secundaria', 1, 2, 203, 10, false, CURRENT_TIMESTAMP, 1)
+                                VALUES (1, 1, 1, 'Dirección y Secretaría Secundaria', 1, 2, 3, 10, false, CURRENT_TIMESTAMP, 1)
                                 ON CONFLICT (id_ambiente) DO UPDATE SET
                                     id_sie_infraestructura = 1, id_ue = 1, nombre_ambiente = EXCLUDED.nombre_ambiente,
-                                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 203, capacidad_alumnos = 10, marca_baja = false;
+                                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 3, capacidad_alumnos = 10, marca_baja = false;
                             """);
 
             // 2. Aula 101 (Compartida, id_ue = NULL)
             jdbcTemplate.execute(
                     """
                                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                                VALUES (2, 1, NULL, 'Aula 101 - Multiuso Secundaria y Primaria', 2, 1, 203, 35, false, CURRENT_TIMESTAMP, 1)
+                                VALUES (2, 1, NULL, 'Aula 101 - Multiuso Secundaria y Primaria', 2, 1, 3, 35, false, CURRENT_TIMESTAMP, 1)
                                 ON CONFLICT (id_ambiente) DO UPDATE SET
                                     id_sie_infraestructura = 1, id_ue = NULL, nombre_ambiente = EXCLUDED.nombre_ambiente,
-                                    tipo_uso = 2, categoria_espacio = 1, nivel_escolar = 203, capacidad_alumnos = 35, marca_baja = false;
+                                    tipo_uso = 2, categoria_espacio = 1, nivel_escolar = 3, capacidad_alumnos = 35, marca_baja = false;
                             """);
 
             // 3. Aula 102 (Compartida, id_ue = NULL)
             jdbcTemplate.execute(
                     """
                                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                                VALUES (3, 1, NULL, 'Aula 102 - Multiuso Pedagógico', 2, 1, 202, 30, false, CURRENT_TIMESTAMP, 1)
+                                VALUES (3, 1, NULL, 'Aula 102 - Multiuso Pedagógico', 2, 1, 2, 30, false, CURRENT_TIMESTAMP, 1)
                                 ON CONFLICT (id_ambiente) DO UPDATE SET
                                     id_sie_infraestructura = 1, id_ue = NULL, nombre_ambiente = EXCLUDED.nombre_ambiente,
-                                    tipo_uso = 2, categoria_espacio = 1, nivel_escolar = 202, capacidad_alumnos = 30, marca_baja = false;
+                                    tipo_uso = 2, categoria_espacio = 1, nivel_escolar = 2, capacidad_alumnos = 30, marca_baja = false;
                             """);
 
             // 4. Laboratorio de Computación (Compartido, id_ue = NULL)
             jdbcTemplate.execute(
                     """
                                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                                VALUES (4, 1, NULL, 'Laboratorio de Computación e Informática', 2, 1, 203, 25, false, CURRENT_TIMESTAMP, 1)
+                                VALUES (4, 1, NULL, 'Laboratorio de Computación e Informática', 2, 1, 3, 25, false, CURRENT_TIMESTAMP, 1)
                                 ON CONFLICT (id_ambiente) DO UPDATE SET
                                     id_sie_infraestructura = 1, id_ue = NULL, nombre_ambiente = EXCLUDED.nombre_ambiente,
-                                    tipo_uso = 2, categoria_espacio = 1, nivel_escolar = 203, capacidad_alumnos = 25, marca_baja = false;
+                                    tipo_uso = 2, categoria_espacio = 1, nivel_escolar = 3, capacidad_alumnos = 25, marca_baja = false;
                             """);
 
             // 5. Depósito Exclusivo Secundaria (Exclusivo UE 1)
             jdbcTemplate.execute(
                     """
                                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                                VALUES (5, 1, 1, 'Depósito Exclusivo Secundaria', 1, 2, 203, 15, false, CURRENT_TIMESTAMP, 1)
+                                VALUES (5, 1, 1, 'Depósito Exclusivo Secundaria', 1, 2, 3, 15, false, CURRENT_TIMESTAMP, 1)
                                 ON CONFLICT (id_ambiente) DO UPDATE SET
                                     id_sie_infraestructura = 1, id_ue = 1, nombre_ambiente = EXCLUDED.nombre_ambiente,
-                                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 203, capacidad_alumnos = 15, marca_baja = false;
+                                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 3, capacidad_alumnos = 15, marca_baja = false;
                             """);
 
             // 6. Dirección Primaria (Exclusivo UE 2)
             jdbcTemplate.execute(
                     """
                                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                                VALUES (6, 1, 2, 'Dirección y Secretaría Primaria', 1, 2, 202, 10, false, CURRENT_TIMESTAMP, 1)
+                                VALUES (6, 1, 2, 'Dirección y Secretaría Primaria', 1, 2, 2, 10, false, CURRENT_TIMESTAMP, 1)
                                 ON CONFLICT (id_ambiente) DO UPDATE SET
                                     id_sie_infraestructura = 1, id_ue = 2, nombre_ambiente = EXCLUDED.nombre_ambiente,
-                                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 202, capacidad_alumnos = 10, marca_baja = false;
+                                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 2, capacidad_alumnos = 10, marca_baja = false;
                             """);
 
             // 7. Dirección CEA Nocturno (Exclusivo UE 3)
             jdbcTemplate.execute(
                     """
                                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                                VALUES (7, 1, 3, 'Dirección y Kárdex CEA Nocturno', 1, 2, 203, 10, false, CURRENT_TIMESTAMP, 1)
+                                VALUES (7, 1, 3, 'Dirección y Kárdex CEA Nocturno', 1, 2, 3, 10, false, CURRENT_TIMESTAMP, 1)
                                 ON CONFLICT (id_ambiente) DO UPDATE SET
                                     id_sie_infraestructura = 1, id_ue = 3, nombre_ambiente = EXCLUDED.nombre_ambiente,
-                                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 203, capacidad_alumnos = 10, marca_baja = false;
+                                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 3, capacidad_alumnos = 10, marca_baja = false;
                             """);
 
             // EDIFICIO 2 (Simón Bolívar, id_sie = 2):
@@ -496,30 +501,30 @@ public class DatabaseSeeder implements CommandLineRunner {
             jdbcTemplate.execute(
                     """
                                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                                VALUES (8, 2, 4, 'Dirección y Secretaría Simón Bolívar', 1, 2, 203, 10, false, CURRENT_TIMESTAMP, 1)
+                                VALUES (8, 2, 4, 'Dirección y Secretaría Simón Bolívar', 1, 2, 3, 10, false, CURRENT_TIMESTAMP, 1)
                                 ON CONFLICT (id_ambiente) DO UPDATE SET
                                     id_sie_infraestructura = 2, id_ue = 4, nombre_ambiente = EXCLUDED.nombre_ambiente,
-                                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 203, capacidad_alumnos = 10, marca_baja = false;
+                                    tipo_uso = 1, categoria_espacio = 2, nivel_escolar = 3, capacidad_alumnos = 10, marca_baja = false;
                             """);
 
             // 9. Aula 201 Simón Bolívar (Exclusivo UE 4)
             jdbcTemplate.execute(
                     """
                                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                                VALUES (9, 2, 4, 'Aula 201 - Simón Bolívar Central', 1, 1, 203, 35, false, CURRENT_TIMESTAMP, 1)
+                                VALUES (9, 2, 4, 'Aula 201 - Simón Bolívar Central', 1, 1, 3, 35, false, CURRENT_TIMESTAMP, 1)
                                 ON CONFLICT (id_ambiente) DO UPDATE SET
                                     id_sie_infraestructura = 2, id_ue = 4, nombre_ambiente = EXCLUDED.nombre_ambiente,
-                                    tipo_uso = 1, categoria_espacio = 1, nivel_escolar = 203, capacidad_alumnos = 35, marca_baja = false;
+                                    tipo_uso = 1, categoria_espacio = 1, nivel_escolar = 3, capacidad_alumnos = 35, marca_baja = false;
                             """);
 
             // 10. Aula 202 Simón Bolívar (Exclusivo UE 4)
             jdbcTemplate.execute(
                     """
                                 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion)
-                                VALUES (10, 2, 4, 'Aula 202 - Simón Bolívar Central', 1, 1, 203, 35, false, CURRENT_TIMESTAMP, 1)
+                                VALUES (10, 2, 4, 'Aula 202 - Simón Bolívar Central', 1, 1, 3, 35, false, CURRENT_TIMESTAMP, 1)
                                 ON CONFLICT (id_ambiente) DO UPDATE SET
                                     id_sie_infraestructura = 2, id_ue = 4, nombre_ambiente = EXCLUDED.nombre_ambiente,
-                                    tipo_uso = 1, categoria_espacio = 1, nivel_escolar = 203, capacidad_alumnos = 35, marca_baja = false;
+                                    tipo_uso = 1, categoria_espacio = 1, nivel_escolar = 3, capacidad_alumnos = 35, marca_baja = false;
                             """);
 
             log.info("Ambientes (10 dependencias oficiales en 2 edificios) sincronizados exitosamente.");
@@ -549,6 +554,115 @@ public class DatabaseSeeder implements CommandLineRunner {
             log.info("Roles de conceptos estandarizados (1..6).");
         } catch (Exception e) {
             log.warn("Aviso al estandarizar conceptos de roles: {}", e.getMessage());
+        }
+    }
+
+    static void normalizarCodigosConceptosCorrelativos(JdbcTemplate jdbc) {
+        try {
+            // a) Eliminar cualquier UNIQUE global solo sobre codigo (si existiera en PostgreSQL)
+            //    y garantizar UNIQUE(grupo_id, codigo)
+            try {
+                jdbc.execute("""
+                    DO $$
+                    DECLARE
+                        r RECORD;
+                    BEGIN
+                        FOR r IN (
+                            SELECT c.conname
+                            FROM pg_constraint c
+                            JOIN pg_class t ON t.oid = c.conrelid
+                            WHERE t.relname = 'conceptos'
+                              AND c.contype = 'u'
+                              AND array_length(c.conkey, 1) = 1
+                              AND EXISTS (
+                                  SELECT 1 FROM pg_attribute a
+                                  WHERE a.attrelid = t.oid
+                                    AND a.attnum = c.conkey[1]
+                                    AND a.attname = 'codigo'
+                              )
+                        ) LOOP
+                            EXECUTE format('ALTER TABLE conceptos DROP CONSTRAINT IF EXISTS %I', r.conname);
+                        END LOOP;
+                    END $$;
+                """);
+            } catch (Exception ignored) {
+                // Motor sin pg_constraint (ej. H2 en pruebas)
+            }
+
+            // b) Normalizar todo grupo_id en conceptos que todavía tenga algún codigo >= 100
+            List<Integer> gruposConCentenas = jdbc.queryForList(
+                    "SELECT DISTINCT grupo_id FROM conceptos WHERE codigo >= 100 ORDER BY grupo_id ASC",
+                    Integer.class);
+
+            for (Integer grupoId : gruposConCentenas) {
+                List<Integer> conceptoIds = jdbc.queryForList(
+                        "SELECT concepto_id FROM conceptos WHERE grupo_id = ? ORDER BY codigo ASC, concepto_id ASC",
+                        Integer.class,
+                        grupoId);
+
+                // Paso intermedio seguro a códigos negativos para evitar colisiones temporales con UNIQUE(grupo_id, codigo)
+                for (Integer cid : conceptoIds) {
+                    jdbc.update("UPDATE conceptos SET codigo = ? WHERE concepto_id = ?", -cid - 100000, cid);
+                }
+
+                int correlativo = 1;
+                for (Integer cid : conceptoIds) {
+                    jdbc.update("UPDATE conceptos SET codigo = ? WHERE concepto_id = ?", correlativo, cid);
+                    correlativo++;
+                }
+                log.info("Conceptos Grupo {}: normalizados {} códigos correlativos a 1..{}", grupoId, conceptoIds.size(), conceptoIds.size());
+            }
+
+            // Asegurar restricción compuesta UNIQUE(grupo_id, codigo) después de normalizar
+            try {
+                jdbc.execute("""
+                    DO $$
+                    BEGIN
+                        IF NOT EXISTS (
+                            SELECT 1 FROM pg_constraint
+                            WHERE conrelid = 'conceptos'::regclass
+                              AND conname = 'uq_conceptos_grupo_codigo'
+                        ) THEN
+                            ALTER TABLE conceptos ADD CONSTRAINT uq_conceptos_grupo_codigo UNIQUE (grupo_id, codigo);
+                        END IF;
+                    END $$;
+                """);
+            } catch (Exception ignored) {
+                try {
+                    jdbc.execute("ALTER TABLE conceptos ADD CONSTRAINT uq_conceptos_grupo_codigo UNIQUE (grupo_id, codigo)");
+                } catch (Exception ignoredAgain) {
+                    // Ya existe en el esquema
+                }
+            }
+
+            // c) Migración idempotente de columnas operativas con códigos en centenas/millares
+            ejecutarUpdateSeguro(jdbc, "UPDATE catalogo_bienes SET nivel_recomendado = nivel_recomendado - 200 WHERE nivel_recomendado >= 201 AND nivel_recomendado <= 299");
+            ejecutarUpdateSeguro(jdbc, "UPDATE catalogo_bienes SET categoria = categoria - 500 WHERE categoria >= 501 AND categoria <= 599");
+            ejecutarUpdateSeguro(jdbc, "UPDATE ambientes SET nivel_escolar = nivel_escolar - 200 WHERE nivel_escolar >= 201 AND nivel_escolar <= 299");
+            ejecutarUpdateSeguro(jdbc, "UPDATE ambientes SET tipo_uso = tipo_uso - 400 WHERE tipo_uso >= 401 AND tipo_uso <= 499");
+            ejecutarUpdateSeguro(jdbc, "UPDATE ambientes SET tipo_uso = tipo_uso - 300 WHERE tipo_uso >= 301 AND tipo_uso <= 399");
+            ejecutarUpdateSeguro(jdbc, "UPDATE ambientes SET categoria_espacio = categoria_espacio - 500 WHERE categoria_espacio >= 501 AND categoria_espacio <= 599");
+            ejecutarUpdateSeguro(jdbc, "UPDATE ambientes SET categoria_espacio = categoria_espacio - 400 WHERE categoria_espacio >= 401 AND categoria_espacio <= 499");
+            ejecutarUpdateSeguro(jdbc, "UPDATE unidades_educativas SET nivel_educativo = nivel_educativo - 200 WHERE nivel_educativo >= 201 AND nivel_educativo <= 299");
+            ejecutarUpdateSeguro(jdbc, "UPDATE unidades_educativas SET turno = turno - 300 WHERE turno >= 301 AND turno <= 399");
+            ejecutarUpdateSeguro(jdbc, "UPDATE unidades_educativas SET turno = turno - 100 WHERE turno >= 101 AND turno <= 199");
+            ejecutarUpdateSeguro(jdbc, "UPDATE activos_fijos SET origen_adquisicion = 3 WHERE origen_adquisicion = 604");
+            ejecutarUpdateSeguro(jdbc, "UPDATE activos_fijos SET origen_adquisicion = origen_adquisicion - 600 WHERE origen_adquisicion >= 601 AND origen_adquisicion <= 699");
+            ejecutarUpdateSeguro(jdbc, "UPDATE activos_fijos SET estado_fisico = estado_fisico - 700 WHERE estado_fisico >= 701 AND estado_fisico <= 799");
+            ejecutarUpdateSeguro(jdbc, "UPDATE activos_fijos SET estado_legal = estado_legal - 800 WHERE estado_legal >= 801 AND estado_legal <= 899");
+            ejecutarUpdateSeguro(jdbc, "UPDATE declaraciones_juradas SET tipo_acta = tipo_acta - 1000 WHERE tipo_acta >= 1001 AND tipo_acta <= 1099");
+
+            log.info("Normalización correlativa 1..N de conceptos y referencias operativas completada.");
+        } catch (Exception e) {
+            log.warn("Aviso al normalizar códigos correlativos de conceptos: {}", e.getMessage());
+        }
+    }
+
+    private static void ejecutarUpdateSeguro(JdbcTemplate jdbc, String sql) {
+        try {
+            jdbc.update(sql);
+        } catch (Exception ignored) {
+            // Tabla o columna aún no presente en entornos parciales de prueba
         }
     }
 
@@ -665,19 +779,19 @@ public class DatabaseSeeder implements CommandLineRunner {
             String sqlCatalogo = """
                         INSERT INTO catalogo_bienes (id_catalogo, codigo_clasificador, nombre_bien, categoria, nivel_recomendado, descripcion, marca_baja, fecha_creacion, usuario_creacion)
                         VALUES
-                        (1, '43110', 'Pupitre Unipersonal Metálico', 1, 203, 'Mobiliario escolar con estructura de tubo de acero y tablero melamínico', false, CURRENT_TIMESTAMP, 1),
-                        (2, '43111', 'Escritorio Administrativo de Dirección', 1, 203, 'Escritorio de 3 cajones con cerradura y acabado poliuretano', false, CURRENT_TIMESTAMP, 1),
-                        (3, '43120', 'Silla Escolar Ergonómica', 1, 202, 'Silla escolar apilable con estructura reforzada anatómica', false, CURRENT_TIMESTAMP, 1),
-                        (4, '43112', 'Mesa Bipersonal de Madera', 1, 202, 'Mesa pedagógica bipersonal de madera para trabajo colaborativo', false, CURRENT_TIMESTAMP, 1),
-                        (5, '49110', 'Pizarra Acrílica Mural', 1, 203, 'Pizarra magnética blanca para marcador al agua 2.40x1.20m', false, CURRENT_TIMESTAMP, 1),
-                        (6, '48110', 'Computadora de Escritorio Core i7', 2, 203, 'Equipo de cómputo Core i7 con 16GB RAM y monitor de 22 pulgadas', false, CURRENT_TIMESTAMP, 1),
-                        (7, '48120', 'Proyector Multimedia Epson', 2, 203, 'Proyector multimedia interactivo alta resolución HDMI', false, CURRENT_TIMESTAMP, 1),
-                        (8, '48130', 'Impresora Multifuncional Departamental', 2, 203, 'Impresora multifuncional de alta capacidad con escáner dúplex', false, CURRENT_TIMESTAMP, 1),
-                        (9, '45110', 'Microscopio Binocular Óptico', 3, 203, 'Microscopio biológico profesional 1000x para docencia experimental', false, CURRENT_TIMESTAMP, 1),
-                        (10, '43130', 'Estante Metálico de Archivo', 4, 203, 'Estante metálico de 5 niveles reforzado para kárdex y archivo institucional', false, CURRENT_TIMESTAMP, 1),
-                        (11, '48140', 'Pizarra Interactiva Táctil Smart', 2, 203, 'Pantalla interactiva táctil 65 pulgadas 4K con software pedagógico', false, CURRENT_TIMESTAMP, 1),
-                        (12, '45120', 'Balanza de Precisión Analítica', 3, 203, 'Balanza digital de precisión 0.01g para laboratorio de química', false, CURRENT_TIMESTAMP, 1),
-                        (13, '43150', 'Torno y Cortadora de Banco', 4, 203, 'Maquinaria de carpintería y enseres para formación técnica tecnológica', false, CURRENT_TIMESTAMP, 1)
+                        (1, '43110', 'Pupitre Unipersonal Metálico', 1, 3, 'Mobiliario escolar con estructura de tubo de acero y tablero melamínico', false, CURRENT_TIMESTAMP, 1),
+                        (2, '43111', 'Escritorio Administrativo de Dirección', 1, 3, 'Escritorio de 3 cajones con cerradura y acabado poliuretano', false, CURRENT_TIMESTAMP, 1),
+                        (3, '43120', 'Silla Escolar Ergonómica', 1, 2, 'Silla escolar apilable con estructura reforzada anatómica', false, CURRENT_TIMESTAMP, 1),
+                        (4, '43112', 'Mesa Bipersonal de Madera', 1, 2, 'Mesa pedagógica bipersonal de madera para trabajo colaborativo', false, CURRENT_TIMESTAMP, 1),
+                        (5, '49110', 'Pizarra Acrílica Mural', 1, 3, 'Pizarra magnética blanca para marcador al agua 2.40x1.20m', false, CURRENT_TIMESTAMP, 1),
+                        (6, '48110', 'Computadora de Escritorio Core i7', 2, 3, 'Equipo de cómputo Core i7 con 16GB RAM y monitor de 22 pulgadas', false, CURRENT_TIMESTAMP, 1),
+                        (7, '48120', 'Proyector Multimedia Epson', 2, 3, 'Proyector multimedia interactivo alta resolución HDMI', false, CURRENT_TIMESTAMP, 1),
+                        (8, '48130', 'Impresora Multifuncional Departamental', 2, 3, 'Impresora multifuncional de alta capacidad con escáner dúplex', false, CURRENT_TIMESTAMP, 1),
+                        (9, '45110', 'Microscopio Binocular Óptico', 3, 3, 'Microscopio biológico profesional 1000x para docencia experimental', false, CURRENT_TIMESTAMP, 1),
+                        (10, '43130', 'Estante Metálico de Archivo', 4, 3, 'Estante metálico de 5 niveles reforzado para kárdex y archivo institucional', false, CURRENT_TIMESTAMP, 1),
+                        (11, '48140', 'Pizarra Interactiva Táctil Smart', 2, 3, 'Pantalla interactiva táctil 65 pulgadas 4K con software pedagógico', false, CURRENT_TIMESTAMP, 1),
+                        (12, '45120', 'Balanza de Precisión Analítica', 3, 3, 'Balanza digital de precisión 0.01g para laboratorio de química', false, CURRENT_TIMESTAMP, 1),
+                        (13, '43150', 'Torno y Cortadora de Banco', 4, 3, 'Maquinaria de carpintería y enseres para formación técnica tecnológica', false, CURRENT_TIMESTAMP, 1)
                         ON CONFLICT (id_catalogo) DO UPDATE SET
                             codigo_clasificador = EXCLUDED.codigo_clasificador,
                             nombre_bien = EXCLUDED.nombre_bien,
@@ -850,56 +964,56 @@ public class DatabaseSeeder implements CommandLineRunner {
 
             String[][] bienesAmpliados = {
                     // Ampliación inicial de donaciones (IDs 14 al 25)
-                    { "43113", "Mesa para Computadora", "1", "203",
+                    { "43113", "Mesa para Computadora", "1", "3",
                             "Mesa escolar con estructura metálica y bandeja deslizable para teclado" },
-                    { "43114", "Armario Metálico de Dos Puertas", "1", "203",
+                    { "43114", "Armario Metálico de Dos Puertas", "1", "3",
                             "Armario metálico con cerradura para resguardo de material pedagógico" },
-                    { "43115", "Vitrina / Librero Escolar", "1", "203",
+                    { "43115", "Vitrina / Librero Escolar", "1", "3",
                             "Mueble de madera y vidrio para biblioteca y archivo de aula" },
-                    { "48111", "Computadora Portátil (Laptop)", "2", "203",
+                    { "48111", "Computadora Portátil (Laptop)", "2", "3",
                             "Equipo portátil para apoyo docente y prácticas estudiantiles" },
-                    { "48121", "Televisor Smart TV 55 Pulgadas", "2", "203",
+                    { "48121", "Televisor Smart TV 55 Pulgadas", "2", "3",
                             "Pantalla 4K para apoyo audiovisual en aula" },
-                    { "48131", "Fotocopiadora Multifuncional", "2", "203",
+                    { "48131", "Fotocopiadora Multifuncional", "2", "3",
                             "Equipo de copiado y escaneo de alto rendimiento para dirección y secretaría" },
-                    { "48141", "Sistema de Sonido / Parlante Amplificado", "2", "203",
+                    { "48141", "Sistema de Sonido / Parlante Amplificado", "2", "3",
                             "Parlante portátil amplificado con micrófono para actos cívicos" },
-                    { "48150", "Router / Switch de Red Institucional", "2", "203",
+                    { "48150", "Router / Switch de Red Institucional", "2", "3",
                             "Equipo de conectividad y distribución de red para laboratorio o dirección" },
-                    { "45130", "Kit Educativo de Robótica y Electrónica", "3", "203",
+                    { "45130", "Kit Educativo de Robótica y Electrónica", "3", "3",
                             "Kit didáctico con microcontroladores y sensores para formación técnica" },
-                    { "45140", "Instrumento Musical de Banda Escolar", "6", "203",
+                    { "45140", "Instrumento Musical de Banda Escolar", "6", "3",
                             "Instrumento de percusión o viento para banda estudiantil" },
-                    { "43160", "Casillero Metálico Escolar (Locker)", "4", "203",
+                    { "43160", "Casillero Metálico Escolar (Locker)", "4", "3",
                             "Locker metálico de múltiples compartimentos con porta candado" },
-                    { "43170", "Calefactor / Estufa Eléctrica de Aula", "4", "203",
+                    { "43170", "Calefactor / Estufa Eléctrica de Aula", "4", "3",
                             "Equipo térmico de seguridad para aulas en clima frío" },
                     // Categoría 5: Equipamiento Deportivo y Educación Física (IDs 26 al 30)
-                    { "45210", "Set de Balones Deportivos", "5", "203",
+                    { "45210", "Set de Balones Deportivos", "5", "3",
                             "Balones reglamentarios de fútbol, básquetbol y voleibol para educación física" },
-                    { "45220", "Colchoneta de Gimnasia Escolar", "5", "203",
+                    { "45220", "Colchoneta de Gimnasia Escolar", "5", "3",
                             "Colchoneta de espuma de alta densidad con forro impermeable" },
-                    { "45230", "Tablero y Aro de Básquetbol", "5", "203",
+                    { "45230", "Tablero y Aro de Básquetbol", "5", "3",
                             "Tablero acrílico o metálico con aro reglamentario para cancha escolar" },
-                    { "45240", "Mesa de Tenis de Mesa (Ping-Pong)", "5", "203",
+                    { "45240", "Mesa de Tenis de Mesa (Ping-Pong)", "5", "3",
                             "Mesa plegable reglamentaria con red para prácticas deportivas" },
-                    { "45250", "Arco y Red Deportiva Multiuso", "5", "203",
+                    { "45250", "Arco y Red Deportiva Multiuso", "5", "3",
                             "Estructura metálica portátil con red para futsal o voleibol" },
                     // Categoría 6: Equipamiento de Educación Musical (IDs 31 al 33)
-                    { "45310", "Teclado / Órgano Electrónico Escolar", "6", "203",
+                    { "45310", "Teclado / Órgano Electrónico Escolar", "6", "3",
                             "Teclado musical de 61 teclas para enseñanza de educación musical" },
-                    { "45320", "Guitarra Acústica Pedagógica", "6", "203",
+                    { "45320", "Guitarra Acústica Pedagógica", "6", "3",
                             "Guitarra clásica de estudio para clases de música escolar" },
-                    { "45330", "Set de Instrumentos Folklóricos", "6", "203",
+                    { "45330", "Set de Instrumentos Folklóricos", "6", "3",
                             "Conjunto de instrumentos tradicionales (zampoña, quena, bombo) para aula" },
                     // Categoría 7: Juegos y Material Didáctico (IDs 34 al 37)
-                    { "45410", "Set de Rompecabezas Educativos", "7", "201",
+                    { "45410", "Set de Rompecabezas Educativos", "7", "1",
                             "Colección de rompecabezas pedagógicos para nivel inicial y primaria" },
-                    { "45420", "Juego de Bloques Lógicos y Construcción", "7", "201",
+                    { "45420", "Juego de Bloques Lógicos y Construcción", "7", "1",
                             "Kit didáctico de encaje y geometría para razonamiento lógico" },
-                    { "45430", "Tablero y Piezas de Ajedrez Escolar", "7", "202",
+                    { "45430", "Tablero y Piezas de Ajedrez Escolar", "7", "2",
                             "Set de ajedrez educativo para desarrollo de pensamiento estratégico" },
-                    { "45440", "Ábaco y Kit de Psicomotricidad Inicial", "7", "201",
+                    { "45440", "Ábaco y Kit de Psicomotricidad Inicial", "7", "1",
                             "Material manipulativo de conteo y motricidad fina para aula" }
             };
 
@@ -1032,16 +1146,16 @@ public class DatabaseSeeder implements CommandLineRunner {
                             id_sie_infraestructura, usuario_director, id_ue, gestion, estado_declaracion,
                             observacion, dictamen_ubm, total_operativos, total_no_operativos, total_bajas
                         ) VALUES
-                        (1, '550e8400-e29b-41d4-a716-446655440001', 1001, 10, CURRENT_TIMESTAMP - INTERVAL '5 days', false,
+                        (1, '550e8400-e29b-41d4-a716-446655440001', 1, 10, CURRENT_TIMESTAMP - INTERVAL '5 days', false,
                          decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), NULL, NULL,
                          1, 7, 1, 2026, 1,
                          'Cierre anual preliminar generado por Dirección. Pendiente de firma y sello físico.', NULL, 8, 2, 1),
-                        (2, '550e8400-e29b-41d4-a716-446655440002', 1001, 10, CURRENT_TIMESTAMP - INTERVAL '2 days', true,
+                        (2, '550e8400-e29b-41d4-a716-446655440002', 1, 10, CURRENT_TIMESTAMP - INTERVAL '2 days', true,
                          decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'),
                          CURRENT_TIMESTAMP - INTERVAL '1 days',
                          1, 7, 1, 2026, 3,
                          'Acta y declaración jurada firmada y sellada por Dirección de la UE Copacabana C Secundaria. Remitida a la UBM para consolidación patrimonial.', NULL, 9, 1, 0),
-                        (3, '550e8400-e29b-41d4-a716-446655440003', 1001, 12, CURRENT_TIMESTAMP - INTERVAL '60 days', true,
+                        (3, '550e8400-e29b-41d4-a716-446655440003', 1, 12, CURRENT_TIMESTAMP - INTERVAL '60 days', true,
                          decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'),
                          CURRENT_TIMESTAMP - INTERVAL '58 days',
                          2, 9, 4, 2025, 4,

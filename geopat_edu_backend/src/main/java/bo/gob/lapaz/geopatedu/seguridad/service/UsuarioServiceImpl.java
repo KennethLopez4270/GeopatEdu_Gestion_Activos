@@ -576,10 +576,10 @@ public class UsuarioServiceImpl implements UsuarioService {
         if (turno == null)
             return null;
         return switch (turno) {
-            case 1, 301 -> "Mañana";
-            case 2, 302 -> "Tarde";
-            case 3, 303 -> "Noche";
-            case 4, 304 -> "Continuo";
+            case 1 -> "Mañana";
+            case 2 -> "Tarde";
+            case 3 -> "Noche";
+            case 4 -> "Continuo";
             default -> "Turno " + turno;
         };
     }

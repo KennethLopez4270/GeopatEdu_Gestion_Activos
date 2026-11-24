@@ -21,7 +21,7 @@ public class SolicitudIncorporacionCreateDTO {
     @Schema(description = "ID del usuario director de la UE que emite la solicitud", example = "10", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer usuarioDirector;
 
-    @Schema(description = "Código del origen de incorporación (Concepto catálogo: Donación Junta Escolar, ONG, etc.)", example = "602", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Código del origen de incorporación (Concepto catálogo: Donación Junta Escolar, ONG, etc.)", example = "2", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer origenIncorporacion;
 
     @Schema(description = "Documento de acta notariada o respaldatoria de donación en PDF/imagen (en bytes)", requiredMode = Schema.RequiredMode.REQUIRED)

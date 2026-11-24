@@ -31,13 +31,13 @@ public class AmbienteDTO {
     @Schema(description = "Nombre o denominación del aula/espacio", example = "Aula 301 - Primaria A")
     private String nombreAmbiente;
 
-    @Schema(description = "Código del tipo de uso pedagógico", example = "301")
+    @Schema(description = "Código del tipo de uso pedagógico", example = "1")
     private Integer tipoUso;
 
-    @Schema(description = "Código de categoría de espacio", example = "401")
+    @Schema(description = "Código de categoría de espacio", example = "1")
     private Integer categoriaEspacio;
 
-    @Schema(description = "Código de nivel escolar preferente", example = "201")
+    @Schema(description = "Código de nivel escolar preferente", example = "1")
     private Integer nivelEscolar;
 
     @Schema(description = "Capacidad estándar o aforo de estudiantes", example = "35")

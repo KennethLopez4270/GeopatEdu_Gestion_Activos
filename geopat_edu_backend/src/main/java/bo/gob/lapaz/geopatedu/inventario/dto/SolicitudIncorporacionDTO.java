@@ -31,7 +31,7 @@ public class SolicitudIncorporacionDTO {
     @Schema(description = "ID del evaluador técnico UBM asignado", example = "5")
     private Integer usuarioEvaluadorUbm;
 
-    @Schema(description = "Código del origen de incorporación", example = "602")
+    @Schema(description = "Código del origen de incorporación", example = "2")
     private Integer origenIncorporacion;
 
     @Schema(description = "Código del estado del trámite (1: Pendiente UBM, 2: Procesado/Aprobado, 3: Observado)", example = "1")

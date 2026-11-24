@@ -30,7 +30,7 @@ public class DetalleIncorporacionDTO {
     @Schema(description = "Nombre o denominación del bien", example = "Mesa de Roble Donada")
     private String nombreBien;
 
-    @Schema(description = "Código del estado físico del bien", example = "701")
+    @Schema(description = "Código del estado físico del bien", example = "1")
     private Integer estadoFisico;
 
     @Schema(description = "Descripción de características físicas y técnicas", example = "Madera maciza lustrada, medidas 1.20x0.60m")

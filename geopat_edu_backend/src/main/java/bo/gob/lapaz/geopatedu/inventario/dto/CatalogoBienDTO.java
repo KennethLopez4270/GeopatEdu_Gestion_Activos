@@ -31,10 +31,10 @@ public class CatalogoBienDTO {
     @Schema(description = "Nombre legible de la categoría", example = "Mobiliario Escolar")
     private String nombreCategoria;
 
-    @Schema(description = "Código de nivel escolar recomendado", example = "201")
+    @Schema(description = "Código de nivel escolar recomendado", example = "1")
     private Integer nivelRecomendado;
 
-    @Schema(description = "Nivel educativo numérico recomendado (alias)", example = "201")
+    @Schema(description = "Nivel educativo numérico recomendado (alias)", example = "1")
     private Integer nivelEducativo;
 
     @Schema(description = "Nombre descriptivo del nivel escolar recomendado", example = "Primaria")

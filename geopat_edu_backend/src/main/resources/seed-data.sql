@@ -34,46 +34,46 @@ INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, f
 (5, 1, 5, 'Secretaría de Unidad Educativa', false, CURRENT_TIMESTAMP, 1),
 (6, 1, 6, 'Conserje de Unidad Educativa', false, CURRENT_TIMESTAMP, 1);
 
--- Grupo 2: Niveles Escolares
+-- Grupo 2: Niveles Escolares (1..5)
 INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES
-(7, 2, 201, 'Educación Inicial en Familia Comunitaria', false, CURRENT_TIMESTAMP, 1),
-(8, 2, 202, 'Educación Primaria Comunitaria Vocacional', false, CURRENT_TIMESTAMP, 1),
-(9, 2, 203, 'Educación Secundaria Comunitaria Productiva', false, CURRENT_TIMESTAMP, 1),
-(10, 2, 204, 'Educación Especial', false, CURRENT_TIMESTAMP, 1),
-(11, 2, 205, 'Educación de Personas Jóvenes y Adultas (Alternativa)', false, CURRENT_TIMESTAMP, 1);
+(7, 2, 1, 'Educación Inicial en Familia Comunitaria', false, CURRENT_TIMESTAMP, 1),
+(8, 2, 2, 'Educación Primaria Comunitaria Vocacional', false, CURRENT_TIMESTAMP, 1),
+(9, 2, 3, 'Educación Secundaria Comunitaria Productiva', false, CURRENT_TIMESTAMP, 1),
+(10, 2, 4, 'Educación Especial', false, CURRENT_TIMESTAMP, 1),
+(11, 2, 5, 'Educación de Personas Jóvenes y Adultas (Alternativa)', false, CURRENT_TIMESTAMP, 1);
 
--- Grupo 3: Turnos Escolares
+-- Grupo 3: Turnos Escolares (1..4)
 INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES
-(12, 3, 301, 'Turno Mañana', false, CURRENT_TIMESTAMP, 1),
-(13, 3, 302, 'Turno Tarde', false, CURRENT_TIMESTAMP, 1),
-(14, 3, 303, 'Turno Noche', false, CURRENT_TIMESTAMP, 1),
-(15, 3, 304, 'Turno Continuo', false, CURRENT_TIMESTAMP, 1);
+(12, 3, 1, 'Turno Mañana', false, CURRENT_TIMESTAMP, 1),
+(13, 3, 2, 'Turno Tarde', false, CURRENT_TIMESTAMP, 1),
+(14, 3, 3, 'Turno Noche', false, CURRENT_TIMESTAMP, 1),
+(15, 3, 4, 'Turno Continuo', false, CURRENT_TIMESTAMP, 1);
 
--- Grupo 4: Tipos de Uso de Ambiente
+-- Grupo 4: Tipos de Uso de Ambiente (1..7)
 INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES
-(16, 4, 401, 'Aula Pedagógica Teórica', false, CURRENT_TIMESTAMP, 1),
-(17, 4, 402, 'Dirección y Administración', false, CURRENT_TIMESTAMP, 1),
-(18, 4, 403, 'Laboratorio Científico / Computación', false, CURRENT_TIMESTAMP, 1),
-(19, 4, 404, 'Biblioteca y Sala de Lectura', false, CURRENT_TIMESTAMP, 1),
-(20, 4, 405, 'Depósito / Almacén de Custodia', false, CURRENT_TIMESTAMP, 1),
-(21, 4, 406, 'Sala Docente / Reuniones', false, CURRENT_TIMESTAMP, 1),
-(22, 4, 407, 'Cancha / Espacio Polideportivo', false, CURRENT_TIMESTAMP, 1);
+(16, 4, 1, 'Aula Pedagógica Teórica', false, CURRENT_TIMESTAMP, 1),
+(17, 4, 2, 'Dirección y Administración', false, CURRENT_TIMESTAMP, 1),
+(18, 4, 3, 'Laboratorio Científico / Computación', false, CURRENT_TIMESTAMP, 1),
+(19, 4, 4, 'Biblioteca y Sala de Lectura', false, CURRENT_TIMESTAMP, 1),
+(20, 4, 5, 'Depósito / Almacén de Custodia', false, CURRENT_TIMESTAMP, 1),
+(21, 4, 6, 'Sala Docente / Reuniones', false, CURRENT_TIMESTAMP, 1),
+(22, 4, 7, 'Cancha / Espacio Polideportivo', false, CURRENT_TIMESTAMP, 1);
 
--- Grupo 5: Categoría de Espacio Físico
+-- Grupo 5: Categoría de Espacio Físico (1..3)
 INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES
-(23, 5, 501, 'Espacio Cerrado Techado', false, CURRENT_TIMESTAMP, 1),
-(24, 5, 502, 'Espacio Abierto al Aire Libre', false, CURRENT_TIMESTAMP, 1),
-(25, 5, 503, 'Espacio Semicubierto / Tinglado', false, CURRENT_TIMESTAMP, 1);
+(23, 5, 1, 'Espacio Cerrado Techado', false, CURRENT_TIMESTAMP, 1),
+(24, 5, 2, 'Espacio Abierto al Aire Libre', false, CURRENT_TIMESTAMP, 1),
+(25, 5, 3, 'Espacio Semicubierto / Tinglado', false, CURRENT_TIMESTAMP, 1);
 
--- Grupo 6: Categorías de Bienes Clasificador GAMLP
+-- Grupo 6: Categorías de Bienes Clasificador GAMLP (1..7)
 INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES
 (26, 6, 1, 'Mobiliario Escolar y de Oficina', false, CURRENT_TIMESTAMP, 1),
 (27, 6, 2, 'Equipos de Computación y Comunicación', false, CURRENT_TIMESTAMP, 1),
 (28, 6, 3, 'Maquinaria y Equipamiento Pedagógico', false, CURRENT_TIMESTAMP, 1),
 (29, 6, 4, 'Instrumental de Laboratorio y Otros', false, CURRENT_TIMESTAMP, 1),
-(66, 6, 5, 'Equipamiento Deportivo y Educación Física', false, CURRENT_TIMESTAMP, 1),
-(67, 6, 6, 'Equipamiento de Educación Musical', false, CURRENT_TIMESTAMP, 1),
-(68, 6, 7, 'Juegos y Material Didáctico', false, CURRENT_TIMESTAMP, 1);
+(81, 6, 5, 'Equipamiento Deportivo y Educación Física', false, CURRENT_TIMESTAMP, 1),
+(82, 6, 6, 'Equipamiento de Educación Musical', false, CURRENT_TIMESTAMP, 1),
+(83, 6, 7, 'Juegos y Material Didáctico', false, CURRENT_TIMESTAMP, 1);
 
 -- Grupo 7: Origen de Adquisición
 INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES
@@ -122,12 +122,12 @@ INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, f
 (64, 12, 3, 'Placa Metálica Remachada Previa', false, CURRENT_TIMESTAMP, 1),
 (65, 12, 4, 'Código de Inventario Físico Escrito', false, CURRENT_TIMESTAMP, 1);
 
--- Grupo 13: Tipos de Acta Declaración Jurada
+-- Grupo 13: Tipos de Acta Declaración Jurada (1..4)
 INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES
-(66, 13, 1001, 'Acta de Inicio de Gestión Escolar', false, CURRENT_TIMESTAMP, 1),
-(67, 13, 1002, 'Acta de Medio Término (Receso Invernal)', false, CURRENT_TIMESTAMP, 1),
-(68, 13, 1003, 'Acta de Cierre de Gestión Escolar', false, CURRENT_TIMESTAMP, 1),
-(69, 13, 1004, 'Acta Extraordinaria por Relevo de Autoridad', false, CURRENT_TIMESTAMP, 1);
+(66, 13, 1, 'Acta de Inicio de Gestión Escolar', false, CURRENT_TIMESTAMP, 1),
+(67, 13, 2, 'Acta de Medio Término (Receso Invernal)', false, CURRENT_TIMESTAMP, 1),
+(68, 13, 3, 'Acta de Cierre de Gestión Escolar', false, CURRENT_TIMESTAMP, 1),
+(69, 13, 4, 'Acta Extraordinaria por Relevo de Autoridad', false, CURRENT_TIMESTAMP, 1);
 
 -- Grupo 14: Tipos de Notificación del Sistema
 INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES
@@ -194,16 +194,16 @@ INSERT INTO unidades_educativas (id_ue, id_sie_infraestructura, nombre_colegio, 
 
 -- Tabla: ambientes (10 Dependencias oficiales en 2 predios)
 INSERT INTO ambientes (id_ambiente, id_sie_infraestructura, id_ue, nombre_ambiente, tipo_uso, categoria_espacio, nivel_escolar, capacidad_alumnos, marca_baja, fecha_creacion, usuario_creacion) VALUES
-(1, 1, 1, 'Dirección y Secretaría Secundaria', 1, 2, 203, 10, false, CURRENT_TIMESTAMP, 1),
-(2, 1, NULL, 'Aula 101 - Multiuso Secundaria y Primaria', 2, 1, 203, 35, false, CURRENT_TIMESTAMP, 1),
-(3, 1, NULL, 'Aula 102 - Multiuso Pedagógico', 2, 1, 202, 30, false, CURRENT_TIMESTAMP, 1),
-(4, 1, NULL, 'Laboratorio de Computación e Informática', 2, 1, 203, 25, false, CURRENT_TIMESTAMP, 1),
-(5, 1, 1, 'Depósito Exclusivo Secundaria', 1, 2, 203, 15, false, CURRENT_TIMESTAMP, 1),
-(6, 1, 2, 'Dirección y Secretaría Primaria', 1, 2, 202, 10, false, CURRENT_TIMESTAMP, 1),
-(7, 1, 3, 'Dirección y Kárdex CEA Nocturno', 1, 2, 203, 10, false, CURRENT_TIMESTAMP, 1),
-(8, 2, 4, 'Dirección y Secretaría Simón Bolívar', 1, 2, 203, 10, false, CURRENT_TIMESTAMP, 1),
-(9, 2, 4, 'Aula 201 - Simón Bolívar Central', 1, 1, 203, 35, false, CURRENT_TIMESTAMP, 1),
-(10, 2, 4, 'Aula 202 - Simón Bolívar Central', 1, 1, 203, 35, false, CURRENT_TIMESTAMP, 1);
+(1, 1, 1, 'Dirección y Secretaría Secundaria', 1, 2, 3, 10, false, CURRENT_TIMESTAMP, 1),
+(2, 1, NULL, 'Aula 101 - Multiuso Secundaria y Primaria', 2, 1, 3, 35, false, CURRENT_TIMESTAMP, 1),
+(3, 1, NULL, 'Aula 102 - Multiuso Pedagógico', 2, 1, 2, 30, false, CURRENT_TIMESTAMP, 1),
+(4, 1, NULL, 'Laboratorio de Computación e Informática', 2, 1, 3, 25, false, CURRENT_TIMESTAMP, 1),
+(5, 1, 1, 'Depósito Exclusivo Secundaria', 1, 2, 3, 15, false, CURRENT_TIMESTAMP, 1),
+(6, 1, 2, 'Dirección y Secretaría Primaria', 1, 2, 2, 10, false, CURRENT_TIMESTAMP, 1),
+(7, 1, 3, 'Dirección y Kárdex CEA Nocturno', 1, 2, 3, 10, false, CURRENT_TIMESTAMP, 1),
+(8, 2, 4, 'Dirección y Secretaría Simón Bolívar', 1, 2, 3, 10, false, CURRENT_TIMESTAMP, 1),
+(9, 2, 4, 'Aula 201 - Simón Bolívar Central', 1, 1, 3, 35, false, CURRENT_TIMESTAMP, 1),
+(10, 2, 4, 'Aula 202 - Simón Bolívar Central', 1, 1, 3, 35, false, CURRENT_TIMESTAMP, 1);
 
 -- =============================================================================
 -- 3. MÓDULO SEGURIDAD
@@ -244,43 +244,43 @@ INSERT INTO bitacora_auditoria (id_log, id_usuario, accion_realizada, tabla_afec
 
 -- Tabla: catalogo_bienes (Catálogo municipal estandarizado)
 INSERT INTO catalogo_bienes (id_catalogo, codigo_clasificador, nombre_bien, categoria, nivel_recomendado, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES
-(1, '43110', 'Pupitre Unipersonal Metálico', 1, 203, 'Mobiliario escolar con estructura de tubo de acero y tablero melamínico', false, CURRENT_TIMESTAMP, 1),
-(2, '43111', 'Escritorio Administrativo de Dirección', 1, 203, 'Escritorio de 3 cajones con cerradura y acabado poliuretano', false, CURRENT_TIMESTAMP, 1),
-(3, '43120', 'Silla Escolar Ergonómica', 1, 202, 'Silla escolar apilable con estructura reforzada anatómica', false, CURRENT_TIMESTAMP, 1),
-(4, '43112', 'Mesa Bipersonal de Madera', 1, 202, 'Mesa pedagógica bipersonal de madera para trabajo colaborativo', false, CURRENT_TIMESTAMP, 1),
-(5, '49110', 'Pizarra Acrílica Mural', 1, 203, 'Pizarra magnética blanca para marcador al agua 2.40x1.20m', false, CURRENT_TIMESTAMP, 1),
-(6, '48110', 'Computadora de Escritorio Core i7', 2, 203, 'Equipo de cómputo Core i7 con 16GB RAM y monitor de 22 pulgadas', false, CURRENT_TIMESTAMP, 1),
-(7, '48120', 'Proyector Multimedia Epson', 2, 203, 'Proyector multimedia interactivo alta resolución HDMI', false, CURRENT_TIMESTAMP, 1),
-(8, '48130', 'Impresora Multifuncional Departamental', 2, 203, 'Impresora multifuncional de alta capacidad con escáner dúplex', false, CURRENT_TIMESTAMP, 1),
-(9, '45110', 'Microscopio Binocular Óptico', 3, 203, 'Microscopio biológico profesional 1000x para docencia experimental', false, CURRENT_TIMESTAMP, 1),
-(10, '43130', 'Estante Metálico de Archivo', 4, 203, 'Estante metálico de 5 niveles reforzado para kárdex y archivo institucional', false, CURRENT_TIMESTAMP, 1),
-(11, '48140', 'Pizarra Interactiva Táctil Smart', 2, 203, 'Pantalla interactiva táctil 65 pulgadas 4K con software pedagógico', false, CURRENT_TIMESTAMP, 1),
-(12, '45120', 'Balanza de Precisión Analítica', 3, 203, 'Balanza digital de precisión 0.01g para laboratorio de química', false, CURRENT_TIMESTAMP, 1),
-(13, '43150', 'Torno y Cortadora de Banco', 4, 203, 'Maquinaria de carpintería y enseres para formación técnica tecnológica', false, CURRENT_TIMESTAMP, 1),
-(14, '43113', 'Mesa para Computadora', 1, 203, 'Mesa escolar con estructura metálica y bandeja deslizable para teclado', false, CURRENT_TIMESTAMP, 1),
-(15, '43114', 'Armario Metálico de Dos Puertas', 1, 203, 'Armario metálico con cerradura para resguardo de material pedagógico', false, CURRENT_TIMESTAMP, 1),
-(16, '43115', 'Vitrina / Librero Escolar', 1, 203, 'Mueble de madera y vidrio para biblioteca y archivo de aula', false, CURRENT_TIMESTAMP, 1),
-(17, '48111', 'Computadora Portátil (Laptop)', 2, 203, 'Equipo portátil para apoyo docente y prácticas estudiantiles', false, CURRENT_TIMESTAMP, 1),
-(18, '48121', 'Televisor Smart TV 55 Pulgadas', 2, 203, 'Pantalla 4K para apoyo audiovisual en aula', false, CURRENT_TIMESTAMP, 1),
-(19, '48131', 'Fotocopiadora Multifuncional', 2, 203, 'Equipo de copiado y escaneo de alto rendimiento para dirección y secretaría', false, CURRENT_TIMESTAMP, 1),
-(20, '48141', 'Sistema de Sonido / Parlante Amplificado', 2, 203, 'Parlante portátil amplificado con micrófono para actos cívicos', false, CURRENT_TIMESTAMP, 1),
-(21, '48150', 'Router / Switch de Red Institucional', 2, 203, 'Equipo de conectividad y distribución de red para laboratorio o dirección', false, CURRENT_TIMESTAMP, 1),
-(22, '45130', 'Kit Educativo de Robótica y Electrónica', 3, 203, 'Kit didáctico con microcontroladores y sensores para formación técnica', false, CURRENT_TIMESTAMP, 1),
-(23, '45140', 'Instrumento Musical de Banda Escolar', 6, 203, 'Instrumento de percusión o viento para banda estudiantil', false, CURRENT_TIMESTAMP, 1),
-(24, '43160', 'Casillero Metálico Escolar (Locker)', 4, 203, 'Locker metálico de múltiples compartimentos con porta candado', false, CURRENT_TIMESTAMP, 1),
-(25, '43170', 'Calefactor / Estufa Eléctrica de Aula', 4, 203, 'Equipo térmico de seguridad para aulas en clima frío', false, CURRENT_TIMESTAMP, 1),
-(26, '45210', 'Set de Balones Deportivos', 5, 203, 'Balones reglamentarios de fútbol, básquetbol y voleibol para educación física', false, CURRENT_TIMESTAMP, 1),
-(27, '45220', 'Colchoneta de Gimnasia Escolar', 5, 203, 'Colchoneta de espuma de alta densidad con forro impermeable', false, CURRENT_TIMESTAMP, 1),
-(28, '45230', 'Tablero y Aro de Básquetbol', 5, 203, 'Tablero acrílico o metálico con aro reglamentario para cancha escolar', false, CURRENT_TIMESTAMP, 1),
-(29, '45240', 'Mesa de Tenis de Mesa (Ping-Pong)', 5, 203, 'Mesa plegable reglamentaria con red para prácticas deportivas', false, CURRENT_TIMESTAMP, 1),
-(30, '45250', 'Arco y Red Deportiva Multiuso', 5, 203, 'Estructura metálica portátil con red para futsal o voleibol', false, CURRENT_TIMESTAMP, 1),
-(31, '45310', 'Teclado / Órgano Electrónico Escolar', 6, 203, 'Teclado musical de 61 teclas para enseñanza de educación musical', false, CURRENT_TIMESTAMP, 1),
-(32, '45320', 'Guitarra Acústica Pedagógica', 6, 203, 'Guitarra clásica de estudio para clases de música escolar', false, CURRENT_TIMESTAMP, 1),
-(33, '45330', 'Set de Instrumentos Folklóricos', 6, 203, 'Conjunto de instrumentos tradicionales (zampoña, quena, bombo) para aula', false, CURRENT_TIMESTAMP, 1),
-(34, '45410', 'Set de Rompecabezas Educativos', 7, 201, 'Colección de rompecabezas pedagógicos para nivel inicial y primaria', false, CURRENT_TIMESTAMP, 1),
-(35, '45420', 'Juego de Bloques Lógicos y Construcción', 7, 201, 'Kit didáctico de encaje y geometría para razonamiento lógico', false, CURRENT_TIMESTAMP, 1),
-(36, '45430', 'Tablero y Piezas de Ajedrez Escolar', 7, 202, 'Set de ajedrez educativo para desarrollo de pensamiento estratégico', false, CURRENT_TIMESTAMP, 1),
-(37, '45440', 'Ábaco y Kit de Psicomotricidad Inicial', 7, 201, 'Material manipulativo de conteo y motricidad fina para aula', false, CURRENT_TIMESTAMP, 1);
+(1, '43110', 'Pupitre Unipersonal Metálico', 1, 3, 'Mobiliario escolar con estructura de tubo de acero y tablero melamínico', false, CURRENT_TIMESTAMP, 1),
+(2, '43111', 'Escritorio Administrativo de Dirección', 1, 3, 'Escritorio de 3 cajones con cerradura y acabado poliuretano', false, CURRENT_TIMESTAMP, 1),
+(3, '43120', 'Silla Escolar Ergonómica', 1, 2, 'Silla escolar apilable con estructura reforzada anatómica', false, CURRENT_TIMESTAMP, 1),
+(4, '43112', 'Mesa Bipersonal de Madera', 1, 2, 'Mesa pedagógica bipersonal de madera para trabajo colaborativo', false, CURRENT_TIMESTAMP, 1),
+(5, '49110', 'Pizarra Acrílica Mural', 1, 3, 'Pizarra magnética blanca para marcador al agua 2.40x1.20m', false, CURRENT_TIMESTAMP, 1),
+(6, '48110', 'Computadora de Escritorio Core i7', 2, 3, 'Equipo de cómputo Core i7 con 16GB RAM y monitor de 22 pulgadas', false, CURRENT_TIMESTAMP, 1),
+(7, '48120', 'Proyector Multimedia Epson', 2, 3, 'Proyector multimedia interactivo alta resolución HDMI', false, CURRENT_TIMESTAMP, 1),
+(8, '48130', 'Impresora Multifuncional Departamental', 2, 3, 'Impresora multifuncional de alta capacidad con escáner dúplex', false, CURRENT_TIMESTAMP, 1),
+(9, '45110', 'Microscopio Binocular Óptico', 3, 3, 'Microscopio biológico profesional 1000x para docencia experimental', false, CURRENT_TIMESTAMP, 1),
+(10, '43130', 'Estante Metálico de Archivo', 4, 3, 'Estante metálico de 5 niveles reforzado para kárdex y archivo institucional', false, CURRENT_TIMESTAMP, 1),
+(11, '48140', 'Pizarra Interactiva Táctil Smart', 2, 3, 'Pantalla interactiva táctil 65 pulgadas 4K con software pedagógico', false, CURRENT_TIMESTAMP, 1),
+(12, '45120', 'Balanza de Precisión Analítica', 3, 3, 'Balanza digital de precisión 0.01g para laboratorio de química', false, CURRENT_TIMESTAMP, 1),
+(13, '43150', 'Torno y Cortadora de Banco', 4, 3, 'Maquinaria de carpintería y enseres para formación técnica tecnológica', false, CURRENT_TIMESTAMP, 1),
+(14, '43113', 'Mesa para Computadora', 1, 3, 'Mesa escolar con estructura metálica y bandeja deslizable para teclado', false, CURRENT_TIMESTAMP, 1),
+(15, '43114', 'Armario Metálico de Dos Puertas', 1, 3, 'Armario metálico con cerradura para resguardo de material pedagógico', false, CURRENT_TIMESTAMP, 1),
+(16, '43115', 'Vitrina / Librero Escolar', 1, 3, 'Mueble de madera y vidrio para biblioteca y archivo de aula', false, CURRENT_TIMESTAMP, 1),
+(17, '48111', 'Computadora Portátil (Laptop)', 2, 3, 'Equipo portátil para apoyo docente y prácticas estudiantiles', false, CURRENT_TIMESTAMP, 1),
+(18, '48121', 'Televisor Smart TV 55 Pulgadas', 2, 3, 'Pantalla 4K para apoyo audiovisual en aula', false, CURRENT_TIMESTAMP, 1),
+(19, '48131', 'Fotocopiadora Multifuncional', 2, 3, 'Equipo de copiado y escaneo de alto rendimiento para dirección y secretaría', false, CURRENT_TIMESTAMP, 1),
+(20, '48141', 'Sistema de Sonido / Parlante Amplificado', 2, 3, 'Parlante portátil amplificado con micrófono para actos cívicos', false, CURRENT_TIMESTAMP, 1),
+(21, '48150', 'Router / Switch de Red Institucional', 2, 3, 'Equipo de conectividad y distribución de red para laboratorio o dirección', false, CURRENT_TIMESTAMP, 1),
+(22, '45130', 'Kit Educativo de Robótica y Electrónica', 3, 3, 'Kit didáctico con microcontroladores y sensores para formación técnica', false, CURRENT_TIMESTAMP, 1),
+(23, '45140', 'Instrumento Musical de Banda Escolar', 6, 3, 'Instrumento de percusión o viento para banda estudiantil', false, CURRENT_TIMESTAMP, 1),
+(24, '43160', 'Casillero Metálico Escolar (Locker)', 4, 3, 'Locker metálico de múltiples compartimentos con porta candado', false, CURRENT_TIMESTAMP, 1),
+(25, '43170', 'Calefactor / Estufa Eléctrica de Aula', 4, 3, 'Equipo térmico de seguridad para aulas en clima frío', false, CURRENT_TIMESTAMP, 1),
+(26, '45210', 'Set de Balones Deportivos', 5, 3, 'Balones reglamentarios de fútbol, básquetbol y voleibol para educación física', false, CURRENT_TIMESTAMP, 1),
+(27, '45220', 'Colchoneta de Gimnasia Escolar', 5, 3, 'Colchoneta de espuma de alta densidad con forro impermeable', false, CURRENT_TIMESTAMP, 1),
+(28, '45230', 'Tablero y Aro de Básquetbol', 5, 3, 'Tablero acrílico o metálico con aro reglamentario para cancha escolar', false, CURRENT_TIMESTAMP, 1),
+(29, '45240', 'Mesa de Tenis de Mesa (Ping-Pong)', 5, 3, 'Mesa plegable reglamentaria con red para prácticas deportivas', false, CURRENT_TIMESTAMP, 1),
+(30, '45250', 'Arco y Red Deportiva Multiuso', 5, 3, 'Estructura metálica portátil con red para futsal o voleibol', false, CURRENT_TIMESTAMP, 1),
+(31, '45310', 'Teclado / Órgano Electrónico Escolar', 6, 3, 'Teclado musical de 61 teclas para enseñanza de educación musical', false, CURRENT_TIMESTAMP, 1),
+(32, '45320', 'Guitarra Acústica Pedagógica', 6, 3, 'Guitarra clásica de estudio para clases de música escolar', false, CURRENT_TIMESTAMP, 1),
+(33, '45330', 'Set de Instrumentos Folklóricos', 6, 3, 'Conjunto de instrumentos tradicionales (zampoña, quena, bombo) para aula', false, CURRENT_TIMESTAMP, 1),
+(34, '45410', 'Set de Rompecabezas Educativos', 7, 1, 'Colección de rompecabezas pedagógicos para nivel inicial y primaria', false, CURRENT_TIMESTAMP, 1),
+(35, '45420', 'Juego de Bloques Lógicos y Construcción', 7, 1, 'Kit didáctico de encaje y geometría para razonamiento lógico', false, CURRENT_TIMESTAMP, 1),
+(36, '45430', 'Tablero y Piezas de Ajedrez Escolar', 7, 2, 'Set de ajedrez educativo para desarrollo de pensamiento estratégico', false, CURRENT_TIMESTAMP, 1),
+(37, '45440', 'Ábaco y Kit de Psicomotricidad Inicial', 7, 1, 'Material manipulativo de conteo y motricidad fina para aula', false, CURRENT_TIMESTAMP, 1);
 
 -- Tabla: activos_fijos (52 activos patrimoniales con códigos Luhn de 15 dígitos)
 INSERT INTO activos_fijos (id_activo, codigo_patrimonial, origen_adquisicion, estado_fisico, es_operativo, usuario_custodio, estado_legal, id_ambiente, id_catalogo, marca_baja, fecha_creacion, usuario_creacion) VALUES
@@ -407,9 +407,9 @@ INSERT INTO relevos_custodia (id_relevo, id_ue, id_director_saliente, id_directo
 
 -- Tabla: declaraciones_juradas (Cierre de Gestión)
 INSERT INTO declaraciones_juradas (id_declaracion, codigo_verificacion_uuid, tipo_acta, total_activos_validados, fecha_firma_digital, esta_sellado, documento_pdf, documento_sellado, fecha_sellado, id_sie_infraestructura, usuario_director, id_ue, gestion, estado_declaracion, observacion, dictamen_ubm, total_operativos, total_no_operativos, total_bajas) VALUES
-(1, '550e8400-e29b-41d4-a716-446655440001', 1001, 10, CURRENT_TIMESTAMP - INTERVAL '5 days', false, decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), NULL, NULL, 1, 7, 1, 2026, 1, 'Cierre anual preliminar generado por Dirección. Pendiente de firma y sello físico.', NULL, 8, 2, 1),
-(2, '550e8400-e29b-41d4-a716-446655440002', 1001, 10, CURRENT_TIMESTAMP - INTERVAL '2 days', true, decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), CURRENT_TIMESTAMP - INTERVAL '1 days', 1, 7, 1, 2026, 3, 'Acta y declaración jurada firmada y sellada por Dirección de la UE Copacabana C Secundaria. Remitida a la UBM para consolidación patrimonial.', NULL, 9, 1, 0),
-(3, '550e8400-e29b-41d4-a716-446655440003', 1001, 12, CURRENT_TIMESTAMP - INTERVAL '60 days', true, decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), CURRENT_TIMESTAMP - INTERVAL '58 days', 2, 9, 4, 2025, 4, 'Cierre de gestión escolar 2025 debidamente sustentado y verificado.', 'APROBADO Y CONSOLIDADO. Inventario físico coincide con registros del padrón municipal de bienes de la UBM.', 11, 1, 0);
+(1, '550e8400-e29b-41d4-a716-446655440001', 1, 10, CURRENT_TIMESTAMP - INTERVAL '5 days', false, decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), NULL, NULL, 1, 7, 1, 2026, 1, 'Cierre anual preliminar generado por Dirección. Pendiente de firma y sello físico.', NULL, 8, 2, 1),
+(2, '550e8400-e29b-41d4-a716-446655440002', 1, 10, CURRENT_TIMESTAMP - INTERVAL '2 days', true, decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), CURRENT_TIMESTAMP - INTERVAL '1 days', 1, 7, 1, 2026, 3, 'Acta y declaración jurada firmada y sellada por Dirección de la UE Copacabana C Secundaria. Remitida a la UBM para consolidación patrimonial.', NULL, 9, 1, 0),
+(3, '550e8400-e29b-41d4-a716-446655440003', 1, 12, CURRENT_TIMESTAMP - INTERVAL '60 days', true, decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), CURRENT_TIMESTAMP - INTERVAL '58 days', 2, 9, 4, 2025, 4, 'Cierre de gestión escolar 2025 debidamente sustentado y verificado.', 'APROBADO Y CONSOLIDADO. Inventario físico coincide con registros del padrón municipal de bienes de la UBM.', 11, 1, 0);
 
 -- Tabla: detalle_declaracion_activos
 INSERT INTO detalle_declaracion_activos (id_detalle_declaracion, id_declaracion, estado_fisico_al_firmar, es_operativo_al_firmar, id_activo) VALUES

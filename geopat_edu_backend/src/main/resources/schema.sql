@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS conceptos (
     concepto_id SERIAL NOT NULL,
     grupo_id int NOT NULL,
     codigo int NOT NULL,
-    descripcion varchar(80) NOT NULL,
+    descripcion varchar(120) NOT NULL,
     marca_baja boolean NOT NULL DEFAULT false,
     fecha_creacion timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
     usuario_creacion int NOT NULL,

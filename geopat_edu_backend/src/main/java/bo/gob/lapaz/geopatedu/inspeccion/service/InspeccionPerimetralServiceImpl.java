@@ -951,9 +951,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
 
     private String resolverNombreCategoria(Integer cat, Map<Integer, String> mapaConceptos) {
         if (cat == null) return CatalogoActivoServiceImpl.formatearNombreCategoria(null);
-        int norm = (cat >= 501 && cat <= 599) ? cat - 500 : cat;
-        if (mapaConceptos != null && mapaConceptos.containsKey(norm)) {
-            return mapaConceptos.get(norm);
+        if (mapaConceptos != null && mapaConceptos.containsKey(cat)) {
+            return mapaConceptos.get(cat);
         }
         return CatalogoActivoServiceImpl.formatearNombreCategoria(cat);
     }

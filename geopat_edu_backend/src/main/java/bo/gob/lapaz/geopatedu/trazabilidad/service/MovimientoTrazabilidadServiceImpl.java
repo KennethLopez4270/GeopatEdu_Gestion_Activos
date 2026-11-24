@@ -1437,10 +1437,10 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     private String formatearTurnoUe(Integer turno) {
         if (turno == null) return "Turno Mañana";
         return switch (turno) {
-            case 1, 301 -> "Turno Mañana";
-            case 2, 302 -> "Turno Tarde";
-            case 3, 303 -> "Turno Noche";
-            case 4, 304 -> "Turno Continuo";
+            case 1 -> "Turno Mañana";
+            case 2 -> "Turno Tarde";
+            case 3 -> "Turno Noche";
+            case 4 -> "Turno Continuo";
             default -> "Turno #" + turno;
         };
     }

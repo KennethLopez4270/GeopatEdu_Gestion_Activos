@@ -105,7 +105,7 @@ public class CatalogoActivoController {
     public ResponseEntity<ActivoFijoDTO> actualizarEstadoFisico(
             @Parameter(description = "ID del activo fijo", example = "1")
             @PathVariable Integer idActivo,
-            @Parameter(description = "Código del nuevo estado físico según catálogo (Bueno, Regular, Malo, Irreparable)", example = "702")
+            @Parameter(description = "Código del nuevo estado físico según catálogo (Bueno, Regular, Malo, Irreparable)", example = "2")
             @RequestParam Integer estadoFisico,
             @Parameter(description = "ID del usuario que realiza la modificación", example = "1")
             @RequestParam Integer usuarioModificacion) {

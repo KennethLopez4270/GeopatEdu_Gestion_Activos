@@ -24,7 +24,7 @@ public class DetalleIncorporacionCreateDTO {
     @Schema(description = "Nombre o denominación descriptiva del bien donado/adquirido", example = "Mesa de Roble Donada", requiredMode = Schema.RequiredMode.REQUIRED)
     private String nombreBien;
 
-    @Schema(description = "Código del estado físico del bien", example = "701", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "Código del estado físico del bien", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer estadoFisico;
 
     @Schema(description = "Descripción detallada de sus características técnicas y físicas", example = "Madera maciza lustrada, medidas 1.20x0.60m", requiredMode = Schema.RequiredMode.REQUIRED)
