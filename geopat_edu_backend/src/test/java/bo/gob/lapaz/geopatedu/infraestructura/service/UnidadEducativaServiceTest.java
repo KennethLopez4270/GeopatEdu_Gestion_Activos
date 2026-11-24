@@ -430,4 +430,47 @@ class UnidadEducativaServiceTest {
 
         assertThrows(SecurityException.class, () -> unidadEducativaService.actualizarUnidadEducativa(5, dto));
     }
+
+    @Test
+    void testDesignarDirectorTitular_PorDme_LanzaSecurityException() {
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3); // DME Rol 3 ya no puede designar Director Titular (solo UBM Rol 1)
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarDirectorTitularDTO dto =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarDirectorTitularDTO.builder()
+                        .idDirectorTitular(7)
+                        .usuarioUbm(3)
+                        .build();
+
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+
+        assertThrows(SecurityException.class, () -> unidadEducativaService.designarDirectorTitular(5, dto));
+    }
+
+    @Test
+    void testActualizarUnidadEducativa_PorDmeIntentandoCambiarDirector_LanzaSecurityException() {
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3); // DME Rol 3
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(5);
+        ue.setNombreColegio("Colegio Franz Tamayo");
+        ue.setCodigoSieAcademico("80730005");
+        ue.setUsuarioDirectorTitularActual(4);
+        ue.setMarcaBaja(false);
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO dto =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO.builder()
+                        .nombreColegio("Colegio Franz Tamayo")
+                        .usuarioDirectorTitularActual(7) // Intento de cambio de director por DME
+                        .usuarioModificacion(3)
+                        .build();
+
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+        when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
+
+        assertThrows(SecurityException.class, () -> unidadEducativaService.actualizarUnidadEducativa(5, dto));
+    }
 }

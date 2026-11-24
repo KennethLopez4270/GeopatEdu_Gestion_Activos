@@ -514,4 +514,69 @@ class SieInfraestructuraServiceTest {
 
                 assertThrows(SecurityException.class, () -> sieInfraestructuraService.registrarInfraestructura(dto));
         }
+
+        @Test
+        void testDesignarUeResponsable_PorDme_LanzaSecurityException() {
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dme = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                dme.setIdUsuario(3);
+                dme.setRol(3); // DME Rol 3 ya no puede designar U.E. Responsable (solo UBM Rol 1)
+
+                bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO dto = bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO
+                                .builder()
+                                .idUeResponsable(10)
+                                .usuarioUbm(3)
+                                .build();
+
+                when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+
+                assertThrows(SecurityException.class, () -> sieInfraestructuraService.designarUeResponsable(1, dto));
+        }
+
+        @Test
+        void testActualizarInfraestructura_PorDmeIntentandoCambiarUeResponsable_LanzaSecurityException() {
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dme = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                dme.setIdUsuario(3);
+                dme.setRol(3); // DME Rol 3
+
+                UnidadEducativa ueActual = new UnidadEducativa();
+                ueActual.setIdUe(10);
+
+                SieInfraestructura infra = new SieInfraestructura();
+                infra.setIdSieInfraestructura(1);
+                infra.setCodigoSieInfraestructura("INFRA-001");
+                infra.setNombreEdificio("Edificio Central");
+                infra.setUeResponsable(ueActual);
+                infra.setMarcaBaja(false);
+
+                bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO dto = bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO
+                                .builder()
+                                .nombreEdificio("Edificio Central Actualizado")
+                                .idUeResponsable(20) // Intento de cambio de U.E. Responsable por DME
+                                .usuarioModificacion(3)
+                                .build();
+
+                when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+                when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+
+                assertThrows(SecurityException.class,
+                                () -> sieInfraestructuraService.actualizarInfraestructura(1, dto));
+        }
+
+        @Test
+        void testActualizarInfraestructura_PorUbm_LanzaSecurityException() {
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario ubm = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                ubm.setIdUsuario(1);
+                ubm.setRol(1); // UBM Rol 1 no puede editar datos estructurales de infraestructura
+
+                bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO dto = bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO
+                                .builder()
+                                .nombreEdificio("Intento UBM")
+                                .usuarioModificacion(1)
+                                .build();
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+
+                assertThrows(SecurityException.class,
+                                () -> sieInfraestructuraService.actualizarInfraestructura(1, dto));
+        }
 }

@@ -1,0 +1,196 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+
+vi.mock('@/services/personalService', () => ({
+  default: {
+    obtenerMiPersonal: vi.fn(),
+    vincularPersonal: vi.fn(),
+    desvincularPersonal: vi.fn()
+  }
+}))
+
+vi.mock('@/utils/notify', () => ({
+  confirmar: vi.fn(),
+  toast: vi.fn(),
+  notifyError: vi.fn()
+}))
+
+import MiPersonalView from '@/views/usuarios/MiPersonalView.vue'
+import personalService from '@/services/personalService'
+import { confirmar, toast } from '@/utils/notify'
+import router from '@/router/index.js'
+import { useAuthStore } from '@/store/authStore'
+
+const TOKEN_FUTURO = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMiLCJleHAiOjIwMDAwMDAwMDB9.mockSignature'
+
+const mockResumenInicial = {
+  idUe: 10,
+  nombreColegio: 'U.E. Copacabana Mañana',
+  codigoSieAcademico: '80730010',
+  turno: 1,
+  personalAsignado: [
+    {
+      idUsuario: 51,
+      carnetIdentidad: '510001 LP',
+      nombres: 'Ana',
+      apellidos: 'Gómez',
+      nombreCompleto: 'Ana Gómez',
+      rol: 5,
+      idUe: 10
+    }
+  ],
+  personalDisponible: [
+    {
+      idUsuario: 52,
+      carnetIdentidad: '520002 LP',
+      nombres: 'Elena',
+      apellidos: 'Mamani',
+      nombreCompleto: 'Elena Mamani',
+      rol: 5,
+      idUe: null
+    },
+    {
+      idUsuario: 61,
+      carnetIdentidad: '610003 LP',
+      nombres: 'Pedro',
+      apellidos: 'Choque',
+      nombreCompleto: 'Pedro Choque',
+      rol: 6,
+      idUe: null
+    }
+  ]
+}
+
+describe('MiPersonalView.vue - Gestión de Personal de Apoyo (Exclusivo Director Titular Rol 4)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    vi.clearAllMocks()
+    personalService.obtenerMiPersonal.mockResolvedValue(mockResumenInicial)
+    personalService.vincularPersonal.mockResolvedValue({ idUsuario: 52, idUe: 10 })
+    personalService.desvincularPersonal.mockResolvedValue({ idUsuario: 51, idUe: null })
+    confirmar.mockResolvedValue(true)
+  })
+
+  it('renderiza encabezado de la UE, KPIs, personal asignado y personal disponible', async () => {
+    const wrapper = mount(MiPersonalView)
+    await flushPromises()
+
+    expect(personalService.obtenerMiPersonal).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('U.E. Copacabana Mañana')
+    expect(wrapper.text()).toContain('SIE 80730010')
+    expect(wrapper.find('[data-testid="kpi-total-asignados"]').text()).toBe('1')
+    expect(wrapper.find('[data-testid="kpi-secretarias"]').text()).toBe('1')
+    expect(wrapper.find('[data-testid="kpi-conserjes"]').text()).toBe('0')
+
+    const tablaAsignados = wrapper.find('[data-testid="tabla-personal-asignado"]').text()
+    expect(tablaAsignados).toContain('Ana Gómez')
+
+    const tablaDisponibles = wrapper.find('[data-testid="tabla-personal-disponible"]').text()
+    expect(tablaDisponibles).toContain('Elena Mamani')
+    expect(tablaDisponibles).toContain('Pedro Choque')
+  })
+
+  it('filtra el personal disponible por cargo (Secretarías / Conserjes / Todos) y por texto (nombre o CI)', async () => {
+    const wrapper = mount(MiPersonalView)
+    await flushPromises()
+
+    // Filtrar solo Conserjes
+    await wrapper.find('[data-testid="filtro-cargo-conserjes"]').trigger('click')
+    let textoTabla = wrapper.find('[data-testid="tabla-personal-disponible"]').text()
+    expect(textoTabla).toContain('Pedro Choque')
+    expect(textoTabla).not.toContain('Elena Mamani')
+
+    // Filtrar solo Secretarías
+    await wrapper.find('[data-testid="filtro-cargo-secretarias"]').trigger('click')
+    textoTabla = wrapper.find('[data-testid="tabla-personal-disponible"]').text()
+    expect(textoTabla).toContain('Elena Mamani')
+    expect(textoTabla).not.toContain('Pedro Choque')
+
+    // Volver a Todos y buscar por CI
+    await wrapper.find('[data-testid="filtro-cargo-todos"]').trigger('click')
+    await wrapper.find('[data-testid="input-buscar-disponible"]').setValue('610003')
+    textoTabla = wrapper.find('[data-testid="tabla-personal-disponible"]').text()
+    expect(textoTabla).toContain('Pedro Choque')
+    expect(textoTabla).not.toContain('Elena Mamani')
+  })
+
+  it('invoca vincularPersonal al pulsar "Vincular a mi Colegio" y recarga el listado', async () => {
+    const wrapper = mount(MiPersonalView)
+    await flushPromises()
+
+    await wrapper.find('[data-testid="btn-vincular-52"]').trigger('click')
+    await flushPromises()
+
+    expect(personalService.vincularPersonal).toHaveBeenCalledWith(52)
+    expect(toast).toHaveBeenCalled()
+    expect(personalService.obtenerMiPersonal).toHaveBeenCalledTimes(2)
+  })
+
+  it('invoca desvincularPersonal tras confirmar y recarga el listado; no llama si el usuario cancela', async () => {
+    confirmar.mockResolvedValueOnce(false)
+    const wrapper = mount(MiPersonalView)
+    await flushPromises()
+
+    await wrapper.find('[data-testid="btn-desvincular-51"]').trigger('click')
+    await flushPromises()
+    expect(personalService.desvincularPersonal).not.toHaveBeenCalled()
+
+    confirmar.mockResolvedValueOnce(true)
+    await wrapper.find('[data-testid="btn-desvincular-51"]').trigger('click')
+    await flushPromises()
+    expect(personalService.desvincularPersonal).toHaveBeenCalledWith(51)
+    expect(personalService.obtenerMiPersonal).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('router - Protección de /mi-personal (Rol 4 Titular vs Director Saliente y otros roles)', () => {
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    sessionStorage.clear()
+    await router.push('/login')
+    await router.isReady()
+  })
+
+  it('permite acceso a /mi-personal solo a Rol 4 en titularidad activa', async () => {
+    const authStore = useAuthStore()
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = {
+      idUsuario: 40,
+      rol: 4,
+      idUe: 10
+    }
+    authStore.modoContexto = 'TITULAR'
+
+    await router.push('/mi-personal')
+    expect(router.currentRoute.value.path).toBe('/mi-personal')
+  })
+
+  it('bloquea /mi-personal para Rol 4 en Modo Director Saliente redirigiendo a /inventario', async () => {
+    const authStore = useAuthStore()
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = {
+      idUsuario: 40,
+      rol: 4,
+      idUe: 10
+    }
+    authStore.modoContexto = 'SALIENTE'
+
+    await router.push('/mi-personal')
+    expect(router.currentRoute.value.path).toBe('/inventario')
+  })
+
+  it('bloquea /mi-personal para Roles 1, 2, 3, 5 y 6 redirigiendo a /dashboard', async () => {
+    const authStore = useAuthStore()
+    for (const rol of [1, 2, 3, 5, 6]) {
+      authStore.token = TOKEN_FUTURO
+      authStore.usuario = { idUsuario: 100 + rol, rol, idUe: rol >= 5 ? 10 : null }
+      authStore.modoContexto = 'TITULAR'
+
+      await router.push('/mi-personal')
+      expect(router.currentRoute.value.path).toBe('/dashboard')
+    }
+  })
+})
