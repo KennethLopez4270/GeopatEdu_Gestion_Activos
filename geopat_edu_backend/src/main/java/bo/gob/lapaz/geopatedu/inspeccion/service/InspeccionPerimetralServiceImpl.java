@@ -38,11 +38,16 @@ import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.sql.DataSource;
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -80,6 +85,39 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
     private final UsuarioRepository usuarioRepository;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
     private final ConceptoRepository conceptoRepository;
+
+    @Autowired(required = false)
+    private DataSource dataSource;
+
+    private volatile Boolean postGisDisponible;
+
+    void setPostGisDisponibleForTest(Boolean disponible) {
+        this.postGisDisponible = disponible;
+    }
+
+    boolean esPostGisDisponible() {
+        Boolean cached = this.postGisDisponible;
+        if (cached != null) {
+            return cached;
+        }
+        boolean detectado = false;
+        if (this.dataSource != null) {
+            try (Connection conn = this.dataSource.getConnection();
+                 Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM pg_extension WHERE extname = 'postgis'")) {
+                if (rs.next()) {
+                    detectado = rs.getInt(1) > 0;
+                }
+            } catch (Exception ex) {
+                log.debug("Detección PostGIS: extensión no disponible en este motor ({}).", ex.getMessage());
+                detectado = false;
+            }
+        }
+        this.postGisDisponible = detectado;
+        log.info("Inspección Perimetral GPS: modo espacial activo = {}",
+                detectado ? "PostGIS nativo (ST_DWithin/ST_Distance ::geography)" : "Evaluador geométrico Java (Ray-Casting + Haversine al borde)");
+        return detectado;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -408,8 +446,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                 : Collections.emptyList();
 
         List<Ambiente> ambientesVisibles = ambientesPredio.stream()
-                .filter(a -> (a.getTipoUso() != null && a.getTipoUso() == 2)
-                        || (a.getUnidadEducativa() != null && Objects.equals(a.getUnidadEducativa().getIdUe(), idUe)))
+                .filter(a -> a.getUnidadEducativa() == null
+                        || Objects.equals(a.getUnidadEducativa().getIdUe(), idUe))
                 .toList();
 
         List<ActivoFijo> activosPredio = idSie != null
@@ -717,8 +755,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                     .build();
         }
 
-        // 1. Intento de evaluación nativa real en PostGIS (ST_DWithin / ST_Distance ::geography)
-        try {
+        // 1. Evaluación nativa en PostGIS únicamente si la extensión está instalada (evita SQLSTATE 25P02 en @Transactional)
+        if (esPostGisDisponible()) {
             List<Object[]> rows = verificacionRepository.evaluarPerimetroPostGis(
                     predio.getIdSieInfraestructura(), longitud, latitud);
             if (rows != null && !rows.isEmpty() && rows.get(0) != null && rows.get(0).length >= 2) {
@@ -727,11 +765,9 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                 double dist = row[1] instanceof Number num ? Math.round(num.doubleValue() * 100.0) / 100.0 : 0.0;
                 return construirRespuestaGps(predio, wkt, dentro, dist, precisionGpsM);
             }
-        } catch (Exception ex) {
-            log.debug("PostGIS no disponible en este entorno ({}); aplicando cálculo geodésico Haversine.", ex.getMessage());
         }
 
-        // 2. Respaldo geodésico exacto en Java (compatible con H2 y pruebas unitarias)
+        // 2. Evaluador geométrico exacto en Java: punto-en-polígono (Ray-Casting) + distancia Haversine al borde (<= 25 m)
         List<double[]> vertices = parsearPoligonoWkt(wkt);
         double distancia = calcularDistanciaPoligonoMetros(latitud, longitud, vertices);
         double distRedondeada = Math.round(distancia * 100.0) / 100.0;

@@ -21,7 +21,7 @@ public interface AmbienteRepository extends JpaRepository<Ambiente, Integer> {
         SELECT a FROM Ambiente a
         LEFT JOIN a.unidadEducativa ue
         WHERE a.marcaBaja = false
-          AND (a.tipoUso = 2 OR (a.tipoUso = 1 AND ue.idUe = :idUe))
+          AND (ue IS NULL OR ue.idUe = :idUe)
         ORDER BY a.nombreAmbiente ASC
     """)
     List<Ambiente> findAmbientesVisiblesPorUeDirecta(@Param("idUe") Integer idUe);
@@ -31,7 +31,7 @@ public interface AmbienteRepository extends JpaRepository<Ambiente, Integer> {
         LEFT JOIN a.unidadEducativa ue
         WHERE a.sieInfraestructura.idSieInfraestructura = :idSieInfraestructura
           AND a.marcaBaja = false
-          AND (a.tipoUso = 2 OR (a.tipoUso = 1 AND ue.idUe = :idUe))
+          AND (ue IS NULL OR ue.idUe = :idUe)
         ORDER BY a.nombreAmbiente ASC
     """)
     List<Ambiente> findAmbientesVisiblesPorUnidadEducativa(
