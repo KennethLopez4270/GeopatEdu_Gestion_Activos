@@ -83,10 +83,10 @@ class CatalogoActivoControllerTest {
     void testRegistrarActivoIndividual() throws Exception {
         ActivoFijoCreateDTO req = ActivoFijoCreateDTO.builder()
                 .codigoPatrimonial("PAT-2026-00001")
-                .origenAdquisicion(601)
-                .estadoFisico(701)
+                .origenAdquisicion(1)
+                .estadoFisico(1)
                 .usuarioCustodio(10)
-                .estadoLegal(801)
+                .estadoLegal(1)
                 .idAmbiente(1)
                 .idCatalogo(2)
                 .usuarioCreacion(1)
@@ -125,7 +125,7 @@ class CatalogoActivoControllerTest {
     void testActualizarEstadoFisico() throws Exception {
         ActivoFijoDTO res = ActivoFijoDTO.builder()
                 .idActivo(1)
-                .estadoFisico(702)
+                .estadoFisico(2)
                 .build();
 
         when(catalogoActivoService.actualizarEstadoFisico(eq(1), eq(702), eq(2))).thenReturn(res);
@@ -134,7 +134,7 @@ class CatalogoActivoControllerTest {
                         .param("estadoFisico", "702")
                         .param("usuarioModificacion", "2"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.estadoFisico").value(702));
+                .andExpect(jsonPath("$.estadoFisico").value(2));
     }
 
     @Test

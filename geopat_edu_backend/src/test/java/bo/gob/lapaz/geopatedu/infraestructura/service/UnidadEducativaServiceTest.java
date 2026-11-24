@@ -54,7 +54,7 @@ class UnidadEducativaServiceTest {
                 .idSieInfraestructura(1)
                 .nombreColegio("Colegio Bolivar")
                 .codigoSieAcademico("80730001")
-                .turno(101)
+                .turno(1)
                 .nivelEducativo(201)
                 .cantidadEstudiantes(420)
                 .usuarioCreacion(1)

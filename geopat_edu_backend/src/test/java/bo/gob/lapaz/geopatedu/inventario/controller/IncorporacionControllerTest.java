@@ -43,7 +43,7 @@ class IncorporacionControllerTest {
         DetalleIncorporacionCreateDTO det = DetalleIncorporacionCreateDTO.builder()
                 .idAmbiente(1)
                 .nombreBien("Mesa")
-                .estadoFisico(701)
+                .estadoFisico(1)
                 .descripcionCaracteristicas("Mesa de roble")
                 .costoAdquisicion(BigDecimal.valueOf(800))
                 .fotoEvidencia(new byte[]{1, 2})

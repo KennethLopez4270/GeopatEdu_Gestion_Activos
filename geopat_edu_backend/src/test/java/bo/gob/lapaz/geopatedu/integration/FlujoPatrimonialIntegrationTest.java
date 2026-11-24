@@ -288,11 +288,11 @@ public class FlujoPatrimonialIntegrationTest {
     void test03_AltaActivoConCodigo15DigitosLuhn() throws Exception {
         ActivoFijoCreateDTO activoReq = ActivoFijoCreateDTO.builder()
                 .codigoPatrimonial("") // Omitido deliberadamente para forzar generador oficial
-                .origenAdquisicion(601) // Compra GAMLP
-                .estadoFisico(701)      // Bueno
+                .origenAdquisicion(1) // Compra GAMLP
+                .estadoFisico(1)      // Bueno
                 .esOperativo(true)
                 .usuarioCustodio(usuarioDirector.getIdUsuario())
-                .estadoLegal(801)       // Activo
+                .estadoLegal(1)       // Activo
                 .idAmbiente(ambienteBase.getIdAmbiente())
                 .idCatalogo(catalogoBase.getIdCatalogo())
                 .usuarioCreacion(usuarioAdmin.getIdUsuario())
@@ -436,7 +436,7 @@ public class FlujoPatrimonialIntegrationTest {
         ActivoFijo activo = new ActivoFijo();
         activo.setCodigoPatrimonial("100000000000059");
         activo.setOrigenAdquisicion(601);
-        activo.setEstadoFisico(701);
+        activo.setEstadoFisico(1);
         activo.setEsOperativo(true);
         activo.setUsuarioCustodio(usuarioDirector.getIdUsuario());
         activo.setEstadoLegal(1); // 1 = Activo
@@ -548,7 +548,7 @@ public class FlujoPatrimonialIntegrationTest {
         activoCompartido.setCodigoPatrimonial("COMP-INTEG-" + System.currentTimeMillis());
         activoCompartido.setAmbiente(ambComp);
         activoCompartido.setCatalogoBien(catalogoBase);
-        activoCompartido.setEstadoFisico(701);
+        activoCompartido.setEstadoFisico(1);
         activoCompartido.setEstadoLegal(1);
         activoCompartido.setOrigenAdquisicion(1);
         activoCompartido.setEsOperativo(true);
@@ -703,7 +703,7 @@ public class FlujoPatrimonialIntegrationTest {
                         .idAmbiente(ambCompartido.getIdAmbiente())
                         .usuarioCustodio(999) // Custodio temporal no relevante
                         .origenAdquisicion(1)
-                        .estadoFisico(701)
+                        .estadoFisico(1)
                         .estadoLegal(1)
                         .build();
 
@@ -718,7 +718,7 @@ public class FlujoPatrimonialIntegrationTest {
         activoEnExclusivo.setCodigoPatrimonial("REUBIC-EXCL-" + System.currentTimeMillis());
         activoEnExclusivo.setAmbiente(ambExclusivo);
         activoEnExclusivo.setCatalogoBien(catalogoBase);
-        activoEnExclusivo.setEstadoFisico(701);
+        activoEnExclusivo.setEstadoFisico(1);
         activoEnExclusivo.setEstadoLegal(1);
         activoEnExclusivo.setOrigenAdquisicion(1);
         activoEnExclusivo.setEsOperativo(true);

@@ -46,13 +46,13 @@ class GeneradorPdfServiceTest {
         activo.setCodigoPatrimonial("PAT-2026-00001");
         activo.setCatalogoBien(cat);
         activo.setAmbiente(ambiente);
-        activo.setEstadoFisico(701);
+        activo.setEstadoFisico(1);
         activo.setEsOperativo(true);
 
         DeclaracionJurada declaracion = new DeclaracionJurada();
         declaracion.setIdDeclaracion(1);
         declaracion.setCodigoVerificacionUuid("e0a12f45-6789-4bcd-8ef0-1234567890ab");
-        declaracion.setTipoActa(1001);
+        declaracion.setTipoActa(1);
         declaracion.setUsuarioDirector(4);
         declaracion.setSieInfraestructura(infra);
         declaracion.setTotalActivosValidados(1);
@@ -63,7 +63,7 @@ class GeneradorPdfServiceTest {
         det.setIdDetalleDeclaracion(100);
         det.setDeclaracionJurada(declaracion);
         det.setActivoFijo(activo);
-        det.setEstadoFisicoAlFirmar(701);
+        det.setEstadoFisicoAlFirmar(1);
         det.setEsOperativoAlFirmar(true);
 
         byte[] pdf = generadorPdfService.generarPdfDeclaracionJurada(declaracion, List.of(det));

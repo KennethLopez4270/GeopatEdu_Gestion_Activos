@@ -91,7 +91,7 @@ class CatalogoActivoServiceTest {
                 .codigoClasificador("43110")
                 .nombreBien("Pupitre Unipersonal")
                 .categoria(501)
-                .nivelRecomendado(201)
+                .nivelRecomendado(1)
                 .descripcion("Pupitre escolar estándar")
                 .usuarioCreacion(1)
                 .build();
@@ -127,10 +127,10 @@ class CatalogoActivoServiceTest {
     void testRegistrarActivoIndividual_Success() {
         ActivoFijoCreateDTO dto = ActivoFijoCreateDTO.builder()
                 .codigoPatrimonial("PAT-2026-00001")
-                .origenAdquisicion(601)
-                .estadoFisico(701)
+                .origenAdquisicion(1)
+                .estadoFisico(1)
                 .usuarioCustodio(10)
-                .estadoLegal(801)
+                .estadoLegal(1)
                 .idAmbiente(1)
                 .idCatalogo(2)
                 .usuarioCreacion(1)
@@ -189,7 +189,7 @@ class CatalogoActivoServiceTest {
     void testActualizarEstadoFisico() {
         ActivoFijo activo = new ActivoFijo();
         activo.setIdActivo(1);
-        activo.setEstadoFisico(701);
+        activo.setEstadoFisico(1);
         activo.setEsOperativo(true);
         activo.setMarcaBaja(false);
 
@@ -207,7 +207,7 @@ class CatalogoActivoServiceTest {
     void testActualizarEstadoFisico_Irreparable_SetsInoperativo() {
         ActivoFijo activo = new ActivoFijo();
         activo.setIdActivo(1);
-        activo.setEstadoFisico(701);
+        activo.setEstadoFisico(1);
         activo.setEsOperativo(true);
         activo.setMarcaBaja(false);
 
@@ -414,7 +414,7 @@ class CatalogoActivoServiceTest {
         bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto = bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO
                 .builder()
                 .idUsuario(4)
-                .estadoFisico(701)
+                .estadoFisico(1)
                 .esOperativo(true)
                 .observacion("Intento de cambio en UE saliente")
                 .build();
@@ -443,7 +443,7 @@ class CatalogoActivoServiceTest {
         ActivoFijo activo = new ActivoFijo();
         activo.setIdActivo(40);
         activo.setAmbiente(amb2);
-        activo.setEstadoFisico(701);
+        activo.setEstadoFisico(1);
         activo.setEsOperativo(true);
 
         Usuario dir = new Usuario();
@@ -453,7 +453,7 @@ class CatalogoActivoServiceTest {
         bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto = bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO
                 .builder()
                 .idUsuario(4)
-                .estadoFisico(702)
+                .estadoFisico(2)
                 .esOperativo(true)
                 .observacion("Cambio permitido en UE entrante")
                 .build();
@@ -467,7 +467,7 @@ class CatalogoActivoServiceTest {
         ActivoFijoDTO res = catalogoActivoService.gestionarActivoEnAula(40, dto);
 
         assertNotNull(res);
-        assertEquals(702, activo.getEstadoFisico());
+        assertEquals(2, activo.getEstadoFisico());
         verify(activoFijoRepository).save(activo);
     }
 

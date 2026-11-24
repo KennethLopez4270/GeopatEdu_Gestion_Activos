@@ -88,8 +88,8 @@ class AmbienteServiceTest {
                 .idSieInfraestructura(1)
                 .nombreAmbiente("Aula 101")
                 .tipoUso(2) // Compartido
-                .categoriaEspacio(401)
-                .nivelEscolar(201)
+                .categoriaEspacio(1)
+                .nivelEscolar(1)
                 .capacidadAlumnos(35)
                 .usuarioCreacion(4)
                 .build();
@@ -119,7 +119,7 @@ class AmbienteServiceTest {
                 .tipoUso(1) // Exclusivo
                 .idUe(10)
                 .categoriaEspacio(1)
-                .nivelEscolar(201)
+                .nivelEscolar(1)
                 .capacidadAlumnos(5)
                 .usuarioCreacion(5)
                 .build();
@@ -233,7 +233,7 @@ class AmbienteServiceTest {
                 .nombreAmbiente("Dirección Secundaria")
                 .tipoUso(1) // Exclusivo
                 .categoriaEspacio(2)
-                .nivelEscolar(203)
+                .nivelEscolar(3)
                 .capacidadAlumnos(10)
                 .usuarioCreacion(4)
                 .build();
@@ -275,12 +275,12 @@ class AmbienteServiceTest {
         Ambiente amb = new Ambiente();
         amb.setIdAmbiente(2);
         amb.setNombreAmbiente("Aula Primaria 1");
-        amb.setNivelEscolar(201);
+        amb.setNivelEscolar(1);
 
-        when(ambienteRepository.findBySieInfraestructura_IdSieInfraestructuraAndNivelEscolarAndMarcaBajaFalse(1, 201))
+        when(ambienteRepository.findBySieInfraestructura_IdSieInfraestructuraAndNivelEscolarAndMarcaBajaFalse(1, 1))
                 .thenReturn(List.of(amb));
 
-        List<AmbienteDTO> list = ambienteService.listarPorInfraestructuraYNivel(1, 201);
+        List<AmbienteDTO> list = ambienteService.listarPorInfraestructuraYNivel(1, 1);
         assertEquals(1, list.size());
         assertEquals("Aula Primaria 1", list.get(0).getNombreAmbiente());
     }

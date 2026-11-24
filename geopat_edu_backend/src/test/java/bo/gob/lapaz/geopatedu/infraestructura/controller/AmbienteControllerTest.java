@@ -40,9 +40,9 @@ class AmbienteControllerTest {
         AmbienteCreateDTO createDTO = AmbienteCreateDTO.builder()
                 .idSieInfraestructura(1)
                 .nombreAmbiente("Aula 101 - Primaria")
-                .tipoUso(301)
-                .categoriaEspacio(401)
-                .nivelEscolar(201)
+                .tipoUso(1)
+                .categoriaEspacio(1)
+                .nivelEscolar(1)
                 .capacidadAlumnos(35)
                 .usuarioCreacion(1)
                 .build();
@@ -85,15 +85,15 @@ class AmbienteControllerTest {
         AmbienteDTO dto = AmbienteDTO.builder()
                 .idAmbiente(16)
                 .nombreAmbiente("Aula Primaria A")
-                .nivelEscolar(201)
+                .nivelEscolar(1)
                 .build();
 
-        when(ambienteService.listarPorInfraestructuraYNivel(1, 201)).thenReturn(List.of(dto));
+        when(ambienteService.listarPorInfraestructuraYNivel(1, 1)).thenReturn(List.of(dto));
 
-        mockMvc.perform(get("/api/infraestructura/ambientes/edificio/1/nivel/201"))
+        mockMvc.perform(get("/api/infraestructura/ambientes/edificio/1/nivel/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].nombreAmbiente").value("Aula Primaria A"))
-                .andExpect(jsonPath("$[0].nivelEscolar").value(201));
+                .andExpect(jsonPath("$[0].nivelEscolar").value(1));
     }
 
     @Test

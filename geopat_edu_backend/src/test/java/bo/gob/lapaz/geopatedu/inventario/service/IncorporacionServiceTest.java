@@ -79,7 +79,7 @@ class IncorporacionServiceTest {
         DetalleIncorporacionCreateDTO det = DetalleIncorporacionCreateDTO.builder()
                 .idAmbiente(1)
                 .nombreBien("Mesa de Madera")
-                .estadoFisico(701)
+                .estadoFisico(1)
                 .descripcionCaracteristicas("Mesa rústica")
                 .costoAdquisicion(BigDecimal.valueOf(500))
                 .fotoEvidencia(new byte[]{1, 2, 3})
@@ -181,7 +181,7 @@ class IncorporacionServiceTest {
         DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
         det.setIdDetalleInc(50);
         det.setAmbiente(amb);
-        det.setEstadoFisico(701);
+        det.setEstadoFisico(1);
 
         CatalogoBien cat = new CatalogoBien();
         cat.setIdCatalogo(8);

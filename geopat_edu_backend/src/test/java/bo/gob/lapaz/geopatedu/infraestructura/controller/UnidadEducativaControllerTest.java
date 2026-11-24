@@ -41,7 +41,7 @@ class UnidadEducativaControllerTest {
                 .idSieInfraestructura(1)
                 .nombreColegio("Colegio Nacional Simón Bolívar")
                 .codigoSieAcademico("80730001")
-                .turno(101)
+                .turno(1)
                 .nivelEducativo(201)
                 .cantidadEstudiantes(450)
                 .usuarioCreacion(1)

@@ -104,14 +104,14 @@ class MovimientoTrazabilidadServiceTest {
                 activo.setIdActivo(10);
                 activo.setCodigoPatrimonial("PAT-001");
                 activo.setAmbiente(amb);
-                activo.setEstadoFisico(701);
+                activo.setEstadoFisico(1);
 
                 InspeccionGpsCreateDTO dto = InspeccionGpsCreateDTO.builder()
                                 .idActivo(10)
                                 .usuarioInspector(2)
                                 .latitud(-16.500)
                                 .longitud(-68.132)
-                                .nuevoEstadoFisico(702)
+                                .nuevoEstadoFisico(2)
                                 .observaciones("Verificado")
                                 .build();
 
@@ -132,7 +132,7 @@ class MovimientoTrazabilidadServiceTest {
 
                 assertNotNull(res);
                 assertEquals(100, res.getIdMovimiento());
-                assertEquals(702, activo.getEstadoFisico());
+                assertEquals(2, activo.getEstadoFisico());
                 verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
         }
 
@@ -154,7 +154,7 @@ class MovimientoTrazabilidadServiceTest {
                                 .usuarioInspector(2)
                                 .latitud(-16.600)
                                 .longitud(-68.132)
-                                .nuevoEstadoFisico(702)
+                                .nuevoEstadoFisico(2)
                                 .build();
 
                 ValidacionGpsResponseDTO gpsResp = ValidacionGpsResponseDTO.builder()
