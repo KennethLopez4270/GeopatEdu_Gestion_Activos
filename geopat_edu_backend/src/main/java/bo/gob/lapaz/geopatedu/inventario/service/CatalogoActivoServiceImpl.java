@@ -21,6 +21,8 @@ import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
 import bo.gob.lapaz.geopatedu.inventario.util.TrasladoActivoValidator;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
+import bo.gob.lapaz.geopatedu.parametros.entity.Concepto;
+import bo.gob.lapaz.geopatedu.parametros.repository.ConceptoRepository;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
@@ -35,7 +37,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -57,6 +62,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
     private final ResolutorCustodioService resolutorCustodioService;
+    private final ConceptoRepository conceptoRepository;
 
     @Override
     @Transactional
@@ -88,8 +94,9 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         if (lista == null || lista.isEmpty()) {
             lista = catalogoBienRepository.findByMarcaBajaFalseOrderByNombreBienAsc();
         }
+        Map<Integer, String> mapaCategorias = cargarMapaCategoriasConceptos();
         return lista.stream()
-                .map(this::mapToCatalogoDTO)
+                .map(bien -> mapToCatalogoDTO(bien, mapaCategorias))
                 .toList();
     }
 
@@ -592,8 +599,48 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             case 2, 502 -> "Equipamiento Tecnológico y Computación";
             case 3, 503 -> "Equipamiento de Laboratorio";
             case 4, 504 -> "Maquinaria, Herramientas y Enseres";
+            case 5, 505 -> "Equipamiento Deportivo y Educación Física";
+            case 6, 506 -> "Equipamiento de Educación Musical";
+            case 7, 507 -> "Juegos y Material Didáctico";
             default -> "Clasificador General";
         };
+    }
+
+    private Map<Integer, String> cargarMapaCategoriasConceptos() {
+        if (conceptoRepository == null) {
+            return Collections.emptyMap();
+        }
+        try {
+            List<Concepto> conceptos = conceptoRepository.findByGrupoIdAndMarcaBajaFalseOrderByCodigoAsc(6);
+            if (conceptos == null || conceptos.isEmpty()) {
+                return Collections.emptyMap();
+            }
+            Map<Integer, String> mapa = new HashMap<>();
+            for (Concepto c : conceptos) {
+                if (c.getCodigo() != null && c.getDescripcion() != null && !c.getDescripcion().isBlank()) {
+                    mapa.put(c.getCodigo(), c.getDescripcion().trim());
+                }
+            }
+            return mapa;
+        } catch (Exception e) {
+            log.debug("Fallback estático al resolver categorías desde conceptos: {}", e.getMessage());
+            return Collections.emptyMap();
+        }
+    }
+
+    private String resolverNombreCategoria(Integer cat, Map<Integer, String> mapaConceptos) {
+        if (cat == null) {
+            return formatearNombreCategoria(null);
+        }
+        // Mantener nombres oficiales sincronizados para categorías 1..4 (y legadas 501..504)
+        if ((cat >= 1 && cat <= 4) || (cat >= 501 && cat <= 504)) {
+            return formatearNombreCategoria(cat);
+        }
+        int codigoNormalizado = (cat >= 505 && cat <= 599) ? cat - 500 : cat;
+        if (mapaConceptos != null && mapaConceptos.containsKey(codigoNormalizado)) {
+            return mapaConceptos.get(codigoNormalizado);
+        }
+        return formatearNombreCategoria(cat);
     }
 
     public static String formatearNombreEstadoFisico(Integer est) {
@@ -640,6 +687,10 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     }
 
     private CatalogoBienDTO mapToCatalogoDTO(CatalogoBien bien) {
+        return mapToCatalogoDTO(bien, cargarMapaCategoriasConceptos());
+    }
+
+    private CatalogoBienDTO mapToCatalogoDTO(CatalogoBien bien, Map<Integer, String> mapaCategorias) {
         String cod = bien.getCodigoClasificador();
         String desc = bien.getDescripcion();
         Integer nivel = bien.getNivelRecomendado();
@@ -651,7 +702,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 .codigoCatalogo(cod)
                 .nombreBien(bien.getNombreBien())
                 .categoria(bien.getCategoria())
-                .nombreCategoria(formatearNombreCategoria(bien.getCategoria()))
+                .nombreCategoria(resolverNombreCategoria(bien.getCategoria(), mapaCategorias))
                 .nivelRecomendado(nivel)
                 .nivelEducativo(nivel)
                 .nombreNivelRecomendado(nombreNivel)
@@ -810,7 +861,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 .codigoClasificador(cat != null ? cat.getCodigoClasificador() : null)
                 .nombreBien(cat != null ? cat.getNombreBien() : null)
                 .categoria(catId)
-                .nombreCategoria(formatearNombreCategoria(catId))
+                .nombreCategoria(resolverNombreCategoria(catId, cargarMapaCategoriasConceptos()))
                 .nivelRecomendado(cat != null ? cat.getNivelRecomendado() : null)
                 .tipoUsoAmbiente(tipoUso)
                 .esAmbienteCompartido(esCompartido)

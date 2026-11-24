@@ -70,7 +70,10 @@ INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, f
 (26, 6, 1, 'Mobiliario Escolar y de Oficina', false, CURRENT_TIMESTAMP, 1),
 (27, 6, 2, 'Equipos de Computación y Comunicación', false, CURRENT_TIMESTAMP, 1),
 (28, 6, 3, 'Maquinaria y Equipamiento Pedagógico', false, CURRENT_TIMESTAMP, 1),
-(29, 6, 4, 'Instrumental de Laboratorio y Otros', false, CURRENT_TIMESTAMP, 1);
+(29, 6, 4, 'Instrumental de Laboratorio y Otros', false, CURRENT_TIMESTAMP, 1),
+(66, 6, 5, 'Equipamiento Deportivo y Educación Física', false, CURRENT_TIMESTAMP, 1),
+(67, 6, 6, 'Equipamiento de Educación Musical', false, CURRENT_TIMESTAMP, 1),
+(68, 6, 7, 'Juegos y Material Didáctico', false, CURRENT_TIMESTAMP, 1);
 
 -- Grupo 7: Origen de Adquisición
 INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES
@@ -263,9 +266,21 @@ INSERT INTO catalogo_bienes (id_catalogo, codigo_clasificador, nombre_bien, cate
 (20, '48141', 'Sistema de Sonido / Parlante Amplificado', 2, 203, 'Parlante portátil amplificado con micrófono para actos cívicos', false, CURRENT_TIMESTAMP, 1),
 (21, '48150', 'Router / Switch de Red Institucional', 2, 203, 'Equipo de conectividad y distribución de red para laboratorio o dirección', false, CURRENT_TIMESTAMP, 1),
 (22, '45130', 'Kit Educativo de Robótica y Electrónica', 3, 203, 'Kit didáctico con microcontroladores y sensores para formación técnica', false, CURRENT_TIMESTAMP, 1),
-(23, '45140', 'Instrumento Musical de Banda Escolar', 3, 203, 'Instrumento de percusión o viento para banda estudiantil', false, CURRENT_TIMESTAMP, 1),
+(23, '45140', 'Instrumento Musical de Banda Escolar', 6, 203, 'Instrumento de percusión o viento para banda estudiantil', false, CURRENT_TIMESTAMP, 1),
 (24, '43160', 'Casillero Metálico Escolar (Locker)', 4, 203, 'Locker metálico de múltiples compartimentos con porta candado', false, CURRENT_TIMESTAMP, 1),
-(25, '43170', 'Calefactor / Estufa Eléctrica de Aula', 4, 203, 'Equipo térmico de seguridad para aulas en clima frío', false, CURRENT_TIMESTAMP, 1);
+(25, '43170', 'Calefactor / Estufa Eléctrica de Aula', 4, 203, 'Equipo térmico de seguridad para aulas en clima frío', false, CURRENT_TIMESTAMP, 1),
+(26, '45210', 'Set de Balones Deportivos', 5, 203, 'Balones reglamentarios de fútbol, básquetbol y voleibol para educación física', false, CURRENT_TIMESTAMP, 1),
+(27, '45220', 'Colchoneta de Gimnasia Escolar', 5, 203, 'Colchoneta de espuma de alta densidad con forro impermeable', false, CURRENT_TIMESTAMP, 1),
+(28, '45230', 'Tablero y Aro de Básquetbol', 5, 203, 'Tablero acrílico o metálico con aro reglamentario para cancha escolar', false, CURRENT_TIMESTAMP, 1),
+(29, '45240', 'Mesa de Tenis de Mesa (Ping-Pong)', 5, 203, 'Mesa plegable reglamentaria con red para prácticas deportivas', false, CURRENT_TIMESTAMP, 1),
+(30, '45250', 'Arco y Red Deportiva Multiuso', 5, 203, 'Estructura metálica portátil con red para futsal o voleibol', false, CURRENT_TIMESTAMP, 1),
+(31, '45310', 'Teclado / Órgano Electrónico Escolar', 6, 203, 'Teclado musical de 61 teclas para enseñanza de educación musical', false, CURRENT_TIMESTAMP, 1),
+(32, '45320', 'Guitarra Acústica Pedagógica', 6, 203, 'Guitarra clásica de estudio para clases de música escolar', false, CURRENT_TIMESTAMP, 1),
+(33, '45330', 'Set de Instrumentos Folklóricos', 6, 203, 'Conjunto de instrumentos tradicionales (zampoña, quena, bombo) para aula', false, CURRENT_TIMESTAMP, 1),
+(34, '45410', 'Set de Rompecabezas Educativos', 7, 201, 'Colección de rompecabezas pedagógicos para nivel inicial y primaria', false, CURRENT_TIMESTAMP, 1),
+(35, '45420', 'Juego de Bloques Lógicos y Construcción', 7, 201, 'Kit didáctico de encaje y geometría para razonamiento lógico', false, CURRENT_TIMESTAMP, 1),
+(36, '45430', 'Tablero y Piezas de Ajedrez Escolar', 7, 202, 'Set de ajedrez educativo para desarrollo de pensamiento estratégico', false, CURRENT_TIMESTAMP, 1),
+(37, '45440', 'Ábaco y Kit de Psicomotricidad Inicial', 7, 201, 'Material manipulativo de conteo y motricidad fina para aula', false, CURRENT_TIMESTAMP, 1);
 
 -- Tabla: activos_fijos (52 activos patrimoniales con códigos Luhn de 15 dígitos)
 INSERT INTO activos_fijos (id_activo, codigo_patrimonial, origen_adquisicion, estado_fisico, es_operativo, usuario_custodio, estado_legal, id_ambiente, id_catalogo, marca_baja, fecha_creacion, usuario_creacion) VALUES
