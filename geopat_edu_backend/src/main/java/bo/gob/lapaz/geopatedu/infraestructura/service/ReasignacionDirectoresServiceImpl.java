@@ -461,16 +461,16 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
     @Override
     @Transactional(rollbackFor = Exception.class)
     public EjecutarReasignacionResponseDTO ejecutarReasignacion(EjecutarReasignacionRequestDTO dto, Integer idUsuarioUbm) {
-        log.info("Iniciando ejecución de reasignación de directores por operador DME ID: {}", idUsuarioUbm);
+        log.info("Iniciando ejecución de reasignación de directores por operador UBM ID: {}", idUsuarioUbm);
         if (dto == null || dto.getFilas() == null || dto.getFilas().isEmpty()) {
             throw new IllegalArgumentException("Debe proporcionar las filas a reasignar.");
         }
 
-        Usuario dme = usuarioRepository.findById(idUsuarioUbm)
+        Usuario ubm = usuarioRepository.findById(idUsuarioUbm)
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado con ID: " + idUsuarioUbm));
 
-        if (dme.getRol() == null || dme.getRol() != 3) {
-            throw new SecurityException("Operación no autorizada: Solo el Director de Mantenimiento Edilicio - DME (Rol 3) tiene autorización para reasignar directores.");
+        if (ubm.getRol() == null || ubm.getRol() != 1) {
+            throw new SecurityException("Operación no autorizada: Solo el Administrador UBM (Rol 1) tiene autorización para reasignar directores.");
         }
 
         // 1. Validar el lote completo nuevamente
@@ -575,7 +575,7 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
                     .unidadEducativa(ue)
                     .directorSaliente(saliente)
                     .directorEntrante(entrante)
-                    .usuarioUbm(dme)
+                    .usuarioUbm(ubm)
                     .fechaAsignacion(ahora)
                     .gestion(gestion)
                     .tipoAsignacion(tipoAsignacion)

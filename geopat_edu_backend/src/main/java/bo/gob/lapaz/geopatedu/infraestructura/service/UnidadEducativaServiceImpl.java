@@ -197,83 +197,7 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
 
         Integer nuevoDirectorId = dto.getDirectorTitularActualId();
         if (nuevoDirectorId != null && !Objects.equals(nuevoDirectorId, ue.getUsuarioDirectorTitularActual())) {
-            Usuario nuevoDirector = usuarioRepository.findById(nuevoDirectorId)
-                    .orElseThrow(() -> new IllegalArgumentException("Director titular no encontrado con ID: " + nuevoDirectorId));
-
-            if (nuevoDirector.getRol() == null || nuevoDirector.getRol() != 4) {
-                throw new IllegalArgumentException("El usuario seleccionado (CI: " + nuevoDirector.getCarnetIdentidad()
-                        + ") no tiene asignado el rol normativo de Director de Unidad Educativa (Rol 4).");
-            }
-
-            Optional<UnidadEducativa> ueOtra = unidadEducativaRepository
-                    .findByUsuarioDirectorTitularActualAndMarcaBajaFalse(nuevoDirectorId);
-            if (ueOtra.isPresent() && !Objects.equals(ueOtra.get().getIdUe(), ue.getIdUe())) {
-                throw new IllegalArgumentException("El director seleccionado ya es titular de otra Unidad Educativa: "
-                        + ueOtra.get().getNombreColegio() + " (SIE: " + ueOtra.get().getCodigoSieAcademico() + ")");
-            }
-
-            Integer salienteId = ue.getUsuarioDirectorTitularActual();
-            Usuario saliente = salienteId != null ? usuarioRepository.findById(salienteId).orElse(null) : null;
-
-            ue.setUsuarioDirectorTitularActual(nuevoDirector.getIdUsuario());
-            nuevoDirector.setUnidadEducativa(ue);
-            nuevoDirector.setFechaModificacion(LocalDateTime.now());
-            nuevoDirector.setUsuarioModificacion(dto.getUsuarioModificacion());
-            usuarioRepository.save(nuevoDirector);
-
-            RelevoCustodia relevoGuardado = null;
-            if (saliente != null) {
-                long activosSaliente = activoFijoRepository != null
-                        ? activoFijoRepository.contarActivosCustodioEnUe(saliente.getIdUsuario(), ue.getIdUe())
-                        : 0L;
-
-                if (activosSaliente > 0 && relevoCustodiaRepository != null) {
-                    SieInfraestructura infraUe = ue.getSieInfraestructura();
-                    boolean esResp = (infraUe != null && infraUe.getUeResponsable() != null
-                            && Objects.equals(infraUe.getUeResponsable().getIdUe(), ue.getIdUe()));
-                    int tipoAlcance = esResp ? 3 : 1;
-
-                    LocalDateTime ahora = LocalDateTime.now();
-                    RelevoCustodia relevo = RelevoCustodia.builder()
-                            .unidadEducativa(ue)
-                            .directorSaliente(saliente)
-                            .directorEntrante(nuevoDirector)
-                            .estadoRelevo("PENDIENTE_FIRMA")
-                            .tipoAlcance(tipoAlcance)
-                            .fechaInicioProceso(ahora)
-                            .fechaLimiteEstimada(ahora.plusDays(90))
-                            .build();
-
-                    relevoGuardado = relevoCustodiaRepository.save(relevo);
-                    log.info("Relevo de custodia #{} generado automáticamente por cambio manual de director en UE ID: {}",
-                            relevoGuardado.getIdRelevo(), ue.getIdUe());
-                }
-
-                if (Objects.equals(saliente.getUnidadEducativa() != null ? saliente.getUnidadEducativa().getIdUe() : null, ue.getIdUe())) {
-                    saliente.setUnidadEducativa(null);
-                    saliente.setFechaModificacion(LocalDateTime.now());
-                    saliente.setUsuarioModificacion(dto.getUsuarioModificacion());
-                    usuarioRepository.save(saliente);
-                }
-            }
-
-            if (historialAsignacionDirectorRepository != null) {
-                Usuario operadorUsuario = dto.getUsuarioModificacion() != null
-                        ? usuarioRepository.findById(dto.getUsuarioModificacion()).orElse(null)
-                        : null;
-                HistorialAsignacionDirector hist = HistorialAsignacionDirector.builder()
-                        .unidadEducativa(ue)
-                        .directorSaliente(saliente)
-                        .directorEntrante(nuevoDirector)
-                        .usuarioUbm(operadorUsuario)
-                        .fechaAsignacion(LocalDateTime.now())
-                        .gestion(LocalDateTime.now().getYear())
-                        .tipoAsignacion("EDICION_MANUAL")
-                        .relevoGenerado(relevoGuardado)
-                        .observaciones("Asignación de director titular mediante edición manual de Unidad Educativa.")
-                        .build();
-                historialAsignacionDirectorRepository.save(hist);
-            }
+            throw new SecurityException("Operación no autorizada: La designación o cambio de Director Titular corresponde exclusivamente a la Unidad de Bienes Municipales - UBM (Rol 1).");
         }
 
         ue.setUsuarioModificacion(dto.getUsuarioModificacion());
@@ -306,6 +230,123 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
         }
 
         return mapToDTO(guardada);
+    }
+
+    @Override
+    @Transactional
+    public UnidadEducativaDTO designarDirectorTitular(Integer idUe, bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarDirectorTitularDTO dto) {
+        log.info("Designando Director Titular para UE ID: {} por operador UBM: {}",
+                idUe, dto != null ? dto.getUsuarioUbm() : null);
+
+        validarRolUbm(dto != null ? dto.getUsuarioUbm() : null);
+
+        if (dto.getIdDirectorTitular() == null) {
+            throw new IllegalArgumentException("Debe especificar el ID del Director Titular (Rol 4) a designar.");
+        }
+
+        UnidadEducativa ue = unidadEducativaRepository.findById(idUe)
+                .filter(u -> Boolean.FALSE.equals(u.getMarcaBaja()))
+                .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada o inactiva con ID: " + idUe));
+
+        Integer nuevoDirectorId = dto.getIdDirectorTitular();
+        Usuario nuevoDirector = usuarioRepository.findById(nuevoDirectorId)
+                .orElseThrow(() -> new IllegalArgumentException("Director titular no encontrado con ID: " + nuevoDirectorId));
+
+        if (Boolean.TRUE.equals(nuevoDirector.getMarcaBaja())) {
+            throw new IllegalArgumentException("El director seleccionado se encuentra dado de baja.");
+        }
+
+        if (nuevoDirector.getRol() == null || nuevoDirector.getRol() != 4) {
+            throw new IllegalArgumentException("El usuario seleccionado (CI: " + nuevoDirector.getCarnetIdentidad()
+                    + ") no tiene asignado el rol normativo de Director de Unidad Educativa (Rol 4).");
+        }
+
+        Optional<UnidadEducativa> ueOtra = unidadEducativaRepository
+                .findByUsuarioDirectorTitularActualAndMarcaBajaFalse(nuevoDirectorId);
+        if (ueOtra.isPresent() && !Objects.equals(ueOtra.get().getIdUe(), ue.getIdUe())) {
+            throw new IllegalArgumentException("El director seleccionado ya es titular de otra Unidad Educativa: "
+                    + ueOtra.get().getNombreColegio() + " (SIE: " + ueOtra.get().getCodigoSieAcademico() + ")");
+        }
+
+        if (!Objects.equals(nuevoDirectorId, ue.getUsuarioDirectorTitularActual())) {
+            Integer salienteId = ue.getUsuarioDirectorTitularActual();
+            Usuario saliente = salienteId != null ? usuarioRepository.findById(salienteId).orElse(null) : null;
+
+            ue.setUsuarioDirectorTitularActual(nuevoDirector.getIdUsuario());
+            nuevoDirector.setUnidadEducativa(ue);
+            nuevoDirector.setFechaModificacion(LocalDateTime.now());
+            nuevoDirector.setUsuarioModificacion(dto.getUsuarioUbm());
+            usuarioRepository.save(nuevoDirector);
+
+            RelevoCustodia relevoGuardado = null;
+            if (saliente != null) {
+                long activosSaliente = activoFijoRepository != null
+                        ? activoFijoRepository.contarActivosCustodioEnUe(saliente.getIdUsuario(), ue.getIdUe())
+                        : 0L;
+
+                if (activosSaliente > 0 && relevoCustodiaRepository != null) {
+                    SieInfraestructura infraUe = ue.getSieInfraestructura();
+                    boolean esResp = (infraUe != null && infraUe.getUeResponsable() != null
+                            && Objects.equals(infraUe.getUeResponsable().getIdUe(), ue.getIdUe()));
+                    int tipoAlcance = esResp ? 3 : 1;
+
+                    LocalDateTime ahora = LocalDateTime.now();
+                    RelevoCustodia relevo = RelevoCustodia.builder()
+                            .unidadEducativa(ue)
+                            .directorSaliente(saliente)
+                            .directorEntrante(nuevoDirector)
+                            .estadoRelevo("PENDIENTE_FIRMA")
+                            .tipoAlcance(tipoAlcance)
+                            .fechaInicioProceso(ahora)
+                            .fechaLimiteEstimada(ahora.plusDays(90))
+                            .build();
+
+                    relevoGuardado = relevoCustodiaRepository.save(relevo);
+                    log.info("Relevo de custodia #{} generado automáticamente por designación UBM de director en UE ID: {}",
+                            relevoGuardado.getIdRelevo(), ue.getIdUe());
+                }
+
+                if (Objects.equals(saliente.getUnidadEducativa() != null ? saliente.getUnidadEducativa().getIdUe() : null, ue.getIdUe())) {
+                    saliente.setUnidadEducativa(null);
+                    saliente.setFechaModificacion(LocalDateTime.now());
+                    saliente.setUsuarioModificacion(dto.getUsuarioUbm());
+                    usuarioRepository.save(saliente);
+                }
+            }
+
+            if (historialAsignacionDirectorRepository != null) {
+                Usuario operadorUsuario = usuarioRepository.findById(dto.getUsuarioUbm()).orElse(null);
+                HistorialAsignacionDirector hist = HistorialAsignacionDirector.builder()
+                        .unidadEducativa(ue)
+                        .directorSaliente(saliente)
+                        .directorEntrante(nuevoDirector)
+                        .usuarioUbm(operadorUsuario)
+                        .fechaAsignacion(LocalDateTime.now())
+                        .gestion(LocalDateTime.now().getYear())
+                        .tipoAsignacion("DESIGNACION_MANUAL_UBM")
+                        .relevoGenerado(relevoGuardado)
+                        .observaciones(dto.getObservaciones() != null && !dto.getObservaciones().isBlank()
+                                ? dto.getObservaciones().trim()
+                                : "Designación manual de Director Titular por UBM.")
+                        .build();
+                historialAsignacionDirectorRepository.save(hist);
+            }
+        }
+
+        ue.setUsuarioModificacion(dto.getUsuarioUbm());
+        ue.setFechaModificacion(LocalDateTime.now());
+        UnidadEducativa guardada = unidadEducativaRepository.save(ue);
+        return mapToDTO(guardada);
+    }
+
+    private void validarRolUbm(Integer idUsuario) {
+        if (idUsuario == null) {
+            throw new SecurityException("Operación no autorizada: Se requiere autenticación como Administrador UBM (Rol 1)");
+        }
+        Usuario usuario = usuarioRepository.findById(idUsuario).orElse(null);
+        if (usuario == null || usuario.getRol() == null || usuario.getRol() != 1) {
+            throw new SecurityException("Operación no autorizada: Exclusivo para Administrador UBM (Rol 1)");
+        }
     }
 
     private void validarRolDme(Integer idUsuario) {

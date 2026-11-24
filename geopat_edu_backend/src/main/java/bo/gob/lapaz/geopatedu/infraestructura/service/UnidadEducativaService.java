@@ -16,5 +16,7 @@ public interface UnidadEducativaService {
     UnidadEducativaDTO actualizarMatricula(Integer idUe, Integer cantidadEstudiantes, Integer usuarioModificacion);
 
     UnidadEducativaDTO actualizarUnidadEducativa(Integer idUe, bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO dto);
+
+    UnidadEducativaDTO designarDirectorTitular(Integer idUe, bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarDirectorTitularDTO dto);
 }
 

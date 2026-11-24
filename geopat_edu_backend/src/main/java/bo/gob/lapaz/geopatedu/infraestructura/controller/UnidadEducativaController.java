@@ -71,13 +71,24 @@ public class UnidadEducativaController {
     }
 
     @PutMapping("/{idUe}")
-    @Operation(summary = "Actualizar unidad educativa", description = "Actualiza nombre, SIE académico, turno, nivel educativo y/o matrícula (UBM Rol 1 o DME Rol 3)")
+    @Operation(summary = "Actualizar unidad educativa", description = "Actualiza nombre, SIE académico, turno, nivel educativo y/o matrícula (Exclusivo DME Rol 3)")
     public ResponseEntity<UnidadEducativaDTO> actualizar(
             @Parameter(description = "ID de la Unidad Educativa", example = "1")
             @PathVariable Integer idUe,
             @RequestBody UnidadEducativaUpdateDTO dto) {
         log.info("REST: Solicitud para actualizar datos de UE ID: {}", idUe);
         UnidadEducativaDTO actualizada = unidadEducativaService.actualizarUnidadEducativa(idUe, dto);
+        return ResponseEntity.ok(actualizada);
+    }
+
+    @PutMapping("/{idUe}/director-titular")
+    @Operation(summary = "Designar o cambiar Director Titular de una Unidad Educativa", description = "Designación manual de Director Titular (Rol 4) exclusiva de Administrador UBM (Rol 1)")
+    public ResponseEntity<UnidadEducativaDTO> designarDirectorTitular(
+            @Parameter(description = "ID de la Unidad Educativa", example = "1")
+            @PathVariable Integer idUe,
+            @RequestBody bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarDirectorTitularDTO dto) {
+        log.info("REST: Solicitud UBM para designar director titular de UE ID: {}", idUe);
+        UnidadEducativaDTO actualizada = unidadEducativaService.designarDirectorTitular(idUe, dto);
         return ResponseEntity.ok(actualizada);
     }
 }

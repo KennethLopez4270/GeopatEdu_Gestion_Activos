@@ -138,7 +138,7 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
     public SieInfraestructuraDTO designarUeResponsable(Integer idSieInfraestructura, DesignarResponsableDTO dto) {
         log.info("Designando UE responsable de lo compartido para infraestructura ID: {}", idSieInfraestructura);
 
-        validarRolDme(dto != null ? dto.getUsuarioUbm() : null);
+        validarRolUbm(dto != null ? dto.getUsuarioUbm() : null);
 
         SieInfraestructura infra = sieInfraestructuraRepository.findById(idSieInfraestructura)
                 .orElseThrow(() -> new IllegalArgumentException("Infraestructura no encontrada con ID: " + idSieInfraestructura));
@@ -290,13 +290,7 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
         if (dto.getIdUeResponsable() != null) {
             UnidadEducativa actual = infra.getUeResponsable();
             if (actual == null || !Objects.equals(actual.getIdUe(), dto.getIdUeResponsable())) {
-                designarUeResponsable(idSieInfraestructura, DesignarResponsableDTO.builder()
-                        .idUeResponsable(dto.getIdUeResponsable())
-                        .usuarioUbm(dto.getUsuarioModificacion())
-                        .observaciones(dto.getObservaciones() != null ? dto.getObservaciones() : "Actualización de responsable mediante edición de predio")
-                        .build());
-                infra = sieInfraestructuraRepository.findById(idSieInfraestructura)
-                        .orElseThrow(() -> new IllegalArgumentException("Infraestructura no encontrada"));
+                throw new SecurityException("Operación no autorizada: La designación o cambio de U.E. Responsable corresponde exclusivamente a la Unidad de Bienes Municipales - UBM (Rol 1).");
             }
         }
 
@@ -519,6 +513,16 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
         Usuario operador = usuarioRepository.findById(idUsuario).orElse(null);
         if (operador == null || operador.getRol() == null || operador.getRol() != 3) {
             throw new SecurityException("Operación no autorizada: Exclusivo para Dirección de Mantenimiento Edilicio - DME (Rol 3)");
+        }
+    }
+
+    private void validarRolUbm(Integer idUsuario) {
+        if (idUsuario == null) {
+            throw new SecurityException("Operación no autorizada: Se requiere autenticación como Administrador UBM (Rol 1)");
+        }
+        Usuario operador = usuarioRepository.findById(idUsuario).orElse(null);
+        if (operador == null || operador.getRol() == null || operador.getRol() != 1) {
+            throw new SecurityException("Operación no autorizada: Exclusivo para Administrador UBM (Rol 1)");
         }
     }
 }

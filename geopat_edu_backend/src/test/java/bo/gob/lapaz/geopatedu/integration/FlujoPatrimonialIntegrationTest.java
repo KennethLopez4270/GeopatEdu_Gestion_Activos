@@ -561,7 +561,7 @@ public class FlujoPatrimonialIntegrationTest {
         bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO desReq =
                 bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO.builder()
                         .idUeResponsable(ueBase.getIdUe())
-                        .usuarioUbm(usuarioDme.getIdUsuario())
+                        .usuarioUbm(usuarioAdmin.getIdUsuario())
                         .observaciones("Designación de UE Simón Bolívar como responsable de lo compartido")
                         .build();
 
@@ -750,7 +750,7 @@ public class FlujoPatrimonialIntegrationTest {
         bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO cambioReq =
                 bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO.builder()
                         .idUeResponsable(ueTarde.getIdUe())
-                        .usuarioUbm(usuarioDme.getIdUsuario())
+                        .usuarioUbm(usuarioAdmin.getIdUsuario())
                         .observaciones("Cambio de responsable a turno tarde")
                         .build();
 

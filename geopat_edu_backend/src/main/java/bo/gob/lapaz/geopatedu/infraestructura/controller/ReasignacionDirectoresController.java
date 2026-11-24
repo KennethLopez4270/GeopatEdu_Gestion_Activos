@@ -81,7 +81,7 @@ public class ReasignacionDirectoresController {
             @RequestPart("archivo") MultipartFile archivo,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         log.info("REST: Validando archivo de reasignación: {}", archivo.getOriginalFilename());
-        validarRolDmeDesdeToken(authHeader);
+        validarRolUbmDesdeToken(authHeader);
         ValidacionReasignacionResponseDTO resultado = reasignacionDirectoresService.parsearYValidarArchivo(archivo);
         return ResponseEntity.ok(resultado);
     }
@@ -92,7 +92,7 @@ public class ReasignacionDirectoresController {
             @RequestBody List<ReasignacionFilaDTO> filas,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         log.info("REST: Validando lote manual de {} filas", filas != null ? filas.size() : 0);
-        validarRolDmeDesdeToken(authHeader);
+        validarRolUbmDesdeToken(authHeader);
         ValidacionReasignacionResponseDTO resultado = reasignacionDirectoresService.validarMasivo(filas);
         return ResponseEntity.ok(resultado);
     }
@@ -112,8 +112,8 @@ public class ReasignacionDirectoresController {
                 String token = authHeader.substring(7);
                 var claims = jwtService.extraerClaims(token);
                 Integer rol = claims.get("rol", Integer.class);
-                if (rol != null && rol != 3) {
-                    throw new SecurityException("Operación no autorizada: Solo el Director de Mantenimiento Edilicio - DME (Rol 3) tiene autorización para ejecutar reasignaciones de directores");
+                if (rol != null && rol != 1) {
+                    throw new SecurityException("Operación no autorizada: Solo el Administrador UBM (Rol 1) tiene autorización para ejecutar reasignaciones de directores");
                 }
                 if (idTarget == null) {
                     Object idObj = claims.get("idUsuario");
@@ -131,21 +131,21 @@ public class ReasignacionDirectoresController {
         }
 
         if (idTarget == null) {
-            idTarget = 3; // Fallback al Director DME principal en dev/test
+            idTarget = 1; // Fallback al Administrador UBM principal en dev/test
         }
 
         EjecutarReasignacionResponseDTO resultado = reasignacionDirectoresService.ejecutarReasignacion(dto, idTarget);
         return ResponseEntity.status(HttpStatus.OK).body(resultado);
     }
 
-    private void validarRolDmeDesdeToken(String authHeader) {
+    private void validarRolUbmDesdeToken(String authHeader) {
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             try {
                 String token = authHeader.substring(7);
                 var claims = jwtService.extraerClaims(token);
                 Integer rol = claims.get("rol", Integer.class);
-                if (rol != null && rol != 3) {
-                    throw new SecurityException("Operación no autorizada: Solo el Director de Mantenimiento Edilicio - DME (Rol 3) tiene autorización para gestionar reasignaciones de directores");
+                if (rol != null && rol != 1) {
+                    throw new SecurityException("Operación no autorizada: Solo el Administrador UBM (Rol 1) tiene autorización para gestionar reasignaciones de directores");
                 }
             } catch (SecurityException se) {
                 throw se;
