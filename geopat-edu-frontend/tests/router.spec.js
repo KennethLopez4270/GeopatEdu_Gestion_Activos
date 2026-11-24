@@ -49,6 +49,23 @@ describe('router - Guardianes de Navegación y RBAC (Roles 1 a 6)', () => {
     expect(router.currentRoute.value.path).toBe('/visto-bueno')
   })
 
+  it('debe bloquear a Rol 4 (Director) en /usuarios (Gestión de Usuarios) y permitirle /mi-personal; Rol 1 conserva /usuarios', async () => {
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = { idUsuario: 4, rol: 4, idUe: 10 }
+    authStore.modoContexto = 'TITULAR'
+
+    await router.push('/usuarios')
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+
+    await router.push('/mi-personal')
+    expect(router.currentRoute.value.path).toBe('/mi-personal')
+
+    await router.push('/')
+    authStore.usuario = { idUsuario: 1, rol: 1 }
+    await router.push('/usuarios')
+    expect(router.currentRoute.value.path).toBe('/usuarios')
+  })
+
   it('debe evaluar acceso de Rol 3 (DME) a Catastro e Infraestructura (/infraestructura-catastro, /resumen-directivo)', async () => {
     authStore.token = TOKEN_FUTURO
     authStore.usuario = { idUsuario: 3, rol: 3 }

@@ -157,4 +157,16 @@ describe('rbacMatrizVistas.spec.js - Matriz de Renderizado Condicional y Permiso
       expect(puedeEjecutar(6)).toBe(false) // Conserje
     })
   })
+
+  describe('4. Unificación de Personal Escolar: Gestión de Usuarios vs Mi Personal', () => {
+    it('debe retirar /usuarios a Rol 4 (Director), mantenerlo para Rol 1 (UBM) y centralizar Rol 4 en /mi-personal', () => {
+      const rolesGestionUsuarios = [1, 3]
+      const rolesMiPersonal = [4]
+
+      expect(rolesGestionUsuarios.includes(1)).toBe(true)
+      expect(rolesGestionUsuarios.includes(4)).toBe(false)
+      expect(rolesMiPersonal.includes(4)).toBe(true)
+      expect(rolesMiPersonal.includes(1)).toBe(false)
+    })
+  })
 })

@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 vi.mock('@/services/personalService', () => ({
   default: {
     obtenerMiPersonal: vi.fn(),
+    registrarPersonal: vi.fn(),
     vincularPersonal: vi.fn(),
     desvincularPersonal: vi.fn()
   }
@@ -68,6 +69,14 @@ describe('MiPersonalView.vue - Gestión de Personal de Apoyo (Exclusivo Director
     localStorage.clear()
     vi.clearAllMocks()
     personalService.obtenerMiPersonal.mockResolvedValue(mockResumenInicial)
+    personalService.registrarPersonal.mockResolvedValue({
+      idUsuario: 70,
+      carnetIdentidad: '7654321',
+      nombres: 'Sonia',
+      apellidos: 'Quispe',
+      rol: 6,
+      idUe: 10
+    })
     personalService.vincularPersonal.mockResolvedValue({ idUsuario: 52, idUe: 10 })
     personalService.desvincularPersonal.mockResolvedValue({ idUsuario: 51, idUe: null })
     confirmar.mockResolvedValue(true)
@@ -142,6 +151,70 @@ describe('MiPersonalView.vue - Gestión de Personal de Apoyo (Exclusivo Director
     await flushPromises()
     expect(personalService.desvincularPersonal).toHaveBeenCalledWith(51)
     expect(personalService.obtenerMiPersonal).toHaveBeenCalledTimes(2)
+  })
+
+  it('abre el modal "+ Registrar Nuevo Personal", valida contraseña mínima, registra y recarga el listado', async () => {
+    const wrapper = mount(MiPersonalView)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="modal-registrar-personal"]').exists()).toBe(false)
+    await wrapper.find('[data-testid="btn-abrir-modal-registrar"]').trigger('click')
+    expect(wrapper.find('[data-testid="modal-registrar-personal"]').exists()).toBe(true)
+
+    // Contraseña demasiado corta -> muestra error sin llamar al backend
+    await wrapper.find('[data-testid="input-reg-ci"]').setValue('7654321')
+    await wrapper.find('[data-testid="input-reg-nombres"]').setValue('Sonia')
+    await wrapper.find('[data-testid="input-reg-apellidos"]').setValue('Quispe')
+    await wrapper.find('[data-testid="select-reg-rol"]').setValue('6')
+    await wrapper.find('[data-testid="input-reg-password"]').setValue('123')
+    await wrapper.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(personalService.registrarPersonal).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="modal-registrar-error"]').text()).toContain('al menos 6 caracteres')
+
+    // Contraseña válida -> envía al servicio, cierra modal, muestra toast con CI y recarga
+    await wrapper.find('[data-testid="input-reg-password"]').setValue('Clave2026*')
+    await wrapper.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(personalService.registrarPersonal).toHaveBeenCalledWith({
+      carnetIdentidad: '7654321',
+      nombres: 'Sonia',
+      apellidos: 'Quispe',
+      rol: 6,
+      password: 'Clave2026*'
+    })
+    expect(wrapper.find('[data-testid="modal-registrar-personal"]').exists()).toBe(false)
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('7654321'), 'success')
+    expect(personalService.obtenerMiPersonal).toHaveBeenCalledTimes(2)
+  })
+
+  it('muestra literalmente el mensaje de error del backend dentro del modal (ej. CI duplicado o cupo lleno)', async () => {
+    personalService.registrarPersonal.mockRejectedValueOnce({
+      response: {
+        data: {
+          mensaje: 'Ya existe un usuario registrado con el carnet de identidad: 7654321'
+        }
+      }
+    })
+
+    const wrapper = mount(MiPersonalView)
+    await flushPromises()
+
+    await wrapper.find('[data-testid="btn-abrir-modal-registrar"]').trigger('click')
+    await wrapper.find('[data-testid="input-reg-ci"]').setValue('7654321')
+    await wrapper.find('[data-testid="input-reg-nombres"]').setValue('Sonia')
+    await wrapper.find('[data-testid="input-reg-apellidos"]').setValue('Quispe')
+    await wrapper.find('[data-testid="select-reg-rol"]').setValue('5')
+    await wrapper.find('[data-testid="input-reg-password"]').setValue('Clave2026*')
+    await wrapper.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="modal-registrar-personal"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="modal-registrar-error"]').text()).toBe(
+      'Ya existe un usuario registrado con el carnet de identidad: 7654321'
+    )
   })
 })
 

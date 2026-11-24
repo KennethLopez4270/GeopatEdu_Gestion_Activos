@@ -5,13 +5,16 @@ import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaReposito
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.MiPersonalResumenDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.RegistrarPersonalApoyoDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +39,9 @@ class MiPersonalServiceTest {
 
     @Mock
     private BitacoraAuditoriaService bitacoraAuditoriaService;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
 
     @InjectMocks
     private MiPersonalServiceImpl miPersonalService;
@@ -202,6 +208,133 @@ class MiPersonalServiceTest {
             when(usuarioRepository.findById(id)).thenReturn(Optional.of(u));
 
             assertThrows(SecurityException.class, () -> miPersonalService.obtenerMiPersonal(id));
+        }
+    }
+
+    @Test
+    void testRegistrarPersonal_DirectorTitularCreaSecretariaYConserje_VinculadosASuUeConBCrypt() {
+        UnidadEducativa ue = crearUe(10, "U.E. Copacabana Mañana", 40);
+        Usuario director = crearUsuario(40, 4, "Víctor", "Morales", "400001 LP", ue);
+
+        when(usuarioRepository.findById(40)).thenReturn(Optional.of(director));
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(40))
+                .thenReturn(Optional.of(ue));
+        when(usuarioRepository.existsByCarnetIdentidad("7100001")).thenReturn(false);
+        when(usuarioRepository.existsByCarnetIdentidad("7100002")).thenReturn(false);
+        when(usuarioRepository.existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(5, 10)).thenReturn(false);
+        when(usuarioRepository.existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(6, 10)).thenReturn(false);
+        when(passwordEncoder.encode("Clave2026*")).thenReturn("$2a$10$hashBcryptSimulado");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
+            Usuario u = inv.getArgument(0);
+            u.setIdUsuario(u.getRol() == 5 ? 701 : 702);
+            return u;
+        });
+
+        RegistrarPersonalApoyoDTO dtoSec = RegistrarPersonalApoyoDTO.builder()
+                .carnetIdentidad("7100001")
+                .nombres("Sonia")
+                .apellidos("Quispe")
+                .password("Clave2026*")
+                .rol(5)
+                .build();
+
+        RegistrarPersonalApoyoDTO dtoCon = RegistrarPersonalApoyoDTO.builder()
+                .carnetIdentidad("7100002")
+                .nombres("Marco")
+                .apellidos("Mamani")
+                .password("Clave2026*")
+                .rol(6)
+                .build();
+
+        PersonalApoyoDTO resSec = miPersonalService.registrarPersonal(40, dtoSec);
+        PersonalApoyoDTO resCon = miPersonalService.registrarPersonal(40, dtoCon);
+
+        assertEquals(701, resSec.getIdUsuario());
+        assertEquals(10, resSec.getIdUe());
+        assertEquals(5, resSec.getRol());
+        assertEquals(702, resCon.getIdUsuario());
+        assertEquals(10, resCon.getIdUe());
+        assertEquals(6, resCon.getRol());
+
+        ArgumentCaptor<Usuario> captor = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+        for (Usuario guardado : captor.getAllValues()) {
+            assertEquals("$2a$10$hashBcryptSimulado", guardado.getContrasenaHash());
+            assertEquals(10, guardado.getUnidadEducativa().getIdUe());
+            assertFalse(guardado.getMarcaBaja());
+        }
+        verify(bitacoraAuditoriaService, org.mockito.Mockito.times(2))
+                .registrarEvento(any(BitacoraCreateDTO.class));
+    }
+
+    @Test
+    void testRegistrarPersonal_RolNoPermitidoOCiDuplicadoOCupoLleno_LanzaIllegalArgumentException() {
+        UnidadEducativa ue = crearUe(10, "U.E. Copacabana Mañana", 40);
+        Usuario director = crearUsuario(40, 4, "Víctor", "Morales", "400001 LP", ue);
+
+        when(usuarioRepository.findById(40)).thenReturn(Optional.of(director));
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(40))
+                .thenReturn(Optional.of(ue));
+
+        // 1) Roles prohibidos (1, 2, 3, 4)
+        for (int rolProhibido : List.of(1, 2, 3, 4)) {
+            RegistrarPersonalApoyoDTO dto = RegistrarPersonalApoyoDTO.builder()
+                    .carnetIdentidad("790000" + rolProhibido)
+                    .nombres("Test")
+                    .apellidos("Rol")
+                    .password("123456")
+                    .rol(rolProhibido)
+                    .build();
+            assertThrows(IllegalArgumentException.class, () -> miPersonalService.registrarPersonal(40, dto));
+        }
+
+        // 2) CI duplicado
+        when(usuarioRepository.existsByCarnetIdentidad("7000001")).thenReturn(true);
+        RegistrarPersonalApoyoDTO dtoDup = RegistrarPersonalApoyoDTO.builder()
+                .carnetIdentidad("7000001")
+                .nombres("Ana")
+                .apellidos("Duplicada")
+                .password("123456")
+                .rol(5)
+                .build();
+        assertThrows(IllegalArgumentException.class, () -> miPersonalService.registrarPersonal(40, dtoDup));
+
+        // 3) Cupo máximo por puesto ocupado (máx. 1 por cargo en la U.E.)
+        when(usuarioRepository.existsByCarnetIdentidad("7000099")).thenReturn(false);
+        when(usuarioRepository.existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(5, 10)).thenReturn(true);
+        RegistrarPersonalApoyoDTO dtoCupo = RegistrarPersonalApoyoDTO.builder()
+                .carnetIdentidad("7000099")
+                .nombres("Segunda")
+                .apellidos("Secretaria")
+                .password("123456")
+                .rol(5)
+                .build();
+        assertThrows(IllegalArgumentException.class, () -> miPersonalService.registrarPersonal(40, dtoCupo));
+    }
+
+    @Test
+    void testRegistrarPersonal_DirectorSalienteYOtrosRoles_LanzaSecurityException() {
+        RegistrarPersonalApoyoDTO dto = RegistrarPersonalApoyoDTO.builder()
+                .carnetIdentidad("7800001")
+                .nombres("Sonia")
+                .apellidos("Quispe")
+                .password("123456")
+                .rol(5)
+                .build();
+
+        // Director Saliente (Rol 4 sin UE titular activa)
+        Usuario saliente = crearUsuario(49, 4, "Ex", "Director", "490001 LP", null);
+        when(usuarioRepository.findById(49)).thenReturn(Optional.of(saliente));
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(49))
+                .thenReturn(Optional.empty());
+        assertThrows(SecurityException.class, () -> miPersonalService.registrarPersonal(49, dto));
+
+        // Otros roles: 1, 2, 3, 5, 6
+        for (int rol : List.of(1, 2, 3, 5, 6)) {
+            int id = 300 + rol;
+            Usuario u = crearUsuario(id, rol, "Usuario", "Rol" + rol, "300" + rol, null);
+            when(usuarioRepository.findById(id)).thenReturn(Optional.of(u));
+            assertThrows(SecurityException.class, () -> miPersonalService.registrarPersonal(id, dto));
         }
     }
 }
