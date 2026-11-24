@@ -18,6 +18,8 @@ import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
+import bo.gob.lapaz.geopatedu.parametros.entity.Concepto;
+import bo.gob.lapaz.geopatedu.parametros.repository.ConceptoRepository;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
@@ -76,6 +78,9 @@ class CatalogoActivoServiceTest {
 
     @Mock
     private ResolutorCustodioService resolutorCustodioService;
+
+    @Mock
+    private ConceptoRepository conceptoRepository;
 
     @InjectMocks
     private CatalogoActivoServiceImpl catalogoActivoService;
@@ -812,6 +817,76 @@ class CatalogoActivoServiceTest {
         SecurityException ex = assertThrows(SecurityException.class,
                 () -> catalogoActivoService.gestionarActivoEnAula(22, dto));
 
-        assertEquals("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.", ex.getMessage());
+        assertEquals("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.",
+                ex.getMessage());
+    }
+
+    @Test
+    void testFormatearNombreCategoria_Categorias1a7() {
+        assertEquals("Mobiliario Escolar", CatalogoActivoServiceImpl.formatearNombreCategoria(1));
+        assertEquals("Equipamiento Tecnológico y Computación", CatalogoActivoServiceImpl.formatearNombreCategoria(2));
+        assertEquals("Equipamiento de Laboratorio", CatalogoActivoServiceImpl.formatearNombreCategoria(3));
+        assertEquals("Maquinaria, Herramientas y Enseres", CatalogoActivoServiceImpl.formatearNombreCategoria(4));
+        assertEquals("Equipamiento Deportivo y Educación Física", CatalogoActivoServiceImpl.formatearNombreCategoria(5));
+        assertEquals("Equipamiento de Educación Musical", CatalogoActivoServiceImpl.formatearNombreCategoria(6));
+        assertEquals("Juegos y Material Didáctico", CatalogoActivoServiceImpl.formatearNombreCategoria(7));
+        assertEquals("Equipamiento Deportivo y Educación Física", CatalogoActivoServiceImpl.formatearNombreCategoria(505));
+        assertEquals("Equipamiento de Educación Musical", CatalogoActivoServiceImpl.formatearNombreCategoria(506));
+        assertEquals("Juegos y Material Didáctico", CatalogoActivoServiceImpl.formatearNombreCategoria(507));
+    }
+
+    @Test
+    void testListarCatalogoActivo_ResuelveCategorias5a7DesdeConceptos() {
+        CatalogoBien balon = new CatalogoBien();
+        balon.setIdCatalogo(26);
+        balon.setCodigoClasificador("45210");
+        balon.setNombreBien("Set de Balones Deportivos");
+        balon.setCategoria(5);
+        balon.setNivelRecomendado(203);
+        balon.setDescripcion("Balones reglamentarios");
+        balon.setMarcaBaja(false);
+
+        CatalogoBien banda = new CatalogoBien();
+        banda.setIdCatalogo(23);
+        banda.setCodigoClasificador("45140");
+        banda.setNombreBien("Instrumento Musical de Banda Escolar");
+        banda.setCategoria(6);
+        banda.setNivelRecomendado(203);
+        banda.setDescripcion("Instrumento de percusión o viento");
+        banda.setMarcaBaja(false);
+
+        CatalogoBien ajedrez = new CatalogoBien();
+        ajedrez.setIdCatalogo(36);
+        ajedrez.setCodigoClasificador("45430");
+        ajedrez.setNombreBien("Tablero y Piezas de Ajedrez Escolar");
+        ajedrez.setCategoria(7);
+        ajedrez.setNivelRecomendado(202);
+        ajedrez.setDescripcion("Set de ajedrez educativo");
+        ajedrez.setMarcaBaja(false);
+
+        Concepto c5 = new Concepto();
+        c5.setGrupoId(6);
+        c5.setCodigo(5);
+        c5.setDescripcion("Equipamiento Deportivo y Educación Física");
+
+        Concepto c6 = new Concepto();
+        c6.setGrupoId(6);
+        c6.setCodigo(6);
+        c6.setDescripcion("Equipamiento de Educación Musical");
+
+        Concepto c7 = new Concepto();
+        c7.setGrupoId(6);
+        c7.setCodigo(7);
+        c7.setDescripcion("Juegos y Material Didáctico");
+
+        when(catalogoBienRepository.findCatalogoActivo()).thenReturn(List.of(balon, banda, ajedrez));
+        when(conceptoRepository.findByGrupoIdAndMarcaBajaFalseOrderByCodigoAsc(6)).thenReturn(List.of(c5, c6, c7));
+
+        List<CatalogoBienDTO> resultado = catalogoActivoService.listarCatalogoActivo();
+
+        assertEquals(3, resultado.size());
+        assertEquals("Equipamiento Deportivo y Educación Física", resultado.get(0).getNombreCategoria());
+        assertEquals("Equipamiento de Educación Musical", resultado.get(1).getNombreCategoria());
+        assertEquals("Juegos y Material Didáctico", resultado.get(2).getNombreCategoria());
     }
 }

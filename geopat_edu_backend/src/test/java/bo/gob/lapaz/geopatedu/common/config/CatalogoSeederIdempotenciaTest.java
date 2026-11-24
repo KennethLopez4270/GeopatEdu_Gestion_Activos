@@ -15,21 +15,6 @@ class CatalogoSeederIdempotenciaTest {
 
     private JdbcTemplate jdbcTemplate;
 
-    private static final String[][] BIENES_DONACION = {
-        {"43113", "Mesa para Computadora", "1", "203", "Mesa escolar con estructura metálica y bandeja deslizable para teclado"},
-        {"43114", "Armario Metálico de Dos Puertas", "1", "203", "Armario metálico con cerradura para resguardo de material pedagógico"},
-        {"43115", "Vitrina / Librero Escolar", "1", "203", "Mueble de madera y vidrio para biblioteca y archivo de aula"},
-        {"48111", "Computadora Portátil (Laptop)", "2", "203", "Equipo portátil para apoyo docente y prácticas estudiantiles"},
-        {"48121", "Televisor Smart TV 55 Pulgadas", "2", "203", "Pantalla 4K para apoyo audiovisual en aula"},
-        {"48131", "Fotocopiadora Multifuncional", "2", "203", "Equipo de copiado y escaneo de alto rendimiento para dirección y secretaría"},
-        {"48141", "Sistema de Sonido / Parlante Amplificado", "2", "203", "Parlante portátil amplificado con micrófono para actos cívicos"},
-        {"48150", "Router / Switch de Red Institucional", "2", "203", "Equipo de conectividad y distribución de red para laboratorio o dirección"},
-        {"45130", "Kit Educativo de Robótica y Electrónica", "3", "203", "Kit didáctico con microcontroladores y sensores para formación técnica"},
-        {"45140", "Instrumento Musical de Banda Escolar", "3", "203", "Instrumento de percusión o viento para banda estudiantil"},
-        {"43160", "Casillero Metálico Escolar (Locker)", "4", "203", "Locker metálico de múltiples compartimentos con porta candado"},
-        {"43170", "Calefactor / Estufa Eléctrica de Aula", "4", "203", "Equipo térmico de seguridad para aulas en clima frío"}
-    };
-
     @BeforeEach
     void setupH2() {
         DriverManagerDataSource dataSource = new DriverManagerDataSource();
@@ -40,6 +25,30 @@ class CatalogoSeederIdempotenciaTest {
 
         jdbcTemplate = new JdbcTemplate(dataSource);
 
+        // 1. Tabla conceptos con categorías base 1..4 en Grupo 6
+        jdbcTemplate.execute("DROP TABLE IF EXISTS conceptos");
+        jdbcTemplate.execute("""
+            CREATE TABLE conceptos (
+                concepto_id SERIAL PRIMARY KEY,
+                grupo_id INT NOT NULL,
+                codigo INT NOT NULL,
+                descripcion VARCHAR(255) NOT NULL,
+                marca_baja BOOLEAN NOT NULL DEFAULT false,
+                fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                usuario_creacion INT
+            )
+        """);
+
+        jdbcTemplate.execute("""
+            INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, usuario_creacion) VALUES
+            (26, 6, 1, 'Mobiliario Escolar y de Oficina', false, 1),
+            (27, 6, 2, 'Equipos de Computación y Comunicación', false, 1),
+            (28, 6, 3, 'Maquinaria y Equipamiento Pedagógico', false, 1),
+            (29, 6, 4, 'Instrumental de Laboratorio y Otros', false, 1)
+        """);
+        jdbcTemplate.execute("ALTER TABLE conceptos ALTER COLUMN concepto_id RESTART WITH 66");
+
+        // 2. Tabla catalogo_bienes con los 13 bienes iniciales + 12 bienes previos de donación (25 ítems, con 45140 aún en categoría 3)
         jdbcTemplate.execute("DROP TABLE IF EXISTS catalogo_bienes");
         jdbcTemplate.execute("""
             CREATE TABLE catalogo_bienes (
@@ -55,8 +64,7 @@ class CatalogoSeederIdempotenciaTest {
             )
         """);
 
-        // 13 bienes originales intactos
-        String[] bienesOriginales = {
+        String[] bienesExistentes = {
             "(1, '43110', 'Pupitre Unipersonal Metálico', 1, 203, 'Mobiliario escolar con tubo de acero', false)",
             "(2, '43111', 'Escritorio Administrativo de Dirección', 1, 203, 'Escritorio de 3 cajones', false)",
             "(3, '43120', 'Silla Escolar Ergonómica', 1, 202, 'Silla escolar apilable', false)",
@@ -69,77 +77,96 @@ class CatalogoSeederIdempotenciaTest {
             "(10, '43130', 'Estante Metálico de Archivo', 4, 203, 'Estante metálico de 5 niveles', false)",
             "(11, '48140', 'Pizarra Interactiva Táctil Smart', 2, 203, 'Pantalla interactiva 65 pulgadas', false)",
             "(12, '45120', 'Balanza de Precisión Analítica', 3, 203, 'Balanza digital de precisión', false)",
-            "(13, '43150', 'Torno y Cortadora de Banco', 4, 203, 'Maquinaria de carpintería', false)"
+            "(13, '43150', 'Torno y Cortadora de Banco', 4, 203, 'Maquinaria de carpintería', false)",
+            "(14, '43113', 'Mesa para Computadora', 1, 203, 'Mesa escolar con estructura metálica', false)",
+            "(15, '43114', 'Armario Metálico de Dos Puertas', 1, 203, 'Armario metálico con cerradura', false)",
+            "(16, '43115', 'Vitrina / Librero Escolar', 1, 203, 'Mueble de madera y vidrio', false)",
+            "(17, '48111', 'Computadora Portátil (Laptop)', 2, 203, 'Equipo portátil para apoyo docente', false)",
+            "(18, '48121', 'Televisor Smart TV 55 Pulgadas', 2, 203, 'Pantalla 4K para apoyo audiovisual', false)",
+            "(19, '48131', 'Fotocopiadora Multifuncional', 2, 203, 'Equipo de copiado y escaneo', false)",
+            "(20, '48141', 'Sistema de Sonido / Parlante Amplificado', 2, 203, 'Parlante portátil amplificado', false)",
+            "(21, '48150', 'Router / Switch de Red Institucional', 2, 203, 'Equipo de conectividad y distribución', false)",
+            "(22, '45130', 'Kit Educativo de Robótica y Electrónica', 3, 203, 'Kit didáctico con microcontroladores', false)",
+            "(23, '45140', 'Instrumento Musical de Banda Escolar', 3, 203, 'Instrumento de percusión o viento para banda estudiantil', false)",
+            "(24, '43160', 'Casillero Metálico Escolar (Locker)', 4, 203, 'Locker metálico de múltiples compartimentos', false)",
+            "(25, '43170', 'Calefactor / Estufa Eléctrica de Aula', 4, 203, 'Equipo térmico de seguridad para aulas', false)"
         };
 
-        for (String sqlVal : bienesOriginales) {
+        for (String sqlVal : bienesExistentes) {
             jdbcTemplate.execute(
                 "INSERT INTO catalogo_bienes (id_catalogo, codigo_clasificador, nombre_bien, categoria, nivel_recomendado, descripcion, marca_baja) VALUES " + sqlVal
             );
         }
-
-        // Calibrar secuencia para que los siguientes inserts autonuméricos continúen después del MAX(id)
-        jdbcTemplate.execute("ALTER TABLE catalogo_bienes ALTER COLUMN id_catalogo RESTART WITH 14");
-    }
-
-    private void ejecutarSeederIdempotente() {
-        for (String[] bien : BIENES_DONACION) {
-            Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = ?",
-                Integer.class,
-                bien[0]
-            );
-            if (count == null || count == 0) {
-                jdbcTemplate.update("""
-                    INSERT INTO catalogo_bienes (codigo_clasificador, nombre_bien, categoria, nivel_recomendado, descripcion, marca_baja, fecha_creacion, usuario_creacion)
-                    VALUES (?, ?, ?, ?, ?, false, CURRENT_TIMESTAMP, 1)
-                """, bien[0], bien[1], Integer.parseInt(bien[2]), Integer.parseInt(bien[3]), bien[4]);
-            }
-        }
+        jdbcTemplate.execute("ALTER TABLE catalogo_bienes ALTER COLUMN id_catalogo RESTART WITH 26");
     }
 
     @Test
-    @DisplayName("La carga idempotente inserta los 12 bienes de donación sin duplicar si se ejecuta dos veces ni alterar los 13 originales")
-    void testCargaIdempotente_NoDuplicaNiAlteraExistentes() {
-        // Conteo inicial antes de la carga de donaciones
-        Integer totalInicial = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes", Integer.class);
-        assertEquals(13, totalInicial, "Inicialmente debe haber exactamente 13 bienes");
+    @DisplayName("Las categorías 5, 6 y 7 se insertan en conceptos (Grupo 6) de forma idempotente sin duplicarse ni alterar 1..4")
+    void testCategoriasConceptos_Idempotente() {
+        assertEquals(4, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM conceptos WHERE grupo_id = 6", Integer.class));
 
-        // PRIMERA EJECUCIÓN
-        ejecutarSeederIdempotente();
+        // Primera ejecución
+        DatabaseSeeder.asegurarCategoriasBienesConceptos(jdbcTemplate);
+        assertEquals(7, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM conceptos WHERE grupo_id = 6", Integer.class));
 
-        Integer totalDespuesPrimera = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes", Integer.class);
-        assertEquals(25, totalDespuesPrimera, "Tras la primera carga deben existir exactamente 25 bienes (13 + 12)");
+        // Segunda ejecución (idempotencia)
+        DatabaseSeeder.asegurarCategoriasBienesConceptos(jdbcTemplate);
+        assertEquals(7, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM conceptos WHERE grupo_id = 6", Integer.class));
 
-        // Verificar que los 13 originales siguen intactos
-        Map<String, Object> pupitre = jdbcTemplate.queryForMap("SELECT * FROM catalogo_bienes WHERE id_catalogo = 1");
-        assertEquals("43110", pupitre.get("codigo_clasificador"));
-        assertEquals("Pupitre Unipersonal Metálico", pupitre.get("nombre_bien"));
+        // Verificar categorías 1..4 intactas
+        assertEquals("Mobiliario Escolar y de Oficina",
+            jdbcTemplate.queryForObject("SELECT descripcion FROM conceptos WHERE grupo_id = 6 AND codigo = 1", String.class));
+        assertEquals("Equipos de Computación y Comunicación",
+            jdbcTemplate.queryForObject("SELECT descripcion FROM conceptos WHERE grupo_id = 6 AND codigo = 2", String.class));
 
-        Map<String, Object> compu = jdbcTemplate.queryForMap("SELECT * FROM catalogo_bienes WHERE id_catalogo = 6");
-        assertEquals("48110", compu.get("codigo_clasificador"));
-        assertEquals("Computadora de Escritorio Core i7", compu.get("nombre_bien"));
+        // Verificar categorías 5, 6 y 7 exactas
+        assertEquals("Equipamiento Deportivo y Educación Física",
+            jdbcTemplate.queryForObject("SELECT descripcion FROM conceptos WHERE grupo_id = 6 AND codigo = 5", String.class));
+        assertEquals("Equipamiento de Educación Musical",
+            jdbcTemplate.queryForObject("SELECT descripcion FROM conceptos WHERE grupo_id = 6 AND codigo = 6", String.class));
+        assertEquals("Juegos y Material Didáctico",
+            jdbcTemplate.queryForObject("SELECT descripcion FROM conceptos WHERE grupo_id = 6 AND codigo = 7", String.class));
+    }
 
-        Map<String, Object> torno = jdbcTemplate.queryForMap("SELECT * FROM catalogo_bienes WHERE id_catalogo = 13");
-        assertEquals("43150", torno.get("codigo_clasificador"));
-        assertEquals("Torno y Cortadora de Banco", torno.get("nombre_bien"));
+    @Test
+    @DisplayName("El ítem 45140 se reclasifica de categoría 3 a 6 y los 12 bienes nuevos se cargan idempotentes totalizando 37 ítems")
+    void testReclasificacionYAmpliacionCatalogo_Idempotente() {
+        // Confirmar estado previo: 25 bienes y 45140 en categoría 3
+        assertEquals(25, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes", Integer.class));
+        assertEquals(3, jdbcTemplate.queryForObject(
+            "SELECT categoria FROM catalogo_bienes WHERE codigo_clasificador = '45140'", Integer.class));
 
-        // Verificar que los 12 nuevos se insertaron con marca_baja = false
-        List<Map<String, Object>> nuevos = jdbcTemplate.queryForList("SELECT * FROM catalogo_bienes WHERE codigo_clasificador IN ('43113', '48111', '45130', '43160')");
-        assertEquals(4, nuevos.size());
-        for (Map<String, Object> n : nuevos) {
-            assertEquals(false, n.get("marca_baja"));
-            assertNotNull(n.get("nombre_bien"));
-            assertNotNull(n.get("descripcion"));
-        }
+        // Primera ejecución
+        DatabaseSeeder.asegurarCatalogoBienesAmpliado(jdbcTemplate);
 
-        // SEGUNDA EJECUCIÓN (Idempotencia estricta)
-        assertDoesNotThrow(this::ejecutarSeederIdempotente, "La segunda ejecución no debe arrojar ninguna excepción ni conflicto");
+        assertEquals(37, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes", Integer.class),
+            "Debe existir un total exacto de 37 bienes (25 existentes + 12 nuevos)");
 
-        Integer totalDespuesSegunda = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes", Integer.class);
-        assertEquals(25, totalDespuesSegunda, "El conteo debe permanecer exactamente en 25 tras la segunda ejecución (cero duplicados)");
+        // Segunda ejecución (idempotencia estricta)
+        DatabaseSeeder.asegurarCatalogoBienesAmpliado(jdbcTemplate);
 
-        Integer codigosDistintos = jdbcTemplate.queryForObject("SELECT COUNT(DISTINCT codigo_clasificador) FROM catalogo_bienes", Integer.class);
-        assertEquals(25, codigosDistintos, "Los 25 códigos clasificadores deben ser estrictamente únicos");
+        assertEquals(37, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes", Integer.class),
+            "Re-ejecutar el seeder no debe duplicar registros");
+
+        // Verificar reclasificación de 45140 (id_catalogo = 23) a categoría 6 y ya NO en 3
+        Map<String, Object> itemMusical = jdbcTemplate.queryForMap(
+            "SELECT id_catalogo, nombre_bien, categoria FROM catalogo_bienes WHERE codigo_clasificador = '45140'");
+        assertEquals(23, ((Number) itemMusical.get("id_catalogo")).intValue());
+        assertEquals(6, ((Number) itemMusical.get("categoria")).intValue());
+        assertNotEquals(3, ((Number) itemMusical.get("categoria")).intValue());
+
+        // Verificar que originales 1..25 conservan sus IDs intactos
+        assertEquals("43110", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 1", String.class));
+        assertEquals("48110", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 6", String.class));
+        assertEquals("43170", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 25", String.class));
+
+        // Verificar distribución de las nuevas categorías: 5 en Cat 5, 4 en Cat 6 (45140 + 3 nuevos), 4 en Cat 7
+        assertEquals(5, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes WHERE categoria = 5", Integer.class));
+        assertEquals(4, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes WHERE categoria = 6", Integer.class));
+        assertEquals(4, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes WHERE categoria = 7", Integer.class));
+
+        // Verificar unicidad de códigos clasificadores
+        List<String> codigos = jdbcTemplate.queryForList("SELECT codigo_clasificador FROM catalogo_bienes", String.class);
+        assertEquals(37, codigos.stream().distinct().count(), "Todos los 37 códigos clasificadores deben ser únicos");
     }
 }
