@@ -715,6 +715,8 @@ import parametrosService from '@/services/parametrosService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { notifyAdvertencia, notifyError, notifyExito } from '@/utils/notify'
 import {
+  categoriasBienesCache,
+  cargarCategoriasBienesDinamicas,
   coincideCategoriaBien,
   combinarOpcionesCategorias,
   obtenerNombreCategoria
@@ -798,11 +800,9 @@ const directorNombre = computed(() => authStore.usuario?.nombreCompleto || 'Lic.
 const idUe = computed(() => authStore.usuario?.idUe || 1)
 const idUsuario = computed(() => authStore.usuario?.idUsuario || 4)
 
-// Opciones SearchableSelect (Categorías 1..7 sincronizadas + conceptos Grupo 6)
-const conceptosCategorias = ref([])
-
+// Opciones SearchableSelect (Categorías 1..N sincronizadas + caché reactiva compartida)
 const opcionesCategoriasPatrimoniales = computed(() =>
-  combinarOpcionesCategorias(conceptosCategorias.value).map((c) => ({
+  combinarOpcionesCategorias(categoriasBienesCache.value).map((c) => ({
     value: c.value,
     label: `${c.value} - ${c.label}`
   }))
@@ -1184,19 +1184,8 @@ function formatearFecha(fechaStr) {
   }
 }
 
-async function cargarConceptosCategorias() {
-  try {
-    const lista = await parametrosService.listarConceptosPorGrupo(6)
-    if (Array.isArray(lista)) {
-      conceptosCategorias.value = lista
-    }
-  } catch {
-    // Fallback al catálogo sincronizado 1..7 en categoriasBienes.js
-  }
-}
-
 onMounted(() => {
-  cargarConceptosCategorias()
+  cargarCategoriasBienesDinamicas()
   cargarDatos()
 })
 </script>

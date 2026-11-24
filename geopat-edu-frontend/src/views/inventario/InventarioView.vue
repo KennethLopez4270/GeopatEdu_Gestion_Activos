@@ -136,6 +136,19 @@
       </button>
 
       <button
+        v-if="authStore.userRole === 1"
+        type="button"
+        data-testid="tab-categorias-bienes"
+        class="gp-tab-btn"
+        :class="{ 'is-active': pestanaActiva === 'categorias' }"
+        @click="cambiarPestana('categorias')"
+      >
+        <FolderTree class="w-4 h-4" />
+        <span>Categorías de Bienes</span>
+        <span class="gp-tab-badge">{{ categoriasBienesLista.length || opcionesCategorias.length }}</span>
+      </button>
+
+      <button
         type="button"
         class="gp-tab-btn"
         :class="{ 'is-active': pestanaActiva === 'totales' }"
@@ -704,6 +717,121 @@
                 </td>
                 <td><span class="text-xs text-slate-600">{{ c.nombreNivelRecomendado || c.nivelRecomendado || c.nivelEducativo || 'General' }}</span></td>
                 <td class="text-xs text-slate-500">{{ c.descripcionEstandar || c.descripcion || '-' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECCIÓN 2B: CATEGORÍAS DE BIENES (EXCLUSIVO ADMIN_UBM ROL 1) -->
+    <div v-if="pestanaActiva === 'categorias' && authStore.userRole === 1" class="space-y-4">
+      <div class="gp-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+            <FolderTree class="w-4 h-4 text-sky-600" />
+            <span>Categorías de Bienes Muebles (Grupo 6)</span>
+          </h3>
+          <p class="text-xs text-slate-500 mt-1">
+            Las categorías registradas rigen el clasificador de bienes muebles del municipio en inventarios, altas y catalogación UBM.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            @click="cargarCategoriasBienes({ forzar: true })"
+            :disabled="cargandoCategorias"
+            class="gp-btn gp-btn-secondary text-xs"
+          >
+            <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': cargandoCategorias }" />
+            <span>Actualizar</span>
+          </button>
+          <button
+            type="button"
+            data-testid="btn-nueva-categoria"
+            @click="abrirModalNuevaCategoria"
+            class="gp-btn gp-btn-primary text-xs"
+          >
+            <Plus class="w-4 h-4" />
+            <span>+ Nueva Categoría</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="gp-table-container">
+        <div class="overflow-x-auto">
+          <table class="gp-table">
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Descripción de Categoría</th>
+                <th>Badge (Vista Previa)</th>
+                <th>Bienes en Catálogo</th>
+                <th>Tipo</th>
+                <th class="text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="cargandoCategorias && categoriasBienesLista.length === 0">
+                <td colspan="6" class="text-center py-10 text-slate-400">
+                  <Loader2 class="w-5 h-5 animate-spin mx-auto mb-2 text-sky-600" />
+                  <span>Cargando categorías de bienes...</span>
+                </td>
+              </tr>
+              <tr v-else-if="categoriasBienesLista.length === 0">
+                <td colspan="6" class="text-center py-10 text-slate-400">
+                  No se encontraron categorías activas registradas.
+                </td>
+              </tr>
+              <tr v-for="cat in categoriasBienesLista" :key="cat.conceptoId || cat.codigo" class="hover:bg-slate-50/70">
+                <td class="font-mono font-bold text-slate-700 text-xs">
+                  #{{ cat.codigo }}
+                </td>
+                <td class="font-semibold text-slate-800">
+                  <div class="flex items-center gap-2">
+                    <span>{{ cat.descripcion }}</span>
+                    <span
+                      v-if="cat.esCategoriaProtegida || cat.codigo === 1"
+                      class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
+                      title="Alimenta el cálculo de déficit de mobiliario escolar"
+                    >
+                      <ShieldCheck class="w-3 h-3" />
+                      Déficit Mobiliario
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  <span
+                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold"
+                    :class="obtenerClaseBadgeCategoria(cat.codigo)"
+                  >
+                    {{ cat.descripcion }}
+                  </span>
+                </td>
+                <td>
+                  <span class="gp-badge gp-badge-neutral font-mono">
+                    {{ cat.totalBienesCatalogo ?? 0 }} ítems
+                  </span>
+                </td>
+                <td>
+                  <span
+                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                    :class="cat.codigo <= 7 ? 'bg-slate-100 text-slate-700 border border-slate-200' : 'bg-cyan-50 text-cyan-800 border border-cyan-200'"
+                  >
+                    {{ cat.codigo <= 7 ? 'Base Normativa' : 'Personalizada' }}
+                  </span>
+                </td>
+                <td class="text-right">
+                  <button
+                    type="button"
+                    @click="abrirModalEditarCategoria(cat)"
+                    class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-sky-700 hover:text-sky-900"
+                  >
+                    <Edit3 class="w-3.5 h-3.5" />
+                    <span>Editar</span>
+                  </button>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -1743,6 +1871,73 @@
         </form>
       </div>
     </div>
+
+    <!-- =========================================================================
+         MODAL: CREAR / EDITAR CATEGORÍA DE BIENES (EXCLUSIVO ADMIN_UBM ROL 1)
+         ========================================================================= -->
+    <div v-if="mostrarModalCategoria" class="gp-modal-backdrop" @click.self="cerrarModalCategoria">
+      <div class="gp-modal max-w-lg">
+        <div class="gp-modal-header">
+          <div>
+            <h3 class="gp-modal-title flex items-center gap-2">
+              <FolderTree class="w-5 h-5 text-sky-600" />
+              <span>{{ modoEdicionCategoria ? 'Editar Categoría de Bienes' : 'Nueva Categoría de Bienes' }}</span>
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+              {{ modoEdicionCategoria ? 'Actualice la denominación oficial manteniendo el código correlativo inmutable.' : 'El código correlativo se asignará automáticamente dentro del Grupo 6.' }}
+            </p>
+          </div>
+          <button type="button" @click="cerrarModalCategoria" class="text-slate-400 hover:text-slate-600">
+            <XCircle class="w-5 h-5" />
+          </button>
+        </div>
+
+        <form @submit.prevent="guardarCategoriaBien" class="gp-modal-body space-y-4">
+          <div v-if="modoEdicionCategoria" class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <span class="text-xs font-semibold text-slate-600">Código Correlativo (Solo Lectura)</span>
+            <span class="font-mono font-bold text-sm text-sky-700">#{{ formCategoria.codigo }}</span>
+          </div>
+
+          <div
+            v-if="modoEdicionCategoria && (formCategoria.esCategoriaProtegida || formCategoria.codigo === 1)"
+            class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2"
+          >
+            <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>Esta categoría alimenta el indicador de déficit de mobiliario escolar.</span>
+          </div>
+
+          <div>
+            <label class="gp-label">Descripción de la Categoría <span class="text-rose-500">*</span></label>
+            <input
+              v-model="formCategoria.descripcion"
+              type="text"
+              maxlength="120"
+              required
+              placeholder="Ej. Equipamiento Audiovisual y Multimedia"
+              class="gp-input"
+            />
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mt-1">
+              <span>Mínimo 3 y máximo 120 caracteres (única dentro del Grupo 6).</span>
+              <span class="font-mono">{{ (formCategoria.descripcion || '').trim().length }}/120</span>
+            </div>
+          </div>
+
+          <div v-if="errorModalCategoria" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+            {{ errorModalCategoria }}
+          </div>
+
+          <div class="gp-modal-footer">
+            <button type="button" @click="cerrarModalCategoria" class="gp-btn gp-btn-secondary">
+              Cancelar
+            </button>
+            <button type="submit" :disabled="guardandoCategoria" class="gp-btn gp-btn-primary">
+              <Loader2 v-if="guardandoCategoria" class="w-4 h-4 animate-spin" />
+              <span>{{ guardandoCategoria ? 'Guardando...' : (modoEdicionCategoria ? 'Guardar Cambios' : 'Crear Categoría') }}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -1759,8 +1954,12 @@ import Code128Barcode from '@/components/common/Code128Barcode.vue'
 import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
 import {
   CATEGORIAS_BIENES,
+  categoriasBienesCache,
+  cargarCategoriasBienesDinamicas,
+  invalidarCacheCategoriasBienes,
   obtenerNombreCategoria,
   obtenerClaseBadgeCategoria,
+  obtenerClaseTextoCategoria,
   coincideCategoriaBien,
   combinarOpcionesCategorias
 } from '@/utils/categoriasBienes'
@@ -2035,10 +2234,25 @@ const formCatalogo = ref({
   descripcion: ''
 })
 
-// Opciones de Categorías (sincronizadas 1..7 + enriquecimiento dinámico desde conceptos Grupo 6)
-const conceptosCategorias = ref([])
+// Opciones de Categorías (sincronizadas 1..N + caché reactiva compartida de conceptos Grupo 6)
+const categoriasBienesLista = ref([])
+const cargandoCategorias = ref(false)
+const mostrarModalCategoria = ref(false)
+const modoEdicionCategoria = ref(false)
+const guardandoCategoria = ref(false)
+const errorModalCategoria = ref(null)
+const formCategoria = ref({
+  conceptoId: null,
+  codigo: null,
+  descripcion: '',
+  esCategoriaProtegida: false
+})
 
-const opcionesCategorias = computed(() => combinarOpcionesCategorias(conceptosCategorias.value))
+const opcionesCategorias = computed(() =>
+  combinarOpcionesCategorias(
+    categoriasBienesLista.value.length > 0 ? categoriasBienesLista.value : categoriasBienesCache.value
+  )
+)
 
 const opcionesCategoriasCatalogo = computed(() =>
   opcionesCategorias.value.map((c) => ({
@@ -2539,11 +2753,16 @@ const granTotalMetricas = computed(() => {
   const activosInoperativos = activos.value.filter(a => a.esOperativo === false || a.estadoFisico === 3 || a.estadoFisico === 4).length
   const activosBaja = activos.value.filter(a => esDadoDeBaja(a)).length
 
-  // Desglose por las 7 categorías GAMLP
-  const desgloseCategorias = CATEGORIAS_BIENES.map((cat) => ({
-    ...cat,
-    total: activos.value.filter((a) => coincideCategoriaBien(a, cat.value)).length
-  }))
+  // Desglose dinámico por todas las categorías GAMLP (1..7 y personalizadas >= 8)
+  const desgloseCategorias = opcionesCategorias.value.map((opt) => {
+    const base = CATEGORIAS_BIENES.find((b) => b.value === opt.value)
+    return {
+      value: opt.value,
+      shortLabel: base ? base.shortLabel : opt.label,
+      textClass: obtenerClaseTextoCategoria(opt.value),
+      total: activos.value.filter((a) => coincideCategoriaBien(a, opt.value)).length
+    }
+  })
 
   let totalEdificios = 0
   let totalUes = 0
@@ -2698,8 +2917,88 @@ async function cambiarPestana(p) {
   pestanaActiva.value = p
   if (p === 'catalogo' && (!catalogoBienes.value || catalogoBienes.value.length === 0)) {
     await cargarCatalogo()
+  } else if (p === 'categorias') {
+    await cargarCategoriasBienes({ forzar: true })
   } else if (p === 'totales' && (!activos.value || activos.value.length === 0)) {
     await cargarDatos()
+  }
+}
+
+async function cargarCategoriasBienes({ forzar = false } = {}) {
+  cargandoCategorias.value = true
+  try {
+    const lista = await cargarCategoriasBienesDinamicas({ forzar })
+    if (Array.isArray(lista)) {
+      categoriasBienesLista.value = lista
+    }
+  } catch (err) {
+    console.error('Error al cargar categorías de bienes:', err)
+  } finally {
+    cargandoCategorias.value = false
+  }
+}
+
+function abrirModalNuevaCategoria() {
+  modoEdicionCategoria.value = false
+  errorModalCategoria.value = null
+  formCategoria.value = {
+    conceptoId: null,
+    codigo: null,
+    descripcion: '',
+    esCategoriaProtegida: false
+  }
+  mostrarModalCategoria.value = true
+}
+
+function abrirModalEditarCategoria(cat) {
+  modoEdicionCategoria.value = true
+  errorModalCategoria.value = null
+  formCategoria.value = {
+    conceptoId: cat.conceptoId,
+    codigo: cat.codigo,
+    descripcion: cat.descripcion || '',
+    esCategoriaProtegida: Boolean(cat.esCategoriaProtegida || cat.codigo === 1)
+  }
+  mostrarModalCategoria.value = true
+}
+
+function cerrarModalCategoria() {
+  mostrarModalCategoria.value = false
+  errorModalCategoria.value = null
+}
+
+async function guardarCategoriaBien() {
+  errorModalCategoria.value = null
+  const desc = (formCategoria.value.descripcion || '').trim()
+  if (desc.length < 3 || desc.length > 120) {
+    errorModalCategoria.value = 'La descripción debe tener entre 3 y 120 caracteres.'
+    return
+  }
+
+  guardandoCategoria.value = true
+  try {
+    const payload = {
+      descripcion: desc,
+      usuarioOperador: authStore.usuario?.idUsuario || 1
+    }
+
+    if (modoEdicionCategoria.value && formCategoria.value.conceptoId) {
+      await parametrosService.actualizarCategoriaBien(formCategoria.value.conceptoId, payload)
+      toast(`Categoría #${formCategoria.value.codigo} actualizada correctamente`, 'success')
+    } else {
+      const creada = await parametrosService.crearCategoriaBien(payload)
+      toast(`Categoría #${creada?.codigo || ''} "${desc}" creada correctamente`, 'success')
+    }
+
+    invalidarCacheCategoriasBienes()
+    await cargarCategoriasBienes({ forzar: true })
+    await cargarCatalogo()
+    cerrarModalCategoria()
+  } catch (err) {
+    errorModalCategoria.value =
+      err?.response?.data?.mensaje || err?.message || 'No fue posible guardar la categoría de bienes.'
+  } finally {
+    guardandoCategoria.value = false
   }
 }
 
@@ -3196,19 +3495,8 @@ function formatearFechaHora(fechaStr) {
   }
 }
 
-async function cargarConceptosCategorias() {
-  try {
-    const lista = await parametrosService.listarConceptosPorGrupo(6)
-    if (Array.isArray(lista)) {
-      conceptosCategorias.value = lista
-    }
-  } catch {
-    // Fallback al catálogo sincronizado 1..7 en categoriasBienes.js
-  }
-}
-
 onMounted(() => {
-  cargarConceptosCategorias()
+  cargarCategoriasBienes()
   cargarDatos()
 })
 </script>

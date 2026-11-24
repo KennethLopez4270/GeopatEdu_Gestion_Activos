@@ -1,6 +1,10 @@
+import { ref } from 'vue'
+import parametrosService from '@/services/parametrosService'
+
 /**
  * Catálogo centralizado de Categorías de Bienes Patrimoniales (Grupo 6 de conceptos GAMLP).
- * Sincronizado con los clasificadores 1..7 (y equivalentes legados 501..507).
+ * Sincronizado con los clasificadores 1..7 (y equivalentes legados 501..507), con soporte
+ * reactivo y determinístico para categorías dinámicas creadas por ADMIN_UBM (código >= 8).
  */
 export const CATEGORIAS_BIENES = [
   {
@@ -68,6 +72,14 @@ export const CATEGORIAS_BIENES = [
   }
 ]
 
+// Paleta sobria y determinística para categorías personalizadas (código >= 8)
+export const PALETA_CATEGORIAS_DINAMICAS = [
+  { badgeClass: 'bg-cyan-50 text-cyan-800 border border-cyan-200', textClass: 'text-cyan-700' },
+  { badgeClass: 'bg-orange-50 text-orange-800 border border-orange-200', textClass: 'text-orange-700' },
+  { badgeClass: 'bg-slate-100 text-slate-800 border border-slate-300', textClass: 'text-slate-700' },
+  { badgeClass: 'bg-lime-50 text-lime-800 border border-lime-200', textClass: 'text-lime-700' }
+]
+
 export const OPCIONES_CATEGORIAS_FILTRO = CATEGORIAS_BIENES.map((c) => ({
   value: c.value,
   label: c.label,
@@ -79,8 +91,61 @@ export const OPCIONES_CATEGORIAS_NUMERADAS = CATEGORIAS_BIENES.map((c) => ({
   label: `${c.value} - ${c.label}`
 }))
 
+// Estado reactivo compartido entre vistas (InventarioView, DeclaracionAltasView, BandejaIncorporacionesView)
+export const categoriasBienesCache = ref([])
+let cacheCargada = false
+
 /**
- * Normaliza códigos legados 501..507 hacia sus códigos canónicos 1..7.
+ * Invalida la caché compartida de categorías de bienes para forzar recarga desde backend.
+ */
+export function invalidarCacheCategoriasBienes() {
+  cacheCargada = false
+  categoriasBienesCache.value = []
+}
+
+/**
+ * Actualiza directamente la caché reactiva con una lista de categorías proveniente del backend.
+ * @param {Array} lista
+ */
+export function establecerCacheCategoriasBienes(lista = []) {
+  if (Array.isArray(lista)) {
+    categoriasBienesCache.value = [...lista]
+    cacheCargada = true
+  }
+}
+
+/**
+ * Carga las categorías de bienes (grupo 6) desde el backend con caché reactiva compartida.
+ * @param {object} [opciones]
+ * @param {boolean} [opciones.forzar=false] Si es true, invalida y vuelve a consultar la API.
+ * @returns {Promise<Array>}
+ */
+export async function cargarCategoriasBienesDinamicas({ forzar = false } = {}) {
+  if (cacheCargada && !forzar && categoriasBienesCache.value.length > 0) {
+    return categoriasBienesCache.value
+  }
+  try {
+    const lista = await parametrosService.listarCategoriasBienes()
+    if (Array.isArray(lista) && lista.length > 0) {
+      establecerCacheCategoriasBienes(lista)
+      return categoriasBienesCache.value
+    }
+  } catch {
+    try {
+      const listaGrupo = await parametrosService.listarConceptosPorGrupo(6)
+      if (Array.isArray(listaGrupo) && listaGrupo.length > 0) {
+        establecerCacheCategoriasBienes(listaGrupo)
+        return categoriasBienesCache.value
+      }
+    } catch {
+      // Respaldo al catálogo estático 1..7
+    }
+  }
+  return categoriasBienesCache.value
+}
+
+/**
+ * Normaliza códigos legados 501..599 hacia sus códigos canónicos 1..N.
  * @param {number|string|null|undefined} cat
  * @returns {number|null}
  */
@@ -93,8 +158,9 @@ export function normalizarCodigoCategoria(cat) {
 }
 
 /**
- * Obtiene la etiqueta oficial legible para una categoría de bien (1..7).
- * Nunca degrada categorías 5, 6 o 7 a "Mobiliario Escolar" ni "Sin categoría".
+ * Obtiene la etiqueta oficial legible para una categoría de bien (1..7 y dinámicas >= 8).
+ * Consulta primero la caché reactiva cargada desde conceptos (grupo_id = 6) y luego el respaldo estático.
+ * Nunca degrada categorías >= 5 a "Mobiliario Escolar" ni "Sin categoría".
  * @param {number|string|null|undefined} cat
  * @param {string|null} [fallbackNombre=null]
  * @returns {string}
@@ -102,29 +168,59 @@ export function normalizarCodigoCategoria(cat) {
 export function obtenerNombreCategoria(cat, fallbackNombre = null) {
   const norm = normalizarCodigoCategoria(cat)
   if (norm !== null) {
+    if (Array.isArray(categoriasBienesCache.value) && categoriasBienesCache.value.length > 0) {
+      const dinamica = categoriasBienesCache.value.find(
+        (c) => normalizarCodigoCategoria(c?.codigo) === norm
+      )
+      if (dinamica && String(dinamica.descripcion || '').trim()) {
+        return String(dinamica.descripcion).trim()
+      }
+    }
     const encontrada = CATEGORIAS_BIENES.find((c) => c.value === norm)
     if (encontrada) return encontrada.label
   }
   if (fallbackNombre && String(fallbackNombre).trim()) {
     return String(fallbackNombre).trim()
   }
-  return 'Clasificador General'
+  return norm !== null ? `Categoría ${norm}` : 'Clasificador General'
 }
 
 /**
- * Retorna clases CSS sobrias y bien diferenciadas para el badge de cada categoría (1..7).
+ * Retorna clases CSS sobrias y bien diferenciadas para el badge de cada categoría (1..7 y dinámicas >= 8).
+ * Para códigos >= 8 asigna un color determinístico de la paleta institucional (cyan, orange, slate, lime).
  * @param {number|string|null|undefined} cat
  * @returns {string}
  */
 export function obtenerClaseBadgeCategoria(cat) {
   const norm = normalizarCodigoCategoria(cat)
+  if (norm === null) return 'bg-slate-100 text-slate-700 border border-slate-200'
+
   const encontrada = CATEGORIAS_BIENES.find((c) => c.value === norm)
-  return encontrada ? encontrada.badgeClass : 'bg-slate-100 text-slate-700 border border-slate-200'
+  if (encontrada) return encontrada.badgeClass
+
+  const idx = Math.abs(norm - 8) % PALETA_CATEGORIAS_DINAMICAS.length
+  return PALETA_CATEGORIAS_DINAMICAS[idx].badgeClass
 }
 
 /**
- * Verifica si un registro de activo/catálogo coincide con una categoría filtrada (1..7).
- * Soporta código numérico directo, legado 501..507 y coincidencia textual de respaldo.
+ * Retorna la clase de color de texto determinística para métricas/desgloses por categoría.
+ * @param {number|string|null|undefined} cat
+ * @returns {string}
+ */
+export function obtenerClaseTextoCategoria(cat) {
+  const norm = normalizarCodigoCategoria(cat)
+  if (norm === null) return 'text-slate-700'
+
+  const encontrada = CATEGORIAS_BIENES.find((c) => c.value === norm)
+  if (encontrada) return encontrada.textClass
+
+  const idx = Math.abs(norm - 8) % PALETA_CATEGORIAS_DINAMICAS.length
+  return PALETA_CATEGORIAS_DINAMICAS[idx].textClass
+}
+
+/**
+ * Verifica si un registro de activo/catálogo coincide con una categoría filtrada (1..N).
+ * Soporta código numérico directo, legado 501..599 y coincidencia textual de respaldo.
  * @param {object} item
  * @param {number|string} categoriaFiltro
  * @returns {boolean}
@@ -139,14 +235,19 @@ export function coincideCategoriaBien(item, categoriaFiltro) {
   }
 
   const def = CATEGORIAS_BIENES.find((c) => c.value === catVal)
-  if (!def) return false
   const nomCat = String(item?.nombreCategoria || '').toLowerCase()
-  return def.keywords.some((kw) => nomCat.includes(kw))
+  if (def) {
+    return def.keywords.some((kw) => nomCat.includes(kw))
+  }
+
+  const nombreDinamico = obtenerNombreCategoria(catVal, '').toLowerCase()
+  return Boolean(nombreDinamico && nomCat.includes(nombreDinamico))
 }
 
 /**
- * Combina el catálogo base 1..7 con conceptos dinámicos provenientes de /api/parametros/conceptos/grupo/6.
- * Mantiene las etiquetas canónicas 1..4 y refleja dinámicamente las categorías >= 5 desde base de datos.
+ * Combina el catálogo base 1..7 con conceptos dinámicos provenientes de /api/parametros/conceptos/grupo/6
+ * o /api/parametros/conceptos/categorias-bienes.
+ * Refleja dinámicamente cualquier categoría nueva (código >= 8) y ediciones de UBM.
  * @param {Array} conceptosGrupo6
  * @returns {Array<{value: number, label: string, badge: string}>}
  */
@@ -156,12 +257,21 @@ export function combinarOpcionesCategorias(conceptosGrupo6 = []) {
     mapa.set(c.value, { value: c.value, label: c.label, badge: c.badge })
   }
 
-  if (Array.isArray(conceptosGrupo6)) {
-    for (const concepto of conceptosGrupo6) {
+  const fuente = Array.isArray(conceptosGrupo6) && conceptosGrupo6.length > 0
+    ? conceptosGrupo6
+    : categoriasBienesCache.value
+
+  if (Array.isArray(fuente)) {
+    for (const concepto of fuente) {
       const cod = normalizarCodigoCategoria(concepto?.codigo)
       const desc = String(concepto?.descripcion || '').trim()
-      if (cod !== null && cod >= 5 && desc) {
-        mapa.set(cod, { value: cod, label: desc, badge: `Cat. ${cod}` })
+      if (cod !== null && desc) {
+        // Para códigos >= 5 o registros provenientes del endpoint dedicado de categorías (con totalBienesCatalogo),
+        // reflejar siempre la descripción viva de BD; para respuestas genéricas grupo/6 en códigos 1..4 preservar etiquetas canónicas.
+        const esEndpointCategorias = concepto?.totalBienesCatalogo !== undefined
+        if (cod >= 5 || esEndpointCategorias) {
+          mapa.set(cod, { value: cod, label: desc, badge: `Cat. ${cod}` })
+        }
       }
     }
   }

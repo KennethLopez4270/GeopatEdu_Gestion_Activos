@@ -24,6 +24,33 @@ export const parametrosService = {
   },
 
   /**
+   * Lista las categorías activas de bienes (conceptos grupo_id = 6) con conteo de bienes en catálogo
+   */
+  async listarCategoriasBienes() {
+    const response = await api.get('/parametros/conceptos/categorias-bienes')
+    return response.data
+  },
+
+  /**
+   * Registra una nueva categoría de bienes en conceptos (grupo_id = 6). Exclusivo ADMIN_UBM (Rol 1).
+   * @param {object} payload { descripcion, usuarioOperador? }
+   */
+  async crearCategoriaBien(payload) {
+    const response = await api.post('/parametros/conceptos/categorias-bienes', payload)
+    return response.data
+  },
+
+  /**
+   * Actualiza la descripción de una categoría de bienes existente. Exclusivo ADMIN_UBM (Rol 1).
+   * @param {number} conceptoId ID del registro en conceptos
+   * @param {object} payload { descripcion, usuarioOperador? }
+   */
+  async actualizarCategoriaBien(conceptoId, payload) {
+    const response = await api.put(`/parametros/conceptos/categorias-bienes/${conceptoId}`, payload)
+    return response.data
+  },
+
+  /**
    * Obtiene las alertas activas no leídas para un usuario y su rol
    * @param {number} idUsuario ID del usuario autenticado
    * @param {number} rol ID del rol del usuario (opcional, default 0)

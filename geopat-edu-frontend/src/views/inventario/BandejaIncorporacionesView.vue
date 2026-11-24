@@ -490,7 +490,10 @@ import {
 } from 'lucide-vue-next'
 import { notifyExito, notifyError, notifyAdvertencia } from '@/utils/notify'
 import { resolverCatalogoInicial, validarCatalogoIncompleto } from '@/utils/incorporaciones'
-import { obtenerNombreCategoria } from '@/utils/categoriasBienes'
+import {
+  cargarCategoriasBienesDinamicas,
+  obtenerNombreCategoria
+} from '@/utils/categoriasBienes'
 
 const authStore = useAuthStore()
 
@@ -762,6 +765,7 @@ function formatearFecha(fechaStr) {
 }
 
 onMounted(() => {
+  cargarCategoriasBienesDinamicas()
   cargarDatos()
 })
 </script>
