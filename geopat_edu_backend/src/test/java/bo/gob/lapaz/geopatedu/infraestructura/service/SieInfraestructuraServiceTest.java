@@ -102,6 +102,11 @@ class SieInfraestructuraServiceTest {
         Subalcaldia s = new Subalcaldia(1, "Centro");
         DistritoMunicipal d = new DistritoMunicipal(1, 1, s);
 
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dme = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        dme.setIdUsuario(1);
+        dme.setRol(3); // DME Rol 3
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(dme));
+
         when(sieInfraestructuraRepository.findByCodigoSieInfraestructuraAndMarcaBajaFalse("SIE-001")).thenReturn(Optional.empty());
         when(distritoMunicipalRepository.findById(1)).thenReturn(Optional.of(d));
         when(sieInfraestructuraRepository.save(any(SieInfraestructura.class))).thenAnswer(invocation -> {
@@ -123,7 +128,13 @@ class SieInfraestructuraServiceTest {
     void testRegistrarInfraestructura_DuplicateCode_ThrowsException() {
         SieInfraestructuraCreateDTO dto = SieInfraestructuraCreateDTO.builder()
                 .codigoSieInfraestructura("SIE-001")
+                .usuarioCreacion(1)
                 .build();
+
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dme = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        dme.setIdUsuario(1);
+        dme.setRol(3); // DME Rol 3
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(dme));
 
         when(sieInfraestructuraRepository.findByCodigoSieInfraestructuraAndMarcaBajaFalse("SIE-001"))
                 .thenReturn(Optional.of(new SieInfraestructura()));
@@ -239,7 +250,7 @@ class SieInfraestructuraServiceTest {
 
         bo.gob.lapaz.geopatedu.seguridad.entity.Usuario operadorUbm = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
         operadorUbm.setIdUsuario(1);
-        operadorUbm.setRol(1);
+        operadorUbm.setRol(3); // DME autorizado Rol 3
 
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(operadorUbm));
         when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
@@ -281,6 +292,11 @@ class SieInfraestructuraServiceTest {
                 .usuarioUbm(1)
                 .build();
 
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario operadorDme = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        operadorDme.setIdUsuario(1);
+        operadorDme.setRol(3);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(operadorDme));
         when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra1));
         when(unidadEducativaRepository.findById(20)).thenReturn(Optional.of(ueDeOtroEdificio));
 
@@ -304,6 +320,11 @@ class SieInfraestructuraServiceTest {
                 .usuarioUbm(1)
                 .build();
 
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario operadorDme = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        operadorDme.setIdUsuario(1);
+        operadorDme.setRol(3);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(operadorDme));
         when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
         when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ueInactiva));
 
@@ -328,6 +349,11 @@ class SieInfraestructuraServiceTest {
                 .usuarioUbm(1)
                 .build();
 
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario operadorDme = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        operadorDme.setIdUsuario(1);
+        operadorDme.setRol(3);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(operadorDme));
         when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
         when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ueSinDirector));
 
@@ -396,7 +422,7 @@ class SieInfraestructuraServiceTest {
     void testDesignarUeResponsable_ConRelevoAbierto_LanzaIllegalStateException() {
         bo.gob.lapaz.geopatedu.seguridad.entity.Usuario ubm = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
         ubm.setIdUsuario(1);
-        ubm.setRol(1);
+        ubm.setRol(3); // DME Rol 3 autorizado
 
         SieInfraestructura infra = new SieInfraestructura();
         infra.setIdSieInfraestructura(1);
@@ -446,6 +472,24 @@ class SieInfraestructuraServiceTest {
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
 
         assertThrows(SecurityException.class, () -> sieInfraestructuraService.designarUeResponsable(1, dto));
+    }
+
+    @Test
+    void testRegistrarInfraestructura_PorUbm_LanzaSecurityException() {
+        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario ubm = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+        ubm.setIdUsuario(1);
+        ubm.setRol(1); // UBM no autorizado (solo DME Rol 3)
+
+        SieInfraestructuraCreateDTO dto = SieInfraestructuraCreateDTO.builder()
+                .codigoSieInfraestructura("SIE-999")
+                .nombreEdificio("Edificio UBM Prohibido")
+                .idDistrito(1)
+                .usuarioCreacion(1)
+                .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+
+        assertThrows(SecurityException.class, () -> sieInfraestructuraService.registrarInfraestructura(dto));
     }
 }
 

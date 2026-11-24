@@ -20,6 +20,8 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
 
     List<ActivoFijo> findByAmbiente_IdAmbienteAndMarcaBajaFalse(Integer idAmbiente);
 
+    long countByAmbiente_IdAmbienteAndMarcaBajaFalse(Integer idAmbiente);
+
     List<ActivoFijo> findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(Integer idSieInfraestructura);
 
     List<ActivoFijo> findByAmbiente_SieInfraestructura_IdSieInfraestructura(Integer idSieInfraestructura);

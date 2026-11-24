@@ -109,6 +109,7 @@ public class FlujoPatrimonialIntegrationTest {
     private static CatalogoBien catalogoBase;
     private static Usuario usuarioAdmin;
     private static Usuario usuarioDirector;
+    private static Usuario usuarioDme;
     private static boolean dataInitialized = false;
 
     @BeforeEach
@@ -173,6 +174,15 @@ public class FlujoPatrimonialIntegrationTest {
             admin.setMarcaBaja(false);
             usuarioAdmin = usuarioRepository.save(admin);
 
+            Usuario dme = new Usuario();
+            dme.setCarnetIdentidad("7770003");
+            dme.setNombres("Gonzalo");
+            dme.setApellidos("Director DME");
+            dme.setRol(3); // Director DME
+            dme.setContrasenaHash(passwordEncoder.encode("Password123!"));
+            dme.setMarcaBaja(false);
+            usuarioDme = usuarioRepository.save(dme);
+
             Usuario director = new Usuario();
             director.setCarnetIdentidad("7770002");
             director.setNombres("Roberto");
@@ -231,7 +241,7 @@ public class FlujoPatrimonialIntegrationTest {
                 .nombreEdificio("Predio Escolar Miraflores")
                 .areaPoligonoGps("POLYGON((-68.130 -16.500, -68.125 -16.500, -68.125 -16.505, -68.130 -16.505, -68.130 -16.500))")
                 .idDistrito(distritoBase.getIdDistrito())
-                .usuarioCreacion(usuarioAdmin.getIdUsuario())
+                .usuarioCreacion(usuarioDme.getIdUsuario())
                 .build();
 
         MvcResult regResult = mockMvc.perform(post("/api/infraestructura/edificios")
@@ -551,7 +561,7 @@ public class FlujoPatrimonialIntegrationTest {
         bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO desReq =
                 bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO.builder()
                         .idUeResponsable(ueBase.getIdUe())
-                        .usuarioUbm(usuarioAdmin.getIdUsuario())
+                        .usuarioUbm(usuarioDme.getIdUsuario())
                         .observaciones("Designación de UE Simón Bolívar como responsable de lo compartido")
                         .build();
 
@@ -740,7 +750,7 @@ public class FlujoPatrimonialIntegrationTest {
         bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO cambioReq =
                 bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO.builder()
                         .idUeResponsable(ueTarde.getIdUe())
-                        .usuarioUbm(usuarioAdmin.getIdUsuario())
+                        .usuarioUbm(usuarioDme.getIdUsuario())
                         .observaciones("Cambio de responsable a turno tarde")
                         .build();
 

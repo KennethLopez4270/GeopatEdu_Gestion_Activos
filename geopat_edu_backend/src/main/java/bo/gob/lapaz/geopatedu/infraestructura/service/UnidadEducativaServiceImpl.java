@@ -47,6 +47,8 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
     public UnidadEducativaDTO registrarUnidadEducativa(UnidadEducativaCreateDTO dto) {
         log.info("Registrando nueva Unidad Educativa con código SIE académico: {}", dto.getCodigoSieAcademico());
 
+        validarRolDme(dto.getUsuarioCreacion());
+
         if (unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse(dto.getCodigoSieAcademico()).isPresent()) {
             log.warn("Intento de registrar SIE académico ya existente: {}", dto.getCodigoSieAcademico());
             throw new IllegalArgumentException("Ya existe una unidad educativa con el código SIE académico: " + dto.getCodigoSieAcademico());
@@ -136,7 +138,7 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
             throw new IllegalArgumentException("La cantidad de estudiantes debe ser un número entero mayor o igual a cero");
         }
 
-        validarRolOperadorDmeOUbm(usuarioModificacion);
+        validarRolDme(usuarioModificacion);
 
         UnidadEducativa ue = unidadEducativaRepository.findById(idUe)
                 .filter(u -> Boolean.FALSE.equals(u.getMarcaBaja()))
@@ -157,7 +159,7 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
     public UnidadEducativaDTO actualizarUnidadEducativa(Integer idUe, UnidadEducativaUpdateDTO dto) {
         log.info("Actualizando datos de Unidad Educativa ID: {} por usuario: {}", idUe, dto.getUsuarioModificacion());
 
-        validarRolOperadorDmeOUbm(dto.getUsuarioModificacion());
+        validarRolDme(dto != null ? dto.getUsuarioModificacion() : null);
 
         UnidadEducativa ue = unidadEducativaRepository.findById(idUe)
                 .filter(u -> Boolean.FALSE.equals(u.getMarcaBaja()))
@@ -306,16 +308,13 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
         return mapToDTO(guardada);
     }
 
-    private void validarRolOperadorDmeOUbm(Integer idUsuario) {
-        if (idUsuario == null || usuarioRepository == null) {
-            return;
+    private void validarRolDme(Integer idUsuario) {
+        if (idUsuario == null) {
+            throw new SecurityException("Operación no autorizada: Se requiere autenticación como Director DME (Rol 3)");
         }
         Usuario usuario = usuarioRepository.findById(idUsuario).orElse(null);
-        if (usuario != null && usuario.getRol() != null) {
-            int rol = usuario.getRol();
-            if (rol != 1 && rol != 3) {
-                throw new SecurityException("Operación no autorizada: Se requiere rol UBM (Rol 1) o DME (Rol 3) para modificar la Unidad Educativa");
-            }
+        if (usuario == null || usuario.getRol() == null || usuario.getRol() != 3) {
+            throw new SecurityException("Operación no autorizada: Exclusivo para Dirección de Mantenimiento Edilicio - DME (Rol 3)");
         }
     }
 

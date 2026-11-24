@@ -125,8 +125,23 @@ public class RelevoCustodiaController {
     public ResponseEntity<RelevoCustodiaDTO> resolverUbm(
             @Parameter(description = "ID del movimiento de relevo", example = "10")
             @PathVariable Integer idMovimiento,
-            @RequestBody ResolucionRelevoDTO dto) {
-        log.info("REST: Dictaminando relevo ID: {} por UBM, aprobado: {}", idMovimiento, dto.isAprobado());
+            @RequestBody ResolucionRelevoDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        log.info("REST: Dictaminando relevo ID: {} por UBM, aprobado: {}", idMovimiento, dto != null && dto.isAprobado());
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            try {
+                String token = authHeader.substring(7);
+                var claims = jwtService.extraerClaims(token);
+                Integer rol = claims.get("rol", Integer.class);
+                if (rol != null && rol != 1) {
+                    throw new SecurityException("Operación no autorizada: Solo el Administrador UBM (Rol 1) puede dictaminar resoluciones de relevo de custodia");
+                }
+            } catch (SecurityException se) {
+                throw se;
+            } catch (Exception e) {
+                log.warn("No se pudo validar rol desde token JWT: {}", e.getMessage());
+            }
+        }
         RelevoCustodiaDTO resultado = movimientoTrazabilidadService.resolverRelevoUbm(idMovimiento, dto);
         return ResponseEntity.ok(resultado);
     }

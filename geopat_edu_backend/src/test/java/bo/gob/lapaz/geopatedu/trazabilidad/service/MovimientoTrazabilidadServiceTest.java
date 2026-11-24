@@ -13,6 +13,7 @@ import bo.gob.lapaz.geopatedu.inventario.service.ResolutorCustodioService;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.HistorialMovimientoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.InspeccionGpsCreateDTO;
@@ -48,590 +49,637 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class MovimientoTrazabilidadServiceTest {
 
-    @Mock
-    private HistorialMovimientoRepository historialMovimientoRepository;
+        @Mock
+        private HistorialMovimientoRepository historialMovimientoRepository;
 
-    @Mock
-    private EvidenciaDigitalRepository evidenciaDigitalRepository;
+        @Mock
+        private EvidenciaDigitalRepository evidenciaDigitalRepository;
 
-    @Mock
-    private ActivoFijoRepository activoFijoRepository;
+        @Mock
+        private ActivoFijoRepository activoFijoRepository;
 
-    @Mock
-    private AmbienteRepository ambienteRepository;
+        @Mock
+        private AmbienteRepository ambienteRepository;
 
-    @Mock
-    private SieInfraestructuraService sieInfraestructuraService;
+        @Mock
+        private SieInfraestructuraService sieInfraestructuraService;
 
-    @Mock
-    private NotificacionService notificacionService;
+        @Mock
+        private NotificacionService notificacionService;
 
-    @Mock
-    private BitacoraAuditoriaService bitacoraAuditoriaService;
+        @Mock
+        private BitacoraAuditoriaService bitacoraAuditoriaService;
 
-    @Mock
-    private bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository unidadEducativaRepository;
+        @Mock
+        private bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository unidadEducativaRepository;
 
-    @Mock
-    private bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository usuarioRepository;
+        @Mock
+        private bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository usuarioRepository;
 
-    @Mock
-    private bo.gob.lapaz.geopatedu.trazabilidad.service.GeneradorPdfService generadorPdfService;
+        @Mock
+        private bo.gob.lapaz.geopatedu.trazabilidad.service.GeneradorPdfService generadorPdfService;
 
-    @Mock
-    private bo.gob.lapaz.geopatedu.trazabilidad.repository.DeclaracionJuradaRepository declaracionJuradaRepository;
+        @Mock
+        private bo.gob.lapaz.geopatedu.trazabilidad.repository.DeclaracionJuradaRepository declaracionJuradaRepository;
 
-    @Mock
-    private bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
+        @Mock
+        private bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository relevoCustodiaRepository;
 
-    @Mock
-    private ResolutorCustodioService resolutorCustodioService;
+        @Mock
+        private ResolutorCustodioService resolutorCustodioService;
 
-    @InjectMocks
-    private MovimientoTrazabilidadServiceImpl movimientoTrazabilidadService;
+        @InjectMocks
+        private MovimientoTrazabilidadServiceImpl movimientoTrazabilidadService;
+
+        @Test
+        void testRegistrarInspeccionInSitu_Success() {
+                SieInfraestructura infra = new SieInfraestructura();
+                infra.setIdSieInfraestructura(1);
+
+                Ambiente amb = new Ambiente();
+                amb.setIdAmbiente(1);
+                amb.setSieInfraestructura(infra);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(10);
+                activo.setCodigoPatrimonial("PAT-001");
+                activo.setAmbiente(amb);
+                activo.setEstadoFisico(701);
+
+                InspeccionGpsCreateDTO dto = InspeccionGpsCreateDTO.builder()
+                                .idActivo(10)
+                                .usuarioInspector(2)
+                                .latitud(-16.500)
+                                .longitud(-68.132)
+                                .nuevoEstadoFisico(702)
+                                .observaciones("Verificado")
+                                .build();
+
+                ValidacionGpsResponseDTO gpsResp = ValidacionGpsResponseDTO.builder()
+                                .dentroDelPerimetro(true)
+                                .build();
+
+                when(activoFijoRepository.findById(10)).thenReturn(Optional.of(activo));
+                when(sieInfraestructuraService.validarPerimetroGps(any(ValidacionGpsRequestDTO.class)))
+                                .thenReturn(gpsResp);
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
+                        HistorialMovimiento m = i.getArgument(0);
+                        m.setIdMovimiento(100);
+                        return m;
+                });
+
+                HistorialMovimientoDTO res = movimientoTrazabilidadService.registrarInspeccionInSitu(dto);
+
+                assertNotNull(res);
+                assertEquals(100, res.getIdMovimiento());
+                assertEquals(702, activo.getEstadoFisico());
+                verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
+        }
+
+        @Test
+        void testRegistrarInspeccionInSitu_OutsideGeofence_ThrowsException() {
+                SieInfraestructura infra = new SieInfraestructura();
+                infra.setIdSieInfraestructura(1);
+
+                Ambiente amb = new Ambiente();
+                amb.setSieInfraestructura(infra);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(10);
+                activo.setCodigoPatrimonial("PAT-001");
+                activo.setAmbiente(amb);
+
+                InspeccionGpsCreateDTO dto = InspeccionGpsCreateDTO.builder()
+                                .idActivo(10)
+                                .usuarioInspector(2)
+                                .latitud(-16.600)
+                                .longitud(-68.132)
+                                .nuevoEstadoFisico(702)
+                                .build();
+
+                ValidacionGpsResponseDTO gpsResp = ValidacionGpsResponseDTO.builder()
+                                .dentroDelPerimetro(false)
+                                .build();
+
+                when(activoFijoRepository.findById(10)).thenReturn(Optional.of(activo));
+                when(sieInfraestructuraService.validarPerimetroGps(any(ValidacionGpsRequestDTO.class)))
+                                .thenReturn(gpsResp);
+
+                assertThrows(IllegalStateException.class,
+                                () -> movimientoTrazabilidadService.registrarInspeccionInSitu(dto));
+                verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+        }
+
+        @Test
+        void testRegistrarInspeccionInSitu_IrreparableWithoutPhoto_ThrowsException() {
+                SieInfraestructura infra = new SieInfraestructura();
+                infra.setIdSieInfraestructura(1);
+
+                Ambiente amb = new Ambiente();
+                amb.setSieInfraestructura(infra);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(10);
+                activo.setAmbiente(amb);
+
+                InspeccionGpsCreateDTO dto = InspeccionGpsCreateDTO.builder()
+                                .idActivo(10)
+                                .usuarioInspector(2)
+                                .latitud(-16.500)
+                                .longitud(-68.132)
+                                .nuevoEstadoFisico(4) // 4 = Irreparable
+                                .archivoFotografia(null)
+                                .build();
+
+                ValidacionGpsResponseDTO gpsResp = ValidacionGpsResponseDTO.builder()
+                                .dentroDelPerimetro(true)
+                                .build();
+
+                when(activoFijoRepository.findById(10)).thenReturn(Optional.of(activo));
+                when(sieInfraestructuraService.validarPerimetroGps(any(ValidacionGpsRequestDTO.class)))
+                                .thenReturn(gpsResp);
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> movimientoTrazabilidadService.registrarInspeccionInSitu(dto));
+        }
+
+        @Test
+        void testSolicitarTrasladoAmbiente_SuccessDirectorImmediate() {
+                Ambiente destino = new Ambiente();
+                destino.setIdAmbiente(2);
+                destino.setNivelEscolar(2); // Primaria
+
+                CatalogoBien cat = new CatalogoBien();
+                cat.setNivelRecomendado(2); // Primaria
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(5);
+                activo.setEstadoLegal(1);
+                activo.setCatalogoBien(cat);
+
+                TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
+                                .idActivo(5)
+                                .idAmbienteDestino(2)
+                                .usuarioSolicitante(10)
+                                .esDirectorCustodio(true)
+                                .build();
+
+                when(activoFijoRepository.findById(5)).thenReturn(Optional.of(activo));
+                when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class)))
+                                .thenAnswer(i -> i.getArgument(0));
+
+                HistorialMovimientoDTO res = movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto);
+
+                assertNotNull(res);
+                assertEquals(4, res.getEstadoMovimiento()); // 4 = Aprobado inmediato
+                assertEquals(destino, activo.getAmbiente());
+        }
+
+        @Test
+        void testSolicitarTrasladoAmbiente_FrozenByBaja_ThrowsException() {
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(5);
+                activo.setEstadoLegal(3); // 3 = Congelado por trámite de baja
+
+                TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
+                                .idActivo(5)
+                                .idAmbienteDestino(2)
+                                .build();
+
+                when(activoFijoRepository.findById(5)).thenReturn(Optional.of(activo));
+                when(ambienteRepository.findById(2)).thenReturn(Optional.of(new Ambiente()));
+
+                assertThrows(IllegalStateException.class,
+                                () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto));
+        }
+
+        @Test
+        void testSolicitarTrasladoAmbiente_IncompatibleLevel_ThrowsException() {
+                Ambiente destino = new Ambiente();
+                destino.setIdAmbiente(2);
+                destino.setNivelEscolar(3); // 3 = Secundaria
+
+                CatalogoBien cat = new CatalogoBien();
+                cat.setNivelRecomendado(1); // 1 = Inicial
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(5);
+                activo.setEstadoLegal(1);
+                activo.setCatalogoBien(cat);
+
+                TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
+                                .idActivo(5)
+                                .idAmbienteDestino(2)
+                                .build();
+
+                when(activoFijoRepository.findById(5)).thenReturn(Optional.of(activo));
+                when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto));
+        }
+
+        @Test
+        void testIniciarTraspasoCustodia() {
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(1);
+
+                TraspasoCustodiaCreateDTO dto = TraspasoCustodiaCreateDTO.builder()
+                                .idsActivos(List.of(1))
+                                .usuarioEmisor(10)
+                                .usuarioReceptor(12)
+                                .build();
+
+                when(activoFijoRepository.findById(1)).thenReturn(Optional.of(activo));
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class)))
+                                .thenAnswer(i -> i.getArgument(0));
+
+                List<HistorialMovimientoDTO> list = movimientoTrazabilidadService.iniciarTraspasoCustodia(dto);
+
+                assertEquals(1, list.size());
+                assertEquals(2, activo.getEstadoLegal()); // 2 = Custodia Pendiente
+                verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+        }
+
+        @Test
+        void testEjecutarReasignacionMasivaUbm_Success() {
+                ActivoFijo a1 = new ActivoFijo();
+                a1.setIdActivo(1);
+                a1.setUsuarioCustodio(10);
+
+                ActivoFijo a2 = new ActivoFijo();
+                a2.setIdActivo(2);
+                a2.setUsuarioCustodio(10);
+
+                ReasignacionMasivaUbmDTO dto = ReasignacionMasivaUbmDTO.builder()
+                                .idSieInfraestructura(1)
+                                .usuarioAnterior(10)
+                                .nuevoUsuarioCustodio(15)
+                                .usuarioAutorizadorUbm(2)
+                                .nroResolucionRespaldo("RES-2026-001")
+                                .build();
+
+                when(activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(1))
+                                .thenReturn(List.of(a1, a2));
+
+                int total = movimientoTrazabilidadService.ejecutarReasignacionMasivaUbm(dto);
+
+                assertEquals(2, total);
+                assertEquals(15, a1.getUsuarioCustodio());
+                assertEquals(15, a2.getUsuarioCustodio());
+                verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
+        }
+
+        @Test
+        void testSolicitarBajaActivo_Success() {
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(1);
+                activo.setCodigoPatrimonial("PAT-001");
+
+                SolicitudBajaCreateDTO dto = SolicitudBajaCreateDTO.builder()
+                                .idActivo(1)
+                                .usuarioEmisor(10)
+                                .esDirectorCustodio(true)
+                                .observaciones("Destruido")
+                                .archivoFotografia(new byte[] { 1, 2, 3 })
+                                .build();
+
+                when(activoFijoRepository.findById(1)).thenReturn(Optional.of(activo));
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
+                        HistorialMovimiento m = i.getArgument(0);
+                        m.setIdMovimiento(10);
+                        return m;
+                });
+
+                HistorialMovimientoDTO res = movimientoTrazabilidadService.solicitarBajaActivo(dto);
+
+                assertNotNull(res);
+                assertEquals(4, activo.getEstadoFisico()); // Daño grave / irreparable
+                assertEquals(false, activo.getEsOperativo()); // Inoperativo de inmediato
+                assertEquals(3, activo.getEstadoLegal()); // Congelado por baja
+                verify(evidenciaDigitalRepository).save(any(EvidenciaDigital.class));
+                verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+        }
+
+        @Test
+        void testProcesarAutorizacionMovimiento_AprobadoTraslado() {
+                Ambiente destino = new Ambiente();
+                destino.setIdAmbiente(5);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(1);
+
+                HistorialMovimiento mov = new HistorialMovimiento();
+                mov.setIdMovimiento(10);
+                mov.setActivoFijo(activo);
+                mov.setTipoMovimiento(2); // Traslado
+                mov.setAmbienteDestino(destino);
+                mov.setEstadoMovimiento(1);
+
+                when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class)))
+                                .thenAnswer(i -> i.getArgument(0));
+
+                ResolucionMovimientoDTO dto = ResolucionMovimientoDTO.builder()
+                                .usuarioAutorizador(2)
+                                .aprobado(true)
+                                .build();
+
+                HistorialMovimientoDTO res = movimientoTrazabilidadService.procesarAutorizacionMovimiento(10, dto);
+
+                assertNotNull(res);
+                assertEquals(4, res.getEstadoMovimiento());
+                assertEquals(destino, activo.getAmbiente());
+        }
+
+        @Test
+        void testProcesarAutorizacionMovimiento_AprobadoBajaDefinitiva() {
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(1);
+                activo.setEstadoLegal(3);
+
+                HistorialMovimiento mov = new HistorialMovimiento();
+                mov.setIdMovimiento(10);
+                mov.setActivoFijo(activo);
+                mov.setTipoMovimiento(6); // Baja
+
+                when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class)))
+                                .thenAnswer(i -> i.getArgument(0));
+
+                ResolucionMovimientoDTO dto = ResolucionMovimientoDTO.builder()
+                                .usuarioAutorizador(2)
+                                .aprobado(true)
+                                .nuevoEstadoMovimiento(4)
+                                .nroResolucionRespaldo("RES-BAJA-2026")
+                                .build();
+
+                HistorialMovimientoDTO res = movimientoTrazabilidadService.procesarAutorizacionMovimiento(10, dto);
+
+                assertNotNull(res);
+                assertEquals(4, res.getEstadoMovimiento());
+                assertEquals(4, activo.getEstadoLegal()); // Baja definitiva
+                assertTrue(activo.getMarcaBaja());
+        }
+
+        @Test
+        void testProcesarAutorizacionMovimiento_ConDocumentoSellado() {
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(1);
+
+                HistorialMovimiento mov = new HistorialMovimiento();
+                mov.setIdMovimiento(10);
+                mov.setActivoFijo(activo);
+                mov.setTipoMovimiento(3); // Traspaso
+                mov.setUsuarioReceptor(12);
+
+                when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class)))
+                                .thenAnswer(i -> i.getArgument(0));
+
+                ResolucionMovimientoDTO dto = ResolucionMovimientoDTO.builder()
+                                .usuarioAutorizador(2)
+                                .aprobado(true)
+                                .documentoRespaldoSellado("%PDF sellado".getBytes())
+                                .build();
+
+                HistorialMovimientoDTO res = movimientoTrazabilidadService.procesarAutorizacionMovimiento(10, dto);
+
+                assertNotNull(res);
+                assertEquals(4, res.getEstadoMovimiento());
+                assertTrue(res.getEstaSellado());
+                assertTrue(res.getTieneDocumentoSellado());
+        }
+
+        @Test
+        void testObtenerDocumentoSelladoMovimiento_Success() {
+                byte[] pdf = "%PDF-1.4 test".getBytes();
+                HistorialMovimiento mov = new HistorialMovimiento();
+                mov.setIdMovimiento(10);
+                mov.setEstaSellado(true);
+                mov.setDocumentoRespaldoSellado(pdf);
+
+                when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
+
+                byte[] resultado = movimientoTrazabilidadService.obtenerDocumentoSelladoMovimiento(10);
+                assertEquals(pdf, resultado);
+        }
+
+        @Test
+        void testObtenerDocumentoSelladoMovimiento_NotSealed_ThrowsException() {
+                HistorialMovimiento mov = new HistorialMovimiento();
+                mov.setIdMovimiento(10);
+                mov.setEstaSellado(false);
+
+                when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> movimientoTrazabilidadService.obtenerDocumentoSelladoMovimiento(10));
+        }
+
+        @Test
+        void testObtenerContextoJurisdiccionDirectiva_TitularYSaliente() {
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dir = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                dir.setIdUsuario(4);
+                dir.setNombres("Víctor Hugo");
+                dir.setApellidos("Morales Mamani");
+                dir.setRol(4);
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue2 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue2.setIdUe(2);
+                ue2.setNombreColegio("U.E. Copacabana Primaria");
+                ue2.setTurno(2);
+                dir.setUnidadEducativa(ue2);
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue1 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue1.setIdUe(1);
+                ue1.setNombreColegio("U.E. Copacabana Secundaria");
+                ue1.setTurno(1);
+
+                bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia relevo = bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia
+                                .builder()
+                                .idRelevo(1)
+                                .unidadEducativa(ue1)
+                                .directorSaliente(dir)
+                                .estadoRelevo("PENDIENTE_FIRMA")
+                                .build();
+
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir));
+                when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4))
+                                .thenReturn(Optional.of(ue2));
+                when(relevoCustodiaRepository.findFirstByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                                org.mockito.ArgumentMatchers.eq(4), any()))
+                                .thenReturn(Optional.of(relevo));
+                when(activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(4))
+                                .thenReturn(List.of(new ActivoFijo(), new ActivoFijo()));
+
+                bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO ctx = movimientoTrazabilidadService
+                                .obtenerContextoJurisdiccionDirectiva(4);
+
+                assertNotNull(ctx);
+                assertTrue(ctx.isTieneDobleJurisdiccion());
+                assertNotNull(ctx.getUeEntranteTitular());
+                assertEquals(2, ctx.getUeEntranteTitular().getIdUe());
+                assertTrue(ctx.getUeEntranteTitular().isAccesoPleno());
+                assertNotNull(ctx.getUeSalienteEnRelevo());
+                assertEquals(1, ctx.getUeSalienteEnRelevo().getIdUe());
+                assertTrue(ctx.getUeSalienteEnRelevo().isSoloRevisionYRelevo());
+                assertEquals(2L, ctx.getUeSalienteEnRelevo().getTotalActivosACustodia());
+        }
+
+        @Test
+        void testObtenerContextoJurisdiccionDirectiva_SinRelevoActivo() {
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dir = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                dir.setIdUsuario(4);
+                dir.setRol(4);
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue2 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue2.setIdUe(2);
+                ue2.setNombreColegio("U.E. Copacabana Primaria");
+                dir.setUnidadEducativa(ue2);
+
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir));
+                when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4))
+                                .thenReturn(Optional.of(ue2));
+                when(relevoCustodiaRepository.findFirstByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                                org.mockito.ArgumentMatchers.eq(4), any()))
+                                .thenReturn(Optional.empty());
+                when(activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(4)).thenReturn(List.of());
+
+                bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO ctx = movimientoTrazabilidadService
+                                .obtenerContextoJurisdiccionDirectiva(4);
+
+                assertNotNull(ctx);
+                org.junit.jupiter.api.Assertions.assertFalse(ctx.isTieneDobleJurisdiccion());
+                assertNotNull(ctx.getUeEntranteTitular());
+                assertEquals(2, ctx.getUeEntranteTitular().getIdUe());
+                org.junit.jupiter.api.Assertions.assertNull(ctx.getUeSalienteEnRelevo());
+        }
+
+        @Test
+        void testObtenerContextoJurisdiccionDirectiva_RelevoAprobadoFinal_NoSaliente() {
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dir = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                dir.setIdUsuario(4);
+                dir.setRol(4);
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue2 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue2.setIdUe(2);
+                dir.setUnidadEducativa(ue2);
+
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir));
+                when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4))
+                                .thenReturn(Optional.of(ue2));
+                when(relevoCustodiaRepository.findFirstByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                                org.mockito.ArgumentMatchers.eq(4), any()))
+                                .thenReturn(Optional.empty());
+                when(activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(4)).thenReturn(List.of());
+
+                bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO ctx = movimientoTrazabilidadService
+                                .obtenerContextoJurisdiccionDirectiva(4);
+
+                assertNotNull(ctx);
+                org.junit.jupiter.api.Assertions.assertFalse(ctx.isTieneDobleJurisdiccion());
+                org.junit.jupiter.api.Assertions.assertNull(ctx.getUeSalienteEnRelevo());
+        }
+
+        @Test
+        void testResolverRelevoPorUbm_Aprobado_EfectosColaterales() {
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue1 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue1.setIdUe(1);
+                ue1.setUsuarioDirectorTitularActual(4); // Inicialmente el saliente
+
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario saliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                saliente.setIdUsuario(4);
+                saliente.setMarcaBaja(false);
+                // Si el saliente ya tenía reasignación a otra UE (ej. UE 2), se conserva
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue2 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue2.setIdUe(2);
+                saliente.setUnidadEducativa(ue2);
+
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario entrante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                entrante.setIdUsuario(7);
+                entrante.setMarcaBaja(false);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(101);
+                activo.setUsuarioCustodio(4);
+
+                HistorialMovimiento mov = new HistorialMovimiento();
+                mov.setIdMovimiento(1);
+                mov.setCodigoVerificacionUuid("RELEVO_UUID_1");
+                mov.setActivoFijo(activo);
+                mov.setUsuarioEmisor(4);
+                mov.setUsuarioReceptor(7);
+
+                bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia rel = bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia
+                                .builder()
+                                .idRelevo(1)
+                                .unidadEducativa(ue1)
+                                .directorSaliente(saliente)
+                                .directorEntrante(entrante)
+                                .estadoRelevo("EN_VALIDACION_UBM")
+                                .build();
+
+        Usuario operadorUbm = new Usuario();
+        operadorUbm.setIdUsuario(2);
+        operadorUbm.setRol(1); // UBM Rol 1
+        when(usuarioRepository.findById(2)).thenReturn(Optional.of(operadorUbm));
+
+                when(historialMovimientoRepository.findById(1)).thenReturn(Optional.of(mov));
+                when(historialMovimientoRepository
+                                .findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc("RELEVO_UUID_1"))
+                                .thenReturn(List.of(mov));
+                when(relevoCustodiaRepository.findById(1)).thenReturn(Optional.of(rel));
+                when(usuarioRepository.findById(7)).thenReturn(Optional.of(entrante));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(saliente));
+
+                bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO
+                                .builder()
+                                .idUsuarioUbm(2)
+                                .aprobado(true)
+                                .nroResolucion("RES-UBM-2026-001")
+                                .observaciones("Relevo homologado satisfactoriamente")
+                                .build();
+
+                movimientoTrazabilidadService.resolverRelevoUbm(1, dto);
+
+                // 1. Titularidad pasa al entrante
+                assertEquals(7, ue1.getUsuarioDirectorTitularActual());
+                verify(unidadEducativaRepository).save(ue1);
+
+                // 2. id_ue del entrante se actualiza a la UE relevada
+                assertEquals(1, entrante.getUnidadEducativa().getIdUe());
+                verify(usuarioRepository).save(entrante);
+
+                // 3. Saliente conserva su nueva UE (idUe = 2) y no se da de baja
+                assertEquals(2, saliente.getUnidadEducativa().getIdUe());
+                org.junit.jupiter.api.Assertions.assertFalse(saliente.getMarcaBaja());
+
+                // 4. Activo pasa a custodia del entrante
+                assertEquals(7, activo.getUsuarioCustodio());
+                verify(activoFijoRepository).save(activo);
+
+                // 5. Relevo queda en APROBADO_FINAL
+                assertEquals("APROBADO_FINAL", rel.getEstadoRelevo());
+                verify(relevoCustodiaRepository).save(rel);
+        }
 
     @Test
-    void testRegistrarInspeccionInSitu_Success() {
-        SieInfraestructura infra = new SieInfraestructura();
-        infra.setIdSieInfraestructura(1);
-
-        Ambiente amb = new Ambiente();
-        amb.setIdAmbiente(1);
-        amb.setSieInfraestructura(infra);
-
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(10);
-        activo.setCodigoPatrimonial("PAT-001");
-        activo.setAmbiente(amb);
-        activo.setEstadoFisico(701);
-
-        InspeccionGpsCreateDTO dto = InspeccionGpsCreateDTO.builder()
-                .idActivo(10)
-                .usuarioInspector(2)
-                .latitud(-16.500)
-                .longitud(-68.132)
-                .nuevoEstadoFisico(702)
-                .observaciones("Verificado")
-                .build();
-
-        ValidacionGpsResponseDTO gpsResp = ValidacionGpsResponseDTO.builder()
-                .dentroDelPerimetro(true)
-                .build();
-
-        when(activoFijoRepository.findById(10)).thenReturn(Optional.of(activo));
-        when(sieInfraestructuraService.validarPerimetroGps(any(ValidacionGpsRequestDTO.class))).thenReturn(gpsResp);
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
-            HistorialMovimiento m = i.getArgument(0);
-            m.setIdMovimiento(100);
-            return m;
-        });
-
-        HistorialMovimientoDTO res = movimientoTrazabilidadService.registrarInspeccionInSitu(dto);
-
-        assertNotNull(res);
-        assertEquals(100, res.getIdMovimiento());
-        assertEquals(702, activo.getEstadoFisico());
-        verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
-    }
-
-    @Test
-    void testRegistrarInspeccionInSitu_OutsideGeofence_ThrowsException() {
-        SieInfraestructura infra = new SieInfraestructura();
-        infra.setIdSieInfraestructura(1);
-
-        Ambiente amb = new Ambiente();
-        amb.setSieInfraestructura(infra);
-
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(10);
-        activo.setCodigoPatrimonial("PAT-001");
-        activo.setAmbiente(amb);
-
-        InspeccionGpsCreateDTO dto = InspeccionGpsCreateDTO.builder()
-                .idActivo(10)
-                .usuarioInspector(2)
-                .latitud(-16.600)
-                .longitud(-68.132)
-                .nuevoEstadoFisico(702)
-                .build();
-
-        ValidacionGpsResponseDTO gpsResp = ValidacionGpsResponseDTO.builder()
-                .dentroDelPerimetro(false)
-                .build();
-
-        when(activoFijoRepository.findById(10)).thenReturn(Optional.of(activo));
-        when(sieInfraestructuraService.validarPerimetroGps(any(ValidacionGpsRequestDTO.class))).thenReturn(gpsResp);
-
-        assertThrows(IllegalStateException.class, () -> movimientoTrazabilidadService.registrarInspeccionInSitu(dto));
-        verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
-    }
-
-    @Test
-    void testRegistrarInspeccionInSitu_IrreparableWithoutPhoto_ThrowsException() {
-        SieInfraestructura infra = new SieInfraestructura();
-        infra.setIdSieInfraestructura(1);
-
-        Ambiente amb = new Ambiente();
-        amb.setSieInfraestructura(infra);
-
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(10);
-        activo.setAmbiente(amb);
-
-        InspeccionGpsCreateDTO dto = InspeccionGpsCreateDTO.builder()
-                .idActivo(10)
-                .usuarioInspector(2)
-                .latitud(-16.500)
-                .longitud(-68.132)
-                .nuevoEstadoFisico(4) // 4 = Irreparable
-                .archivoFotografia(null)
-                .build();
-
-        ValidacionGpsResponseDTO gpsResp = ValidacionGpsResponseDTO.builder()
-                .dentroDelPerimetro(true)
-                .build();
-
-        when(activoFijoRepository.findById(10)).thenReturn(Optional.of(activo));
-        when(sieInfraestructuraService.validarPerimetroGps(any(ValidacionGpsRequestDTO.class))).thenReturn(gpsResp);
-
-        assertThrows(IllegalArgumentException.class, () -> movimientoTrazabilidadService.registrarInspeccionInSitu(dto));
-    }
-
-    @Test
-    void testSolicitarTrasladoAmbiente_SuccessDirectorImmediate() {
-        Ambiente destino = new Ambiente();
-        destino.setIdAmbiente(2);
-        destino.setNivelEscolar(2); // Primaria
-
-        CatalogoBien cat = new CatalogoBien();
-        cat.setNivelRecomendado(2); // Primaria
-
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(5);
-        activo.setEstadoLegal(1);
-        activo.setCatalogoBien(cat);
-
-        TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
-                .idActivo(5)
-                .idAmbienteDestino(2)
-                .usuarioSolicitante(10)
-                .esDirectorCustodio(true)
-                .build();
-
-        when(activoFijoRepository.findById(5)).thenReturn(Optional.of(activo));
-        when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
-
-        HistorialMovimientoDTO res = movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto);
-
-        assertNotNull(res);
-        assertEquals(4, res.getEstadoMovimiento()); // 4 = Aprobado inmediato
-        assertEquals(destino, activo.getAmbiente());
-    }
-
-    @Test
-    void testSolicitarTrasladoAmbiente_FrozenByBaja_ThrowsException() {
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(5);
-        activo.setEstadoLegal(3); // 3 = Congelado por trámite de baja
-
-        TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
-                .idActivo(5)
-                .idAmbienteDestino(2)
-                .build();
-
-        when(activoFijoRepository.findById(5)).thenReturn(Optional.of(activo));
-        when(ambienteRepository.findById(2)).thenReturn(Optional.of(new Ambiente()));
-
-        assertThrows(IllegalStateException.class, () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto));
-    }
-
-    @Test
-    void testSolicitarTrasladoAmbiente_IncompatibleLevel_ThrowsException() {
-        Ambiente destino = new Ambiente();
-        destino.setIdAmbiente(2);
-        destino.setNivelEscolar(3); // 3 = Secundaria
-
-        CatalogoBien cat = new CatalogoBien();
-        cat.setNivelRecomendado(1); // 1 = Inicial
-
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(5);
-        activo.setEstadoLegal(1);
-        activo.setCatalogoBien(cat);
-
-        TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
-                .idActivo(5)
-                .idAmbienteDestino(2)
-                .build();
-
-        when(activoFijoRepository.findById(5)).thenReturn(Optional.of(activo));
-        when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
-
-        assertThrows(IllegalArgumentException.class, () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto));
-    }
-
-    @Test
-    void testIniciarTraspasoCustodia() {
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(1);
-
-        TraspasoCustodiaCreateDTO dto = TraspasoCustodiaCreateDTO.builder()
-                .idsActivos(List.of(1))
-                .usuarioEmisor(10)
-                .usuarioReceptor(12)
-                .build();
-
-        when(activoFijoRepository.findById(1)).thenReturn(Optional.of(activo));
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
-
-        List<HistorialMovimientoDTO> list = movimientoTrazabilidadService.iniciarTraspasoCustodia(dto);
-
-        assertEquals(1, list.size());
-        assertEquals(2, activo.getEstadoLegal()); // 2 = Custodia Pendiente
-        verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
-    }
-
-    @Test
-    void testEjecutarReasignacionMasivaUbm_Success() {
-        ActivoFijo a1 = new ActivoFijo();
-        a1.setIdActivo(1);
-        a1.setUsuarioCustodio(10);
-
-        ActivoFijo a2 = new ActivoFijo();
-        a2.setIdActivo(2);
-        a2.setUsuarioCustodio(10);
-
-        ReasignacionMasivaUbmDTO dto = ReasignacionMasivaUbmDTO.builder()
-                .idSieInfraestructura(1)
-                .usuarioAnterior(10)
-                .nuevoUsuarioCustodio(15)
-                .usuarioAutorizadorUbm(2)
-                .nroResolucionRespaldo("RES-2026-001")
-                .build();
-
-        when(activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(1))
-                .thenReturn(List.of(a1, a2));
-
-        int total = movimientoTrazabilidadService.ejecutarReasignacionMasivaUbm(dto);
-
-        assertEquals(2, total);
-        assertEquals(15, a1.getUsuarioCustodio());
-        assertEquals(15, a2.getUsuarioCustodio());
-        verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
-    }
-
-    @Test
-    void testSolicitarBajaActivo_Success() {
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(1);
-        activo.setCodigoPatrimonial("PAT-001");
-
-        SolicitudBajaCreateDTO dto = SolicitudBajaCreateDTO.builder()
-                .idActivo(1)
-                .usuarioEmisor(10)
-                .esDirectorCustodio(true)
-                .observaciones("Destruido")
-                .archivoFotografia(new byte[]{1, 2, 3})
-                .build();
-
-        when(activoFijoRepository.findById(1)).thenReturn(Optional.of(activo));
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
-            HistorialMovimiento m = i.getArgument(0);
-            m.setIdMovimiento(10);
-            return m;
-        });
-
-        HistorialMovimientoDTO res = movimientoTrazabilidadService.solicitarBajaActivo(dto);
-
-        assertNotNull(res);
-        assertEquals(4, activo.getEstadoFisico()); // Daño grave / irreparable
-        assertEquals(false, activo.getEsOperativo()); // Inoperativo de inmediato
-        assertEquals(3, activo.getEstadoLegal()); // Congelado por baja
-        verify(evidenciaDigitalRepository).save(any(EvidenciaDigital.class));
-        verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
-    }
-
-    @Test
-    void testProcesarAutorizacionMovimiento_AprobadoTraslado() {
-        Ambiente destino = new Ambiente();
-        destino.setIdAmbiente(5);
-
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(1);
-
-        HistorialMovimiento mov = new HistorialMovimiento();
-        mov.setIdMovimiento(10);
-        mov.setActivoFijo(activo);
-        mov.setTipoMovimiento(2); // Traslado
-        mov.setAmbienteDestino(destino);
-        mov.setEstadoMovimiento(1);
-
-        when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
-
-        ResolucionMovimientoDTO dto = ResolucionMovimientoDTO.builder()
-                .usuarioAutorizador(2)
-                .aprobado(true)
-                .build();
-
-        HistorialMovimientoDTO res = movimientoTrazabilidadService.procesarAutorizacionMovimiento(10, dto);
-
-        assertNotNull(res);
-        assertEquals(4, res.getEstadoMovimiento());
-        assertEquals(destino, activo.getAmbiente());
-    }
-
-    @Test
-    void testProcesarAutorizacionMovimiento_AprobadoBajaDefinitiva() {
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(1);
-        activo.setEstadoLegal(3);
-
-        HistorialMovimiento mov = new HistorialMovimiento();
-        mov.setIdMovimiento(10);
-        mov.setActivoFijo(activo);
-        mov.setTipoMovimiento(6); // Baja
-
-        when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
-
-        ResolucionMovimientoDTO dto = ResolucionMovimientoDTO.builder()
-                .usuarioAutorizador(2)
-                .aprobado(true)
-                .nuevoEstadoMovimiento(4)
-                .nroResolucionRespaldo("RES-BAJA-2026")
-                .build();
-
-        HistorialMovimientoDTO res = movimientoTrazabilidadService.procesarAutorizacionMovimiento(10, dto);
-
-        assertNotNull(res);
-        assertEquals(4, res.getEstadoMovimiento());
-        assertEquals(4, activo.getEstadoLegal()); // Baja definitiva
-        assertTrue(activo.getMarcaBaja());
-    }
-
-    @Test
-    void testProcesarAutorizacionMovimiento_ConDocumentoSellado() {
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(1);
-
-        HistorialMovimiento mov = new HistorialMovimiento();
-        mov.setIdMovimiento(10);
-        mov.setActivoFijo(activo);
-        mov.setTipoMovimiento(3); // Traspaso
-        mov.setUsuarioReceptor(12);
-
-        when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
-
-        ResolucionMovimientoDTO dto = ResolucionMovimientoDTO.builder()
-                .usuarioAutorizador(2)
-                .aprobado(true)
-                .documentoRespaldoSellado("%PDF sellado".getBytes())
-                .build();
-
-        HistorialMovimientoDTO res = movimientoTrazabilidadService.procesarAutorizacionMovimiento(10, dto);
-
-        assertNotNull(res);
-        assertEquals(4, res.getEstadoMovimiento());
-        assertTrue(res.getEstaSellado());
-        assertTrue(res.getTieneDocumentoSellado());
-    }
-
-    @Test
-    void testObtenerDocumentoSelladoMovimiento_Success() {
-        byte[] pdf = "%PDF-1.4 test".getBytes();
-        HistorialMovimiento mov = new HistorialMovimiento();
-        mov.setIdMovimiento(10);
-        mov.setEstaSellado(true);
-        mov.setDocumentoRespaldoSellado(pdf);
-
-        when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
-
-        byte[] resultado = movimientoTrazabilidadService.obtenerDocumentoSelladoMovimiento(10);
-        assertEquals(pdf, resultado);
-    }
-
-    @Test
-    void testObtenerDocumentoSelladoMovimiento_NotSealed_ThrowsException() {
-        HistorialMovimiento mov = new HistorialMovimiento();
-        mov.setIdMovimiento(10);
-        mov.setEstaSellado(false);
-
-        when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
-
-        assertThrows(IllegalArgumentException.class, () -> movimientoTrazabilidadService.obtenerDocumentoSelladoMovimiento(10));
-    }
-
-    @Test
-    void testObtenerContextoJurisdiccionDirectiva_TitularYSaliente() {
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dir = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        dir.setIdUsuario(4);
-        dir.setNombres("Víctor Hugo");
-        dir.setApellidos("Morales Mamani");
-        dir.setRol(4);
-
-        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue2 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
-        ue2.setIdUe(2);
-        ue2.setNombreColegio("U.E. Copacabana Primaria");
-        ue2.setTurno(2);
-        dir.setUnidadEducativa(ue2);
-
-        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue1 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
-        ue1.setIdUe(1);
-        ue1.setNombreColegio("U.E. Copacabana Secundaria");
-        ue1.setTurno(1);
-
-        bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia relevo = bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.builder()
-                .idRelevo(1)
-                .unidadEducativa(ue1)
-                .directorSaliente(dir)
-                .estadoRelevo("PENDIENTE_FIRMA")
-                .build();
-
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir));
-        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4)).thenReturn(Optional.of(ue2));
-        when(relevoCustodiaRepository.findFirstByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(4), any()))
-                .thenReturn(Optional.of(relevo));
-        when(activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(4)).thenReturn(List.of(new ActivoFijo(), new ActivoFijo()));
-
-        bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO ctx =
-                movimientoTrazabilidadService.obtenerContextoJurisdiccionDirectiva(4);
-
-        assertNotNull(ctx);
-        assertTrue(ctx.isTieneDobleJurisdiccion());
-        assertNotNull(ctx.getUeEntranteTitular());
-        assertEquals(2, ctx.getUeEntranteTitular().getIdUe());
-        assertTrue(ctx.getUeEntranteTitular().isAccesoPleno());
-        assertNotNull(ctx.getUeSalienteEnRelevo());
-        assertEquals(1, ctx.getUeSalienteEnRelevo().getIdUe());
-        assertTrue(ctx.getUeSalienteEnRelevo().isSoloRevisionYRelevo());
-        assertEquals(2L, ctx.getUeSalienteEnRelevo().getTotalActivosACustodia());
-    }
-
-    @Test
-    void testObtenerContextoJurisdiccionDirectiva_SinRelevoActivo() {
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dir = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        dir.setIdUsuario(4);
-        dir.setRol(4);
-
-        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue2 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
-        ue2.setIdUe(2);
-        ue2.setNombreColegio("U.E. Copacabana Primaria");
-        dir.setUnidadEducativa(ue2);
-
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir));
-        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4)).thenReturn(Optional.of(ue2));
-        when(relevoCustodiaRepository.findFirstByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(4), any()))
-                .thenReturn(Optional.empty());
-        when(activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(4)).thenReturn(List.of());
-
-        bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO ctx =
-                movimientoTrazabilidadService.obtenerContextoJurisdiccionDirectiva(4);
-
-        assertNotNull(ctx);
-        org.junit.jupiter.api.Assertions.assertFalse(ctx.isTieneDobleJurisdiccion());
-        assertNotNull(ctx.getUeEntranteTitular());
-        assertEquals(2, ctx.getUeEntranteTitular().getIdUe());
-        org.junit.jupiter.api.Assertions.assertNull(ctx.getUeSalienteEnRelevo());
-    }
-
-    @Test
-    void testObtenerContextoJurisdiccionDirectiva_RelevoAprobadoFinal_NoSaliente() {
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dir = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        dir.setIdUsuario(4);
-        dir.setRol(4);
-
-        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue2 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
-        ue2.setIdUe(2);
-        dir.setUnidadEducativa(ue2);
-
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir));
-        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4)).thenReturn(Optional.of(ue2));
-        when(relevoCustodiaRepository.findFirstByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(4), any()))
-                .thenReturn(Optional.empty());
-        when(activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(4)).thenReturn(List.of());
-
-        bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO ctx =
-                movimientoTrazabilidadService.obtenerContextoJurisdiccionDirectiva(4);
-
-        assertNotNull(ctx);
-        org.junit.jupiter.api.Assertions.assertFalse(ctx.isTieneDobleJurisdiccion());
-        org.junit.jupiter.api.Assertions.assertNull(ctx.getUeSalienteEnRelevo());
-    }
-
-    @Test
-    void testResolverRelevoPorUbm_Aprobado_EfectosColaterales() {
-        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue1 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
-        ue1.setIdUe(1);
-        ue1.setUsuarioDirectorTitularActual(4); // Inicialmente el saliente
-
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario saliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        saliente.setIdUsuario(4);
-        saliente.setMarcaBaja(false);
-        // Si el saliente ya tenía reasignación a otra UE (ej. UE 2), se conserva
-        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue2 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
-        ue2.setIdUe(2);
-        saliente.setUnidadEducativa(ue2);
-
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario entrante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        entrante.setIdUsuario(7);
-        entrante.setMarcaBaja(false);
-
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(101);
-        activo.setUsuarioCustodio(4);
-
-        HistorialMovimiento mov = new HistorialMovimiento();
-        mov.setIdMovimiento(1);
-        mov.setCodigoVerificacionUuid("RELEVO_UUID_1");
-        mov.setActivoFijo(activo);
-        mov.setUsuarioEmisor(4);
-        mov.setUsuarioReceptor(7);
-
-        bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia rel = bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.builder()
-                .idRelevo(1)
-                .unidadEducativa(ue1)
-                .directorSaliente(saliente)
-                .directorEntrante(entrante)
-                .estadoRelevo("EN_VALIDACION_UBM")
-                .build();
-
-        when(historialMovimientoRepository.findById(1)).thenReturn(Optional.of(mov));
-        when(historialMovimientoRepository.findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc("RELEVO_UUID_1")).thenReturn(List.of(mov));
-        when(relevoCustodiaRepository.findById(1)).thenReturn(Optional.of(rel));
-        when(usuarioRepository.findById(7)).thenReturn(Optional.of(entrante));
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(saliente));
+    void testResolverRelevoPorUbm_RolNoUbm_LanzaSecurityException() {
+        Usuario operadorDme = new Usuario();
+        operadorDme.setIdUsuario(3);
+        operadorDme.setRol(3); // DME Rol 3 intenta resolver relevo
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(operadorDme));
 
         bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO.builder()
-                .idUsuarioUbm(2)
+                .idUsuarioUbm(3)
                 .aprobado(true)
-                .nroResolucion("RES-UBM-2026-001")
-                .observaciones("Relevo homologado satisfactoriamente")
+                .nroResolucion("RES-DME-2026-001")
+                .observaciones("Intento no autorizado de resolución por DME")
                 .build();
 
-        movimientoTrazabilidadService.resolverRelevoUbm(1, dto);
-
-        // 1. Titularidad pasa al entrante
-        assertEquals(7, ue1.getUsuarioDirectorTitularActual());
-        verify(unidadEducativaRepository).save(ue1);
-
-        // 2. id_ue del entrante se actualiza a la UE relevada
-        assertEquals(1, entrante.getUnidadEducativa().getIdUe());
-        verify(usuarioRepository).save(entrante);
-
-        // 3. Saliente conserva su nueva UE (idUe = 2) y no se da de baja
-        assertEquals(2, saliente.getUnidadEducativa().getIdUe());
-        org.junit.jupiter.api.Assertions.assertFalse(saliente.getMarcaBaja());
-
-        // 4. Activo pasa a custodia del entrante
-        assertEquals(7, activo.getUsuarioCustodio());
-        verify(activoFijoRepository).save(activo);
-
-        // 5. Relevo queda en APROBADO_FINAL
-        assertEquals("APROBADO_FINAL", rel.getEstadoRelevo());
-        verify(relevoCustodiaRepository).save(rel);
+        assertThrows(SecurityException.class, () -> movimientoTrazabilidadService.resolverRelevoUbm(1, dto));
     }
 
     @Test
@@ -639,485 +687,507 @@ class MovimientoTrazabilidadServiceTest {
         bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue1 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
         ue1.setIdUe(1);
 
-        Ambiente aulaDestino = new Ambiente();
-        aulaDestino.setIdAmbiente(20);
-        aulaDestino.setUnidadEducativa(ue1);
-
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario directorSaliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        directorSaliente.setIdUsuario(4);
-        directorSaliente.setRol(4);
-
-        TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
-                .idsActivos(List.of(1))
-                .idAmbienteDestino(20)
-                .usuarioSolicitante(4)
-                .observaciones("Traslado no permitido en UE saliente")
-                .build();
-
-        when(ambienteRepository.findById(20)).thenReturn(Optional.of(aulaDestino));
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorSaliente));
-        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(4), any())).thenReturn(true);
-
-        IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto));
-
-        assertTrue(ex.getMessage().contains("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
-    }
-
-    @Test
-    void testSolicitarBajaActivo_DirectorSalienteHabilitadoParaCustodio() {
-        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue1 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
-        ue1.setIdUe(1);
-
-        Ambiente aula = new Ambiente();
-        aula.setIdAmbiente(10);
-        aula.setUnidadEducativa(ue1);
-
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(50);
-        activo.setAmbiente(aula);
-        activo.setUsuarioCustodio(4); // Saliente es custodio
-
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario directorSaliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        directorSaliente.setIdUsuario(4);
-        directorSaliente.setRol(4);
-
-        SolicitudBajaCreateDTO dto = SolicitudBajaCreateDTO.builder()
-                .idActivo(50)
-                .usuarioEmisor(4)
-                .esDirectorCustodio(true)
-                .observaciones("Baja de activo inservible bajo custodia de director saliente")
-                .archivoFotografia("foto.jpg".getBytes())
-                .build();
-
-        when(activoFijoRepository.findById(50)).thenReturn(Optional.of(activo));
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorSaliente));
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
-            HistorialMovimiento m = i.getArgument(0);
-            m.setIdMovimiento(150);
-            return m;
-        });
-
-        HistorialMovimientoDTO resultado = movimientoTrazabilidadService.solicitarBajaActivo(dto);
-        assertNotNull(resultado);
-        assertEquals(50, resultado.getIdActivo());
-    }
-
-    @Test
-    void testIniciarRelevoCustodia_UeResponsable_AsignaAlcance3() {
-        SieInfraestructura infra = new SieInfraestructura();
-        infra.setIdSieInfraestructura(1);
-
-        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
-        ue.setIdUe(10);
-        ue.setNombreColegio("Colegio Copacabana");
-        ue.setSieInfraestructura(infra);
-        infra.setUeResponsable(ue); // UE 10 es responsable
-
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario saliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        saliente.setIdUsuario(4);
-        saliente.setNombres("Víctor");
-        saliente.setApellidos("Morales");
-
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario entrante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        entrante.setIdUsuario(7);
-        entrante.setNombres("Marcos");
-        entrante.setApellidos("Camacho");
-
-        Ambiente ambExcl = new Ambiente();
-        ambExcl.setIdAmbiente(1);
-        ambExcl.setTipoUso(1);
-
-        Ambiente ambComp = new Ambiente();
-        ambComp.setIdAmbiente(2);
-        ambComp.setTipoUso(2);
-
-        ActivoFijo a1 = new ActivoFijo();
-        a1.setIdActivo(1);
-        a1.setAmbiente(ambExcl);
-        a1.setUsuarioCustodio(4);
-
-        ActivoFijo a2 = new ActivoFijo();
-        a2.setIdActivo(2);
-        a2.setAmbiente(ambComp);
-        a2.setUsuarioCustodio(4);
-
-        bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO.builder()
-                .idUe(10)
-                .idUsuarioSaliente(4)
-                .idUsuarioEntrante(7)
-                .observaciones("Relevo directivo fin de gestión")
-                .build();
-
-        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
-        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
-                .thenReturn(false);
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(saliente));
-        when(usuarioRepository.findById(7)).thenReturn(Optional.of(entrante));
-        when(activoFijoRepository.findActivosExclusivosPorUe(10)).thenReturn(List.of(a1));
-        when(activoFijoRepository.findActivosCompartidosPorInfraestructura(1)).thenReturn(List.of(a2));
-        when(relevoCustodiaRepository.save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class))).thenAnswer(i -> {
-            bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia r = i.getArgument(0);
-            r.setIdRelevo(1);
-            return r;
-        });
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
-            HistorialMovimiento m = i.getArgument(0);
-            m.setIdMovimiento(100);
-            return m;
-        });
-
-        bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO res = movimientoTrazabilidadService.iniciarRelevoCustodia(dto);
-
-        assertNotNull(res);
-        assertEquals(3, res.getTipoAlcance());
-        assertEquals("Completa (Exclusivos y Compartidos)", res.getNombreAlcance());
-        assertEquals(2, res.getTotalActivos());
-        verify(relevoCustodiaRepository).save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class));
-    }
-
-    @Test
-    void testIniciarRelevoCustodia_UeNoResponsable_AsignaAlcance1() {
-        SieInfraestructura infra = new SieInfraestructura();
-        infra.setIdSieInfraestructura(1);
-
-        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ueResp = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
-        ueResp.setIdUe(99);
-        infra.setUeResponsable(ueResp); // Otra UE es la responsable
-
-        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
-        ue.setIdUe(10);
-        ue.setNombreColegio("Colegio Copacabana Turno Tarde");
-        ue.setSieInfraestructura(infra);
-
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario saliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        saliente.setIdUsuario(4);
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario entrante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        entrante.setIdUsuario(7);
-
-        Ambiente ambExcl = new Ambiente();
-        ambExcl.setIdAmbiente(1);
-        ambExcl.setTipoUso(1);
-
-        ActivoFijo a1 = new ActivoFijo();
-        a1.setIdActivo(1);
-        a1.setAmbiente(ambExcl);
-        a1.setUsuarioCustodio(4);
-
-        bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO.builder()
-                .idUe(10)
-                .idUsuarioSaliente(4)
-                .idUsuarioEntrante(7)
-                .observaciones("Relevo directivo turno tarde")
-                .build();
-
-        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
-        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(org.mockito.ArgumentMatchers.eq(10), any()))
-                .thenReturn(false);
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(saliente));
-        when(usuarioRepository.findById(7)).thenReturn(Optional.of(entrante));
-        when(activoFijoRepository.findActivosExclusivosPorUe(10)).thenReturn(List.of(a1));
-        when(relevoCustodiaRepository.save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class))).thenAnswer(i -> {
-            bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia r = i.getArgument(0);
-            r.setIdRelevo(1);
-            return r;
-        });
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
-            HistorialMovimiento m = i.getArgument(0);
-            m.setIdMovimiento(100);
-            return m;
-        });
-
-        bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO res = movimientoTrazabilidadService.iniciarRelevoCustodia(dto);
-
-        assertNotNull(res);
-        assertEquals(1, res.getTipoAlcance());
-        assertEquals("Solo Bienes Exclusivos", res.getNombreAlcance());
-        assertEquals(1, res.getTotalActivos());
-        verify(relevoCustodiaRepository).save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class));
-    }
-
-    @Test
-    void testSolicitarTrasladoAmbiente_HaciaAmbienteCompartido_RecalculaCustodioYRegistraHistorial() {
-        Ambiente origen = new Ambiente();
-        origen.setIdAmbiente(1);
-        origen.setTipoUso(1); // Exclusivo
-
-        Ambiente destino = new Ambiente();
-        destino.setIdAmbiente(2);
-        destino.setTipoUso(2); // Compartido
-
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(15);
-        activo.setAmbiente(origen);
-        activo.setUsuarioCustodio(4); // Custodio actual
-        activo.setEstadoLegal(1);
-
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario solicitante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        solicitante.setIdUsuario(4);
-        solicitante.setRol(4); // Director
-
-        TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
-                .idActivo(15)
-                .idAmbienteDestino(2)
-                .usuarioSolicitante(4)
-                .esDirectorCustodio(true)
-                .build();
-
-        when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
-        when(activoFijoRepository.findById(15)).thenReturn(Optional.of(activo));
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(solicitante));
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(destino, 4)).thenReturn(8); // Director responsable de lo compartido
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
-
-        HistorialMovimientoDTO res = movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto);
-
-        assertNotNull(res);
-        assertEquals(destino, activo.getAmbiente());
-        assertEquals(8, activo.getUsuarioCustodio());
-        verify(activoFijoRepository).save(activo);
-        verify(historialMovimientoRepository).save(org.mockito.ArgumentMatchers.argThat(mov ->
-                mov.getTipoMovimiento() == 2 &&
-                Integer.valueOf(8).equals(mov.getUsuarioReceptor())
-        ));
-    }
-
-    @Test
-    void testProcesarResolucionMovimiento_AprobarTraslado_RecalculaCustodioYRegistraHistorial() {
-        Ambiente destino = new Ambiente();
-        destino.setIdAmbiente(5);
-        destino.setTipoUso(2); // Compartido
-
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(25);
-        activo.setUsuarioCustodio(4);
-
-        HistorialMovimiento mov = new HistorialMovimiento();
-        mov.setIdMovimiento(10);
-        mov.setTipoMovimiento(2); // Traslado
-        mov.setEstadoMovimiento(1); // Pendiente
-        mov.setActivoFijo(activo);
-        mov.setAmbienteDestino(destino);
-
-        ResolucionMovimientoDTO dto = ResolucionMovimientoDTO.builder()
-                .aprobado(true)
-                .usuarioAutorizador(1)
-                .observaciones("Traslado aprobado por UBM")
-                .build();
-
-        when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(destino, 4)).thenReturn(8); // Director responsable
-        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
-
-        HistorialMovimientoDTO res = movimientoTrazabilidadService.procesarAutorizacionMovimiento(10, dto);
-
-        assertNotNull(res);
-        assertEquals(4, res.getEstadoMovimiento()); // Aprobado
-        assertEquals(8, activo.getUsuarioCustodio());
-        assertEquals(destino, activo.getAmbiente());
-        verify(activoFijoRepository).save(activo);
-        verify(historialMovimientoRepository).save(mov);
-    }
-
-    @Test
-    void testSolicitarTrasladoAmbiente_DirectorNoCustodio_LanzaSecurityException() {
-        Ambiente destino = new Ambiente();
-        destino.setIdAmbiente(2);
-
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(15);
-        activo.setUsuarioCustodio(12); // Custodio es Director 12
-
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario solicitante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        solicitante.setIdUsuario(4);
-        solicitante.setRol(4); // Director 4 (Turno Mañana) que intenta mover bien de Director 12 (Turno Tarde)
-
-        TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
-                .idActivo(15)
-                .idAmbienteDestino(2)
-                .usuarioSolicitante(4)
-                .esDirectorCustodio(true)
-                .build();
-
-        when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
-        when(activoFijoRepository.findById(15)).thenReturn(Optional.of(activo));
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(solicitante));
-
-        SecurityException ex = assertThrows(SecurityException.class, () ->
-                movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto)
-        );
-
-        assertEquals("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.", ex.getMessage());
-    }
-
-    @Test
-    void testIniciarTraspasoCustodia_DirectorNoCustodio_LanzaSecurityException() {
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(20);
-        activo.setUsuarioCustodio(12); // Custodio es Director 12
-
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario emisor = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        emisor.setIdUsuario(4);
-        emisor.setRol(4); // Director 4
-
-        TraspasoCustodiaCreateDTO dto = TraspasoCustodiaCreateDTO.builder()
-                .idsActivos(List.of(20))
-                .usuarioEmisor(4)
-                .usuarioReceptor(15)
-                .observaciones("Intento de traspaso no autorizado")
-                .build();
-
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(emisor));
-        when(activoFijoRepository.findById(20)).thenReturn(Optional.of(activo));
-
-        SecurityException ex = assertThrows(SecurityException.class, () ->
-                movimientoTrazabilidadService.iniciarTraspasoCustodia(dto)
-        );
-
-        assertEquals("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.", ex.getMessage());
-    }
-
-    @Test
-    void testIniciarTraspasoCustodia_DirectorCustodio_Exitoso() {
-        ActivoFijo activo = new ActivoFijo();
-        activo.setIdActivo(21);
-        activo.setUsuarioCustodio(4); // Custodio legítimo es Director 4
-
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario emisor = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        emisor.setIdUsuario(4);
-        emisor.setRol(4); // Director 4
-
-        TraspasoCustodiaCreateDTO dto = TraspasoCustodiaCreateDTO.builder()
-                .idsActivos(List.of(21))
-                .usuarioEmisor(4)
-                .usuarioReceptor(15)
-                .observaciones("Traspaso legítimo de custodia")
-                .build();
-
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(emisor));
-        when(activoFijoRepository.findById(21)).thenReturn(Optional.of(activo));
-        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
-
-        List<HistorialMovimientoDTO> resultado = movimientoTrazabilidadService.iniciarTraspasoCustodia(dto);
-
-        assertNotNull(resultado);
-        assertEquals(1, resultado.size());
-        assertEquals(2, activo.getEstadoLegal()); // Custodia Pendiente
-        verify(activoFijoRepository).save(activo);
-        verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
-    }
-
-    @Test
-    void testMonitorearPlazosRelevos_CalculosNivelAlerta() {
-        LocalDateTime ahora = LocalDateTime.now();
-
-        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue =
-                new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
-        ue.setIdUe(10);
-        ue.setNombreColegio("U.E. República de Cuba");
-
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario saliente =
-                new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        saliente.setIdUsuario(4);
-        saliente.setNombres("Carlos");
-        saliente.setApellidos("Mamani");
-        saliente.setCarnetIdentidad("4567890");
-
-        bo.gob.lapaz.geopatedu.seguridad.entity.Usuario entrante =
-                new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
-        entrante.setIdUsuario(7);
-        entrante.setNombres("Patricia");
-        entrante.setApellidos("Flores");
-        entrante.setCarnetIdentidad("7891234");
-
-        // Caso 1: NORMAL (30 días transcurridos)
-        RelevoCustodia rNormal = RelevoCustodia.builder()
-                .idRelevo(1)
-                .unidadEducativa(ue)
-                .directorSaliente(saliente)
-                .directorEntrante(entrante)
-                .fechaInicioProceso(ahora.minusDays(30))
-                .fechaLimiteEstimada(ahora.minusDays(30).plusDays(90))
-                .estadoRelevo("PENDIENTE_FIRMA")
-                .build();
-
-        // Caso 2: ADVERTENCIA (70 días transcurridos)
-        RelevoCustodia rAdvertencia = RelevoCustodia.builder()
-                .idRelevo(2)
-                .unidadEducativa(ue)
-                .directorSaliente(saliente)
-                .directorEntrante(entrante)
-                .fechaInicioProceso(ahora.minusDays(70))
-                .fechaLimiteEstimada(ahora.minusDays(70).plusDays(90))
-                .estadoRelevo("PENDIENTE_FIRMA")
-                .build();
-
-        // Caso 3: CRITICO (85 días transcurridos)
-        RelevoCustodia rCritico = RelevoCustodia.builder()
-                .idRelevo(3)
-                .unidadEducativa(ue)
-                .directorSaliente(saliente)
-                .directorEntrante(entrante)
-                .fechaInicioProceso(ahora.minusDays(85))
-                .fechaLimiteEstimada(ahora.minusDays(85).plusDays(90))
-                .estadoRelevo("EN_VALIDACION_UBM")
-                .build();
-
-        // Caso 4: VENCIDO (95 días transcurridos)
-        RelevoCustodia rVencido = RelevoCustodia.builder()
-                .idRelevo(4)
-                .unidadEducativa(ue)
-                .directorSaliente(saliente)
-                .directorEntrante(entrante)
-                .fechaInicioProceso(ahora.minusDays(95))
-                .fechaLimiteEstimada(ahora.minusDays(95).plusDays(90))
-                .estadoRelevo("PENDIENTE_FIRMA")
-                .build();
-
-        // Caso 5: COMPLETADO (0 activos pendientes)
-        RelevoCustodia rCompletado = RelevoCustodia.builder()
-                .idRelevo(5)
-                .unidadEducativa(ue)
-                .directorSaliente(saliente)
-                .directorEntrante(entrante)
-                .fechaInicioProceso(ahora.minusDays(95))
-                .fechaLimiteEstimada(ahora.minusDays(95).plusDays(90))
-                .estadoRelevo("APROBADO_FINAL")
-                .build();
-
-        when(relevoCustodiaRepository.findAllByOrderByFechaInicioProcesoDesc())
-                .thenReturn(List.of(rNormal, rAdvertencia, rCritico, rVencido, rCompletado));
-
-        when(activoFijoRepository.contarActivosCustodioEnUe(4, 10)).thenAnswer(inv -> 3L);
-
-        List<MonitoreoPlazoRelevoDTO> lista = movimientoTrazabilidadService.monitorearPlazosRelevos();
-
-        assertNotNull(lista);
-        assertEquals(5, lista.size());
-
-        MonitoreoPlazoRelevoDTO dtoVencido = lista.stream().filter(m -> m.getIdRelevo().equals(4)).findFirst().orElseThrow();
-        assertEquals("VENCIDO", dtoVencido.getNivelAlerta());
-        assertTrue(dtoVencido.getDiasTranscurridos() >= 95);
-        assertTrue(dtoVencido.getDiasRestantes() < 0);
-
-        MonitoreoPlazoRelevoDTO dtoCritico = lista.stream().filter(m -> m.getIdRelevo().equals(3)).findFirst().orElseThrow();
-        assertEquals("CRITICO", dtoCritico.getNivelAlerta());
-        assertTrue(dtoCritico.getDiasTranscurridos() >= 85);
-        assertTrue(dtoCritico.getDiasRestantes() > 0 && dtoCritico.getDiasRestantes() <= 10);
-
-        MonitoreoPlazoRelevoDTO dtoAdv = lista.stream().filter(m -> m.getIdRelevo().equals(2)).findFirst().orElseThrow();
-        assertEquals("ADVERTENCIA", dtoAdv.getNivelAlerta());
-        assertTrue(dtoAdv.getDiasTranscurridos() >= 70);
-
-        MonitoreoPlazoRelevoDTO dtoNorm = lista.stream().filter(m -> m.getIdRelevo().equals(1)).findFirst().orElseThrow();
-        assertEquals("NORMAL", dtoNorm.getNivelAlerta());
-        assertTrue(dtoNorm.getDiasTranscurridos() <= 60);
-
-        MonitoreoPlazoRelevoDTO dtoComp = lista.stream().filter(m -> m.getIdRelevo().equals(5)).findFirst().orElseThrow();
-        assertEquals("COMPLETADO", dtoComp.getNivelAlerta());
-    }
+                Ambiente aulaDestino = new Ambiente();
+                aulaDestino.setIdAmbiente(20);
+                aulaDestino.setUnidadEducativa(ue1);
+
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario directorSaliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                directorSaliente.setIdUsuario(4);
+                directorSaliente.setRol(4);
+
+                TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
+                                .idsActivos(List.of(1))
+                                .idAmbienteDestino(20)
+                                .usuarioSolicitante(4)
+                                .observaciones("Traslado no permitido en UE saliente")
+                                .build();
+
+                when(ambienteRepository.findById(20)).thenReturn(Optional.of(aulaDestino));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorSaliente));
+                when(relevoCustodiaRepository
+                                .existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                                                org.mockito.ArgumentMatchers.eq(1), org.mockito.ArgumentMatchers.eq(4),
+                                                any()))
+                                .thenReturn(true);
+
+                IllegalStateException ex = assertThrows(IllegalStateException.class,
+                                () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto));
+
+                assertTrue(ex.getMessage().contains(
+                                "Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
+        }
+
+        @Test
+        void testSolicitarBajaActivo_DirectorSalienteHabilitadoParaCustodio() {
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue1 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue1.setIdUe(1);
+
+                Ambiente aula = new Ambiente();
+                aula.setIdAmbiente(10);
+                aula.setUnidadEducativa(ue1);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(50);
+                activo.setAmbiente(aula);
+                activo.setUsuarioCustodio(4); // Saliente es custodio
+
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario directorSaliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                directorSaliente.setIdUsuario(4);
+                directorSaliente.setRol(4);
+
+                SolicitudBajaCreateDTO dto = SolicitudBajaCreateDTO.builder()
+                                .idActivo(50)
+                                .usuarioEmisor(4)
+                                .esDirectorCustodio(true)
+                                .observaciones("Baja de activo inservible bajo custodia de director saliente")
+                                .archivoFotografia("foto.jpg".getBytes())
+                                .build();
+
+                when(activoFijoRepository.findById(50)).thenReturn(Optional.of(activo));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorSaliente));
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
+                        HistorialMovimiento m = i.getArgument(0);
+                        m.setIdMovimiento(150);
+                        return m;
+                });
+
+                HistorialMovimientoDTO resultado = movimientoTrazabilidadService.solicitarBajaActivo(dto);
+                assertNotNull(resultado);
+                assertEquals(50, resultado.getIdActivo());
+        }
+
+        @Test
+        void testIniciarRelevoCustodia_UeResponsable_AsignaAlcance3() {
+                SieInfraestructura infra = new SieInfraestructura();
+                infra.setIdSieInfraestructura(1);
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue.setIdUe(10);
+                ue.setNombreColegio("Colegio Copacabana");
+                ue.setSieInfraestructura(infra);
+                infra.setUeResponsable(ue); // UE 10 es responsable
+
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario saliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                saliente.setIdUsuario(4);
+                saliente.setNombres("Víctor");
+                saliente.setApellidos("Morales");
+
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario entrante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                entrante.setIdUsuario(7);
+                entrante.setNombres("Marcos");
+                entrante.setApellidos("Camacho");
+
+                Ambiente ambExcl = new Ambiente();
+                ambExcl.setIdAmbiente(1);
+                ambExcl.setTipoUso(1);
+
+                Ambiente ambComp = new Ambiente();
+                ambComp.setIdAmbiente(2);
+                ambComp.setTipoUso(2);
+
+                ActivoFijo a1 = new ActivoFijo();
+                a1.setIdActivo(1);
+                a1.setAmbiente(ambExcl);
+                a1.setUsuarioCustodio(4);
+
+                ActivoFijo a2 = new ActivoFijo();
+                a2.setIdActivo(2);
+                a2.setAmbiente(ambComp);
+                a2.setUsuarioCustodio(4);
+
+                bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO
+                                .builder()
+                                .idUe(10)
+                                .idUsuarioSaliente(4)
+                                .idUsuarioEntrante(7)
+                                .observaciones("Relevo directivo fin de gestión")
+                                .build();
+
+                when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+                when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                                org.mockito.ArgumentMatchers.eq(10), any()))
+                                .thenReturn(false);
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(saliente));
+                when(usuarioRepository.findById(7)).thenReturn(Optional.of(entrante));
+                when(activoFijoRepository.findActivosExclusivosPorUe(10)).thenReturn(List.of(a1));
+                when(activoFijoRepository.findActivosCompartidosPorInfraestructura(1)).thenReturn(List.of(a2));
+                when(relevoCustodiaRepository
+                                .save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class)))
+                                .thenAnswer(i -> {
+                                        bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia r = i.getArgument(0);
+                                        r.setIdRelevo(1);
+                                        return r;
+                                });
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
+                        HistorialMovimiento m = i.getArgument(0);
+                        m.setIdMovimiento(100);
+                        return m;
+                });
+
+                bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO res = movimientoTrazabilidadService
+                                .iniciarRelevoCustodia(dto);
+
+                assertNotNull(res);
+                assertEquals(3, res.getTipoAlcance());
+                assertEquals("Completa (Exclusivos y Compartidos)", res.getNombreAlcance());
+                assertEquals(2, res.getTotalActivos());
+                verify(relevoCustodiaRepository)
+                                .save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class));
+        }
+
+        @Test
+        void testIniciarRelevoCustodia_UeNoResponsable_AsignaAlcance1() {
+                SieInfraestructura infra = new SieInfraestructura();
+                infra.setIdSieInfraestructura(1);
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ueResp = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ueResp.setIdUe(99);
+                infra.setUeResponsable(ueResp); // Otra UE es la responsable
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue.setIdUe(10);
+                ue.setNombreColegio("Colegio Copacabana Turno Tarde");
+                ue.setSieInfraestructura(infra);
+
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario saliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                saliente.setIdUsuario(4);
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario entrante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                entrante.setIdUsuario(7);
+
+                Ambiente ambExcl = new Ambiente();
+                ambExcl.setIdAmbiente(1);
+                ambExcl.setTipoUso(1);
+
+                ActivoFijo a1 = new ActivoFijo();
+                a1.setIdActivo(1);
+                a1.setAmbiente(ambExcl);
+                a1.setUsuarioCustodio(4);
+
+                bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO
+                                .builder()
+                                .idUe(10)
+                                .idUsuarioSaliente(4)
+                                .idUsuarioEntrante(7)
+                                .observaciones("Relevo directivo turno tarde")
+                                .build();
+
+                when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+                when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                                org.mockito.ArgumentMatchers.eq(10), any()))
+                                .thenReturn(false);
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(saliente));
+                when(usuarioRepository.findById(7)).thenReturn(Optional.of(entrante));
+                when(activoFijoRepository.findActivosExclusivosPorUe(10)).thenReturn(List.of(a1));
+                when(relevoCustodiaRepository
+                                .save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class)))
+                                .thenAnswer(i -> {
+                                        bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia r = i.getArgument(0);
+                                        r.setIdRelevo(1);
+                                        return r;
+                                });
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> {
+                        HistorialMovimiento m = i.getArgument(0);
+                        m.setIdMovimiento(100);
+                        return m;
+                });
+
+                bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO res = movimientoTrazabilidadService
+                                .iniciarRelevoCustodia(dto);
+
+                assertNotNull(res);
+                assertEquals(1, res.getTipoAlcance());
+                assertEquals("Solo Bienes Exclusivos", res.getNombreAlcance());
+                assertEquals(1, res.getTotalActivos());
+                verify(relevoCustodiaRepository)
+                                .save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class));
+        }
+
+        @Test
+        void testSolicitarTrasladoAmbiente_HaciaAmbienteCompartido_RecalculaCustodioYRegistraHistorial() {
+                Ambiente origen = new Ambiente();
+                origen.setIdAmbiente(1);
+                origen.setTipoUso(1); // Exclusivo
+
+                Ambiente destino = new Ambiente();
+                destino.setIdAmbiente(2);
+                destino.setTipoUso(2); // Compartido
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(15);
+                activo.setAmbiente(origen);
+                activo.setUsuarioCustodio(4); // Custodio actual
+                activo.setEstadoLegal(1);
+
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario solicitante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                solicitante.setIdUsuario(4);
+                solicitante.setRol(4); // Director
+
+                TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
+                                .idActivo(15)
+                                .idAmbienteDestino(2)
+                                .usuarioSolicitante(4)
+                                .esDirectorCustodio(true)
+                                .build();
+
+                when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
+                when(activoFijoRepository.findById(15)).thenReturn(Optional.of(activo));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(solicitante));
+                when(resolutorCustodioService.resolverCustodioPorAmbiente(destino, 4)).thenReturn(8); // Director
+                                                                                                      // responsable de
+                                                                                                      // lo compartido
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class)))
+                                .thenAnswer(i -> i.getArgument(0));
+
+                HistorialMovimientoDTO res = movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto);
+
+                assertNotNull(res);
+                assertEquals(destino, activo.getAmbiente());
+                assertEquals(8, activo.getUsuarioCustodio());
+                verify(activoFijoRepository).save(activo);
+                verify(historialMovimientoRepository)
+                                .save(org.mockito.ArgumentMatchers.argThat(mov -> mov.getTipoMovimiento() == 2 &&
+                                                Integer.valueOf(8).equals(mov.getUsuarioReceptor())));
+        }
+
+        @Test
+        void testProcesarResolucionMovimiento_AprobarTraslado_RecalculaCustodioYRegistraHistorial() {
+                Ambiente destino = new Ambiente();
+                destino.setIdAmbiente(5);
+                destino.setTipoUso(2); // Compartido
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(25);
+                activo.setUsuarioCustodio(4);
+
+                HistorialMovimiento mov = new HistorialMovimiento();
+                mov.setIdMovimiento(10);
+                mov.setTipoMovimiento(2); // Traslado
+                mov.setEstadoMovimiento(1); // Pendiente
+                mov.setActivoFijo(activo);
+                mov.setAmbienteDestino(destino);
+
+                ResolucionMovimientoDTO dto = ResolucionMovimientoDTO.builder()
+                                .aprobado(true)
+                                .usuarioAutorizador(1)
+                                .observaciones("Traslado aprobado por UBM")
+                                .build();
+
+                when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
+                when(resolutorCustodioService.resolverCustodioPorAmbiente(destino, 4)).thenReturn(8); // Director
+                                                                                                      // responsable
+                when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class)))
+                                .thenAnswer(i -> i.getArgument(0));
+
+                HistorialMovimientoDTO res = movimientoTrazabilidadService.procesarAutorizacionMovimiento(10, dto);
+
+                assertNotNull(res);
+                assertEquals(4, res.getEstadoMovimiento()); // Aprobado
+                assertEquals(8, activo.getUsuarioCustodio());
+                assertEquals(destino, activo.getAmbiente());
+                verify(activoFijoRepository).save(activo);
+                verify(historialMovimientoRepository).save(mov);
+        }
+
+        @Test
+        void testSolicitarTrasladoAmbiente_DirectorNoCustodio_LanzaSecurityException() {
+                Ambiente destino = new Ambiente();
+                destino.setIdAmbiente(2);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(15);
+                activo.setUsuarioCustodio(12); // Custodio es Director 12
+
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario solicitante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                solicitante.setIdUsuario(4);
+                solicitante.setRol(4); // Director 4 (Turno Mañana) que intenta mover bien de Director 12 (Turno Tarde)
+
+                TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
+                                .idActivo(15)
+                                .idAmbienteDestino(2)
+                                .usuarioSolicitante(4)
+                                .esDirectorCustodio(true)
+                                .build();
+
+                when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
+                when(activoFijoRepository.findById(15)).thenReturn(Optional.of(activo));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(solicitante));
+
+                SecurityException ex = assertThrows(SecurityException.class,
+                                () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto));
+
+                assertEquals("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.",
+                                ex.getMessage());
+        }
+
+        @Test
+        void testIniciarTraspasoCustodia_DirectorNoCustodio_LanzaSecurityException() {
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(20);
+                activo.setUsuarioCustodio(12); // Custodio es Director 12
+
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario emisor = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                emisor.setIdUsuario(4);
+                emisor.setRol(4); // Director 4
+
+                TraspasoCustodiaCreateDTO dto = TraspasoCustodiaCreateDTO.builder()
+                                .idsActivos(List.of(20))
+                                .usuarioEmisor(4)
+                                .usuarioReceptor(15)
+                                .observaciones("Intento de traspaso no autorizado")
+                                .build();
+
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(emisor));
+                when(activoFijoRepository.findById(20)).thenReturn(Optional.of(activo));
+
+                SecurityException ex = assertThrows(SecurityException.class,
+                                () -> movimientoTrazabilidadService.iniciarTraspasoCustodia(dto));
+
+                assertEquals("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.",
+                                ex.getMessage());
+        }
+
+        @Test
+        void testIniciarTraspasoCustodia_DirectorCustodio_Exitoso() {
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(21);
+                activo.setUsuarioCustodio(4); // Custodio legítimo es Director 4
+
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario emisor = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                emisor.setIdUsuario(4);
+                emisor.setRol(4); // Director 4
+
+                TraspasoCustodiaCreateDTO dto = TraspasoCustodiaCreateDTO.builder()
+                                .idsActivos(List.of(21))
+                                .usuarioEmisor(4)
+                                .usuarioReceptor(15)
+                                .observaciones("Traspaso legítimo de custodia")
+                                .build();
+
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(emisor));
+                when(activoFijoRepository.findById(21)).thenReturn(Optional.of(activo));
+                when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class)))
+                                .thenAnswer(i -> i.getArgument(0));
+
+                List<HistorialMovimientoDTO> resultado = movimientoTrazabilidadService.iniciarTraspasoCustodia(dto);
+
+                assertNotNull(resultado);
+                assertEquals(1, resultado.size());
+                assertEquals(2, activo.getEstadoLegal()); // Custodia Pendiente
+                verify(activoFijoRepository).save(activo);
+                verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+        }
+
+        @Test
+        void testMonitorearPlazosRelevos_CalculosNivelAlerta() {
+                LocalDateTime ahora = LocalDateTime.now();
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue.setIdUe(10);
+                ue.setNombreColegio("U.E. República de Cuba");
+
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario saliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                saliente.setIdUsuario(4);
+                saliente.setNombres("Carlos");
+                saliente.setApellidos("Mamani");
+                saliente.setCarnetIdentidad("4567890");
+
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario entrante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                entrante.setIdUsuario(7);
+                entrante.setNombres("Patricia");
+                entrante.setApellidos("Flores");
+                entrante.setCarnetIdentidad("7891234");
+
+                // Caso 1: NORMAL (30 días transcurridos)
+                RelevoCustodia rNormal = RelevoCustodia.builder()
+                                .idRelevo(1)
+                                .unidadEducativa(ue)
+                                .directorSaliente(saliente)
+                                .directorEntrante(entrante)
+                                .fechaInicioProceso(ahora.minusDays(30))
+                                .fechaLimiteEstimada(ahora.minusDays(30).plusDays(90))
+                                .estadoRelevo("PENDIENTE_FIRMA")
+                                .build();
+
+                // Caso 2: ADVERTENCIA (70 días transcurridos)
+                RelevoCustodia rAdvertencia = RelevoCustodia.builder()
+                                .idRelevo(2)
+                                .unidadEducativa(ue)
+                                .directorSaliente(saliente)
+                                .directorEntrante(entrante)
+                                .fechaInicioProceso(ahora.minusDays(70))
+                                .fechaLimiteEstimada(ahora.minusDays(70).plusDays(90))
+                                .estadoRelevo("PENDIENTE_FIRMA")
+                                .build();
+
+                // Caso 3: CRITICO (85 días transcurridos)
+                RelevoCustodia rCritico = RelevoCustodia.builder()
+                                .idRelevo(3)
+                                .unidadEducativa(ue)
+                                .directorSaliente(saliente)
+                                .directorEntrante(entrante)
+                                .fechaInicioProceso(ahora.minusDays(85))
+                                .fechaLimiteEstimada(ahora.minusDays(85).plusDays(90))
+                                .estadoRelevo("EN_VALIDACION_UBM")
+                                .build();
+
+                // Caso 4: VENCIDO (95 días transcurridos)
+                RelevoCustodia rVencido = RelevoCustodia.builder()
+                                .idRelevo(4)
+                                .unidadEducativa(ue)
+                                .directorSaliente(saliente)
+                                .directorEntrante(entrante)
+                                .fechaInicioProceso(ahora.minusDays(95))
+                                .fechaLimiteEstimada(ahora.minusDays(95).plusDays(90))
+                                .estadoRelevo("PENDIENTE_FIRMA")
+                                .build();
+
+                // Caso 5: COMPLETADO (0 activos pendientes)
+                RelevoCustodia rCompletado = RelevoCustodia.builder()
+                                .idRelevo(5)
+                                .unidadEducativa(ue)
+                                .directorSaliente(saliente)
+                                .directorEntrante(entrante)
+                                .fechaInicioProceso(ahora.minusDays(95))
+                                .fechaLimiteEstimada(ahora.minusDays(95).plusDays(90))
+                                .estadoRelevo("APROBADO_FINAL")
+                                .build();
+
+                when(relevoCustodiaRepository.findAllByOrderByFechaInicioProcesoDesc())
+                                .thenReturn(List.of(rNormal, rAdvertencia, rCritico, rVencido, rCompletado));
+
+                when(activoFijoRepository.contarActivosCustodioEnUe(4, 10)).thenAnswer(inv -> 3L);
+
+                List<MonitoreoPlazoRelevoDTO> lista = movimientoTrazabilidadService.monitorearPlazosRelevos();
+
+                assertNotNull(lista);
+                assertEquals(5, lista.size());
+
+                MonitoreoPlazoRelevoDTO dtoVencido = lista.stream().filter(m -> m.getIdRelevo().equals(4)).findFirst()
+                                .orElseThrow();
+                assertEquals("VENCIDO", dtoVencido.getNivelAlerta());
+                assertTrue(dtoVencido.getDiasTranscurridos() >= 95);
+                assertTrue(dtoVencido.getDiasRestantes() < 0);
+
+                MonitoreoPlazoRelevoDTO dtoCritico = lista.stream().filter(m -> m.getIdRelevo().equals(3)).findFirst()
+                                .orElseThrow();
+                assertEquals("CRITICO", dtoCritico.getNivelAlerta());
+                assertTrue(dtoCritico.getDiasTranscurridos() >= 85);
+                assertTrue(dtoCritico.getDiasRestantes() > 0 && dtoCritico.getDiasRestantes() <= 10);
+
+                MonitoreoPlazoRelevoDTO dtoAdv = lista.stream().filter(m -> m.getIdRelevo().equals(2)).findFirst()
+                                .orElseThrow();
+                assertEquals("ADVERTENCIA", dtoAdv.getNivelAlerta());
+                assertTrue(dtoAdv.getDiasTranscurridos() >= 70);
+
+                MonitoreoPlazoRelevoDTO dtoNorm = lista.stream().filter(m -> m.getIdRelevo().equals(1)).findFirst()
+                                .orElseThrow();
+                assertEquals("NORMAL", dtoNorm.getNivelAlerta());
+                assertTrue(dtoNorm.getDiasTranscurridos() <= 60);
+
+                MonitoreoPlazoRelevoDTO dtoComp = lista.stream().filter(m -> m.getIdRelevo().equals(5)).findFirst()
+                                .orElseThrow();
+                assertEquals("COMPLETADO", dtoComp.getNivelAlerta());
+        }
 }
-

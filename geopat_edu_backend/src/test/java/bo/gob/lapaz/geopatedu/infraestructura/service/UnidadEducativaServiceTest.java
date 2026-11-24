@@ -6,6 +6,7 @@ import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.SieInfraestructuraRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,6 +65,11 @@ class UnidadEducativaServiceTest {
         infra.setCodigoSieInfraestructura("SIE-001");
         infra.setNombreEdificio("Edificio Bolivar");
 
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(1);
+        dme.setRol(3); // DME Rol 3
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(dme));
+
         when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730001")).thenReturn(Optional.empty());
         when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
         when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(invocation -> {
@@ -85,7 +91,13 @@ class UnidadEducativaServiceTest {
     void testRegistrarUnidadEducativa_Duplicate_ThrowsException() {
         UnidadEducativaCreateDTO dto = UnidadEducativaCreateDTO.builder()
                 .codigoSieAcademico("80730001")
+                .usuarioCreacion(1)
                 .build();
+
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(1);
+        dme.setRol(3); // DME Rol 3
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(dme));
 
         when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730001"))
                 .thenReturn(Optional.of(new UnidadEducativa()));
@@ -130,6 +142,11 @@ class UnidadEducativaServiceTest {
         ue.setCantidadEstudiantes(300);
         ue.setMarcaBaja(false);
 
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(2);
+        dme.setRol(3); // DME Rol 3
+        when(usuarioRepository.findById(2)).thenReturn(Optional.of(dme));
+
         when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
         when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -155,6 +172,11 @@ class UnidadEducativaServiceTest {
         infra.setIdSieInfraestructura(1);
         infra.setCodigoSieInfraestructura("INFRA-001");
         infra.setUeResponsable(ueRespActual);
+
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(1);
+        dme.setRol(3); // DME Rol 3
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(dme));
 
         UnidadEducativaCreateDTO dto = UnidadEducativaCreateDTO.builder()
                 .idSieInfraestructura(1)
@@ -194,6 +216,11 @@ class UnidadEducativaServiceTest {
         infra.setIdSieInfraestructura(1);
         infra.setCodigoSieInfraestructura("INFRA-001");
         infra.setUeResponsable(ueRespActual);
+
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(1);
+        dme.setRol(3); // DME Rol 3
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(dme));
 
         UnidadEducativaCreateDTO dto = UnidadEducativaCreateDTO.builder()
                 .idSieInfraestructura(1)
@@ -280,7 +307,7 @@ class UnidadEducativaServiceTest {
     void testActualizarUnidadEducativa_SieDuplicado_LanzaException() {
         bo.gob.lapaz.geopatedu.seguridad.entity.Usuario ubm = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
         ubm.setIdUsuario(1);
-        ubm.setRol(1);
+        ubm.setRol(3); // DME Rol 3 autorizado
 
         UnidadEducativa ue = new UnidadEducativa();
         ue.setIdUe(5);
@@ -356,6 +383,41 @@ class UnidadEducativaServiceTest {
         assertEquals(7, ue.getUsuarioDirectorTitularActual());
         assertEquals(7, result.getUsuarioDirectorTitularActual());
         verify(relevoCustodiaRepository).save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class));
+    }
+
+    @Test
+    void testRegistrarUnidadEducativa_PorUbm_LanzaSecurityException() {
+        Usuario operadorUbm = new Usuario();
+        operadorUbm.setIdUsuario(1);
+        operadorUbm.setRol(1); // UBM no autorizado (solo DME Rol 3)
+
+        UnidadEducativaCreateDTO dto = UnidadEducativaCreateDTO.builder()
+                .idSieInfraestructura(1)
+                .nombreColegio("Colegio UBM Prohibido")
+                .codigoSieAcademico("80730999")
+                .usuarioCreacion(1)
+                .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(operadorUbm));
+
+        assertThrows(SecurityException.class, () -> unidadEducativaService.registrarUnidadEducativa(dto));
+    }
+
+    @Test
+    void testActualizarUnidadEducativa_PorUbm_LanzaSecurityException() {
+        Usuario operadorUbm = new Usuario();
+        operadorUbm.setIdUsuario(1);
+        operadorUbm.setRol(1); // UBM no autorizado (solo DME Rol 3)
+
+        bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO dto =
+                bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO.builder()
+                        .nombreColegio("Colegio Modificado UBM")
+                        .usuarioModificacion(1)
+                        .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(operadorUbm));
+
+        assertThrows(SecurityException.class, () -> unidadEducativaService.actualizarUnidadEducativa(5, dto));
     }
 }
 

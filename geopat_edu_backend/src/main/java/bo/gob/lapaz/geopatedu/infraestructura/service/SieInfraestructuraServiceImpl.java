@@ -86,6 +86,8 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
     public SieInfraestructuraDTO registrarInfraestructura(SieInfraestructuraCreateDTO dto) {
         log.info("Registrando nueva infraestructura física con código SIE: {}", dto.getCodigoSieInfraestructura());
 
+        validarRolDme(dto.getUsuarioCreacion());
+
         if (sieInfraestructuraRepository.findByCodigoSieInfraestructuraAndMarcaBajaFalse(dto.getCodigoSieInfraestructura()).isPresent()) {
             log.warn("Intento de registro duplicado para código SIE infraestructura: {}", dto.getCodigoSieInfraestructura());
             throw new IllegalArgumentException("Ya existe una infraestructura registrada con el código SIE: " + dto.getCodigoSieInfraestructura());
@@ -136,12 +138,7 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
     public SieInfraestructuraDTO designarUeResponsable(Integer idSieInfraestructura, DesignarResponsableDTO dto) {
         log.info("Designando UE responsable de lo compartido para infraestructura ID: {}", idSieInfraestructura);
 
-        if (dto.getUsuarioUbm() != null && usuarioRepository != null) {
-            Usuario operador = usuarioRepository.findById(dto.getUsuarioUbm()).orElse(null);
-            if (operador != null && operador.getRol() != null && operador.getRol() != 1 && operador.getRol() != 3) {
-                throw new SecurityException("Operación no autorizada: Se requiere rol UBM (Rol 1) o DME (Rol 3) para designar la Unidad Educativa responsable");
-            }
-        }
+        validarRolDme(dto != null ? dto.getUsuarioUbm() : null);
 
         SieInfraestructura infra = sieInfraestructuraRepository.findById(idSieInfraestructura)
                 .orElseThrow(() -> new IllegalArgumentException("Infraestructura no encontrada con ID: " + idSieInfraestructura));
@@ -262,12 +259,7 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
     public SieInfraestructuraDTO actualizarInfraestructura(Integer idSieInfraestructura, SieInfraestructuraUpdateDTO dto) {
         log.info("Actualizando infraestructura ID: {} por usuario: {}", idSieInfraestructura, dto.getUsuarioModificacion());
 
-        if (dto.getUsuarioModificacion() != null && usuarioRepository != null) {
-            Usuario operador = usuarioRepository.findById(dto.getUsuarioModificacion()).orElse(null);
-            if (operador != null && operador.getRol() != null && operador.getRol() != 1 && operador.getRol() != 3) {
-                throw new SecurityException("Operación no autorizada: Se requiere rol UBM (Rol 1) o DME (Rol 3) para actualizar la infraestructura");
-            }
-        }
+        validarRolDme(dto != null ? dto.getUsuarioModificacion() : null);
 
         SieInfraestructura infra = sieInfraestructuraRepository.findById(idSieInfraestructura)
                 .filter(i -> Boolean.FALSE.equals(i.getMarcaBaja()))
@@ -518,6 +510,16 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
                 * Math.sin(dLon / 2) * Math.sin(dLon / 2);
         double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
         return r * c;
+    }
+
+    private void validarRolDme(Integer idUsuario) {
+        if (idUsuario == null) {
+            throw new SecurityException("Operación no autorizada: Se requiere autenticación como Director DME (Rol 3)");
+        }
+        Usuario operador = usuarioRepository.findById(idUsuario).orElse(null);
+        if (operador == null || operador.getRol() == null || operador.getRol() != 3) {
+            throw new SecurityException("Operación no autorizada: Exclusivo para Dirección de Mantenimiento Edilicio - DME (Rol 3)");
+        }
     }
 }
 

@@ -73,9 +73,9 @@ class ReasignacionDirectoresServiceTest {
     void setUp() {
         ubm = new Usuario();
         ubm.setIdUsuario(1);
-        ubm.setRol(1);
-        ubm.setNombres("Admin");
-        ubm.setApellidos("UBM");
+        ubm.setRol(3); // Rol 3 DME autorizado para reasignación
+        ubm.setNombres("Director");
+        ubm.setApellidos("DME");
 
         dirA = new Usuario();
         dirA.setIdUsuario(4);
@@ -409,5 +409,20 @@ class ReasignacionDirectoresServiceTest {
         assertEquals(2, res.getTotalRelevosCreados());
         assertEquals(7, ue1.getUsuarioDirectorTitularActual());
         assertEquals(4, ue2.getUsuarioDirectorTitularActual());
+    }
+
+    @Test
+    void testEjecutarReasignacion_UsuarioRolNoDme_ThrowsSecurityException() {
+        Usuario operadorUbm = new Usuario();
+        operadorUbm.setIdUsuario(2);
+        operadorUbm.setRol(1); // UBM no autorizado para reasignación (solo DME Rol 3)
+
+        when(usuarioRepository.findById(2)).thenReturn(Optional.of(operadorUbm));
+
+        EjecutarReasignacionRequestDTO dto = EjecutarReasignacionRequestDTO.builder()
+                .filas(List.of(ReasignacionFilaDTO.builder().codigoSie("80730091").ciDirectorNuevo("7000007").build()))
+                .build();
+
+        assertThrows(SecurityException.class, () -> reasignacionService.ejecutarReasignacion(dto, 2));
     }
 }

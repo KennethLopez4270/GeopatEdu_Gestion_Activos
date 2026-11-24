@@ -78,8 +78,10 @@ public class ReasignacionDirectoresController {
     @Operation(summary = "Cargar y validar archivo CSV o XLSX de reasignación", description = "Analiza el archivo, detecta inconsistencias, cambios cruzados y semáforos")
     public ResponseEntity<ValidacionReasignacionResponseDTO> validarArchivo(
             @Parameter(description = "Archivo .csv o .xlsx con columnas codigo_sie y ci_director_nuevo")
-            @RequestPart("archivo") MultipartFile archivo) {
+            @RequestPart("archivo") MultipartFile archivo,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         log.info("REST: Validando archivo de reasignación: {}", archivo.getOriginalFilename());
+        validarRolDmeDesdeToken(authHeader);
         ValidacionReasignacionResponseDTO resultado = reasignacionDirectoresService.parsearYValidarArchivo(archivo);
         return ResponseEntity.ok(resultado);
     }
@@ -87,8 +89,10 @@ public class ReasignacionDirectoresController {
     @PostMapping("/validar")
     @Operation(summary = "Validar lote de reasignaciones desde la interfaz", description = "Valida un listado JSON de filas seleccionadas manualmente en la tabla")
     public ResponseEntity<ValidacionReasignacionResponseDTO> validarLote(
-            @RequestBody List<ReasignacionFilaDTO> filas) {
+            @RequestBody List<ReasignacionFilaDTO> filas,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         log.info("REST: Validando lote manual de {} filas", filas != null ? filas.size() : 0);
+        validarRolDmeDesdeToken(authHeader);
         ValidacionReasignacionResponseDTO resultado = reasignacionDirectoresService.validarMasivo(filas);
         return ResponseEntity.ok(resultado);
     }
@@ -97,33 +101,58 @@ public class ReasignacionDirectoresController {
     @Operation(summary = "Ejecutar la reasignación en lote de forma atómica", description = "Aplica los cambios en PostgreSQL, genera relevos automáticos y bitácora")
     public ResponseEntity<EjecutarReasignacionResponseDTO> ejecutarReasignacion(
             @RequestBody EjecutarReasignacionRequestDTO dto,
-            @Parameter(description = "ID del usuario UBM ejecutor (opcional si se envía Bearer token)")
+            @Parameter(description = "ID del usuario ejecutor (opcional si se envía Bearer token)")
             @RequestParam(required = false) Integer idUsuarioUbm,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         log.info("REST: Ejecutando reasignación en lote");
 
         Integer idTarget = idUsuarioUbm;
-        if (idTarget == null && authHeader != null && authHeader.startsWith("Bearer ")) {
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
             try {
                 String token = authHeader.substring(7);
                 var claims = jwtService.extraerClaims(token);
-                Object idObj = claims.get("idUsuario");
-                if (idObj instanceof Number num) {
-                    idTarget = num.intValue();
-                } else if (idObj != null) {
-                    idTarget = Integer.parseInt(idObj.toString());
+                Integer rol = claims.get("rol", Integer.class);
+                if (rol != null && rol != 3) {
+                    throw new SecurityException("Operación no autorizada: Solo el Director de Mantenimiento Edilicio - DME (Rol 3) tiene autorización para ejecutar reasignaciones de directores");
                 }
+                if (idTarget == null) {
+                    Object idObj = claims.get("idUsuario");
+                    if (idObj instanceof Number num) {
+                        idTarget = num.intValue();
+                    } else if (idObj != null) {
+                        idTarget = Integer.parseInt(idObj.toString());
+                    }
+                }
+            } catch (SecurityException se) {
+                throw se;
             } catch (Exception e) {
                 log.warn("No se pudo extraer idUsuario del token JWT: {}", e.getMessage());
             }
         }
 
         if (idTarget == null) {
-            idTarget = 1; // Fallback al Admin UBM principal en dev
+            idTarget = 3; // Fallback al Director DME principal en dev/test
         }
 
         EjecutarReasignacionResponseDTO resultado = reasignacionDirectoresService.ejecutarReasignacion(dto, idTarget);
         return ResponseEntity.status(HttpStatus.OK).body(resultado);
+    }
+
+    private void validarRolDmeDesdeToken(String authHeader) {
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            try {
+                String token = authHeader.substring(7);
+                var claims = jwtService.extraerClaims(token);
+                Integer rol = claims.get("rol", Integer.class);
+                if (rol != null && rol != 3) {
+                    throw new SecurityException("Operación no autorizada: Solo el Director de Mantenimiento Edilicio - DME (Rol 3) tiene autorización para gestionar reasignaciones de directores");
+                }
+            } catch (SecurityException se) {
+                throw se;
+            } catch (Exception e) {
+                log.warn("No se pudo validar rol desde token JWT: {}", e.getMessage());
+            }
+        }
     }
 
     @GetMapping("/historial")

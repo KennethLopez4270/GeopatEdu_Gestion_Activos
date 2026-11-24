@@ -1267,6 +1267,14 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     public RelevoCustodiaDTO resolverRelevoUbm(Integer idMovimiento, ResolucionRelevoDTO dto) {
         log.info("Resolviendo dictamen UBM para relevo ID: {}, aprobado: {}", idMovimiento, dto.isAprobado());
 
+        Integer idAutorizador = dto != null ? dto.getUsuarioAutorizador() : null;
+        if (idAutorizador != null && usuarioRepository != null) {
+            Usuario operador = usuarioRepository.findById(idAutorizador).orElse(null);
+            if (operador != null && (operador.getRol() == null || operador.getRol() != 1)) {
+                throw new SecurityException("Operación no autorizada: Solo el Administrador UBM (Rol 1) puede dictaminar resoluciones de relevo de custodia");
+            }
+        }
+
         Optional<HistorialMovimiento> movOpt = historialMovimientoRepository.findById(idMovimiento);
         HistorialMovimiento cabecera = null;
         String uuidRelevo = null;
