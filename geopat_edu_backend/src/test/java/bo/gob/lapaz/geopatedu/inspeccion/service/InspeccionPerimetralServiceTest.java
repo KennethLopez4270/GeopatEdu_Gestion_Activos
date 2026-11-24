@@ -371,4 +371,59 @@ class InspeccionPerimetralServiceTest {
         String header = new String(pdfBytes, 0, 5, StandardCharsets.ISO_8859_1);
         assertEquals("%PDF-", header, "El archivo debe iniciar con cabecera estándar %PDF-");
     }
+
+    @Test
+    void testSinPostGis_EscaneoLibreYAmbienteEvaluanGeometriaJavaYNoInvocanPostGisNiModificanActivos() {
+        service.setPostGisDisponibleForTest(false);
+
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorTitularUe1));
+        when(activoFijoRepository.findByCodigoPatrimonial("100000000000017")).thenReturn(Optional.of(activoAula101A));
+        when(verificacionRepository.findFirstByActivo_IdActivoOrderByFechaVerificacionDesc(101)).thenReturn(Optional.empty());
+        when(verificacionRepository.save(any(VerificacionPerimetral.class))).thenAnswer(inv -> {
+            VerificacionPerimetral v = inv.getArgument(0);
+            v.setIdVerificacion(901);
+            return v;
+        });
+
+        // 1. Escaneo Libre con punto DENTRO del polígono (distancia 0 m <= 25 m)
+        EscaneoLibreResponseDTO resLibre = service.escaneoLibre(
+                EscaneoLibreRequestDTO.builder()
+                        .codigoPatrimonial("100000000000017")
+                        .latitud(-16.4957)
+                        .longitud(-68.1190)
+                        .precisionGpsM(6.0)
+                        .registrarVerificacion(true)
+                        .build(),
+                7);
+
+        assertTrue(resLibre.getVerificacionRegistrada());
+        assertEquals(901, resLibre.getIdVerificacionRegistrada());
+        assertTrue(resLibre.getResultadoGps().getDentroPerimetro());
+        assertEquals(0.0, resLibre.getResultadoGps().getDistanciaMetros());
+
+        // 2. Escaneo por Ambiente con punto a ~10 m del borde norte (-16.49491, -68.1190) -> dentro (<= 25 m)
+        when(ambienteRepository.findById(10)).thenReturn(Optional.of(aula101));
+        when(activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(10))
+                .thenReturn(List.of(activoAula101A, activoAula101B));
+
+        ResultadoInspeccionAmbienteDTO resAmb = service.registrarInspeccionAmbiente(
+                10,
+                RegistrarInspeccionAmbienteRequestDTO.builder()
+                        .latitud(-16.49491)
+                        .longitud(-68.1190)
+                        .precisionGpsM(8.0)
+                        .codigosEscaneados(List.of("100000000000017"))
+                        .build(),
+                7);
+
+        assertTrue(resAmb.getDentroPerimetro());
+        assertTrue(resAmb.getDistanciaMetros() > 0.0 && resAmb.getDistanciaMetros() <= 25.0);
+        assertEquals(1, resAmb.getTotalVerificadosEnAula());
+
+        // Regla crítica: jamás invocar consulta nativa PostGIS cuando no está disponible, ni modificar activos_fijos
+        verify(verificacionRepository, never()).evaluarPerimetroPostGis(any(), any(), any());
+        verify(verificacionRepository, times(2)).save(any(VerificacionPerimetral.class));
+        verify(activoFijoRepository, never()).save(any());
+        verify(activoFijoRepository, never()).saveAll(any());
+    }
 }

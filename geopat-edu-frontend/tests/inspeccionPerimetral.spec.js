@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import router from '@/router/index.js'
 import { useAuthStore } from '@/store/authStore'
@@ -8,6 +9,45 @@ import {
   puedeOperarEscaneo,
   obtenerPestanaInicialInspeccion
 } from '@/utils/inspeccionPerimetral'
+
+const mockValidarUbicacion = vi.fn()
+const mockEscaneoLibre = vi.fn()
+const mockObtenerPadronAmbiente = vi.fn()
+const mockRegistrarInspeccionAmbiente = vi.fn()
+const mockObtenerResumenUe = vi.fn()
+const mockListarEdificios = vi.fn()
+const mockListarTodasUnidades = vi.fn()
+const mockListarAmbientesPorEdificio = vi.fn()
+const mockListarAmbientesPorUnidad = vi.fn()
+const mockToast = vi.fn()
+
+vi.mock('@/services/inspeccionPerimetralService', () => ({
+  default: {
+    validarUbicacion: (...args) => mockValidarUbicacion(...args),
+    escaneoLibre: (...args) => mockEscaneoLibre(...args),
+    obtenerPadronAmbiente: (...args) => mockObtenerPadronAmbiente(...args),
+    registrarInspeccionAmbiente: (...args) => mockRegistrarInspeccionAmbiente(...args),
+    obtenerResumenUe: (...args) => mockObtenerResumenUe(...args),
+    descargarConstanciaPdf: vi.fn()
+  }
+}))
+
+vi.mock('@/services/infraestructuraService', () => ({
+  default: {
+    listarEdificios: (...args) => mockListarEdificios(...args),
+    listarTodasUnidades: (...args) => mockListarTodasUnidades(...args),
+    listarAmbientesPorEdificio: (...args) => mockListarAmbientesPorEdificio(...args),
+    listarAmbientesPorUnidad: (...args) => mockListarAmbientesPorUnidad(...args)
+  }
+}))
+
+vi.mock('@/utils/notify', () => ({
+  confirmar: vi.fn().mockResolvedValue(true),
+  toast: (...args) => mockToast(...args),
+  notifyError: vi.fn()
+}))
+
+import InspeccionPerimetralView from '@/views/trazabilidad/InspeccionPerimetralView.vue'
 
 const TOKEN_FUTURO = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMiLCJleHAiOjIwMDAwMDAwMDB9.mockSignature'
 
@@ -98,5 +138,112 @@ describe('inspeccionPerimetral.spec.js - Escaneo por Ambiente, Estado GPS y Ruta
 
     await router.push('/inspeccion-perimetral')
     expect(router.currentRoute.value.path).toBe('/inspeccion-perimetral')
+  })
+
+  it('ejecuta validarUbicacion sin condición de carrera aunque inicializarContexto sea asíncrono', async () => {
+    vi.clearAllMocks()
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = { idUsuario: 1, rol: 1 }
+
+    // Simular respuesta asíncrona retardada para inicializarContexto
+    mockListarEdificios.mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve([
+        { idSieInfraestructura: 3, nombreEdificio: 'Edificio Prueba', codigoSieInfraestructura: '80739900' }
+      ]), 20))
+    )
+    mockListarTodasUnidades.mockResolvedValue([{ idUe: 1, nombreColegio: 'U.E. Prueba' }])
+    mockListarAmbientesPorEdificio.mockResolvedValue([
+      { idAmbiente: 13, nombreAmbiente: 'Direccion Tarde', tipoUso: 1, idSieInfraestructura: 3 }
+    ])
+    mockValidarUbicacion.mockResolvedValue({
+      idSieInfraestructura: 3,
+      nombrePredio: 'Edificio Prueba',
+      poligonoDisponible: true,
+      dentroPerimetro: true,
+      distanciaMetros: 0.0,
+      mensaje: 'Dentro del perímetro escolar (distancia 0.0 m <= 25 m).'
+    })
+
+    const originalGeo = navigator.geolocation
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: vi.fn((ok) => ok({ coords: { latitude: -16.4955, longitude: -68.1190, accuracy: 8 } }))
+      }
+    })
+
+    try {
+      mount(InspeccionPerimetralView, {
+        global: { stubs: { BarcodeCameraScannerModal: true } }
+      })
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+
+      expect(mockValidarUbicacion).toHaveBeenCalledTimes(1)
+      expect(mockValidarUbicacion).toHaveBeenCalledWith({
+        idSieInfraestructura: 3,
+        latitud: -16.4955,
+        longitud: -68.1190,
+        precisionGpsM: 8
+      })
+    } finally {
+      Object.defineProperty(navigator, 'geolocation', { configurable: true, value: originalGeo })
+    }
+  })
+
+  it('en Pestaña 2 muestra el error real del servidor ante HTTP 500 y NO el falso aviso de no figura en el padrón', async () => {
+    vi.clearAllMocks()
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = { idUsuario: 4, rol: 4, idUe: 1 }
+    authStore.ueActiva = { idUe: 1, nombreColegio: 'U.E. Copacabana' }
+
+    mockListarAmbientesPorUnidad.mockResolvedValue([
+      { idAmbiente: 2, nombreAmbiente: 'Aula 101', tipoUso: 2, idSieInfraestructura: 1 }
+    ])
+    mockObtenerPadronAmbiente.mockResolvedValue({
+      idAmbiente: 2,
+      nombreAmbiente: 'Aula 101',
+      idSieInfraestructura: 1,
+      nombrePredio: 'Módulo Copacabana',
+      activos: []
+    })
+    mockEscaneoLibre.mockRejectedValue({
+      response: { status: 500, data: { mensaje: 'Error interno al evaluar geocerca en servidor' } }
+    })
+
+    const originalGeo = navigator.geolocation
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition: vi.fn() }
+    })
+
+    try {
+      const wrapper = mount(InspeccionPerimetralView, {
+        global: { stubs: { BarcodeCameraScannerModal: true } }
+      })
+      await flushPromises()
+
+      // Cambiar a Pestaña 2 (Escaneo por Ambiente) y seleccionar Aula 101
+      await wrapper.get('[data-testid="tab-escaneo-ambiente"]').trigger('click')
+      await flushPromises()
+
+      const selectAmb = wrapper.findAll('select')[0]
+      await selectAmb.setValue('2')
+      await selectAmb.trigger('change')
+      await flushPromises()
+
+      // Escanear código no listado en el aula para disparar escaneoLibre (que responde HTTP 500)
+      const inputCod = wrapper.find('input[placeholder*="Escanee código de barras"]')
+      await inputCod.setValue('100000000000099')
+      await wrapper.find('form').trigger('submit.prevent')
+      await flushPromises()
+
+      const errBox = wrapper.get('[data-testid="error-escaneo-ambiente"]')
+      expect(errBox.text()).toContain('Error interno al evaluar geocerca en servidor')
+      expect(errBox.text()).not.toContain('no figura en el padrón oficial')
+      expect(mockToast).toHaveBeenCalledWith('Error interno al evaluar geocerca en servidor', 'error')
+    } finally {
+      Object.defineProperty(navigator, 'geolocation', { configurable: true, value: originalGeo })
+    }
   })
 })

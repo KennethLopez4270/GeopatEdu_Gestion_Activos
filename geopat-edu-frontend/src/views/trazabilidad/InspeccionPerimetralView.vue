@@ -744,6 +744,7 @@ const authStore = useAuthStore()
 // Roles y pestañas
 const puedeEscanear = computed(() => puedeOperarEscaneo(authStore.userRole))
 const esRolGlobal = computed(() => [1, 2, 3].includes(authStore.userRole))
+const idUeActual = computed(() => authStore.ueActiva?.idUe || authStore.usuario?.idUe || null)
 const pestanaActiva = ref(obtenerPestanaInicialInspeccion(authStore.userRole))
 
 // GPS en vivo
@@ -885,7 +886,7 @@ async function validarGpsContraPredioActual(forzar = false) {
   if (!idSie || lat === null || lon === null) return
 
   const clave = `${idSie}|${lat}|${lon}`
-  if (!forzar && clave === ultimaClaveValidacionGps && validacionPerimetro.value) {
+  if (!forzar && clave === ultimaClaveValidacionGps) {
     return
   }
   ultimaClaveValidacionGps = clave
@@ -1162,7 +1163,7 @@ async function descargarPdfAmbiente(idAmb) {
 }
 
 async function cargarResumenUe() {
-  const idUeTarget = idUeResumenSeleccionada.value || authStore.idUeActiva
+  const idUeTarget = idUeResumenSeleccionada.value || idUeActual.value
   if (!idUeTarget) return
   cargandoResumen.value = true
   try {
@@ -1209,7 +1210,7 @@ async function inicializarContexto() {
         idUeResumenSeleccionada.value = todasUnidades.value[0].idUe
       }
     } else {
-      const idUe = authStore.idUeActiva
+      const idUe = idUeActual.value
       idUeResumenSeleccionada.value = idUe
       if (idUe) {
         ambientesDisponibles.value = await infraestructuraService.listarAmbientesPorUnidad(idUe).catch(() => [])
