@@ -78,12 +78,61 @@ describe('router - Guardianes de Navegación y RBAC (Roles 1 a 6)', () => {
     authStore.usuario = { idUsuario: 6, rol: 6 }
 
     await router.push('/relevo-custodia')
-    // rolesPermitidos: [1, 4] -> rebota a dashboard
+    // rolesPermitidos: [1, 3, 4] -> rebota a dashboard
     expect(router.currentRoute.value.path).toBe('/dashboard')
 
     await router.push('/reporte-danos')
     // rolesPermitidos: [4, 5, 6] -> acceso permitido
     expect(router.currentRoute.value.path).toBe('/reporte-danos')
+  })
+
+  it('debe permitir /reasignacion-directores solo a Rol 3 (DME) y bloquear a Rol 1, 4, 5 y 6', async () => {
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = { idUsuario: 3, rol: 3 }
+    await router.push('/reasignacion-directores')
+    expect(router.currentRoute.value.path).toBe('/reasignacion-directores')
+
+    for (const r of [1, 4, 5, 6]) {
+      await router.push('/')
+      authStore.token = TOKEN_FUTURO
+      authStore.usuario = { idUsuario: r, rol: r }
+      await router.push('/reasignacion-directores')
+      expect(router.currentRoute.value.path).toBe('/dashboard')
+    }
+  })
+
+  it('debe permitir /gestion-ambientes a Rol 1, 3, 4 y 5, y bloquear a Rol 6 (Conserje)', async () => {
+    for (const r of [1, 3, 4, 5]) {
+      await router.push('/')
+      authStore.token = TOKEN_FUTURO
+      authStore.usuario = { idUsuario: r, rol: r }
+      await router.push('/gestion-ambientes')
+      expect(router.currentRoute.value.path).toBe('/gestion-ambientes')
+    }
+
+    await router.push('/')
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = { idUsuario: 6, rol: 6 }
+    await router.push('/gestion-ambientes')
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+  })
+
+  it('debe permitir /relevo-custodia a Rol 1, 3 y 4, y bloquear a Rol 5 y 6', async () => {
+    for (const r of [1, 3, 4]) {
+      await router.push('/')
+      authStore.token = TOKEN_FUTURO
+      authStore.usuario = { idUsuario: r, rol: r }
+      await router.push('/relevo-custodia')
+      expect(router.currentRoute.value.path).toBe('/relevo-custodia')
+    }
+
+    for (const r of [5, 6]) {
+      await router.push('/')
+      authStore.token = TOKEN_FUTURO
+      authStore.usuario = { idUsuario: r, rol: r }
+      await router.push('/relevo-custodia')
+      expect(router.currentRoute.value.path).toBe('/dashboard')
+    }
   })
 
   it('debe limpiar sesión y redirigir a /login cuando el guardián detecta un token expirado', async () => {

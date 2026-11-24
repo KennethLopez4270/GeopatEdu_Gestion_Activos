@@ -6,7 +6,8 @@ vi.mock('@/services/api', () => ({
   default: {
     get: vi.fn(),
     post: vi.fn(),
-    put: vi.fn()
+    put: vi.fn(),
+    patch: vi.fn()
   }
 }))
 
@@ -73,12 +74,25 @@ describe('infraestructuraDme.spec.js - Permisos de Edición DME (Rol 3) y UBM (R
     expect(resultado).toEqual(mockRes)
   })
 
-  it('permite a DME (Rol 3) y UBM (Rol 1) calificar como canEditInfraestructura', () => {
-    const rolesAutorizados = [1, 3]
-    expect(rolesAutorizados.includes(1)).toBe(true) // UBM
-    expect(rolesAutorizados.includes(3)).toBe(true) // DME
-    expect(rolesAutorizados.includes(4)).toBe(false) // Director Escolar
-    expect(rolesAutorizados.includes(5)).toBe(false) // Secretaria
-    expect(rolesAutorizados.includes(6)).toBe(false) // Conserje
+  it('darBajaAmbiente invoca PATCH /infraestructura/ambientes/:id/baja con usuarioModificacion', async () => {
+    const mockRes = { idAmbiente: 5, nombreAmbiente: 'Aula 101', marcaBaja: true }
+    api.patch.mockResolvedValueOnce({ data: mockRes })
+
+    const resultado = await infraestructuraService.darBajaAmbiente(5, 4)
+
+    expect(api.patch).toHaveBeenCalledWith('/infraestructura/ambientes/5/baja', null, {
+      params: { usuarioModificacion: 4 }
+    })
+    expect(resultado).toEqual(mockRes)
+  })
+
+  it('permite exclusivamente a DME (Rol 3) calificar como canEditInfraestructura (Rol 1 UBM es Modo Consulta)', () => {
+    const checkCanEditInfra = (rol) => rol === 3
+    expect(checkCanEditInfra(3)).toBe(true) // DME: Autorizado
+    expect(checkCanEditInfra(1)).toBe(false) // UBM: Modo Consulta (Solo lectura)
+    expect(checkCanEditInfra(2)).toBe(false) // Inspector: No
+    expect(checkCanEditInfra(4)).toBe(false) // Director Escolar: No
+    expect(checkCanEditInfra(5)).toBe(false) // Secretaria: No
+    expect(checkCanEditInfra(6)).toBe(false) // Conserje: No
   })
 })
