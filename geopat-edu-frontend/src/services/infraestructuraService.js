@@ -156,6 +156,14 @@ export const infraestructuraService = {
   },
 
   /**
+   * Designa o cambia el Director Titular (Rol 4) de una Unidad Educativa (Exclusivo Rol 1 UBM)
+   */
+  async designarDirectorTitular(idUe, dto) {
+    const response = await api.put(`/infraestructura/unidades-educativas/${idUe}/director-titular`, dto)
+    return response.data
+  },
+
+  /**
    * Lista todos los ambientes activos del municipio (para Administradores y DME)
    */
   async listarAmbientes() {

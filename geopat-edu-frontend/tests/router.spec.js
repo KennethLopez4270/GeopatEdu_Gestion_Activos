@@ -86,13 +86,13 @@ describe('router - Guardianes de Navegación y RBAC (Roles 1 a 6)', () => {
     expect(router.currentRoute.value.path).toBe('/reporte-danos')
   })
 
-  it('debe permitir /reasignacion-directores solo a Rol 3 (DME) y bloquear a Rol 1, 4, 5 y 6', async () => {
+  it('debe permitir /reasignacion-directores solo a Rol 1 (UBM) y bloquear a Rol 3, 4, 5 y 6', async () => {
     authStore.token = TOKEN_FUTURO
-    authStore.usuario = { idUsuario: 3, rol: 3 }
+    authStore.usuario = { idUsuario: 1, rol: 1 }
     await router.push('/reasignacion-directores')
     expect(router.currentRoute.value.path).toBe('/reasignacion-directores')
 
-    for (const r of [1, 4, 5, 6]) {
+    for (const r of [3, 4, 5, 6]) {
       await router.push('/')
       authStore.token = TOKEN_FUTURO
       authStore.usuario = { idUsuario: r, rol: r }

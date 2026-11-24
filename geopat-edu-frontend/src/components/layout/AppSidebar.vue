@@ -293,7 +293,8 @@ const navModules = [
     roles: [1, 3, 4],
     subItems: [
       { title: 'Gestión de Usuarios', path: '/usuarios', roles: [1, 3, 4] },
-      { title: 'Reasignación de Directores', path: '/reasignacion-directores', roles: [3] },
+      { title: 'Mi Personal', path: '/mi-personal', roles: [4] },
+      { title: 'Reasignación de Directores', path: '/reasignacion-directores', roles: [1] },
       { title: 'Bitácora de Auditoría', path: '/logs', roles: [1] }
     ]
   }
@@ -324,7 +325,8 @@ const visibleModules = computed(() => {
           '/carga-plantillas',
           '/gestion-ambientes',
           '/cierre-gestion',
-          '/usuarios'
+          '/usuarios',
+          '/mi-personal'
         ]
         allowedSubs = allowedSubs.filter(s => !rutasProhibidasSaliente.includes(s.path))
       }

@@ -42,6 +42,7 @@ import CierreGestionView from '@/views/declaraciones/CierreGestionView.vue'
 import DeclaracionesView from '@/views/declaraciones/DeclaracionesView.vue'
 import BitacoraLogsView from '@/views/seguridad/BitacoraLogsView.vue'
 import ReasignacionDirectoresView from '@/views/ubm/ReasignacionDirectoresView.vue'
+import MiPersonalView from '@/views/usuarios/MiPersonalView.vue'
 
 const routes = [
   {
@@ -214,10 +215,16 @@ const routes = [
         meta: { requiresAuth: true, title: 'Gestión de Usuarios', rolesPermitidos: [1, 3, 4] }
       },
       {
+        path: 'mi-personal',
+        name: 'mi-personal',
+        component: MiPersonalView,
+        meta: { requiresAuth: true, title: 'Mi Personal', rolesPermitidos: [4] }
+      },
+      {
         path: 'reasignacion-directores',
         name: 'reasignacion-directores',
         component: ReasignacionDirectoresView,
-        meta: { requiresAuth: true, title: 'Reasignación de Directores', rolesPermitidos: [3] }
+        meta: { requiresAuth: true, title: 'Reasignación de Directores', rolesPermitidos: [1] }
       },
       {
         path: 'seguridad',
@@ -294,7 +301,8 @@ router.beforeEach((to, from, next) => {
         '/carga-plantillas',
         '/movimiento-interno',
         '/gestion-ambientes',
-        '/usuarios'
+        '/usuarios',
+        '/mi-personal'
       ]
       if (rutasBloqueadasSaliente.some((r) => to.path.startsWith(r))) {
         toast(

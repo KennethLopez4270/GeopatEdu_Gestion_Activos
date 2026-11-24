@@ -34,8 +34,8 @@ describe('infraestructuraDme.spec.js - Permisos de Edición DME (Rol 3) y UBM (R
     expect(resultado).toEqual(mockRes)
   })
 
-  it('actualizarUnidadEducativa invoca PUT /infraestructura/unidades-educativas/:id con el payload correcto incluyendo usuarioDirectorTitularActual', async () => {
-    const mockRes = { idUe: 10, nombreColegio: 'Colegio Bolivar Mañana Actualizado', usuarioDirectorTitularActual: 7 }
+  it('actualizarUnidadEducativa invoca PUT /infraestructura/unidades-educativas/:id solo con datos estructurales (DME)', async () => {
+    const mockRes = { idUe: 10, nombreColegio: 'Colegio Bolivar Mañana Actualizado' }
     api.put.mockResolvedValueOnce({ data: mockRes })
 
     const payload = {
@@ -44,13 +44,23 @@ describe('infraestructuraDme.spec.js - Permisos de Edición DME (Rol 3) y UBM (R
       turno: 1,
       nivelEducativo: 3,
       cantidadEstudiantes: 520,
-      usuarioDirectorTitularActual: 7,
       usuarioModificacion: 3
     }
 
     const resultado = await infraestructuraService.actualizarUnidadEducativa(10, payload)
 
     expect(api.put).toHaveBeenCalledWith('/infraestructura/unidades-educativas/10', payload)
+    expect(resultado).toEqual(mockRes)
+  })
+
+  it('designarDirectorTitular invoca PUT /infraestructura/unidades-educativas/:id/director-titular (Exclusivo UBM Rol 1)', async () => {
+    const mockRes = { idUe: 10, usuarioDirectorTitularActual: 7 }
+    api.put.mockResolvedValueOnce({ data: mockRes })
+
+    const payload = { idDirectorTitular: 7, usuarioUbm: 1, observaciones: 'Designación UBM' }
+    const resultado = await infraestructuraService.designarDirectorTitular(10, payload)
+
+    expect(api.put).toHaveBeenCalledWith('/infraestructura/unidades-educativas/10/director-titular', payload)
     expect(resultado).toEqual(mockRes)
   })
 

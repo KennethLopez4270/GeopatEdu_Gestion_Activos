@@ -145,12 +145,12 @@ describe('rbacMatrizVistas.spec.js - Matriz de Renderizado Condicional y Permiso
   })
 
   describe('3. Módulo Reasignación Masiva de Directores', () => {
-    it('debe restringir la ejecución y validación de reasignación exclusivamente a Rol 3 (DME)', () => {
-      const rolesPermitidosRuta = [3]
+    it('debe restringir la ejecución y validación de reasignación exclusivamente a Rol 1 (UBM)', () => {
+      const rolesPermitidosRuta = [1]
       const puedeEjecutar = (rol) => rolesPermitidosRuta.includes(rol)
 
-      expect(puedeEjecutar(3)).toBe(true) // DME
-      expect(puedeEjecutar(1)).toBe(false) // UBM
+      expect(puedeEjecutar(1)).toBe(true) // UBM
+      expect(puedeEjecutar(3)).toBe(false) // DME
       expect(puedeEjecutar(2)).toBe(false) // Inspector
       expect(puedeEjecutar(4)).toBe(false) // Director
       expect(puedeEjecutar(5)).toBe(false) // Secretaria

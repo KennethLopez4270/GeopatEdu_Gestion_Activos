@@ -22,9 +22,9 @@ describe('reasignacionDirectores.spec.js - Reasignación Masiva de Directores y 
 
   // 1. RBAC y Guardián de Navegación para la ruta /reasignacion-directores
   describe('Control de Acceso RBAC a /reasignacion-directores', () => {
-    it('debe permitir el acceso exclusivo a Rol 3 (Director DME)', async () => {
+    it('debe permitir el acceso exclusivo a Rol 1 (Administrador UBM)', async () => {
       authStore.token = TOKEN_FUTURO
-      authStore.usuario = { idUsuario: 3, rol: 3, nombres: 'Director', apellidos: 'DME' }
+      authStore.usuario = { idUsuario: 1, rol: 1, nombres: 'Admin', apellidos: 'UBM' }
 
       await router.push('/reasignacion-directores')
       expect(router.currentRoute.value.path).toBe('/reasignacion-directores')
@@ -39,8 +39,8 @@ describe('reasignacionDirectores.spec.js - Reasignación Masiva de Directores y 
       expect(router.currentRoute.value.path).toBe('/dashboard')
     })
 
-    it('debe bloquear a Rol 1 (UBM), Rol 5 (Secretaría) y Rol 6 (Conserje)', async () => {
-      for (const rol of [1, 5, 6]) {
+    it('debe bloquear a Rol 3 (DME), Rol 5 (Secretaría) y Rol 6 (Conserje)', async () => {
+      for (const rol of [3, 5, 6]) {
         authStore.token = TOKEN_FUTURO
         authStore.usuario = { idUsuario: rol, rol }
 

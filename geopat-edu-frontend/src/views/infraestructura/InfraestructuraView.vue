@@ -8,8 +8,8 @@
             <School class="w-3.5 h-3.5" />
             Módulo 2 &bull; Infraestructura Escolar y Territorial
           </span>
-          <span v-if="esAdminUbm" class="gp-badge gp-badge-neutral">
-            Modo Consulta — UBM
+          <span v-if="esAdminUbm" class="gp-badge gp-badge-warning">
+            UBM — Designación de Directores y U.E. Responsable (Catastro en consulta)
           </span>
           <span v-else-if="!canEditInfraestructura" class="gp-badge gp-badge-neutral">
             Modo Consulta
@@ -235,13 +235,14 @@
                     </button>
 
                     <button
-                      v-if="canEditInfraestructura"
+                      v-if="esAdminUbm"
+                      data-testid="btn-designar-responsable"
                       @click="abrirModalDesignarResponsable(ed)"
                       class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-amber-700 hover:text-amber-800"
-                      title="Designar Unidad Educativa Responsable de Espacios Compartidos"
+                      title="Designar Unidad Educativa Responsable de Espacios Compartidos (Exclusivo UBM)"
                     >
                       <Shield class="w-3.5 h-3.5" />
-                      <span>Responsable</span>
+                      <span>Designar U.E. Responsable</span>
                     </button>
 
                     <button
@@ -368,15 +369,28 @@
                   </span>
                 </td>
                 <td class="text-right">
-                  <button
-                    v-if="canEditInfraestructura"
-                    @click="abrirModalEditarUnidad(ue)"
-                    class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-indigo-700 hover:text-indigo-800"
-                    title="Editar Unidad Educativa y Turno"
-                  >
-                    <Edit class="w-3.5 h-3.5" />
-                    <span>Editar</span>
-                  </button>
+                  <div class="inline-flex items-center gap-1.5">
+                    <button
+                      v-if="canEditInfraestructura"
+                      @click="abrirModalEditarUnidad(ue)"
+                      class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-indigo-700 hover:text-indigo-800"
+                      title="Editar Unidad Educativa y Turno"
+                    >
+                      <Edit class="w-3.5 h-3.5" />
+                      <span>Editar</span>
+                    </button>
+
+                    <button
+                      v-if="esAdminUbm"
+                      data-testid="btn-asignar-director-titular"
+                      @click="abrirModalDirectorTitular(ue)"
+                      class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-amber-700 hover:text-amber-800"
+                      title="Asignar o cambiar Director Titular (Exclusivo UBM)"
+                    >
+                      <Shield class="w-3.5 h-3.5" />
+                      <span>Asignar Director Titular</span>
+                    </button>
+                  </div>
                 </td>
               </tr>
               <tr v-if="unidades.length === 0 && !cargando">
@@ -851,28 +865,9 @@
               </div>
             </div>
 
-            <!-- Selector de Director Titular Actual (Rol 1 UBM o Rol 3 DME) -->
-            <div v-if="modoEdicionUnidad && canEditInfraestructura">
-              <label class="gp-label flex items-center justify-between">
-                <span>Director Titular Actual (Rol 4)</span>
-                <span class="text-[10px] text-slate-400 font-normal">Reasignación directa con relevo automático</span>
-              </label>
-              <select
-                v-model.number="formUnidad.usuarioDirectorTitularActual"
-                class="gp-select font-medium text-xs"
-              >
-                <option :value="null">-- Sin Director Asignado / Vacante --</option>
-                <option
-                  v-for="dir in listaDirectoresDisponibles"
-                  :key="dir.idUsuario"
-                  :value="dir.idUsuario"
-                >
-                  {{ dir.nombres }} {{ dir.apellidos }} (CI: {{ dir.carnetIdentidad }})
-                  <template v-if="dir.nombreColegio && dir.idUe !== idUnidadEditando">
-                    - Titular actual de: {{ dir.nombreColegio }}
-                  </template>
-                </option>
-              </select>
+            <!-- Aviso normativo de competencias: Director Titular y U.E. Responsable corresponden a UBM -->
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+              La asignación de Director Titular y U.E. Responsable corresponde exclusivamente a la Unidad de Bienes Municipales (UBM — Rol 1).
             </div>
 
             <div v-if="errorModalUnidad" class="gp-alert gp-alert-danger">
@@ -1234,6 +1229,90 @@
         </form>
       </div>
     </div>
+
+    <!-- ====================================================================
+         MODAL: DESIGNAR DIRECTOR TITULAR (EXCLUSIVO UBM ROL 1)
+         ==================================================================== -->
+    <div v-if="mostrarModalDirectorTitular" class="gp-modal-backdrop" @click.self="mostrarModalDirectorTitular = false">
+      <div class="gp-modal max-w-md" role="dialog" aria-modal="true">
+        <div class="gp-modal-header">
+          <h3 class="gp-modal-title flex items-center gap-2">
+            <Shield class="w-4 h-4 text-amber-600" />
+            <span>Asignar Director Titular (UBM)</span>
+          </h3>
+          <button @click="mostrarModalDirectorTitular = false" class="gp-modal-close">
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+
+        <form @submit.prevent="guardarDirectorTitular">
+          <div class="gp-modal-body space-y-4">
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+              <p class="text-slate-600">
+                Unidad Educativa: <strong class="text-slate-900">{{ ueParaDirector?.nombreColegio }}</strong>
+              </p>
+              <p class="text-[11px] text-slate-500 font-mono mt-0.5">
+                SIE Académico: {{ ueParaDirector?.codigoSieAcademico }}
+              </p>
+            </div>
+
+            <div>
+              <label class="gp-label">Director Titular (Rol 4) *</label>
+              <select
+                v-model.number="formDirectorTitular.idDirectorTitular"
+                required
+                class="gp-select font-medium text-xs"
+              >
+                <option :value="null" disabled>-- Seleccione un Director (Rol 4) --</option>
+                <option
+                  v-for="dir in listaDirectoresDisponibles"
+                  :key="dir.idUsuario"
+                  :value="dir.idUsuario"
+                >
+                  {{ dir.nombres }} {{ dir.apellidos }} (CI: {{ dir.carnetIdentidad }})
+                  <template v-if="dir.nombreColegio && dir.idUe !== ueParaDirector?.idUe">
+                    - Titular actual de: {{ dir.nombreColegio }}
+                  </template>
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <label class="gp-label">Observación / Memorándum</label>
+              <input
+                v-model.trim="formDirectorTitular.observaciones"
+                type="text"
+                placeholder="Ej. Designación manual por memorándum UBM..."
+                class="gp-input text-xs"
+              />
+            </div>
+
+            <div v-if="errorModalDirector" class="gp-alert gp-alert-danger">
+              <XCircle class="w-4 h-4 shrink-0" />
+              <span>{{ errorModalDirector }}</span>
+            </div>
+          </div>
+
+          <div class="gp-modal-footer">
+            <button
+              type="button"
+              @click="mostrarModalDirectorTitular = false"
+              class="gp-btn gp-btn-secondary"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              :disabled="guardandoDirector || !formDirectorTitular.idDirectorTitular"
+              class="gp-btn gp-btn-primary"
+            >
+              <Loader2 v-if="guardandoDirector" class="w-4 h-4 animate-spin" />
+              <span>{{ guardandoDirector ? 'Guardando...' : 'Designar Director Titular' }}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -1502,6 +1581,48 @@ async function guardarDesignacionResponsable() {
     notifyError(err.response?.data?.mensaje || 'Error al designar la Unidad Educativa responsable.')
   } finally {
     guardandoResponsable.value = false
+  }
+}
+
+// ==========================================================================
+// MODAL: DESIGNAR DIRECTOR TITULAR (EXCLUSIVO UBM ROL 1)
+// ==========================================================================
+const mostrarModalDirectorTitular = ref(false)
+const ueParaDirector = ref(null)
+const guardandoDirector = ref(false)
+const errorModalDirector = ref(null)
+const formDirectorTitular = reactive({
+  idDirectorTitular: null,
+  observaciones: ''
+})
+
+async function abrirModalDirectorTitular(ue) {
+  ueParaDirector.value = ue
+  formDirectorTitular.idDirectorTitular = ue.usuarioDirectorTitularActual ?? ue.idDirectorTitularActual ?? null
+  formDirectorTitular.observaciones = ''
+  errorModalDirector.value = null
+  await cargarDirectoresDisponibles()
+  mostrarModalDirectorTitular.value = true
+}
+
+async function guardarDirectorTitular() {
+  if (!ueParaDirector.value || !formDirectorTitular.idDirectorTitular) return
+  guardandoDirector.value = true
+  errorModalDirector.value = null
+  try {
+    await infraestructuraService.designarDirectorTitular(ueParaDirector.value.idUe, {
+      idDirectorTitular: formDirectorTitular.idDirectorTitular,
+      usuarioUbm: authStore.usuario?.idUsuario || 1,
+      observaciones: formDirectorTitular.observaciones || 'Designación manual de Director Titular por UBM.'
+    })
+    notifyExito('Director Titular designado exitosamente por la UBM.')
+    mostrarModalDirectorTitular.value = false
+    await cargarEdificios()
+    await cargarUnidadesEdificio()
+  } catch (err) {
+    errorModalDirector.value = err.response?.data?.mensaje || 'Error al designar el Director Titular.'
+  } finally {
+    guardandoDirector.value = false
   }
 }
 
@@ -1930,8 +2051,7 @@ async function guardarNuevaUnidad() {
         turno: formUnidad.turno,
         nivelEducativo: formUnidad.nivelEducativo,
         cantidadEstudiantes: formUnidad.cantidadEstudiantes,
-        usuarioDirectorTitularActual: formUnidad.usuarioDirectorTitularActual,
-        usuarioModificacion: authStore.usuario?.idUsuario || 1
+        usuarioModificacion: authStore.usuario?.idUsuario || 3
       })
       const idx = unidades.value.findIndex(u => u.idUe === idUnidadEditando.value)
       if (idx !== -1) {
