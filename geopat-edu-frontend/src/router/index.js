@@ -35,7 +35,6 @@ import RelevoCustodiaView from '@/views/trazabilidad/RelevoCustodiaView.vue'
 import ReporteDanosView from '@/views/trazabilidad/ReporteDanosView.vue'
 import VistoBuenoBajasView from '@/views/trazabilidad/VistoBuenoBajasView.vue'
 import BandejaBajasView from '@/views/trazabilidad/BandejaBajasView.vue'
-import InspeccionGpsView from '@/views/trazabilidad/InspeccionGpsView.vue'
 import InspeccionPerimetralView from '@/views/trazabilidad/InspeccionPerimetralView.vue'
 
 // Vistas de Declaraciones Juradas y Seguridad

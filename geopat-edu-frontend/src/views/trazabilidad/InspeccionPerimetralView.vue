@@ -24,12 +24,13 @@
       <div class="flex items-center gap-2 shrink-0">
         <button
           type="button"
+          data-testid="btn-actualizar-gps"
           @click="obtenerUbicacionGps"
           :disabled="cargandoGps"
           class="gp-btn gp-btn-primary text-xs"
         >
           <Crosshair class="w-4 h-4" :class="{ 'animate-spin': cargandoGps }" />
-          <span>{{ cargandoGps ? 'Obteniendo GPS...' : 'Actualizar GPS' }}</span>
+          <span>{{ cargandoGps ? 'Obteniendo GPS...' : 'Solicitar / Actualizar GPS' }}</span>
         </button>
       </div>
     </div>
@@ -62,13 +63,16 @@
               <span v-if="gpsActual.latitud !== null && gpsActual.longitud !== null" class="font-mono">
                 {{ gpsActual.latitud.toFixed(6) }}, {{ gpsActual.longitud.toFixed(6) }}
               </span>
-              <span v-else>{{ errorGps || 'Presione "Actualizar GPS" para capturar coordenadas del dispositivo.' }}</span>
+              <span v-else-if="!errorGps">Presione "Solicitar / Actualizar GPS" para capturar coordenadas del dispositivo.</span>
               <span v-if="gpsActual.precisionGpsM !== null" class="font-mono text-slate-600">
                 Precisión: &plusmn;{{ Math.round(gpsActual.precisionGpsM) }} m
               </span>
               <span v-if="validacionPerimetro?.nombrePredio" class="font-medium text-sky-700">
                 Predio: {{ validacionPerimetro.nombrePredio }}
               </span>
+            </div>
+            <div v-if="errorGps" data-testid="banner-error-gps" class="text-xs text-rose-700 font-medium mt-1.5">
+              {{ errorGps }}
             </div>
           </div>
         </div>
@@ -393,6 +397,14 @@
               class="gp-input text-xs"
             />
           </div>
+
+          <div
+            v-if="errorAmbiente"
+            data-testid="error-escaneo-ambiente"
+            class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium"
+          >
+            {{ errorAmbiente }}
+          </div>
         </div>
       </div>
 
@@ -692,7 +704,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, nextTick, onBeforeUnmount } from 'vue'
 import { useAuthStore } from '@/store/authStore'
 import inspeccionPerimetralService from '@/services/inspeccionPerimetralService'
 import infraestructuraService from '@/services/infraestructuraService'
@@ -766,6 +778,7 @@ const codigoAmbienteInput = ref('')
 const codigosSesionAmbiente = ref([])
 const detectadosOtroAmbiente = ref([])
 const observacionAmbiente = ref('')
+const errorAmbiente = ref(null)
 const guardandoInspeccion = ref(false)
 const descargandoPdf = ref(false)
 
@@ -812,8 +825,21 @@ function cambiarPestana(tab) {
   }
 }
 
+function extraerMensajeErrorServidor(err, codigo = null) {
+  const status = err?.response?.status
+  const msgBackend = err?.response?.data?.mensaje || err?.response?.data?.message || err?.response?.data?.error
+  if (status === 404) {
+    return msgBackend || (codigo ? `El código ${codigo} no figura en el padrón oficial.` : 'Registro no encontrado en el padrón oficial.')
+  }
+  return msgBackend || err?.message || 'Error inesperado al comunicarse con el servidor.'
+}
+
 async function obtenerUbicacionGps() {
   errorGps.value = null
+  if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    errorGps.value = 'La geolocalización requiere abrir el sistema en http://localhost:5173 o mediante HTTPS.'
+    return
+  }
   if (!navigator?.geolocation) {
     errorGps.value = 'El navegador no soporta geolocalización GPS.'
     return
@@ -836,25 +862,60 @@ async function obtenerUbicacionGps() {
     },
     (err) => {
       cargandoGps.value = false
-      errorGps.value = err?.message || 'No se pudo obtener la señal GPS. Verifique permisos de ubicación.'
+      if (err?.code === 1) {
+        errorGps.value = 'Permiso de ubicación bloqueado en el navegador: habilítelo en el ícono de información/candado junto a la barra de dirección y pulse "Solicitar / Actualizar GPS".'
+      } else if (err?.code === 3) {
+        errorGps.value = 'Tiempo de espera agotado al obtener la señal GPS. Verifique su conexión o ubicación e intente nuevamente.'
+      } else if (err?.code === 2) {
+        errorGps.value = 'Señal de ubicación no disponible en este dispositivo. Intente nuevamente.'
+      } else {
+        errorGps.value = err?.message || 'No se pudo obtener la señal GPS. Verifique permisos de ubicación.'
+      }
     },
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
   )
 }
 
-async function validarGpsContraPredioActual() {
-  if (!idEdificioSeleccionado.value) return
+let ultimaClaveValidacionGps = ''
+
+async function validarGpsContraPredioActual(forzar = false) {
+  const idSie = idEdificioSeleccionado.value
+  const lat = gpsActual.value.latitud
+  const lon = gpsActual.value.longitud
+  if (!idSie || lat === null || lon === null) return
+
+  const clave = `${idSie}|${lat}|${lon}`
+  if (!forzar && clave === ultimaClaveValidacionGps && validacionPerimetro.value) {
+    return
+  }
+  ultimaClaveValidacionGps = clave
+
   try {
     validacionPerimetro.value = await inspeccionPerimetralService.validarUbicacion({
-      idSieInfraestructura: idEdificioSeleccionado.value,
-      latitud: gpsActual.value.latitud,
-      longitud: gpsActual.value.longitud,
+      idSieInfraestructura: idSie,
+      latitud: lat,
+      longitud: lon,
       precisionGpsM: gpsActual.value.precisionGpsM
     })
+    errorGps.value = null
+    if (mostrarMiniMapa.value) {
+      await nextTick()
+      renderizarMiniMapa()
+    }
   } catch (err) {
-    console.warn('No se pudo validar perímetro GPS:', err?.message)
+    ultimaClaveValidacionGps = ''
+    errorGps.value = extraerMensajeErrorServidor(err)
   }
 }
+
+watch(
+  () => [idEdificioSeleccionado.value, gpsActual.value.latitud, gpsActual.value.longitud],
+  ([idSie, lat, lon]) => {
+    if (idSie && lat !== null && lon !== null) {
+      validarGpsContraPredioActual()
+    }
+  }
+)
 
 async function toggleMiniMapa() {
   mostrarMiniMapa.value = !mostrarMiniMapa.value
@@ -947,7 +1008,7 @@ async function ejecutarEscaneoLibre(registrar) {
     codigoLibre.value = ''
     nextTick(() => inputLibreRef.value?.focus())
   } catch (err) {
-    errorLibre.value = err?.response?.data?.mensaje || err?.message || 'No se encontró el código patrimonial.'
+    errorLibre.value = extraerMensajeErrorServidor(err, cod)
   } finally {
     consultandoLibre.value = false
   }
@@ -958,13 +1019,14 @@ async function onCambioEdificio() {
   padronAmbiente.value = null
   codigosSesionAmbiente.value = []
   detectadosOtroAmbiente.value = []
+  errorAmbiente.value = null
   if (idEdificioSeleccionado.value) {
     try {
       ambientesDisponibles.value = await infraestructuraService.listarAmbientesPorEdificio(idEdificioSeleccionado.value)
     } catch {
       ambientesDisponibles.value = []
     }
-    await validarGpsContraPredioActual()
+    await validarGpsContraPredioActual(true)
     if (mostrarMiniMapa.value) {
       await nextTick()
       renderizarMiniMapa()
@@ -975,6 +1037,7 @@ async function onCambioEdificio() {
 async function cargarPadronAmbiente() {
   codigosSesionAmbiente.value = []
   detectadosOtroAmbiente.value = []
+  errorAmbiente.value = null
   if (!idAmbienteSeleccionado.value) {
     padronAmbiente.value = null
     return
@@ -987,7 +1050,7 @@ async function cargarPadronAmbiente() {
     }
     nextTick(() => inputAmbienteRef.value?.focus())
   } catch (err) {
-    await notifyError(err?.response?.data?.mensaje || 'No se pudo cargar el padrón del ambiente.')
+    await notifyError(extraerMensajeErrorServidor(err))
   }
 }
 
@@ -995,10 +1058,7 @@ async function agregarCodigoEscaneadoAmbiente() {
   const cod = (codigoAmbienteInput.value || '').trim()
   if (!cod) return
   codigoAmbienteInput.value = ''
-
-  if (!codigosSesionAmbiente.value.includes(cod)) {
-    codigosSesionAmbiente.value.push(cod)
-  }
+  errorAmbiente.value = null
 
   const enEsteAula = (padronAmbiente.value?.activos || []).some((a) => a.codigoPatrimonial === cod)
   if (!enEsteAula) {
@@ -1011,6 +1071,9 @@ async function agregarCodigoEscaneadoAmbiente() {
         precisionGpsM: gpsActual.value.precisionGpsM,
         registrarVerificacion: false
       })
+      if (!codigosSesionAmbiente.value.includes(cod)) {
+        codigosSesionAmbiente.value.push(cod)
+      }
       if (!detectadosOtroAmbiente.value.some((d) => d.codigoPatrimonial === cod)) {
         detectadosOtroAmbiente.value.push({
           codigoPatrimonial: cod,
@@ -1019,10 +1082,23 @@ async function agregarCodigoEscaneadoAmbiente() {
         })
       }
       toast(`Atención: ${cod} pertenece a "${info.nombreAmbiente || 'otra aula'}"`, 'warning')
-    } catch {
-      toast(`El código ${cod} no figura en el padrón oficial.`, 'warning')
+    } catch (err) {
+      const status = err?.response?.status
+      const msgReal = extraerMensajeErrorServidor(err, cod)
+      if (status === 404) {
+        if (!codigosSesionAmbiente.value.includes(cod)) {
+          codigosSesionAmbiente.value.push(cod)
+        }
+        toast(`El código ${cod} no figura en el padrón oficial.`, 'warning')
+      } else {
+        errorAmbiente.value = msgReal
+        toast(msgReal, 'error')
+      }
     }
   } else {
+    if (!codigosSesionAmbiente.value.includes(cod)) {
+      codigosSesionAmbiente.value.push(cod)
+    }
     toast(`Bien ${cod} verificado en aula`, 'success')
   }
 
@@ -1151,8 +1227,8 @@ async function inicializarContexto() {
   }
 }
 
-onMounted(() => {
-  inicializarContexto()
+onMounted(async () => {
+  await inicializarContexto()
   obtenerUbicacionGps()
 })
 
