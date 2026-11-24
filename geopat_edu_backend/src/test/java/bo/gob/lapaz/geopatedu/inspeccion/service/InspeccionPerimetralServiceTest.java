@@ -1,0 +1,374 @@
+package bo.gob.lapaz.geopatedu.inspeccion.service;
+
+import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.SieInfraestructuraRepository;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.inspeccion.dto.EscaneoLibreRequestDTO;
+import bo.gob.lapaz.geopatedu.inspeccion.dto.EscaneoLibreResponseDTO;
+import bo.gob.lapaz.geopatedu.inspeccion.dto.RegistrarInspeccionAmbienteRequestDTO;
+import bo.gob.lapaz.geopatedu.inspeccion.dto.ResultadoInspeccionAmbienteDTO;
+import bo.gob.lapaz.geopatedu.inspeccion.dto.ResumenInspeccionUeDTO;
+import bo.gob.lapaz.geopatedu.inspeccion.dto.ValidarUbicacionRequestDTO;
+import bo.gob.lapaz.geopatedu.inspeccion.dto.ValidarUbicacionResponseDTO;
+import bo.gob.lapaz.geopatedu.inspeccion.entity.VerificacionPerimetral;
+import bo.gob.lapaz.geopatedu.inspeccion.repository.VerificacionPerimetralRepository;
+import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
+import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
+import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.parametros.repository.ConceptoRepository;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
+import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class InspeccionPerimetralServiceTest {
+
+    @Mock
+    private VerificacionPerimetralRepository verificacionRepository;
+
+    @Mock
+    private ActivoFijoRepository activoFijoRepository;
+
+    @Mock
+    private AmbienteRepository ambienteRepository;
+
+    @Mock
+    private SieInfraestructuraRepository sieInfraestructuraRepository;
+
+    @Mock
+    private UnidadEducativaRepository unidadEducativaRepository;
+
+    @Mock
+    private UsuarioRepository usuarioRepository;
+
+    @Mock
+    private RelevoCustodiaRepository relevoCustodiaRepository;
+
+    @Mock
+    private ConceptoRepository conceptoRepository;
+
+    @InjectMocks
+    private InspeccionPerimetralServiceImpl service;
+
+    private SieInfraestructura predio1;
+    private UnidadEducativa ue1;
+    private Ambiente aula101;
+    private Ambiente aula102;
+    private ActivoFijo activoAula101A;
+    private ActivoFijo activoAula101B;
+    private ActivoFijo activoAula102;
+    private Usuario adminUbm;
+    private Usuario directorDme;
+    private Usuario directorTitularUe1;
+
+    private static final String WKT_PREDIO_1 =
+            "POLYGON((-68.1200 -16.4950, -68.1180 -16.4950, -68.1180 -16.4965, -68.1200 -16.4965, -68.1200 -16.4950))";
+
+    @BeforeEach
+    void setUp() {
+        predio1 = new SieInfraestructura();
+        predio1.setIdSieInfraestructura(1);
+        predio1.setCodigoSieInfraestructura("80730001");
+        predio1.setNombreEdificio("Unidad Educativa Copacabana");
+        predio1.setAreaPoligonoGps(WKT_PREDIO_1);
+
+        ue1 = new UnidadEducativa();
+        ue1.setIdUe(1);
+        ue1.setNombreColegio("U.E. Copacabana \"C\"");
+        ue1.setSieInfraestructura(predio1);
+
+        aula101 = new Ambiente();
+        aula101.setIdAmbiente(10);
+        aula101.setNombreAmbiente("Aula 101");
+        aula101.setTipoUso(2);
+        aula101.setSieInfraestructura(predio1);
+        aula101.setUnidadEducativa(ue1);
+
+        aula102 = new Ambiente();
+        aula102.setIdAmbiente(20);
+        aula102.setNombreAmbiente("Aula 102");
+        aula102.setTipoUso(2);
+        aula102.setSieInfraestructura(predio1);
+        aula102.setUnidadEducativa(ue1);
+
+        CatalogoBien pupitre = new CatalogoBien();
+        pupitre.setIdCatalogo(1);
+        pupitre.setNombreBien("Pupitre Unipersonal Metálico");
+        pupitre.setCategoria(1);
+
+        activoAula101A = new ActivoFijo();
+        activoAula101A.setIdActivo(101);
+        activoAula101A.setCodigoPatrimonial("100000000000017");
+        activoAula101A.setAmbiente(aula101);
+        activoAula101A.setCatalogoBien(pupitre);
+        activoAula101A.setEstadoFisico(1);
+        activoAula101A.setEsOperativo(true);
+        activoAula101A.setEstadoLegal(1);
+        activoAula101A.setMarcaBaja(false);
+
+        activoAula101B = new ActivoFijo();
+        activoAula101B.setIdActivo(102);
+        activoAula101B.setCodigoPatrimonial("100000000000025");
+        activoAula101B.setAmbiente(aula101);
+        activoAula101B.setCatalogoBien(pupitre);
+        activoAula101B.setEstadoFisico(1);
+        activoAula101B.setEsOperativo(true);
+        activoAula101B.setEstadoLegal(1);
+        activoAula101B.setMarcaBaja(false);
+
+        activoAula102 = new ActivoFijo();
+        activoAula102.setIdActivo(103);
+        activoAula102.setCodigoPatrimonial("100000000000033");
+        activoAula102.setAmbiente(aula102);
+        activoAula102.setCatalogoBien(pupitre);
+        activoAula102.setEstadoFisico(1);
+        activoAula102.setEsOperativo(true);
+        activoAula102.setEstadoLegal(1);
+        activoAula102.setMarcaBaja(false);
+
+        adminUbm = new Usuario();
+        adminUbm.setIdUsuario(1);
+        adminUbm.setRol(1);
+        adminUbm.setNombres("Admin");
+        adminUbm.setApellidos("UBM");
+
+        directorDme = new Usuario();
+        directorDme.setIdUsuario(3);
+        directorDme.setRol(3);
+        directorDme.setNombres("Director");
+        directorDme.setApellidos("DME");
+
+        directorTitularUe1 = new Usuario();
+        directorTitularUe1.setIdUsuario(7);
+        directorTitularUe1.setRol(4);
+        directorTitularUe1.setNombres("Ramiro");
+        directorTitularUe1.setApellidos("Quispe");
+        directorTitularUe1.setUnidadEducativa(ue1);
+    }
+
+    @Test
+    void testEscaneoLibre_EncuentraActivoRegistraVerificacionYSinModificarActivosFijos() {
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(activoFijoRepository.findByCodigoPatrimonial("100000000000017")).thenReturn(Optional.of(activoAula101A));
+        when(verificacionRepository.findFirstByActivo_IdActivoOrderByFechaVerificacionDesc(101)).thenReturn(Optional.empty());
+        when(verificacionRepository.save(any(VerificacionPerimetral.class))).thenAnswer(inv -> {
+            VerificacionPerimetral v = inv.getArgument(0);
+            v.setIdVerificacion(501);
+            return v;
+        });
+
+        EscaneoLibreRequestDTO req = EscaneoLibreRequestDTO.builder()
+                .codigoPatrimonial("100000000000017")
+                .latitud(-16.4957) // Dentro del polígono WKT_PREDIO_1
+                .longitud(-68.1190)
+                .precisionGpsM(6.5)
+                .registrarVerificacion(true)
+                .build();
+
+        EscaneoLibreResponseDTO res = service.escaneoLibre(req, 1);
+
+        assertNotNull(res);
+        assertEquals(101, res.getIdActivo());
+        assertTrue(res.getVerificacionRegistrada());
+        assertEquals(501, res.getIdVerificacionRegistrada());
+        assertTrue(res.getResultadoGps().getDentroPerimetro());
+        assertEquals(0.0, res.getResultadoGps().getDistanciaMetros());
+
+        verify(verificacionRepository, times(1)).save(any(VerificacionPerimetral.class));
+        // REGLA CRÍTICA: Jamás se debe invocar activoFijoRepository.save(...)
+        verify(activoFijoRepository, never()).save(any());
+        verify(activoFijoRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void testEscaneoPorAmbiente_ClasificaEnAulaOtroAmbienteFaltantesYNoModificaActivos() {
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorTitularUe1));
+        when(ambienteRepository.findById(10)).thenReturn(Optional.of(aula101));
+        when(activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(10))
+                .thenReturn(List.of(activoAula101A, activoAula101B));
+        when(activoFijoRepository.findByCodigoPatrimonialAndMarcaBajaFalse("100000000000033"))
+                .thenReturn(Optional.of(activoAula102));
+        when(activoFijoRepository.findByCodigoPatrimonialAndMarcaBajaFalse("999999999999999"))
+                .thenReturn(Optional.empty());
+        when(verificacionRepository.save(any(VerificacionPerimetral.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        RegistrarInspeccionAmbienteRequestDTO req = RegistrarInspeccionAmbienteRequestDTO.builder()
+                .latitud(-16.4957)
+                .longitud(-68.1190)
+                .precisionGpsM(5.0)
+                .observacion("Revisión trimestral Aula 101")
+                .codigosEscaneados(List.of("100000000000017", "100000000000033", "999999999999999"))
+                .build();
+
+        ResultadoInspeccionAmbienteDTO res = service.registrarInspeccionAmbiente(10, req, 7);
+
+        assertEquals(2, res.getTotalEsperados());
+        assertEquals(1, res.getTotalVerificadosEnAula());
+        assertEquals(1, res.getTotalDeOtroAmbiente());
+        assertEquals(1, res.getTotalFaltantes());
+        assertEquals(50.0, res.getPorcentajeVerificado());
+        assertTrue(res.getDentroPerimetro());
+        assertEquals(List.of("999999999999999"), res.getNoEncontrados());
+        assertEquals("Aula 102", res.getDeOtroAmbiente().get(0).getNombreAmbienteRegistrado());
+
+        // Verificar que el activo de otra aula NO fue movido de su ambiente original
+        assertEquals(20, activoAula102.getAmbiente().getIdAmbiente());
+        verify(activoFijoRepository, never()).save(any());
+    }
+
+    @Test
+    void testEvaluacionToleranciaGps_Dentro25m_Fuera25m_YSinPoligonoSinNpe() {
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(predio1));
+
+        // 1. Dentro del polígono (0 m <= 25 m)
+        ValidarUbicacionResponseDTO dentro = service.validarUbicacion(
+                ValidarUbicacionRequestDTO.builder()
+                        .idSieInfraestructura(1).latitud(-16.4957).longitud(-68.1190).precisionGpsM(4.0).build(), 1);
+        assertTrue(dentro.getPoligonoDisponible());
+        assertTrue(dentro.getDentroPerimetro());
+
+        // 2. Fuera del polígono (> 25 m, a ~500 m al sur)
+        ValidarUbicacionResponseDTO fuera = service.validarUbicacion(
+                ValidarUbicacionRequestDTO.builder()
+                        .idSieInfraestructura(1).latitud(-16.5015).longitud(-68.1190).precisionGpsM(8.0).build(), 1);
+        assertTrue(fuera.getPoligonoDisponible());
+        assertFalse(fuera.getDentroPerimetro());
+        assertTrue(fuera.getDistanciaMetros() > 25.0);
+
+        // 3. Predio sin polígono cargado -> false sin NPE
+        SieInfraestructura predioSinPoligono = new SieInfraestructura();
+        predioSinPoligono.setIdSieInfraestructura(2);
+        predioSinPoligono.setNombreEdificio("Predio Sin Polígono");
+        predioSinPoligono.setAreaPoligonoGps(null);
+        when(sieInfraestructuraRepository.findById(2)).thenReturn(Optional.of(predioSinPoligono));
+
+        ValidarUbicacionResponseDTO sinPol = service.validarUbicacion(
+                ValidarUbicacionRequestDTO.builder()
+                        .idSieInfraestructura(2).latitud(-16.4957).longitud(-68.1190).build(), 1);
+        assertFalse(sinPol.getPoligonoDisponible());
+        assertFalse(sinPol.getDentroPerimetro());
+        assertNull(sinPol.getDistanciaMetros());
+    }
+
+    @Test
+    void testControlAcceso_OtroPredio_DmeSoloLectura_YDirectorSalientePermitido() {
+        // 1. Director de otro predio -> SecurityException (403)
+        SieInfraestructura otroPredio = new SieInfraestructura();
+        otroPredio.setIdSieInfraestructura(99);
+        UnidadEducativa otraUe = new UnidadEducativa();
+        otraUe.setIdUe(99);
+        otraUe.setSieInfraestructura(otroPredio);
+
+        Usuario dirOtroPredio = new Usuario();
+        dirOtroPredio.setIdUsuario(44);
+        dirOtroPredio.setRol(4);
+        dirOtroPredio.setUnidadEducativa(otraUe);
+
+        when(usuarioRepository.findById(44)).thenReturn(Optional.of(dirOtroPredio));
+        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(predio1));
+        when(relevoCustodiaRepository.findByUsuarioParticipante(44)).thenReturn(Collections.emptyList());
+
+        assertThrows(SecurityException.class, () -> service.validarUbicacion(
+                ValidarUbicacionRequestDTO.builder().idSieInfraestructura(1).latitud(-16.4957).longitud(-68.1190).build(),
+                44));
+
+        // 2. DME (Rol 3): puede consultar resumen pero recibe 403 al intentar escanear
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(directorDme));
+        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue1));
+        when(ambienteRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByNombreAmbienteAsc(1))
+                .thenReturn(List.of(aula101));
+        when(activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(1))
+                .thenReturn(List.of(activoAula101A));
+        when(verificacionRepository.findTop50BySieInfraestructura_IdSieInfraestructuraOrderByFechaVerificacionDesc(1))
+                .thenReturn(Collections.emptyList());
+
+        ResumenInspeccionUeDTO resumenDme = service.obtenerResumenUe(1, 3);
+        assertNotNull(resumenDme);
+        assertEquals(1, resumenDme.getTotalActivosVigentes());
+
+        assertThrows(SecurityException.class, () -> service.escaneoLibre(
+                EscaneoLibreRequestDTO.builder().codigoPatrimonial("100000000000017").build(), 3));
+
+        // 3. Director Saliente (Rol 4 con relevo abierto sobre UE 1): SÍ puede verificar
+        Usuario dirSaliente = new Usuario();
+        dirSaliente.setIdUsuario(4);
+        dirSaliente.setRol(4);
+        dirSaliente.setUnidadEducativa(otraUe); // Ya titular en otra UE, pero saliente en UE 1
+
+        RelevoCustodia relevoAbierto = new RelevoCustodia();
+        relevoAbierto.setDirectorSaliente(dirSaliente);
+        relevoAbierto.setUnidadEducativa(ue1);
+        relevoAbierto.setEstadoRelevo("PENDIENTE_FIRMA");
+
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirSaliente));
+        when(relevoCustodiaRepository.findByUsuarioParticipante(4)).thenReturn(List.of(relevoAbierto));
+        when(activoFijoRepository.findByCodigoPatrimonial("100000000000017")).thenReturn(Optional.of(activoAula101A));
+        when(verificacionRepository.findFirstByActivo_IdActivoOrderByFechaVerificacionDesc(101)).thenReturn(Optional.empty());
+        when(verificacionRepository.save(any(VerificacionPerimetral.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        EscaneoLibreResponseDTO resSaliente = service.escaneoLibre(
+                EscaneoLibreRequestDTO.builder()
+                        .codigoPatrimonial("100000000000017")
+                        .latitud(-16.4957).longitud(-68.1190).registrarVerificacion(true).build(),
+                4);
+        assertNotNull(resSaliente);
+        assertTrue(resSaliente.getVerificacionRegistrada());
+    }
+
+    @Test
+    void testGenerarConstanciaPdfAmbiente_RetornaPdfValido() {
+        VerificacionPerimetral verif = VerificacionPerimetral.builder()
+                .idVerificacion(1)
+                .activo(activoAula101A)
+                .sieInfraestructura(predio1)
+                .ambienteEscaneado(aula101)
+                .ambienteRegistrado(aula101)
+                .usuarioVerificador(directorTitularUe1)
+                .modoEscaneo("AMBIENTE")
+                .latitud(-16.4957)
+                .longitud(-68.1190)
+                .precisionGpsM(5.0)
+                .distanciaPerimetroM(0.0)
+                .dentroPerimetro(true)
+                .coincideAmbiente(true)
+                .fechaVerificacion(LocalDateTime.now())
+                .build();
+
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorTitularUe1));
+        when(ambienteRepository.findById(10)).thenReturn(Optional.of(aula101));
+        when(activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(10))
+                .thenReturn(List.of(activoAula101A, activoAula101B));
+        when(verificacionRepository.findTop50ByAmbienteEscaneado_IdAmbienteOrderByFechaVerificacionDesc(10))
+                .thenReturn(List.of(verif));
+        when(verificacionRepository.findByActivo_IdActivoInOrderByFechaVerificacionDesc(List.of(101, 102)))
+                .thenReturn(List.of(verif));
+
+        byte[] pdfBytes = service.generarConstanciaPdfAmbiente(10, 7);
+
+        assertNotNull(pdfBytes);
+        assertTrue(pdfBytes.length > 500, "El PDF debe contener contenido válido");
+        String header = new String(pdfBytes, 0, 5, StandardCharsets.ISO_8859_1);
+        assertEquals("%PDF-", header, "El archivo debe iniciar con cabecera estándar %PDF-");
+    }
+}
