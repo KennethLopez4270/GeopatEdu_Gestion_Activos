@@ -12,6 +12,8 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
 
     Optional<ActivoFijo> findByCodigoPatrimonialAndMarcaBajaFalse(String codigoPatrimonial);
 
+    Optional<ActivoFijo> findByCodigoPatrimonial(String codigoPatrimonial);
+
     boolean existsByCodigoPatrimonial(String codigoPatrimonial);
 
     List<ActivoFijo> findByMarcaBajaFalseOrderByFechaCreacionDesc();

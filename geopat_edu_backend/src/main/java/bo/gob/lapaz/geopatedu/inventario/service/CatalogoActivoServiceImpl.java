@@ -7,6 +7,8 @@ import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.SieInfraestructuraRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.inspeccion.entity.VerificacionPerimetral;
+import bo.gob.lapaz.geopatedu.inspeccion.repository.VerificacionPerimetralRepository;
 import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.ActualizarEstadoActivoDTO;
@@ -63,6 +65,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     private final RelevoCustodiaRepository relevoCustodiaRepository;
     private final ResolutorCustodioService resolutorCustodioService;
     private final ConceptoRepository conceptoRepository;
+    private final VerificacionPerimetralRepository verificacionPerimetralRepository;
 
     @Override
     @Transactional
@@ -147,30 +150,24 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     @Transactional(readOnly = true)
     public List<ActivoFijoDTO> listarTodosActivos() {
         log.info("Listando todos los activos fijos (activos y dados de baja)");
-        return activoFijoRepository.findAllByOrderByFechaCreacionDesc()
-                .stream()
-                .map(this::mapToActivoDTO)
-                .toList();
+        List<ActivoFijo> lista = activoFijoRepository.findAllByOrderByFechaCreacionDesc();
+        return mapearListaActivosConVerificacion(lista);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ActivoFijoDTO> listarPorAmbiente(Integer idAmbiente) {
         log.info("Listando activos fijos para ambiente ID: {}", idAmbiente);
-        return activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente)
-                .stream()
-                .map(this::mapToActivoDTO)
-                .toList();
+        List<ActivoFijo> lista = activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente);
+        return mapearListaActivosConVerificacion(lista);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ActivoFijoDTO> listarPorInfraestructura(Integer idSieInfraestructura) {
         log.info("Listando activos fijos para edificio de infraestructura ID: {}", idSieInfraestructura);
-        return activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructura(idSieInfraestructura)
-                .stream()
-                .map(this::mapToActivoDTO)
-                .toList();
+        List<ActivoFijo> lista = activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructura(idSieInfraestructura);
+        return mapearListaActivosConVerificacion(lista);
     }
 
     @Override
@@ -189,7 +186,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
 
         // En predios compartidos, incluir activos en ambientes compartidos (tipoUso == 2)
         // y en ambientes exclusivos asignados directamente a esta Unidad Educativa (ambiente.unidadEducativa.idUe == idUe)
-        return activos.stream()
+        List<ActivoFijo> filtrados = activos.stream()
                 .filter(a -> {
                     Ambiente amb = a.getAmbiente();
                     if (amb == null) return false;
@@ -197,8 +194,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                     if (esCompartido) return true;
                     return amb.getUnidadEducativa() != null && Objects.equals(amb.getUnidadEducativa().getIdUe(), idUe);
                 })
-                .map(this::mapToActivoDTO)
                 .toList();
+        return mapearListaActivosConVerificacion(filtrados);
     }
 
     @Override
@@ -719,7 +716,57 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         };
     }
 
+    private List<ActivoFijoDTO> mapearListaActivosConVerificacion(List<ActivoFijo> activos) {
+        if (activos == null || activos.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<Integer, String> mapaCategorias = cargarMapaCategoriasConceptos();
+        Map<Integer, VerificacionPerimetral> mapaVerif = cargarUltimasVerificacionesPorActivos(activos);
+        return activos.stream()
+                .map(a -> mapToActivoDTO(a, mapaCategorias, mapaVerif.get(a.getIdActivo())))
+                .toList();
+    }
+
+    private Map<Integer, VerificacionPerimetral> cargarUltimasVerificacionesPorActivos(List<ActivoFijo> activos) {
+        if (verificacionPerimetralRepository == null || activos == null || activos.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        try {
+            List<Integer> ids = activos.stream().map(ActivoFijo::getIdActivo).filter(Objects::nonNull).toList();
+            if (ids.isEmpty()) return Collections.emptyMap();
+            List<VerificacionPerimetral> lista = verificacionPerimetralRepository
+                    .findByActivo_IdActivoInOrderByFechaVerificacionDesc(ids);
+            Map<Integer, VerificacionPerimetral> mapa = new HashMap<>();
+            if (lista != null) {
+                for (VerificacionPerimetral v : lista) {
+                    if (v.getActivo() != null && v.getActivo().getIdActivo() != null) {
+                        mapa.putIfAbsent(v.getActivo().getIdActivo(), v);
+                    }
+                }
+            }
+            return mapa;
+        } catch (Exception e) {
+            log.debug("No se pudo consultar última verificación perimetral en bloque: {}", e.getMessage());
+            return Collections.emptyMap();
+        }
+    }
+
     private ActivoFijoDTO mapToActivoDTO(ActivoFijo activo) {
+        VerificacionPerimetral uv = null;
+        if (verificacionPerimetralRepository != null && activo != null && activo.getIdActivo() != null) {
+            try {
+                uv = verificacionPerimetralRepository
+                        .findFirstByActivo_IdActivoOrderByFechaVerificacionDesc(activo.getIdActivo())
+                        .orElse(null);
+            } catch (Exception ignored) {
+                // Opcional informativo
+            }
+        }
+        return mapToActivoDTO(activo, cargarMapaCategoriasConceptos(), uv);
+    }
+
+    private ActivoFijoDTO mapToActivoDTO(
+            ActivoFijo activo, Map<Integer, String> mapaCategorias, VerificacionPerimetral ultimaVerificacion) {
         Ambiente amb = activo.getAmbiente();
         SieInfraestructura infra = amb != null ? amb.getSieInfraestructura() : null;
         CatalogoBien cat = activo.getCatalogoBien();
@@ -857,12 +904,14 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 .codigoClasificador(cat != null ? cat.getCodigoClasificador() : null)
                 .nombreBien(cat != null ? cat.getNombreBien() : null)
                 .categoria(catId)
-                .nombreCategoria(resolverNombreCategoria(catId, cargarMapaCategoriasConceptos()))
+                .nombreCategoria(resolverNombreCategoria(catId, mapaCategorias))
                 .nivelRecomendado(cat != null ? cat.getNivelRecomendado() : null)
                 .tipoUsoAmbiente(tipoUso)
                 .esAmbienteCompartido(esCompartido)
                 .evidenciaFoto(activo.getEvidenciaFoto())
                 .marcaBaja(activo.getMarcaBaja())
+                .ultimaFechaVerificacion(ultimaVerificacion != null ? ultimaVerificacion.getFechaVerificacion() : null)
+                .ultimoDentroPerimetro(ultimaVerificacion != null ? ultimaVerificacion.getDentroPerimetro() : null)
                 .build();
     }
 }

@@ -6,6 +6,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -108,5 +110,11 @@ public class ActivoFijoDTO {
 
     @Schema(description = "Estado de baja lógica del activo", example = "false")
     private Boolean marcaBaja;
+
+    @Schema(description = "Fecha y hora de la última verificación física perimetral GPS (informativo)")
+    private LocalDateTime ultimaFechaVerificacion;
+
+    @Schema(description = "Indica si la última verificación física perimetral GPS ocurrió dentro del perímetro escolar")
+    private Boolean ultimoDentroPerimetro;
 }
 

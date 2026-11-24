@@ -143,11 +143,40 @@ public class DatabaseSeeder implements CommandLineRunner {
 
     private void asegurarColumnasEsquema() {
         try {
-            // Ampliar longitud de descripcion en conceptos a 120 caracteres para categorías personalizadas
+            // Ampliar longitud de descripcion en conceptos a 120 caracteres para categorías
+            // personalizadas
             try {
                 jdbcTemplate.execute("ALTER TABLE conceptos ALTER COLUMN descripcion TYPE VARCHAR(120)");
             } catch (Exception ignored) {
                 // Ignorar si ya tiene longitud compatible o motor de pruebas
+            }
+
+            // Asegurar tabla idempotente verificaciones_perimetrales (Inspección Perimetral GPS)
+            try {
+                jdbcTemplate.execute("""
+                    CREATE TABLE IF NOT EXISTS verificaciones_perimetrales (
+                        id_verificacion SERIAL PRIMARY KEY,
+                        id_activo INTEGER NOT NULL REFERENCES activos_fijos(id_activo),
+                        id_sie_infraestructura INTEGER NOT NULL REFERENCES sie_infraestructura(id_sie_infraestructura),
+                        id_ue_contexto INTEGER NULL REFERENCES unidades_educativas(id_ue),
+                        id_ambiente_escaneado INTEGER NULL REFERENCES ambientes(id_ambiente),
+                        id_ambiente_registrado INTEGER NULL REFERENCES ambientes(id_ambiente),
+                        usuario_verificador INTEGER NOT NULL REFERENCES usuarios(id_usuario),
+                        modo_escaneo VARCHAR(20) NOT NULL,
+                        latitud DOUBLE PRECISION NULL,
+                        longitud DOUBLE PRECISION NULL,
+                        precision_gps_m DOUBLE PRECISION NULL,
+                        distancia_perimetro_m DOUBLE PRECISION NULL,
+                        dentro_perimetro BOOLEAN NOT NULL DEFAULT false,
+                        coincide_ambiente BOOLEAN NULL,
+                        observacion VARCHAR(300) NULL,
+                        fecha_verificacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )
+                """);
+                jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_verif_perim_activo_fecha ON verificaciones_perimetrales (id_activo, fecha_verificacion DESC)");
+                jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_verif_perim_ambiente ON verificaciones_perimetrales (id_ambiente_escaneado, fecha_verificacion DESC)");
+            } catch (Exception ignored) {
+                // Ignorar si el esquema aún está en inicialización previa a tablas base
             }
 
             // Asegurar columna id_ue_responsable en sie_infraestructura
