@@ -2,6 +2,7 @@ package bo.gob.lapaz.geopatedu.parametros.controller;
 
 import bo.gob.lapaz.geopatedu.parametros.dto.ConceptoDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.ConceptoService;
+import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -23,6 +24,9 @@ class ConceptoControllerTest {
 
     @MockitoBean
     private ConceptoService conceptoService;
+
+    @MockitoBean
+    private JwtService jwtService;
 
     @Test
     void testObtenerPorGrupo() throws Exception {

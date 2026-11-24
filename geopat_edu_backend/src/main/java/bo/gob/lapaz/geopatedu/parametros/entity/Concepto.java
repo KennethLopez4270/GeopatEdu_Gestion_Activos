@@ -32,7 +32,7 @@ public class Concepto {
     @Column(name = "codigo", nullable = false)
     private Integer codigo;
 
-    @Column(name = "descripcion", length = 80, nullable = false)
+    @Column(name = "descripcion", length = 120, nullable = false)
     private String descripcion;
 
     @Column(name = "marca_baja", nullable = false)

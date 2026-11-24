@@ -87,7 +87,8 @@ public class DatabaseSeeder implements CommandLineRunner {
         // 4. Sincronización de ambientes semilla exclusivos y compartidos
         sincronizarEsquemaYAmbientes();
 
-        // 5. Estandarización de roles oficiales en conceptos (Grupo 1) y categorías de bienes (Grupo 6)
+        // 5. Estandarización de roles oficiales en conceptos (Grupo 1) y categorías de
+        // bienes (Grupo 6)
         estandarizarRolesConceptos();
         asegurarCategoriasBienesConceptos(jdbcTemplate);
 
@@ -142,6 +143,13 @@ public class DatabaseSeeder implements CommandLineRunner {
 
     private void asegurarColumnasEsquema() {
         try {
+            // Ampliar longitud de descripcion en conceptos a 120 caracteres para categorías personalizadas
+            try {
+                jdbcTemplate.execute("ALTER TABLE conceptos ALTER COLUMN descripcion TYPE VARCHAR(120)");
+            } catch (Exception ignored) {
+                // Ignorar si ya tiene longitud compatible o motor de pruebas
+            }
+
             // Asegurar columna id_ue_responsable en sie_infraestructura
             jdbcTemplate
                     .execute("ALTER TABLE sie_infraestructura ADD COLUMN IF NOT EXISTS id_ue_responsable integer NULL");
@@ -518,30 +526,33 @@ public class DatabaseSeeder implements CommandLineRunner {
     static void asegurarCategoriasBienesConceptos(JdbcTemplate jdbc) {
         try {
             try {
-                jdbc.execute("SELECT setval(pg_get_serial_sequence('conceptos', 'concepto_id'), COALESCE((SELECT MAX(concepto_id) FROM conceptos), 1), true)");
+                jdbc.execute(
+                        "SELECT setval(pg_get_serial_sequence('conceptos', 'concepto_id'), COALESCE((SELECT MAX(concepto_id) FROM conceptos), 1), true)");
             } catch (Exception ignored) {
-                // Compatible con H2 en entorno de pruebas donde no existe pg_get_serial_sequence
+                // Compatible con H2 en entorno de pruebas donde no existe
+                // pg_get_serial_sequence
             }
 
             Object[][] nuevasCategorias = {
-                {5, "Equipamiento Deportivo y Educación Física"},
-                {6, "Equipamiento de Educación Musical"},
-                {7, "Juegos y Material Didáctico"}
+                    { 5, "Equipamiento Deportivo y Educación Física" },
+                    { 6, "Equipamiento de Educación Musical" },
+                    { 7, "Juegos y Material Didáctico" }
             };
 
             for (Object[] cat : nuevasCategorias) {
                 Integer codigo = (Integer) cat[0];
                 String descripcion = (String) cat[1];
                 Integer count = jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM conceptos WHERE grupo_id = 6 AND codigo = ?",
-                    Integer.class,
-                    codigo
-                );
+                        "SELECT COUNT(*) FROM conceptos WHERE grupo_id = 6 AND codigo = ?",
+                        Integer.class,
+                        codigo);
                 if (count == null || count == 0) {
-                    jdbc.update("""
-                        INSERT INTO conceptos (grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion)
-                        VALUES (6, ?, ?, false, CURRENT_TIMESTAMP, 1)
-                    """, codigo, descripcion);
+                    jdbc.update(
+                            """
+                                        INSERT INTO conceptos (grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion)
+                                        VALUES (6, ?, ?, false, CURRENT_TIMESTAMP, 1)
+                                    """,
+                            codigo, descripcion);
                     log.info("Conceptos Grupo 6: registrada categoría {} - {}", codigo, descripcion);
                 }
             }
@@ -792,48 +803,75 @@ public class DatabaseSeeder implements CommandLineRunner {
     static void asegurarCatalogoBienesAmpliado(JdbcTemplate jdbc) {
         try {
             try {
-                jdbc.execute("SELECT setval(pg_get_serial_sequence('catalogo_bienes', 'id_catalogo'), COALESCE((SELECT MAX(id_catalogo) FROM catalogo_bienes), 1), true)");
+                jdbc.execute(
+                        "SELECT setval(pg_get_serial_sequence('catalogo_bienes', 'id_catalogo'), COALESCE((SELECT MAX(id_catalogo) FROM catalogo_bienes), 1), true)");
             } catch (Exception ignored) {
-                // Compatible con H2 en entorno de pruebas donde no existe pg_get_serial_sequence
+                // Compatible con H2 en entorno de pruebas donde no existe
+                // pg_get_serial_sequence
             }
 
-            // Reclasificación idempotente del ítem musical (45140) de Categoría 3 (Laboratorio) a Categoría 6 (Educación Musical)
+            // Reclasificación idempotente del ítem musical (45140) de Categoría 3
+            // (Laboratorio) a Categoría 6 (Educación Musical)
             int reclasificados = jdbc.update(
-                "UPDATE catalogo_bienes SET categoria = 6 WHERE codigo_clasificador = '45140' AND categoria = 3"
-            );
+                    "UPDATE catalogo_bienes SET categoria = 6 WHERE codigo_clasificador = '45140' AND categoria = 3");
             if (reclasificados > 0) {
-                log.info("Catálogo: reclasificado ítem 45140 (Instrumento Musical de Banda Escolar) de categoría 3 a categoría 6.");
+                log.info(
+                        "Catálogo: reclasificado ítem 45140 (Instrumento Musical de Banda Escolar) de categoría 3 a categoría 6.");
             }
 
             String[][] bienesAmpliados = {
-                // Ampliación inicial de donaciones (IDs 14 al 25)
-                {"43113", "Mesa para Computadora", "1", "203", "Mesa escolar con estructura metálica y bandeja deslizable para teclado"},
-                {"43114", "Armario Metálico de Dos Puertas", "1", "203", "Armario metálico con cerradura para resguardo de material pedagógico"},
-                {"43115", "Vitrina / Librero Escolar", "1", "203", "Mueble de madera y vidrio para biblioteca y archivo de aula"},
-                {"48111", "Computadora Portátil (Laptop)", "2", "203", "Equipo portátil para apoyo docente y prácticas estudiantiles"},
-                {"48121", "Televisor Smart TV 55 Pulgadas", "2", "203", "Pantalla 4K para apoyo audiovisual en aula"},
-                {"48131", "Fotocopiadora Multifuncional", "2", "203", "Equipo de copiado y escaneo de alto rendimiento para dirección y secretaría"},
-                {"48141", "Sistema de Sonido / Parlante Amplificado", "2", "203", "Parlante portátil amplificado con micrófono para actos cívicos"},
-                {"48150", "Router / Switch de Red Institucional", "2", "203", "Equipo de conectividad y distribución de red para laboratorio o dirección"},
-                {"45130", "Kit Educativo de Robótica y Electrónica", "3", "203", "Kit didáctico con microcontroladores y sensores para formación técnica"},
-                {"45140", "Instrumento Musical de Banda Escolar", "6", "203", "Instrumento de percusión o viento para banda estudiantil"},
-                {"43160", "Casillero Metálico Escolar (Locker)", "4", "203", "Locker metálico de múltiples compartimentos con porta candado"},
-                {"43170", "Calefactor / Estufa Eléctrica de Aula", "4", "203", "Equipo térmico de seguridad para aulas en clima frío"},
-                // Categoría 5: Equipamiento Deportivo y Educación Física (IDs 26 al 30)
-                {"45210", "Set de Balones Deportivos", "5", "203", "Balones reglamentarios de fútbol, básquetbol y voleibol para educación física"},
-                {"45220", "Colchoneta de Gimnasia Escolar", "5", "203", "Colchoneta de espuma de alta densidad con forro impermeable"},
-                {"45230", "Tablero y Aro de Básquetbol", "5", "203", "Tablero acrílico o metálico con aro reglamentario para cancha escolar"},
-                {"45240", "Mesa de Tenis de Mesa (Ping-Pong)", "5", "203", "Mesa plegable reglamentaria con red para prácticas deportivas"},
-                {"45250", "Arco y Red Deportiva Multiuso", "5", "203", "Estructura metálica portátil con red para futsal o voleibol"},
-                // Categoría 6: Equipamiento de Educación Musical (IDs 31 al 33)
-                {"45310", "Teclado / Órgano Electrónico Escolar", "6", "203", "Teclado musical de 61 teclas para enseñanza de educación musical"},
-                {"45320", "Guitarra Acústica Pedagógica", "6", "203", "Guitarra clásica de estudio para clases de música escolar"},
-                {"45330", "Set de Instrumentos Folklóricos", "6", "203", "Conjunto de instrumentos tradicionales (zampoña, quena, bombo) para aula"},
-                // Categoría 7: Juegos y Material Didáctico (IDs 34 al 37)
-                {"45410", "Set de Rompecabezas Educativos", "7", "201", "Colección de rompecabezas pedagógicos para nivel inicial y primaria"},
-                {"45420", "Juego de Bloques Lógicos y Construcción", "7", "201", "Kit didáctico de encaje y geometría para razonamiento lógico"},
-                {"45430", "Tablero y Piezas de Ajedrez Escolar", "7", "202", "Set de ajedrez educativo para desarrollo de pensamiento estratégico"},
-                {"45440", "Ábaco y Kit de Psicomotricidad Inicial", "7", "201", "Material manipulativo de conteo y motricidad fina para aula"}
+                    // Ampliación inicial de donaciones (IDs 14 al 25)
+                    { "43113", "Mesa para Computadora", "1", "203",
+                            "Mesa escolar con estructura metálica y bandeja deslizable para teclado" },
+                    { "43114", "Armario Metálico de Dos Puertas", "1", "203",
+                            "Armario metálico con cerradura para resguardo de material pedagógico" },
+                    { "43115", "Vitrina / Librero Escolar", "1", "203",
+                            "Mueble de madera y vidrio para biblioteca y archivo de aula" },
+                    { "48111", "Computadora Portátil (Laptop)", "2", "203",
+                            "Equipo portátil para apoyo docente y prácticas estudiantiles" },
+                    { "48121", "Televisor Smart TV 55 Pulgadas", "2", "203",
+                            "Pantalla 4K para apoyo audiovisual en aula" },
+                    { "48131", "Fotocopiadora Multifuncional", "2", "203",
+                            "Equipo de copiado y escaneo de alto rendimiento para dirección y secretaría" },
+                    { "48141", "Sistema de Sonido / Parlante Amplificado", "2", "203",
+                            "Parlante portátil amplificado con micrófono para actos cívicos" },
+                    { "48150", "Router / Switch de Red Institucional", "2", "203",
+                            "Equipo de conectividad y distribución de red para laboratorio o dirección" },
+                    { "45130", "Kit Educativo de Robótica y Electrónica", "3", "203",
+                            "Kit didáctico con microcontroladores y sensores para formación técnica" },
+                    { "45140", "Instrumento Musical de Banda Escolar", "6", "203",
+                            "Instrumento de percusión o viento para banda estudiantil" },
+                    { "43160", "Casillero Metálico Escolar (Locker)", "4", "203",
+                            "Locker metálico de múltiples compartimentos con porta candado" },
+                    { "43170", "Calefactor / Estufa Eléctrica de Aula", "4", "203",
+                            "Equipo térmico de seguridad para aulas en clima frío" },
+                    // Categoría 5: Equipamiento Deportivo y Educación Física (IDs 26 al 30)
+                    { "45210", "Set de Balones Deportivos", "5", "203",
+                            "Balones reglamentarios de fútbol, básquetbol y voleibol para educación física" },
+                    { "45220", "Colchoneta de Gimnasia Escolar", "5", "203",
+                            "Colchoneta de espuma de alta densidad con forro impermeable" },
+                    { "45230", "Tablero y Aro de Básquetbol", "5", "203",
+                            "Tablero acrílico o metálico con aro reglamentario para cancha escolar" },
+                    { "45240", "Mesa de Tenis de Mesa (Ping-Pong)", "5", "203",
+                            "Mesa plegable reglamentaria con red para prácticas deportivas" },
+                    { "45250", "Arco y Red Deportiva Multiuso", "5", "203",
+                            "Estructura metálica portátil con red para futsal o voleibol" },
+                    // Categoría 6: Equipamiento de Educación Musical (IDs 31 al 33)
+                    { "45310", "Teclado / Órgano Electrónico Escolar", "6", "203",
+                            "Teclado musical de 61 teclas para enseñanza de educación musical" },
+                    { "45320", "Guitarra Acústica Pedagógica", "6", "203",
+                            "Guitarra clásica de estudio para clases de música escolar" },
+                    { "45330", "Set de Instrumentos Folklóricos", "6", "203",
+                            "Conjunto de instrumentos tradicionales (zampoña, quena, bombo) para aula" },
+                    // Categoría 7: Juegos y Material Didáctico (IDs 34 al 37)
+                    { "45410", "Set de Rompecabezas Educativos", "7", "201",
+                            "Colección de rompecabezas pedagógicos para nivel inicial y primaria" },
+                    { "45420", "Juego de Bloques Lógicos y Construcción", "7", "201",
+                            "Kit didáctico de encaje y geometría para razonamiento lógico" },
+                    { "45430", "Tablero y Piezas de Ajedrez Escolar", "7", "202",
+                            "Set de ajedrez educativo para desarrollo de pensamiento estratégico" },
+                    { "45440", "Ábaco y Kit de Psicomotricidad Inicial", "7", "201",
+                            "Material manipulativo de conteo y motricidad fina para aula" }
             };
 
             for (String[] bien : bienesAmpliados) {
@@ -842,10 +880,12 @@ public class DatabaseSeeder implements CommandLineRunner {
                         Integer.class,
                         bien[0]);
                 if (count == null || count == 0) {
-                    jdbc.update("""
-                        INSERT INTO catalogo_bienes (codigo_clasificador, nombre_bien, categoria, nivel_recomendado, descripcion, marca_baja, fecha_creacion, usuario_creacion)
-                        VALUES (?, ?, ?, ?, ?, false, CURRENT_TIMESTAMP, 1)
-                    """, bien[0], bien[1], Integer.parseInt(bien[2]), Integer.parseInt(bien[3]), bien[4]);
+                    jdbc.update(
+                            """
+                                        INSERT INTO catalogo_bienes (codigo_clasificador, nombre_bien, categoria, nivel_recomendado, descripcion, marca_baja, fecha_creacion, usuario_creacion)
+                                        VALUES (?, ?, ?, ?, ?, false, CURRENT_TIMESTAMP, 1)
+                                    """,
+                            bien[0], bien[1], Integer.parseInt(bien[2]), Integer.parseInt(bien[3]), bien[4]);
                     log.info("Catálogo ampliado: registrado bien clasificador {} - {}", bien[0], bien[1]);
                 }
             }

@@ -632,11 +632,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         if (cat == null) {
             return formatearNombreCategoria(null);
         }
-        // Mantener nombres oficiales sincronizados para categorías 1..4 (y legadas 501..504)
-        if ((cat >= 1 && cat <= 4) || (cat >= 501 && cat <= 504)) {
-            return formatearNombreCategoria(cat);
-        }
-        int codigoNormalizado = (cat >= 505 && cat <= 599) ? cat - 500 : cat;
+        int codigoNormalizado = (cat >= 501 && cat <= 599) ? cat - 500 : cat;
         if (mapaConceptos != null && mapaConceptos.containsKey(codigoNormalizado)) {
             return mapaConceptos.get(codigoNormalizado);
         }

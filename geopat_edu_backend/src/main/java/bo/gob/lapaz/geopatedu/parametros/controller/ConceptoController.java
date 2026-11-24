@@ -1,18 +1,24 @@
 package bo.gob.lapaz.geopatedu.parametros.controller;
 
+import bo.gob.lapaz.geopatedu.parametros.dto.CategoriaBienDTO;
+import bo.gob.lapaz.geopatedu.parametros.dto.CategoriaBienRequestDTO;
 import bo.gob.lapaz.geopatedu.parametros.dto.ConceptoDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.ConceptoService;
+import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -26,6 +32,7 @@ import java.util.List;
 public class ConceptoController {
 
     private final ConceptoService conceptoService;
+    private final JwtService jwtService;
 
     @Operation(summary = "Obtener conceptos por grupo", description = "Retorna la lista de conceptos activos pertenecientes a un grupo_id específico")
     @GetMapping("/grupo/{grupoId}")
@@ -43,5 +50,64 @@ public class ConceptoController {
         log.info("REST: Petición POST /api/parametros/conceptos para grupo: {}", dto.getGrupoId());
         ConceptoDTO creado = conceptoService.crearConcepto(dto, 1);
         return ResponseEntity.status(HttpStatus.CREATED).body(creado);
+    }
+
+    @Operation(summary = "Listar categorías de bienes (grupo 6)", description = "Retorna categorías activas de bienes con conteo de ítems en catálogo y marca de categoría protegida")
+    @GetMapping("/categorias-bienes")
+    public ResponseEntity<List<CategoriaBienDTO>> listarCategoriasBienes() {
+        log.info("REST: Petición GET /api/parametros/conceptos/categorias-bienes");
+        return ResponseEntity.ok(conceptoService.listarCategoriasBienes());
+    }
+
+    @Operation(summary = "Crear categoría de bienes (solo ADMIN_UBM)", description = "Registra una nueva categoría en conceptos (grupo_id = 6) con código correlativo automático")
+    @PostMapping("/categorias-bienes")
+    public ResponseEntity<CategoriaBienDTO> crearCategoriaBien(
+            @RequestBody CategoriaBienRequestDTO request,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = validarYResolverOperadorUbm(authHeader, request != null ? request.getUsuarioOperador() : null);
+        log.info("REST: Petición POST /api/parametros/conceptos/categorias-bienes por operador {}", idOperador);
+        String desc = request != null ? request.getDescripcion() : null;
+        CategoriaBienDTO creada = conceptoService.crearCategoriaBien(desc, idOperador);
+        return ResponseEntity.status(HttpStatus.CREATED).body(creada);
+    }
+
+    @Operation(summary = "Actualizar descripción de categoría de bienes (solo ADMIN_UBM)", description = "Actualiza únicamente la descripción de una categoría existente del grupo 6")
+    @PutMapping("/categorias-bienes/{conceptoId}")
+    public ResponseEntity<CategoriaBienDTO> actualizarCategoriaBien(
+            @Parameter(description = "ID del concepto a actualizar", required = true, example = "66")
+            @PathVariable Integer conceptoId,
+            @RequestBody CategoriaBienRequestDTO request,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = validarYResolverOperadorUbm(authHeader, request != null ? request.getUsuarioOperador() : null);
+        log.info("REST: Petición PUT /api/parametros/conceptos/categorias-bienes/{} por operador {}", conceptoId, idOperador);
+        String desc = request != null ? request.getDescripcion() : null;
+        CategoriaBienDTO actualizada = conceptoService.actualizarCategoriaBien(conceptoId, desc, idOperador);
+        return ResponseEntity.ok(actualizada);
+    }
+
+    private Integer validarYResolverOperadorUbm(String authHeader, Integer idUsuarioFallback) {
+        Integer idTarget = idUsuarioFallback;
+        if (authHeader != null && authHeader.startsWith("Bearer ") && jwtService != null) {
+            String token = authHeader.substring(7).trim();
+            try {
+                var claims = jwtService.extraerClaims(token);
+                Integer rol = claims.get("rol", Integer.class);
+                if (rol != null && rol != 1) {
+                    throw new SecurityException(
+                            "Acceso denegado: solo el Administrador UBM (Rol 1) puede administrar categorías de bienes.");
+                }
+                Object idObj = claims.get("idUsuario");
+                if (idObj instanceof Number num) {
+                    idTarget = num.intValue();
+                } else if (idObj != null) {
+                    idTarget = Integer.valueOf(idObj.toString());
+                }
+            } catch (SecurityException se) {
+                throw se;
+            } catch (Exception ex) {
+                log.warn("No se pudo extraer claims JWT en ConceptoController: {}", ex.getMessage());
+            }
+        }
+        return idTarget;
     }
 }

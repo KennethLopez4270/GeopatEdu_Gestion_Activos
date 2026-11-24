@@ -19,4 +19,6 @@ public interface CatalogoBienRepository extends JpaRepository<CatalogoBien, Inte
     List<CatalogoBien> findByMarcaBajaFalseOrderByNombreBienAsc();
 
     List<CatalogoBien> findByCategoriaAndMarcaBajaFalse(Integer categoria);
+
+    long countByCategoriaAndMarcaBajaFalse(Integer categoria);
 }
