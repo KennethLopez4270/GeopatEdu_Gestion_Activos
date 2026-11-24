@@ -295,11 +295,11 @@ const actionCards = computed(() => {
         },
         {
           title: 'Mi Personal (Secretaría y Conserje)',
-          description: 'Control de cupo estricto (máx. 1 de cada cargo). Habilitar y dar de baja al personal del colegio.',
-          route: '/usuarios',
+          description: 'Registrar nuevos funcionarios o vincular y desvincular personal de apoyo disponible para su Unidad Educativa.',
+          route: '/mi-personal',
           icon: Users,
           iconBgClass: 'bg-purple-100 text-purple-700',
-          badgeText: 'Cupo Escolar',
+          badgeText: 'Personal Escolar',
           badgeClass: 'gp-badge-info'
         },
         {

@@ -11,6 +11,11 @@ export const personalService = {
     return response.data
   },
 
+  async registrarPersonal(dto) {
+    const response = await api.post('/usuarios/mi-personal/registrar', dto)
+    return response.data
+  },
+
   async vincularPersonal(idUsuario) {
     const response = await api.post(`/usuarios/mi-personal/vincular/${idUsuario}`)
     return response.data

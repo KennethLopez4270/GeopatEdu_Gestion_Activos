@@ -212,7 +212,7 @@ const routes = [
         path: 'usuarios',
         name: 'usuarios',
         component: GestionUsuariosView,
-        meta: { requiresAuth: true, title: 'Gestión de Usuarios', rolesPermitidos: [1, 3, 4] }
+        meta: { requiresAuth: true, title: 'Gestión de Usuarios', rolesPermitidos: [1, 3] }
       },
       {
         path: 'mi-personal',

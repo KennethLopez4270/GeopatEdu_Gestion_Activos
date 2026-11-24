@@ -11,12 +11,9 @@
           <span v-else-if="authStore.isDme" class="gp-badge gp-badge-warning">
             DME &bull; Nivel Central Municipal
           </span>
-          <span v-else-if="authStore.isDirector" class="gp-badge gp-badge-success">
-            Director U.E. &bull; Control de Personal Escolar
-          </span>
         </div>
         <p class="gp-subtitle">
-          Administración de accesos institucionales, control estricto de cupo por colegio y asignación de roles normativos.
+          Administración de accesos institucionales de nivel central y directores titulares de Unidades Educativas.
         </p>
       </div>
 
@@ -41,135 +38,6 @@
           <UserPlus :size="15" />
           <span>{{ textoBotonCrear }}</span>
         </button>
-      </div>
-    </div>
-
-    <!-- SECCIÓN EXCLUSIVA PARA DIRECTOR U.E. (Rol 4): CONTROL ESTRICTO DE CUPO ESCOLAR -->
-    <div v-if="authStore.isDirector" class="space-y-3">
-      <div class="flex items-center justify-between">
-        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
-          <School :size="16" class="text-emerald-600" />
-          <span>Puestos Oficiales en {{ authStore.usuario?.nombreColegio || 'Unidad Educativa' }}</span>
-        </h3>
-        <span class="text-xs text-slate-500 font-medium">Regla Magisterio: Máx. 1 funcionario activo por puesto</span>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <!-- Puesto 1: Secretaría de U.E. (Rol 5) -->
-        <div class="gp-card border-2" :class="secretariaActiva ? 'border-teal-500/40 bg-teal-50/20' : 'border-dashed border-slate-300'">
-          <div class="flex items-start justify-between">
-            <div class="flex items-center gap-3">
-              <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" :class="secretariaActiva ? 'bg-teal-100 text-teal-700' : 'bg-slate-100 text-slate-400'">
-                <ClipboardList :size="22" />
-              </div>
-              <div>
-                <span class="gp-badge" :class="secretariaActiva ? 'gp-badge-neutral' : 'gp-badge-danger'">
-                  {{ secretariaActiva ? 'Puesto Ocupado' : 'Puesto Vacante' }}
-                </span>
-                <h4 class="font-extrabold text-slate-800 text-sm mt-1">Puesto: Secretaría de U.E. (Rol 5)</h4>
-                <p class="text-xs text-slate-500">Custodio auxiliar y responsable de actas</p>
-              </div>
-            </div>
-          </div>
-
-          <!-- Datos del titular activo o vacante -->
-          <div class="mt-4 pt-3 border-t border-slate-100 text-xs">
-            <div v-if="secretariaActiva" class="space-y-2">
-              <div class="flex justify-between items-center">
-                <span class="text-slate-500">Titular Activo(a):</span>
-                <span class="font-bold text-slate-800">{{ secretariaActiva.nombres }} {{ secretariaActiva.apellidos }}</span>
-              </div>
-              <div class="flex justify-between items-center">
-                <span class="text-slate-500">Carnet de Identidad:</span>
-                <span class="font-mono font-semibold text-slate-700">CI: {{ secretariaActiva.carnetIdentidad }}</span>
-              </div>
-              <div class="p-2.5 rounded-lg bg-amber-50/80 border border-amber-200 text-amber-800 text-[11px] flex items-start gap-2 mt-2">
-                <AlertCircle :size="14" class="text-amber-600 shrink-0 mt-0.5" />
-                <span>Cupo ocupado (Máx. 1 por Unidad Educativa). Para registrar una nueva Secretaría, primero aplique la Baja Lógica a la saliente.</span>
-              </div>
-              <div class="pt-2 flex justify-end">
-                <button
-                  type="button"
-                  @click="confirmarBajaLogica(secretariaActiva)"
-                  class="gp-btn gp-btn-danger text-xs py-1.5 px-3"
-                >
-                  <XCircle :size="14" />
-                  <span>Dar de Baja al Funcionario Saliente</span>
-                </button>
-              </div>
-            </div>
-
-            <div v-else class="text-center py-3">
-              <p class="text-slate-500 mb-3">No existe actualmente ninguna Secretaría activa registrada para este establecimiento.</p>
-              <button
-                type="button"
-                @click="abrirModalNuevoUsuario(5)"
-                class="gp-btn gp-btn-primary text-xs py-2 px-4"
-              >
-                <UserPlus :size="14" />
-                <span>Dar de Alta a Secretaría</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Puesto 2: Conserje de U.E. (Rol 6) -->
-        <div class="gp-card border-2" :class="conserjeActivo ? 'border-sky-500/40 bg-sky-50/20' : 'border-dashed border-slate-300'">
-          <div class="flex items-start justify-between">
-            <div class="flex items-center gap-3">
-              <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" :class="conserjeActivo ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-400'">
-                <Wrench :size="22" />
-              </div>
-              <div>
-                <span class="gp-badge" :class="conserjeActivo ? 'gp-badge-neutral' : 'gp-badge-danger'">
-                  {{ conserjeActivo ? 'Puesto Ocupado' : 'Puesto Vacante' }}
-                </span>
-                <h4 class="font-extrabold text-slate-800 text-sm mt-1">Puesto: Conserje de U.E. (Rol 6)</h4>
-                <p class="text-xs text-slate-500">Custodia física, mantenimiento e inspección in situ</p>
-              </div>
-            </div>
-          </div>
-
-          <!-- Datos del titular activo o vacante -->
-          <div class="mt-4 pt-3 border-t border-slate-100 text-xs">
-            <div v-if="conserjeActivo" class="space-y-2">
-              <div class="flex justify-between items-center">
-                <span class="text-slate-500">Titular Activo(a):</span>
-                <span class="font-bold text-slate-800">{{ conserjeActivo.nombres }} {{ conserjeActivo.apellidos }}</span>
-              </div>
-              <div class="flex justify-between items-center">
-                <span class="text-slate-500">Carnet de Identidad:</span>
-                <span class="font-mono font-semibold text-slate-700">CI: {{ conserjeActivo.carnetIdentidad }}</span>
-              </div>
-              <div class="p-2.5 rounded-lg bg-amber-50/80 border border-amber-200 text-amber-800 text-[11px] flex items-start gap-2 mt-2">
-                <AlertCircle :size="14" class="text-amber-600 shrink-0 mt-0.5" />
-                <span>Cupo ocupado (Máx. 1 por Unidad Educativa). Para registrar un nuevo Conserje, primero aplique la Baja Lógica al saliente.</span>
-              </div>
-              <div class="pt-2 flex justify-end">
-                <button
-                  type="button"
-                  @click="confirmarBajaLogica(conserjeActivo)"
-                  class="gp-btn gp-btn-danger text-xs py-1.5 px-3"
-                >
-                  <XCircle :size="14" />
-                  <span>Dar de Baja al Funcionario Saliente</span>
-                </button>
-              </div>
-            </div>
-
-            <div v-else class="text-center py-3">
-              <p class="text-slate-500 mb-3">No existe actualmente ningún Conserje activo registrado para este establecimiento.</p>
-              <button
-                type="button"
-                @click="abrirModalNuevoUsuario(6)"
-                class="gp-btn gp-btn-primary text-xs py-2 px-4"
-              >
-                <UserPlus :size="14" />
-                <span>Dar de Alta a Conserje</span>
-              </button>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
 
@@ -402,26 +270,21 @@
                 <template v-else-if="authStore.isDme">
                   <option :value="3">Rol 3 &bull; Dirección Municipal de Educación (DME)</option>
                 </template>
-                <template v-else-if="authStore.isDirector">
-                  <option :value="5">Rol 5 &bull; Secretaría de Unidad Educativa</option>
-                  <option :value="6">Rol 6 &bull; Conserje de Unidad Educativa</option>
-                </template>
               </select>
             </div>
 
-            <!-- Selector de Unidad Educativa (si es Rol 4, 5, 6) con SearchableSelect -->
+            <!-- Selector de Unidad Educativa (si es Rol 4) con SearchableSelect -->
             <div v-if="requiereUe" class="p-3.5 rounded-xl bg-purple-50/70 border border-purple-200/80 space-y-2">
               <label class="gp-label text-purple-900 font-bold mb-0">Unidad Educativa Asignada *</label>
               <SearchableSelect
                 v-model="formUsuario.idUe"
                 :options="opcionesUnidadesSelect"
-                :disabled="authStore.isDirector"
                 placeholder="Seleccione o busque una Unidad Educativa..."
                 search-placeholder="Buscar por nombre de colegio o código SIE..."
                 empty-message="No se encontró ninguna unidad educativa"
               />
               <p class="text-[11px] text-purple-700/80">
-                {{ authStore.isDirector ? 'Asignado automáticamente a su establecimiento escolar.' : 'Seleccione el colegio oficial para este funcionario.' }}
+                Seleccione el colegio oficial para este funcionario.
               </p>
             </div>
 
@@ -582,32 +445,13 @@ const formUsuario = reactive({
   idUe: null
 })
 
-// Control de cupo exclusivo para Director (Rol 4)
-const secretariaActiva = computed(() => {
-  if (!authStore.isDirector) return null
-  const idUe = authStore.usuario?.idUe
-  return usuarios.value.find(u => u.rol === 5 && u.idUe === idUe && !u.marcaBaja) || null
-})
-
-const conserjeActivo = computed(() => {
-  if (!authStore.isDirector) return null
-  const idUe = authStore.usuario?.idUe
-  return usuarios.value.find(u => u.rol === 6 && u.idUe === idUe && !u.marcaBaja) || null
-})
-
 const puedeCrearDirecto = computed(() => {
-  if (authStore.isAdmin || authStore.isDme) return true
-  // Si es Director, solo puede crear si alguno de los 2 puestos está vacante
-  if (authStore.isDirector) {
-    return !secretariaActiva.value || !conserjeActivo.value
-  }
-  return false
+  return authStore.isAdmin || authStore.isDme
 })
 
 const textoBotonCrear = computed(() => {
   if (authStore.isAdmin) return 'Registrar Director o UBM'
   if (authStore.isDme) return 'Registrar Funcionario DME'
-  if (authStore.isDirector) return 'Registrar Personal Escolar'
   return 'Nuevo Usuario'
 })
 
@@ -779,16 +623,7 @@ function abrirModalNuevoUsuario(rolPredeterminado = null) {
   formUsuario.apellidos = ''
   formUsuario.password = '123456'
 
-  if (authStore.isDirector) {
-    formUsuario.idUe = authStore.usuario?.idUe || 1
-    if (rolPredeterminado) {
-      formUsuario.rol = rolPredeterminado
-      rolFijoModal.value = true
-    } else {
-      formUsuario.rol = !secretariaActiva.value ? 5 : 6
-      rolFijoModal.value = false
-    }
-  } else if (authStore.isDme) {
+  if (authStore.isDme) {
     formUsuario.rol = 3
     formUsuario.idUe = null
     rolFijoModal.value = true
@@ -907,29 +742,6 @@ async function ejecutarBajaDirector() {
     await notifyError('Error al aplicar la baja lógica del Director: ' + (err.response?.data?.mensaje || err.message))
   } finally {
     procesandoBaja.value = false
-  }
-}
-
-async function confirmarBajaLogica(u) {
-  const ok = await confirmar({
-    titulo: 'Confirmar Relevo / Baja Lógica',
-    mensaje: `Se dará de baja lógica a ${u.nombres} ${u.apellidos} (CI: ${u.carnetIdentidad}) para liberar la vacante de este puesto escolar.\n\n¿Desea proceder?`,
-    textoConfirmar: 'Proceder con Baja',
-    peligro: true
-  })
-  if (!ok) {
-    return
-  }
-
-  try {
-    await seguridadService.cambiarEstadoUsuario(
-      u.idUsuario,
-      true,
-      authStore.usuario?.idUsuario || 1
-    )
-    await cargarDatos()
-  } catch (err) {
-    await notifyError('Error al aplicar la baja lógica: ' + (err.response?.data?.mensaje || err.message))
   }
 }
 

@@ -17,11 +17,12 @@
         </div>
         <h2 class="gp-header-title">Mi Personal de Apoyo</h2>
         <p class="gp-header-desc">
-          {{ resumen.nombreColegio || 'Mi Unidad Educativa Titular' }} — Seleccione personal de apoyo ya registrado por la UBM sin colegio asignado.
+          <span v-if="resumen.nombreColegio" class="font-semibold text-slate-700">{{ resumen.nombreColegio }} — </span>
+          Gestione a sus Secretarías y Conserjes: registre nuevos funcionarios o vincule personal disponible para su Unidad Educativa.
         </p>
       </div>
 
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex items-center gap-2 shrink-0 flex-wrap">
         <button
           type="button"
           @click="cargarMiPersonal"
@@ -30,6 +31,16 @@
         >
           <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': cargando }" />
           <span>Actualizar</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="btn-abrir-modal-registrar"
+          @click="abrirModalRegistrar()"
+          class="gp-btn gp-btn-primary text-xs"
+        >
+          <UserPlus class="w-4 h-4" />
+          <span>+ Registrar Nuevo Personal</span>
         </button>
       </div>
     </div>
@@ -245,11 +256,156 @@
         </table>
       </div>
     </div>
+
+    <!-- MODAL: REGISTRAR NUEVO PERSONAL ESCOLAR (ROL 5 SECRETARÍA / ROL 6 CONSERJE) -->
+    <div
+      v-if="mostrarModalRegistrar"
+      data-testid="modal-registrar-personal"
+      class="gp-modal-backdrop"
+      @click.self="cerrarModalRegistrar"
+    >
+      <div class="gp-modal max-w-lg">
+        <div class="gp-modal-header">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 flex items-center justify-center">
+              <UserPlus class="w-4 h-4" />
+            </div>
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Registrar Nuevo Personal Escolar</h3>
+              <p class="text-xs text-slate-500">
+                Se vinculará automáticamente a {{ resumen.nombreColegio || 'su Unidad Educativa titular' }}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            @click="cerrarModalRegistrar"
+            class="text-slate-400 hover:text-slate-600 text-lg font-bold leading-none"
+            aria-label="Cerrar modal"
+          >
+            &times;
+          </button>
+        </div>
+
+        <form @submit.prevent="guardarNuevoPersonal" class="space-y-4">
+          <div class="gp-modal-body space-y-3.5">
+            <div
+              v-if="errorModalRegistrar"
+              data-testid="modal-registrar-error"
+              class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2"
+            >
+              <AlertCircle class="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{{ errorModalRegistrar }}</span>
+            </div>
+
+            <div>
+              <label class="gp-label">Carnet de Identidad (CI) *</label>
+              <input
+                v-model.trim="formRegistro.carnetIdentidad"
+                data-testid="input-reg-ci"
+                type="text"
+                required
+                maxlength="50"
+                placeholder="Ej. 7654321"
+                class="gp-input font-mono text-xs"
+              />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="gp-label">Nombres *</label>
+                <input
+                  v-model.trim="formRegistro.nombres"
+                  data-testid="input-reg-nombres"
+                  type="text"
+                  required
+                  maxlength="100"
+                  placeholder="Ej. Sonia"
+                  class="gp-input text-xs"
+                />
+              </div>
+              <div>
+                <label class="gp-label">Apellidos *</label>
+                <input
+                  v-model.trim="formRegistro.apellidos"
+                  data-testid="input-reg-apellidos"
+                  type="text"
+                  required
+                  maxlength="100"
+                  placeholder="Ej. Quispe Condori"
+                  class="gp-input text-xs"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label class="gp-label">Cargo / Rol Escolar *</label>
+              <select
+                v-model.number="formRegistro.rol"
+                data-testid="select-reg-rol"
+                required
+                class="gp-select text-xs font-semibold"
+              >
+                <option :value="5">Rol 5 — Secretaría de Unidad Educativa</option>
+                <option :value="6">Rol 6 — Conserje de Unidad Educativa</option>
+              </select>
+              <p class="text-[11px] text-slate-500 mt-1">
+                Regla institucional: máximo 1 Secretaría y 1 Conserje activos por Unidad Educativa.
+              </p>
+            </div>
+
+            <div>
+              <label class="gp-label">Contraseña Inicial *</label>
+              <div class="relative">
+                <input
+                  v-model="formRegistro.password"
+                  data-testid="input-reg-password"
+                  :type="mostrarPasswordRegistro ? 'text' : 'password'"
+                  required
+                  minlength="6"
+                  maxlength="100"
+                  placeholder="Mínimo 6 caracteres"
+                  class="gp-input pr-10 text-xs"
+                />
+                <button
+                  type="button"
+                  @click="mostrarPasswordRegistro = !mostrarPasswordRegistro"
+                  class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
+                >
+                  <EyeOff v-if="mostrarPasswordRegistro" class="w-4 h-4" />
+                  <Eye v-else class="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="gp-modal-footer">
+            <button
+              type="button"
+              @click="cerrarModalRegistrar"
+              :disabled="guardandoRegistro"
+              class="gp-btn gp-btn-secondary text-xs"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              data-testid="btn-submit-registrar"
+              :disabled="guardandoRegistro"
+              class="gp-btn gp-btn-primary text-xs"
+            >
+              <UserPlus class="w-3.5 h-3.5" />
+              <span>{{ guardandoRegistro ? 'Registrando...' : 'Registrar Personal' }}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import personalService from '@/services/personalService'
 import { formatearTurno } from '@/utils/formatoEducativo'
 import { confirmar, toast, notifyError } from '@/utils/notify'
@@ -261,7 +417,9 @@ import {
   ShieldCheck,
   RefreshCw,
   Search,
-  AlertCircle
+  AlertCircle,
+  Eye,
+  EyeOff
 } from 'lucide-vue-next'
 
 const cargando = ref(false)
@@ -269,6 +427,19 @@ const procesandoId = ref(null)
 const errorServidor = ref(null)
 const busquedaDisponible = ref('')
 const filtroCargo = ref('TODOS') // 'TODOS' | '5' | '6'
+
+// Estado del modal de registro de nuevo personal escolar
+const mostrarModalRegistrar = ref(false)
+const guardandoRegistro = ref(false)
+const errorModalRegistrar = ref(null)
+const mostrarPasswordRegistro = ref(false)
+const formRegistro = reactive({
+  carnetIdentidad: '',
+  nombres: '',
+  apellidos: '',
+  rol: 5,
+  password: ''
+})
 
 const resumen = ref({
   idUe: null,
@@ -362,6 +533,66 @@ async function desvincular(persona) {
     await notifyError(msg)
   } finally {
     procesandoId.value = null
+  }
+}
+
+function abrirModalRegistrar(rolInicial = null) {
+  errorModalRegistrar.value = null
+  mostrarPasswordRegistro.value = false
+  formRegistro.carnetIdentidad = ''
+  formRegistro.nombres = ''
+  formRegistro.apellidos = ''
+  formRegistro.password = ''
+  if (rolInicial === 5 || rolInicial === 6) {
+    formRegistro.rol = rolInicial
+  } else {
+    formRegistro.rol = totalSecretariasAsignadas.value === 0 ? 5 : 6
+  }
+  mostrarModalRegistrar.value = true
+}
+
+function cerrarModalRegistrar() {
+  if (guardandoRegistro.value) return
+  mostrarModalRegistrar.value = false
+  errorModalRegistrar.value = null
+}
+
+async function guardarNuevoPersonal() {
+  errorModalRegistrar.value = null
+  const ci = (formRegistro.carnetIdentidad || '').trim()
+  const nombres = (formRegistro.nombres || '').trim()
+  const apellidos = (formRegistro.apellidos || '').trim()
+  const password = formRegistro.password || ''
+
+  if (!ci || !nombres || !apellidos) {
+    errorModalRegistrar.value = 'Debe completar carnet de identidad, nombres y apellidos.'
+    return
+  }
+  if (password.length < 6) {
+    errorModalRegistrar.value = 'La contraseña inicial debe tener al menos 6 caracteres.'
+    return
+  }
+  if (![5, 6].includes(Number(formRegistro.rol))) {
+    errorModalRegistrar.value = 'Solo se permite registrar Secretaría (Rol 5) o Conserje (Rol 6).'
+    return
+  }
+
+  guardandoRegistro.value = true
+  try {
+    await personalService.registrarPersonal({
+      carnetIdentidad: ci,
+      nombres,
+      apellidos,
+      rol: Number(formRegistro.rol),
+      password
+    })
+    mostrarModalRegistrar.value = false
+    toast(`Personal registrado exitosamente. CI de acceso: ${ci}`, 'success')
+    await cargarMiPersonal()
+  } catch (err) {
+    errorModalRegistrar.value = extraerError(err, 'No se pudo registrar al nuevo funcionario.')
+  } finally {
+    guardandoRegistro.value = false
   }
 }
 
