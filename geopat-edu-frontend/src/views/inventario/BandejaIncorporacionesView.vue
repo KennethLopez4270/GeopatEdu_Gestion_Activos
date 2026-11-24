@@ -490,6 +490,7 @@ import {
 } from 'lucide-vue-next'
 import { notifyExito, notifyError, notifyAdvertencia } from '@/utils/notify'
 import { resolverCatalogoInicial, validarCatalogoIncompleto } from '@/utils/incorporaciones'
+import { obtenerNombreCategoria } from '@/utils/categoriasBienes'
 
 const authStore = useAuthStore()
 
@@ -542,7 +543,7 @@ const opcionesCatalogoModal = computed(() => {
   return catalogo.value.map(c => ({
     value: c.idCatalogo,
     label: `${c.nombreBien} (${c.codigoClasificador})`,
-    badge: c.nombreCategoria || c.categoria || 'Catálogo'
+    badge: c.nombreCategoria || obtenerNombreCategoria(c.categoria)
   }))
 })
 

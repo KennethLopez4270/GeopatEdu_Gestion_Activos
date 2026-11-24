@@ -711,8 +711,14 @@ import { ref, computed, onMounted } from 'vue'
 import { useAuthStore } from '@/store/authStore'
 import inventarioService from '@/services/inventarioService'
 import infraestructuraService from '@/services/infraestructuraService'
+import parametrosService from '@/services/parametrosService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { notifyAdvertencia, notifyError, notifyExito } from '@/utils/notify'
+import {
+  coincideCategoriaBien,
+  combinarOpcionesCategorias,
+  obtenerNombreCategoria
+} from '@/utils/categoriasBienes'
 import {
   PlusCircle,
   Plus,
@@ -792,13 +798,15 @@ const directorNombre = computed(() => authStore.usuario?.nombreCompleto || 'Lic.
 const idUe = computed(() => authStore.usuario?.idUe || 1)
 const idUsuario = computed(() => authStore.usuario?.idUsuario || 4)
 
-// Opciones SearchableSelect
-const opcionesCategoriasPatrimoniales = [
-  { value: 1, label: '1 - Mobiliario Escolar' },
-  { value: 2, label: '2 - Equipamiento Tecnológico y Computación' },
-  { value: 3, label: '3 - Equipamiento de Laboratorio' },
-  { value: 4, label: '4 - Maquinaria, Herramientas y Enseres' }
-]
+// Opciones SearchableSelect (Categorías 1..7 sincronizadas + conceptos Grupo 6)
+const conceptosCategorias = ref([])
+
+const opcionesCategoriasPatrimoniales = computed(() =>
+  combinarOpcionesCategorias(conceptosCategorias.value).map((c) => ({
+    value: c.value,
+    label: `${c.value} - ${c.label}`
+  }))
+)
 
 const opcionesEstadoFisico = [
   { value: 1, label: '1 - Bueno (Excelente estado)' },
@@ -810,27 +818,20 @@ const opcionesCatalogoFiltradas = computed(() => {
   const cat = formItem.value.categoria
   let items = catalogo.value || []
   if (cat) {
-    items = items.filter(c => {
-      const cCat = c.categoria
-      if (cat === 1) return cCat === 1 || cCat === 501
-      if (cat === 2) return cCat === 2 || cCat === 502
-      if (cat === 3) return cCat === 3 || cCat === 503
-      if (cat === 4) return cCat === 4 || cCat === 504
-      return cCat === cat
-    })
+    items = items.filter((c) => coincideCategoriaBien(c, cat))
   }
-  return items.map(c => ({
+  return items.map((c) => ({
     value: c.idCatalogo,
     label: `${c.nombreBien} (${c.codigoClasificador})`,
-    badge: c.nombreCategoria || 'Catálogo'
+    badge: c.nombreCategoria || obtenerNombreCategoria(c.categoria)
   }))
 })
 
 const opcionesCatalogo = computed(() => {
-  return catalogo.value.map(c => ({
+  return catalogo.value.map((c) => ({
     value: c.idCatalogo,
     label: `${c.nombreBien} (${c.codigoClasificador})`,
-    badge: c.nombreCategoria || c.categoria || 'Catálogo'
+    badge: c.nombreCategoria || obtenerNombreCategoria(c.categoria)
   }))
 })
 
@@ -1183,7 +1184,19 @@ function formatearFecha(fechaStr) {
   }
 }
 
+async function cargarConceptosCategorias() {
+  try {
+    const lista = await parametrosService.listarConceptosPorGrupo(6)
+    if (Array.isArray(lista)) {
+      conceptosCategorias.value = lista
+    }
+  } catch {
+    // Fallback al catálogo sincronizado 1..7 en categoriasBienes.js
+  }
+}
+
 onMounted(() => {
+  cargarConceptosCategorias()
   cargarDatos()
 })
 </script>

@@ -490,9 +490,14 @@
                 <!-- Clasificador / Bien -->
                 <td>
                   <div class="font-bold text-slate-800">{{ item.nombreBien || 'Bien Mueble' }}</div>
-                  <div class="text-xs text-slate-500">
-                    {{ item.nombreCategoria || item.categoria || 'Mobiliario Escolar' }}
-                    <span v-if="item.codigoClasificador" class="text-slate-400 font-mono"> &bull; Código: {{ item.codigoClasificador }}</span>
+                  <div class="flex items-center flex-wrap gap-1.5 mt-0.5 text-xs text-slate-500">
+                    <span
+                      class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                      :class="obtenerClaseBadgeCategoria(item.categoria)"
+                    >
+                      {{ item.nombreCategoria || obtenerNombreCategoria(item.categoria) }}
+                    </span>
+                    <span v-if="item.codigoClasificador" class="text-slate-400 font-mono text-[11px]">Código: {{ item.codigoClasificador }}</span>
                   </div>
                 </td>
 
@@ -689,7 +694,14 @@
               <tr v-for="c in catalogoBienesFiltrados" :key="c.idCatalogo || c.codigoClasificador" class="hover:bg-slate-50/70">
                 <td class="font-mono font-bold text-sky-700 text-xs">{{ c.codigoClasificador || c.codigoCatalogo }}</td>
                 <td class="font-bold text-slate-800">{{ c.nombreBien }}</td>
-                <td><span class="gp-badge gp-badge-neutral">{{ c.nombreCategoria || formatearNombreCategoria(c.categoria) }}</span></td>
+                <td>
+                  <span
+                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold"
+                    :class="obtenerClaseBadgeCategoria(c.categoria)"
+                  >
+                    {{ c.nombreCategoria || obtenerNombreCategoria(c.categoria) }}
+                  </span>
+                </td>
                 <td><span class="text-xs text-slate-600">{{ c.nombreNivelRecomendado || c.nivelRecomendado || c.nivelEducativo || 'General' }}</span></td>
                 <td class="text-xs text-slate-500">{{ c.descripcionEstandar || c.descripcion || '-' }}</td>
               </tr>
@@ -858,25 +870,17 @@
           </div>
         </div>
 
-        <!-- Desglose por las 4 Categorías Municipales -->
+        <!-- Desglose por las 7 Categorías Municipales -->
         <div class="pt-2 border-t border-slate-100">
-          <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">Desglose por Clasificación Municipal GAMLP</span>
+          <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">Desglose por Clasificación Municipal GAMLP (Categorías 1 a 7)</span>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
-            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-              <span class="text-slate-700 truncate font-medium">1. Mobiliario Escolar</span>
-              <span class="font-mono font-bold text-sky-700 ml-2">{{ granTotalMetricas.cat1 }}</span>
-            </div>
-            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-              <span class="text-slate-700 truncate font-medium">2. Equipamiento Tecnológico</span>
-              <span class="font-mono font-bold text-indigo-700 ml-2">{{ granTotalMetricas.cat2 }}</span>
-            </div>
-            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-              <span class="text-slate-700 truncate font-medium">3. Equipamiento Laboratorio</span>
-              <span class="font-mono font-bold text-teal-700 ml-2">{{ granTotalMetricas.cat3 }}</span>
-            </div>
-            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-              <span class="text-slate-700 truncate font-medium">4. Maquinaria y Enseres</span>
-              <span class="font-mono font-bold text-amber-700 ml-2">{{ granTotalMetricas.cat4 }}</span>
+            <div
+              v-for="cat in granTotalMetricas.desgloseCategorias"
+              :key="cat.value"
+              class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between"
+            >
+              <span class="text-slate-700 truncate font-medium">{{ cat.value }}. {{ cat.shortLabel }}</span>
+              <span class="font-mono font-bold ml-2" :class="cat.textClass">{{ cat.total }}</span>
             </div>
           </div>
         </div>
@@ -1427,7 +1431,12 @@
               </div>
               <div>
                 <span class="text-slate-400 font-medium block">Categoría:</span>
-                <span class="font-bold text-slate-800">{{ activoSeleccionado.nombreCategoria || activoSeleccionado.categoria || 'Mobiliario Escolar' }}</span>
+                <span
+                  class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold mt-0.5"
+                  :class="obtenerClaseBadgeCategoria(activoSeleccionado.categoria)"
+                >
+                  {{ activoSeleccionado.nombreCategoria || obtenerNombreCategoria(activoSeleccionado.categoria) }}
+                </span>
               </div>
               <div>
                 <span class="text-slate-400 font-medium block">Régimen de Espacio:</span>
@@ -1744,9 +1753,17 @@ import { useAuthStore } from '@/store/authStore'
 import inventarioService from '@/services/inventarioService'
 import infraestructuraService from '@/services/infraestructuraService'
 import trazabilidadService from '@/services/trazabilidadService'
+import parametrosService from '@/services/parametrosService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import Code128Barcode from '@/components/common/Code128Barcode.vue'
 import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
+import {
+  CATEGORIAS_BIENES,
+  obtenerNombreCategoria,
+  obtenerClaseBadgeCategoria,
+  coincideCategoriaBien,
+  combinarOpcionesCategorias
+} from '@/utils/categoriasBienes'
 import {
   filtrarActivos,
   esDadoDeBaja,
@@ -2018,20 +2035,17 @@ const formCatalogo = ref({
   descripcion: ''
 })
 
-// Opciones fijas para SearchableSelect
-const opcionesCategorias = [
-  { value: 1, label: 'Mobiliario Escolar', badge: 'Cat. 1' },
-  { value: 2, label: 'Equipamiento Tecnológico y Computación', badge: 'Cat. 2' },
-  { value: 3, label: 'Equipamiento de Laboratorio', badge: 'Cat. 3' },
-  { value: 4, label: 'Maquinaria, Herramientas y Enseres', badge: 'Cat. 4' }
-]
+// Opciones de Categorías (sincronizadas 1..7 + enriquecimiento dinámico desde conceptos Grupo 6)
+const conceptosCategorias = ref([])
 
-const opcionesCategoriasCatalogo = [
-  { value: 1, label: '1 - Mobiliario Escolar' },
-  { value: 2, label: '2 - Equipamiento Tecnológico y Computación' },
-  { value: 3, label: '3 - Equipamiento de Laboratorio' },
-  { value: 4, label: '4 - Maquinaria, Herramientas y Enseres' }
-]
+const opcionesCategorias = computed(() => combinarOpcionesCategorias(conceptosCategorias.value))
+
+const opcionesCategoriasCatalogo = computed(() =>
+  opcionesCategorias.value.map((c) => ({
+    value: c.value,
+    label: `${c.value} - ${c.label}`
+  }))
+)
 
 const opcionesNivelRecomendado = [
   { value: 'Inicial', label: 'Inicial' },
@@ -2525,11 +2539,11 @@ const granTotalMetricas = computed(() => {
   const activosInoperativos = activos.value.filter(a => a.esOperativo === false || a.estadoFisico === 3 || a.estadoFisico === 4).length
   const activosBaja = activos.value.filter(a => esDadoDeBaja(a)).length
 
-  // Desglose por las 4 categorías GAMLP
-  const cat1 = activos.value.filter(a => Number(a.categoria) === 1 || a.nombreCategoria?.includes('Mobiliario')).length
-  const cat2 = activos.value.filter(a => Number(a.categoria) === 2 || a.nombreCategoria?.includes('Tecnol') || a.nombreCategoria?.includes('Comput')).length
-  const cat3 = activos.value.filter(a => Number(a.categoria) === 3 || a.nombreCategoria?.includes('Laboratorio')).length
-  const cat4 = activos.value.filter(a => Number(a.categoria) === 4 || a.nombreCategoria?.includes('Maquinaria') || a.nombreCategoria?.includes('Deportivo')).length
+  // Desglose por las 7 categorías GAMLP
+  const desgloseCategorias = CATEGORIAS_BIENES.map((cat) => ({
+    ...cat,
+    total: activos.value.filter((a) => coincideCategoriaBien(a, cat.value)).length
+  }))
 
   let totalEdificios = 0
   let totalUes = 0
@@ -2550,10 +2564,14 @@ const granTotalMetricas = computed(() => {
     activosInoperativos,
     activosBaja,
     porcentajeOperatividad,
-    cat1,
-    cat2,
-    cat3,
-    cat4
+    desgloseCategorias,
+    cat1: desgloseCategorias[0]?.total || 0,
+    cat2: desgloseCategorias[1]?.total || 0,
+    cat3: desgloseCategorias[2]?.total || 0,
+    cat4: desgloseCategorias[3]?.total || 0,
+    cat5: desgloseCategorias[4]?.total || 0,
+    cat6: desgloseCategorias[5]?.total || 0,
+    cat7: desgloseCategorias[6]?.total || 0
   }
 })
 
@@ -3096,14 +3114,7 @@ async function guardarItemCatalogo() {
 
 // Helpers de presentación
 function formatearNombreCategoria(cat) {
-  const c = Number(cat)
-  switch (c) {
-    case 1: return 'Mobiliario Escolar'
-    case 2: return 'Equipamiento Tecnológico y Computación'
-    case 3: return 'Equipamiento de Laboratorio'
-    case 4: return 'Maquinaria, Herramientas y Enseres'
-    default: return 'Bienes Muebles'
-  }
+  return obtenerNombreCategoria(cat)
 }
 
 function obtenerBadgeEstadoFisico(estado) {
@@ -3185,7 +3196,19 @@ function formatearFechaHora(fechaStr) {
   }
 }
 
+async function cargarConceptosCategorias() {
+  try {
+    const lista = await parametrosService.listarConceptosPorGrupo(6)
+    if (Array.isArray(lista)) {
+      conceptosCategorias.value = lista
+    }
+  } catch {
+    // Fallback al catálogo sincronizado 1..7 en categoriasBienes.js
+  }
+}
+
 onMounted(() => {
+  cargarConceptosCategorias()
   cargarDatos()
 })
 </script>

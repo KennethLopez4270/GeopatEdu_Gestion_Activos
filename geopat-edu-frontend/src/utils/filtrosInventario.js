@@ -1,3 +1,5 @@
+import { coincideCategoriaBien } from '@/utils/categoriasBienes'
+
 /**
  * Utilidades puras para el filtrado reactivo del padrón maestro de inventario.
  * Función pura desacoplada de la vista para garantizar testabilidad unitaria y coherencia RBAC.
@@ -168,36 +170,11 @@ export function filtrarActivos(activos = [], filtros = {}, todasUnidades = []) {
       if (aIdAmbiente !== Number(filtroAmbiente)) return false
     }
 
-    // 5. Filtro por categoría (1..4 homologado con clasificadores 501..504 y texto)
+    // 5. Filtro por categoría (1..7 homologado con clasificadores 501..507 y texto)
     if (filtroCategoria !== null && filtroCategoria !== undefined && filtroCategoria !== '' && filtroCategoria !== 0) {
-      const catVal = Number(filtroCategoria)
-      const catItem = Number(item.categoria)
-      let coincideCat = false
-
-      if (!isNaN(catItem) && catItem > 0) {
-        if (catItem === catVal) {
-          coincideCat = true
-        } else if (catVal === 1 && catItem === 501) {
-          coincideCat = true
-        } else if (catVal === 2 && catItem === 502) {
-          coincideCat = true
-        } else if (catVal === 3 && catItem === 503) {
-          coincideCat = true
-        } else if (catVal === 4 && catItem === 504) {
-          coincideCat = true
-        }
+      if (!coincideCategoriaBien(item, filtroCategoria)) {
+        return false
       }
-
-      if (!coincideCat) {
-        const mapping = { 1: 'mobiliario', 2: 'tecnol', 3: 'laboratorio', 4: 'maquinaria' }
-        const esperado = mapping[catVal]
-        const nomCat = String(item.nombreCategoria || '').toLowerCase()
-        if (esperado && nomCat.includes(esperado)) {
-          coincideCat = true
-        }
-      }
-
-      if (!coincideCat) return false
     }
 
     // 6. Filtro por régimen
