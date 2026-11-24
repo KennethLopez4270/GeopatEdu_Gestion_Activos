@@ -447,6 +447,24 @@
               Saliente: <strong class="text-slate-800">{{ relevo.nombreDirectorSaliente }}</strong> (CI: {{ relevo.carnetDirectorSaliente }})
               &bull; Entrante: <strong class="text-slate-800">{{ relevo.nombreDirectorEntrante }}</strong>
             </p>
+            <!-- Resumen informativo de última verificación perimetral GPS (solo lectura) -->
+            <div
+              v-if="resumenesPerimetralesPorUe[relevo.idUe]"
+              class="mt-2 inline-flex items-center gap-2 px-2.5 py-1 rounded-lg text-[11px] border"
+              :class="resumenesPerimetralesPorUe[relevo.idUe].ultimaFechaInspeccion
+                ? (resumenesPerimetralesPorUe[relevo.idUe].ultimoDentroPerimetro
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : 'bg-amber-50 text-amber-800 border-amber-200')
+                : 'bg-slate-50 text-slate-600 border-slate-200'"
+            >
+              <span class="font-semibold">Última verificación física GPS:</span>
+              <span v-if="resumenesPerimetralesPorUe[relevo.idUe].ultimaFechaInspeccion">
+                {{ new Date(resumenesPerimetralesPorUe[relevo.idUe].ultimaFechaInspeccion).toLocaleDateString('es-BO') }}
+                &mdash; {{ resumenesPerimetralesPorUe[relevo.idUe].totalActivosVerificados }}/{{ resumenesPerimetralesPorUe[relevo.idUe].totalActivosVigentes }} bienes verificados
+                ({{ resumenesPerimetralesPorUe[relevo.idUe].ultimoDentroPerimetro ? 'en perímetro' : 'fuera de perímetro' }})
+              </span>
+              <span v-else>Sin inspección perimetral registrada</span>
+            </div>
           </div>
 
           <div class="text-right">
@@ -1114,6 +1132,7 @@ import { trazabilidadService } from '@/services/trazabilidadService'
 import { inventarioService } from '@/services/inventarioService'
 import { seguridadService } from '@/services/seguridadService'
 import infraestructuraService from '@/services/infraestructuraService'
+import inspeccionPerimetralService from '@/services/inspeccionPerimetralService'
 import { determinarAlcanceRelevo } from '@/utils/alcanceRules'
 import { notifyError } from '@/utils/notify'
 
@@ -1132,6 +1151,7 @@ const relevos = ref([])
 const activosUe = ref([])
 const usuariosDirectores = ref([])
 const edificios = ref([])
+const resumenesPerimetralesPorUe = ref({})
 
 // Monitoreo de Plazos de Relevo (90 días) UBM
 const monitoreoPlazos = ref([])
@@ -1324,7 +1344,10 @@ async function cargarDatos() {
       trazabilidadService.listarRelevosCustodia(),
       infraestructuraService.listarEdificios()
     ])
-    if (respRelevos.status === 'fulfilled') relevos.value = respRelevos.value || []
+    if (respRelevos.status === 'fulfilled') {
+      relevos.value = respRelevos.value || []
+      cargarResumenesPerimetralesRelevos(relevos.value)
+    }
     if (respEdificios.status === 'fulfilled') edificios.value = respEdificios.value || []
 
     // 2. Cargar activos de la escuela (para resumen de inventario de Espacio 1)
@@ -1465,6 +1488,24 @@ async function descargarPdfSellado(relevo) {
   } catch (error) {
     console.error('Error al descargar documento sellado:', error)
     await notifyError('No se pudo descargar el documento sellado.')
+  }
+}
+
+async function cargarResumenesPerimetralesRelevos(listaRelevos) {
+  const idsUnicos = [...new Set((listaRelevos || []).map(r => r.idUe).filter(Boolean))]
+  for (const ueId of idsUnicos) {
+    if (resumenesPerimetralesPorUe.value[ueId]) continue
+    try {
+      const resumen = await inspeccionPerimetralService.obtenerResumenUe(ueId)
+      if (resumen) {
+        resumenesPerimetralesPorUe.value = {
+          ...resumenesPerimetralesPorUe.value,
+          [ueId]: resumen
+        }
+      }
+    } catch {
+      // Resumen perimetral informativo no bloqueante
+    }
   }
 }
 

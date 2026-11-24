@@ -1,0 +1,1165 @@
+<template>
+  <div class="gp-page pt-4 pb-12 space-y-6">
+    <!-- Encabezado Institucional -->
+    <div class="gp-header">
+      <div>
+        <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+          <span class="gp-badge gp-badge-info">
+            <ShieldCheck class="w-3.5 h-3.5" />
+            Verificación Física Georreferenciada
+          </span>
+          <span class="gp-badge gp-badge-neutral">
+            PostGIS Tolerancia 25 m
+          </span>
+          <span v-if="authStore.isModoSaliente" class="gp-badge gp-badge-warning">
+            Modo Director Saliente — Verificación Pre-Entrega
+          </span>
+        </div>
+        <h2 class="gp-header-title">Inspección Perimetral GPS</h2>
+        <p class="gp-header-desc">
+          Verificación física informativa de bienes muebles mediante georreferenciación perimetral y lectura de código de barras (15 dígitos). No altera registros del padrón de activos.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          @click="obtenerUbicacionGps"
+          :disabled="cargandoGps"
+          class="gp-btn gp-btn-primary text-xs"
+        >
+          <Crosshair class="w-4 h-4" :class="{ 'animate-spin': cargandoGps }" />
+          <span>{{ cargandoGps ? 'Obteniendo GPS...' : 'Actualizar GPS' }}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- PANEL SUPERIOR: UBICACIÓN GPS EN VIVO + MINI-MAPA LEAFLET DESPLEGABLE -->
+    <div class="gp-card space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex items-start gap-3">
+          <div
+            class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border"
+            :class="estadoGpsFormateado.tipo === 'dentro'
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : (estadoGpsFormateado.tipo === 'fuera'
+                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                : 'bg-slate-50 text-slate-600 border-slate-200')"
+          >
+            <MapPin class="w-5 h-5" />
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-sm font-bold text-slate-800">Ubicación GPS en Vivo</span>
+              <span
+                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold"
+                :class="estadoGpsFormateado.claseBadge"
+              >
+                {{ estadoGpsFormateado.texto }}
+              </span>
+            </div>
+            <div class="text-xs text-slate-500 mt-1 flex items-center gap-3 flex-wrap">
+              <span v-if="gpsActual.latitud !== null && gpsActual.longitud !== null" class="font-mono">
+                {{ gpsActual.latitud.toFixed(6) }}, {{ gpsActual.longitud.toFixed(6) }}
+              </span>
+              <span v-else>{{ errorGps || 'Presione "Actualizar GPS" para capturar coordenadas del dispositivo.' }}</span>
+              <span v-if="gpsActual.precisionGpsM !== null" class="font-mono text-slate-600">
+                Precisión: &plusmn;{{ Math.round(gpsActual.precisionGpsM) }} m
+              </span>
+              <span v-if="validacionPerimetro?.nombrePredio" class="font-medium text-sky-700">
+                Predio: {{ validacionPerimetro.nombrePredio }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <select
+            v-if="esRolGlobal && edificios.length > 0"
+            v-model.number="idEdificioSeleccionado"
+            @change="onCambioEdificio"
+            class="gp-select text-xs w-64"
+          >
+            <option v-for="ed in edificios" :key="ed.idSieInfraestructura" :value="ed.idSieInfraestructura">
+              {{ ed.nombreEdificio }} ({{ ed.codigoSieInfraestructura }})
+            </option>
+          </select>
+
+          <button
+            type="button"
+            @click="toggleMiniMapa"
+            class="gp-btn gp-btn-secondary text-xs"
+          >
+            <MapIcon class="w-4 h-4" />
+            <span>{{ mostrarMiniMapa ? 'Ocultar Mapa' : 'Ver Mapa Perimetral' }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mini-Mapa Leaflet Desplegable -->
+      <div v-if="mostrarMiniMapa" class="border border-slate-200 rounded-xl overflow-hidden">
+        <div ref="miniMapaRef" class="w-full h-64 bg-slate-100"></div>
+        <div class="px-3 py-2 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500 flex items-center justify-between flex-wrap gap-2">
+          <span>Polígono oficial del predio (EPS:4326) y posición actual del verificador.</span>
+          <span v-if="validacionPerimetro?.mensaje" class="font-medium text-slate-700">
+            {{ validacionPerimetro.mensaje }}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- PESTAÑAS DE LOS 3 APARTADOS -->
+    <div class="gp-tabs">
+      <button
+        v-if="puedeEscanear"
+        type="button"
+        data-testid="tab-escaneo-libre"
+        class="gp-tab-btn"
+        :class="{ 'is-active': pestanaActiva === 'libre' }"
+        @click="cambiarPestana('libre')"
+      >
+        <Scan class="w-4 h-4" />
+        <span>1. Escaneo Libre</span>
+      </button>
+
+      <button
+        v-if="puedeEscanear"
+        type="button"
+        data-testid="tab-escaneo-ambiente"
+        class="gp-tab-btn"
+        :class="{ 'is-active': pestanaActiva === 'ambiente' }"
+        @click="cambiarPestana('ambiente')"
+      >
+        <DoorOpen class="w-4 h-4" />
+        <span>2. Escaneo por Ambiente</span>
+      </button>
+
+      <button
+        type="button"
+        data-testid="tab-historial-resumen"
+        class="gp-tab-btn"
+        :class="{ 'is-active': pestanaActiva === 'historial' }"
+        @click="cambiarPestana('historial')"
+      >
+        <ClipboardList class="w-4 h-4" />
+        <span>{{ puedeEscanear ? '3. Historial y Resumen' : 'Historial y Resumen de Verificaciones' }}</span>
+      </button>
+    </div>
+
+    <!-- =======================================================================
+         PESTAÑA 1: ESCANEO LIBRE (CONSULTA E INSPECCIÓN RÁPIDA)
+         ======================================================================= -->
+    <div v-if="pestanaActiva === 'libre' && puedeEscanear" class="space-y-5">
+      <div class="gp-card space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-800">Consulta e Inspección Rápida por Código Patrimonial</h3>
+            <p class="text-xs text-slate-500">
+              Compatible con lector láser USB (captura con Enter), digitación manual de 15 dígitos o cámara móvil. Solo registro informativo; no altera el inventario.
+            </p>
+          </div>
+          <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+            <input
+              v-model="registrarAutoLibre"
+              type="checkbox"
+              class="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+            />
+            <span>Registrar verificación automáticamente al escanear</span>
+          </label>
+        </div>
+
+        <form @submit.prevent="ejecutarEscaneoLibre(registrarAutoLibre)" class="flex flex-col sm:flex-row gap-2.5">
+          <div class="relative flex-1">
+            <input
+              ref="inputLibreRef"
+              v-model.trim="codigoLibre"
+              type="text"
+              maxlength="20"
+              placeholder="Escanee o digite el código patrimonial de 15 dígitos y presione Enter..."
+              class="gp-input pl-9 font-mono text-sm"
+            />
+            <Scan class="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+          </div>
+          <button
+            type="button"
+            @click="abrirCamara('libre')"
+            class="gp-btn gp-btn-secondary text-xs shrink-0"
+            title="Abrir escáner por cámara"
+          >
+            <Camera class="w-4 h-4" />
+            <span>Cámara</span>
+          </button>
+          <button
+            type="submit"
+            :disabled="consultandoLibre || !codigoLibre"
+            class="gp-btn gp-btn-primary text-xs shrink-0"
+          >
+            <Loader2 v-if="consultandoLibre" class="w-4 h-4 animate-spin" />
+            <Search v-else class="w-4 h-4" />
+            <span>Consultar Bien</span>
+          </button>
+        </form>
+
+        <div v-if="errorLibre" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+          {{ errorLibre }}
+        </div>
+      </div>
+
+      <!-- Tarjeta Informativa del Bien Escaneado -->
+      <div v-if="resultadoLibre" class="gp-card space-y-4 border-l-4 border-l-sky-600">
+        <div class="flex flex-col md:flex-row md:items-start justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-mono text-sm font-bold text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-lg border border-sky-200">
+                {{ resultadoLibre.codigoPatrimonial }}
+              </span>
+              <span
+                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold"
+                :class="obtenerClaseBadgeCategoria(resultadoLibre.categoria)"
+              >
+                {{ resultadoLibre.nombreCategoria }}
+              </span>
+              <span v-if="resultadoLibre.marcaBaja" class="gp-badge gp-badge-danger">Dado de Baja</span>
+              <span v-else-if="resultadoLibre.esOperativo" class="gp-badge gp-badge-success">Operativo</span>
+              <span v-else class="gp-badge gp-badge-warning">Fuera de Uso</span>
+            </div>
+            <h4 class="text-lg font-bold text-slate-900 mt-2">{{ resultadoLibre.nombreBien }}</h4>
+          </div>
+
+          <div class="flex flex-col items-start md:items-end gap-1.5">
+            <span
+              class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold"
+              :class="formatearEstadoGps(resultadoLibre.resultadoGps).claseBadge"
+            >
+              {{ formatearEstadoGps(resultadoLibre.resultadoGps).texto }}
+            </span>
+            <span v-if="resultadoLibre.verificacionRegistrada" class="text-[11px] font-semibold text-emerald-700 flex items-center gap-1">
+              <CheckCircle2 class="w-3.5 h-3.5" />
+              Verificación #{{ resultadoLibre.idVerificacionRegistrada }} registrada (informativa)
+            </span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+            <span class="text-slate-400 block font-medium">Ambiente Oficial Registrado</span>
+            <span class="font-bold text-slate-800 text-sm">{{ resultadoLibre.nombreAmbiente || '-' }}</span>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+            <span class="text-slate-400 block font-medium">Predio / Unidad Educativa</span>
+            <span class="font-bold text-slate-800">{{ resultadoLibre.nombrePredio || '-' }}</span>
+            <span class="text-slate-500 block text-[11px]">{{ resultadoLibre.nombreUe || '' }}</span>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+            <span class="text-slate-400 block font-medium">Custodio Nominal</span>
+            <span class="font-bold text-slate-800">{{ resultadoLibre.nombreCustodio || 'Sin asignar' }}</span>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+            <span class="text-slate-400 block font-medium">Estado Físico / Legal</span>
+            <span class="font-bold text-slate-800">{{ resultadoLibre.nombreEstadoFisico }} &bull; {{ resultadoLibre.nombreEstadoLegal }}</span>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 sm:col-span-2">
+            <span class="text-slate-400 block font-medium">Última Verificación GPS Registrada</span>
+            <span v-if="resultadoLibre.ultimaFechaVerificacion" class="font-bold text-slate-800">
+              {{ formatearFechaHora(resultadoLibre.ultimaFechaVerificacion) }}
+              <span v-if="resultadoLibre.nombreUltimoVerificador" class="font-normal text-slate-500">
+                por {{ resultadoLibre.nombreUltimoVerificador }}
+              </span>
+            </span>
+            <span v-else class="text-slate-500 italic">Sin verificación GPS previa</span>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <span class="text-[11px] text-slate-500">
+            Nota: Solo registro informativo de presencia física; no modifica ubicación ni custodia en el padrón oficial.
+          </span>
+          <button
+            v-if="!resultadoLibre.verificacionRegistrada && !resultadoLibre.marcaBaja"
+            type="button"
+            @click="ejecutarEscaneoLibre(true)"
+            :disabled="consultandoLibre"
+            class="gp-btn gp-btn-primary text-xs shrink-0"
+          >
+            <CheckCircle2 class="w-4 h-4" />
+            <span>Registrar verificación GPS de este bien</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =======================================================================
+         PESTAÑA 2: ESCANEO POR AMBIENTE (VERIFICACIÓN DE MOBILIARIO DEL AULA)
+         ======================================================================= -->
+    <div v-if="pestanaActiva === 'ambiente' && puedeEscanear" class="space-y-5">
+      <div class="gp-card space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div v-if="esRolGlobal">
+            <label class="gp-label">Edificio Escolar SIE</label>
+            <select v-model.number="idEdificioSeleccionado" @change="onCambioEdificio" class="gp-select text-xs">
+              <option v-for="ed in edificios" :key="ed.idSieInfraestructura" :value="ed.idSieInfraestructura">
+                {{ ed.nombreEdificio }} ({{ ed.codigoSieInfraestructura }})
+              </option>
+            </select>
+          </div>
+          <div>
+            <label class="gp-label">Ambiente / Aula a Inspeccionar</label>
+            <select v-model.number="idAmbienteSeleccionado" @change="cargarPadronAmbiente" class="gp-select text-xs">
+              <option :value="null">-- Seleccione un ambiente --</option>
+              <option v-for="amb in ambientesDisponibles" :key="amb.idAmbiente" :value="amb.idAmbiente">
+                {{ amb.nombreAmbiente }} ({{ amb.tipoUso === 2 ? 'Compartido' : 'Exclusivo' }})
+              </option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Barra de progreso + Escaneo rápido -->
+        <div v-if="padronAmbiente" class="space-y-4 pt-3 border-t border-slate-100">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <span class="text-sm font-bold text-slate-800">
+                Verificados: {{ clasificacionSesion.totalVerificados }} / {{ clasificacionSesion.totalEsperados }} ({{ clasificacionSesion.porcentaje }}%)
+              </span>
+              <span class="text-xs text-slate-500 block">
+                {{ padronAmbiente.nombreAmbiente }} &bull; {{ padronAmbiente.nombrePredio }}
+              </span>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                @click="guardarConstanciaAmbiente"
+                :disabled="guardandoInspeccion || codigosSesionAmbiente.length === 0"
+                class="gp-btn gp-btn-primary text-xs"
+              >
+                <Loader2 v-if="guardandoInspeccion" class="w-4 h-4 animate-spin" />
+                <CheckCircle2 v-else class="w-4 h-4" />
+                <span>Guardar Constancia de Inspección del Ambiente</span>
+              </button>
+              <button
+                type="button"
+                @click="descargarPdfAmbiente(padronAmbiente.idAmbiente)"
+                :disabled="descargandoPdf"
+                class="gp-btn gp-btn-secondary text-xs"
+              >
+                <FileDown class="w-4 h-4" />
+                <span>Descargar Constancia PDF</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+            <div
+              class="h-full bg-emerald-600 transition-all duration-300"
+              :style="{ width: `${Math.min(100, clasificacionSesion.porcentaje)}%` }"
+            ></div>
+          </div>
+
+          <form @submit.prevent="agregarCodigoEscaneadoAmbiente" class="flex flex-col sm:flex-row gap-2.5">
+            <div class="relative flex-1">
+              <input
+                ref="inputAmbienteRef"
+                v-model.trim="codigoAmbienteInput"
+                type="text"
+                maxlength="20"
+                placeholder="Escanee código de barras del bien en este ambiente y presione Enter..."
+                class="gp-input pl-9 font-mono text-sm"
+              />
+              <Scan class="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+            </div>
+            <button
+              type="button"
+              @click="abrirCamara('ambiente')"
+              class="gp-btn gp-btn-secondary text-xs shrink-0"
+            >
+              <Camera class="w-4 h-4" />
+              <span>Cámara</span>
+            </button>
+            <button
+              type="submit"
+              :disabled="!codigoAmbienteInput"
+              class="gp-btn gp-btn-primary text-xs shrink-0"
+            >
+              <Plus class="w-4 h-4" />
+              <span>Marcar Verificado</span>
+            </button>
+          </form>
+
+          <div>
+            <input
+              v-model.trim="observacionAmbiente"
+              type="text"
+              maxlength="300"
+              placeholder="Observación opcional de la inspección del ambiente (máx. 300 caracteres)..."
+              class="gp-input text-xs"
+            />
+          </div>
+        </div>
+      </div>
+
+      <!-- Alertas de Bienes Detectados de Otra Aula (Amarillo informativo) -->
+      <div v-if="clasificacionSesion.deOtroAmbiente.length > 0" class="gp-card bg-amber-50/70 border border-amber-200 space-y-2.5">
+        <div class="flex items-center gap-2 text-amber-900 font-bold text-xs">
+          <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0" />
+          <span>Bienes Detectados de Otro Ambiente ({{ clasificacionSesion.deOtroAmbiente.length }}) — Solo informativo, no modifica el padrón</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+          <div
+            v-for="otro in clasificacionSesion.deOtroAmbiente"
+            :key="otro.codigoPatrimonial"
+            class="p-2.5 rounded-lg bg-white border border-amber-200 text-xs flex items-center justify-between gap-2"
+          >
+            <div>
+              <span class="font-mono font-bold text-amber-800">{{ otro.codigoPatrimonial }}</span>
+              <span class="font-semibold text-slate-800 ml-2">{{ otro.nombreBien }}</span>
+              <span class="block text-[11px] text-amber-700 mt-0.5">
+                Registrado en: {{ otro.nombreAmbienteRegistrado || 'Otra aula' }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Listas del Ambiente: Verificados en esta sesión + Pendientes -->
+      <div v-if="padronAmbiente" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Verificados en esta sesión -->
+        <div class="gp-table-container">
+          <div class="p-3.5 border-b border-slate-100 bg-emerald-50/50 flex items-center justify-between">
+            <h4 class="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+              <CheckCircle2 class="w-4 h-4 text-emerald-600" />
+              <span>Verificados en esta Sesión ({{ clasificacionSesion.verificadosEnAula.length }})</span>
+            </h4>
+          </div>
+          <div class="overflow-x-auto max-h-96 overflow-y-auto">
+            <table class="gp-table text-xs">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Bien</th>
+                  <th>Categoría</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="clasificacionSesion.verificadosEnAula.length === 0">
+                  <td colspan="3" class="text-center py-6 text-slate-400">
+                    Escanee los bienes presentes en el ambiente.
+                  </td>
+                </tr>
+                <tr v-for="item in clasificacionSesion.verificadosEnAula" :key="item.idActivo">
+                  <td class="font-mono font-bold text-emerald-700">{{ item.codigoPatrimonial }}</td>
+                  <td class="font-semibold text-slate-800">{{ item.nombreBien }}</td>
+                  <td>
+                    <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold" :class="obtenerClaseBadgeCategoria(item.categoria)">
+                      {{ item.nombreCategoria }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Pendientes de escanear -->
+        <div class="gp-table-container">
+          <div class="p-3.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <h4 class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              <Clock class="w-4 h-4 text-slate-500" />
+              <span>Pendientes de Escanear ({{ clasificacionSesion.pendientes.length }})</span>
+            </h4>
+          </div>
+          <div class="overflow-x-auto max-h-96 overflow-y-auto">
+            <table class="gp-table text-xs">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Bien</th>
+                  <th>Última Verif.</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="clasificacionSesion.pendientes.length === 0">
+                  <td colspan="3" class="text-center py-6 text-emerald-600 font-semibold">
+                    Todos los activos esperados del ambiente fueron escaneados.
+                  </td>
+                </tr>
+                <tr v-for="item in clasificacionSesion.pendientes" :key="item.idActivo">
+                  <td class="font-mono font-semibold text-slate-700">{{ item.codigoPatrimonial }}</td>
+                  <td class="text-slate-800">{{ item.nombreBien }}</td>
+                  <td class="text-[11px] text-slate-500">
+                    {{ item.ultimaFechaVerificacion ? formatearFechaHora(item.ultimaFechaVerificacion) : 'Sin registro' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =======================================================================
+         PESTAÑA 3: HISTORIAL Y RESUMEN DE VERIFICACIONES (TODOS LOS ROLES 1..6)
+         ======================================================================= -->
+    <div v-if="pestanaActiva === 'historial'" class="space-y-5">
+      <div class="gp-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-bold text-slate-800">Resumen de Verificaciones Perimetrales por Unidad Educativa</h3>
+          <p class="text-xs text-slate-500">
+            Cobertura física por ambiente e historial cronológico de inspecciones GPS para Directores, UBM, DME e Inspectores.
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <select
+            v-if="esRolGlobal && todasUnidades.length > 0"
+            v-model.number="idUeResumenSeleccionada"
+            @change="cargarResumenUe"
+            class="gp-select text-xs w-64"
+          >
+            <option v-for="ue in todasUnidades" :key="ue.idUe" :value="ue.idUe">
+              {{ ue.nombreColegio }}
+            </option>
+          </select>
+          <button
+            type="button"
+            @click="cargarResumenUe"
+            :disabled="cargandoResumen"
+            class="gp-btn gp-btn-secondary text-xs"
+          >
+            <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': cargandoResumen }" />
+            <span>Actualizar</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- KPIs de Resumen UE -->
+      <div v-if="resumenUe" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="gp-card">
+          <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Última Inspección Perimetral</span>
+          <div class="text-base font-bold text-slate-900 mt-1">
+            {{ resumenUe.ultimaFechaInspeccion ? formatearFechaHora(resumenUe.ultimaFechaInspeccion) : 'Sin inspecciones registradas' }}
+          </div>
+          <div v-if="resumenUe.nombreUltimoVerificador" class="text-xs text-slate-500 mt-0.5">
+            Verificador: {{ resumenUe.nombreUltimoVerificador }}
+          </div>
+        </div>
+
+        <div class="gp-card">
+          <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Cobertura Física de Activos</span>
+          <div class="text-2xl font-bold text-sky-700 mt-1">
+            {{ resumenUe.porcentajeCobertura ?? 0 }}%
+          </div>
+          <div class="text-xs text-slate-500 mt-0.5">
+            {{ resumenUe.totalActivosVerificados ?? 0 }} de {{ resumenUe.totalActivosVigentes ?? 0 }} activos vigentes verificados
+          </div>
+        </div>
+
+        <div class="gp-card">
+          <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Estado GPS Última Verificación</span>
+          <div class="mt-2">
+            <span
+              v-if="resumenUe.ultimaFechaInspeccion"
+              class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold"
+              :class="resumenUe.ultimoDentroPerimetro
+                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                : 'bg-rose-50 text-rose-800 border border-rose-200'"
+            >
+              {{ resumenUe.ultimoDentroPerimetro ? 'Dentro del perímetro (<= 25 m)' : 'Fuera de perímetro' }}
+            </span>
+            <span v-else class="text-xs text-slate-400">Pendiente de primera verificación</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Desglose por Ambiente -->
+      <div v-if="resumenUe" class="gp-table-container">
+        <div class="p-3.5 border-b border-slate-100 flex items-center justify-between">
+          <h4 class="text-xs font-bold text-slate-800">Desglose por Ambiente / Aula</h4>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="gp-table text-xs">
+            <thead>
+              <tr>
+                <th>Ambiente</th>
+                <th>Activos Verificados</th>
+                <th>Cobertura</th>
+                <th>Último Escaneo</th>
+                <th>Estado GPS</th>
+                <th class="text-right">Constancia</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="!resumenUe.desgloseAmbientes || resumenUe.desgloseAmbientes.length === 0">
+                <td colspan="6" class="text-center py-6 text-slate-400">Sin ambientes registrados para esta Unidad Educativa.</td>
+              </tr>
+              <tr v-for="amb in resumenUe.desgloseAmbientes" :key="amb.idAmbiente">
+                <td class="font-semibold text-slate-800">{{ amb.nombreAmbiente }}</td>
+                <td class="font-mono">{{ amb.activosVerificados }} / {{ amb.totalActivos }}</td>
+                <td class="font-bold text-sky-700">{{ amb.porcentajeVerificado }}%</td>
+                <td class="text-slate-600">
+                  {{ amb.ultimaFechaVerificacion ? formatearFechaHora(amb.ultimaFechaVerificacion) : 'Sin registro' }}
+                </td>
+                <td>
+                  <span
+                    v-if="amb.ultimaFechaVerificacion"
+                    class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                    :class="amb.ultimoDentroPerimetro
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                      : 'bg-rose-50 text-rose-800 border border-rose-200'"
+                  >
+                    {{ amb.ultimoDentroPerimetro ? 'Dentro' : 'Fuera' }}
+                  </span>
+                  <span v-else class="text-slate-400">-</span>
+                </td>
+                <td class="text-right">
+                  <button
+                    type="button"
+                    @click="descargarPdfAmbiente(amb.idAmbiente)"
+                    class="gp-btn gp-btn-secondary py-1 px-2 text-[11px]"
+                  >
+                    <FileDown class="w-3.5 h-3.5" />
+                    <span>PDF</span>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Historial Cronológico Reciente -->
+      <div v-if="resumenUe" class="gp-table-container">
+        <div class="p-3.5 border-b border-slate-100">
+          <h4 class="text-xs font-bold text-slate-800">Historial Reciente de Verificaciones</h4>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="gp-table text-xs">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Modo</th>
+                <th>Código / Bien</th>
+                <th>Ambiente Escaneado</th>
+                <th>Estado GPS</th>
+                <th>Verificador</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="!resumenUe.historialReciente || resumenUe.historialReciente.length === 0">
+                <td colspan="6" class="text-center py-6 text-slate-400">No existen verificaciones registradas todavía.</td>
+              </tr>
+              <tr v-for="h in resumenUe.historialReciente" :key="h.idVerificacion">
+                <td class="whitespace-nowrap text-slate-600">{{ formatearFechaHora(h.fechaVerificacion) }}</td>
+                <td>
+                  <span class="gp-badge gp-badge-neutral text-[10px]">{{ h.modoEscaneo }}</span>
+                </td>
+                <td>
+                  <div class="font-mono font-bold text-slate-800">{{ h.codigoPatrimonial }}</div>
+                  <div class="text-[11px] text-slate-500">{{ h.nombreBien }}</div>
+                </td>
+                <td>
+                  <span>{{ h.nombreAmbienteEscaneado }}</span>
+                  <span v-if="h.coincideAmbiente === false" class="block text-[10px] font-semibold text-amber-700">
+                    Registrado en: {{ h.nombreAmbienteRegistrado }}
+                  </span>
+                </td>
+                <td>
+                  <span
+                    class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                    :class="h.dentroPerimetro
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                      : 'bg-rose-50 text-rose-800 border border-rose-200'"
+                  >
+                    {{ h.dentroPerimetro ? 'Dentro' : 'Fuera' }}
+                    <template v-if="h.distanciaPerimetroM !== null && h.distanciaPerimetroM !== undefined">
+                      ({{ Number(h.distanciaPerimetroM).toFixed(0) }} m)
+                    </template>
+                  </span>
+                </td>
+                <td class="text-slate-700">{{ h.nombreVerificador }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL REUTILIZABLE DE ESCÁNER POR CÁMARA -->
+    <BarcodeCameraScannerModal
+      v-if="mostrarCamara"
+      v-model="mostrarCamara"
+      @scan="onCodigoEscaneadoCamara"
+      @close="mostrarCamara = false"
+    />
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, nextTick, onBeforeUnmount } from 'vue'
+import { useAuthStore } from '@/store/authStore'
+import inspeccionPerimetralService from '@/services/inspeccionPerimetralService'
+import infraestructuraService from '@/services/infraestructuraService'
+import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
+import { parsearWktAPuntos, COORDENADAS_DEFECTO_LA_PAZ } from '@/utils/wktPoligono'
+import { obtenerClaseBadgeCategoria } from '@/utils/categoriasBienes'
+import {
+  puedeOperarEscaneo,
+  obtenerPestanaInicialInspeccion,
+  formatearEstadoGps,
+  clasificarEscaneoAmbiente
+} from '@/utils/inspeccionPerimetral'
+import { confirmar, toast, notifyError } from '@/utils/notify'
+import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
+import {
+  ShieldCheck,
+  Crosshair,
+  MapPin,
+  Map as MapIcon,
+  Scan,
+  DoorOpen,
+  ClipboardList,
+  Camera,
+  Search,
+  Loader2,
+  CheckCircle2,
+  FileDown,
+  Plus,
+  AlertTriangle,
+  Clock,
+  RefreshCw
+} from 'lucide-vue-next'
+
+const authStore = useAuthStore()
+
+// Roles y pestañas
+const puedeEscanear = computed(() => puedeOperarEscaneo(authStore.userRole))
+const esRolGlobal = computed(() => [1, 2, 3].includes(authStore.userRole))
+const pestanaActiva = ref(obtenerPestanaInicialInspeccion(authStore.userRole))
+
+// GPS en vivo
+const cargandoGps = ref(false)
+const errorGps = ref(null)
+const gpsActual = ref({ latitud: null, longitud: null, precisionGpsM: null })
+const validacionPerimetro = ref(null)
+const mostrarMiniMapa = ref(false)
+const miniMapaRef = ref(null)
+let leafletMap = null
+
+// Predios / UEs / Ambientes
+const edificios = ref([])
+const todasUnidades = ref([])
+const ambientesDisponibles = ref([])
+const idEdificioSeleccionado = ref(null)
+const idAmbienteSeleccionado = ref(null)
+const idUeResumenSeleccionada = ref(null)
+
+// Pestaña 1: Escaneo Libre
+const inputLibreRef = ref(null)
+const codigoLibre = ref('')
+const registrarAutoLibre = ref(true)
+const consultandoLibre = ref(false)
+const errorLibre = ref(null)
+const resultadoLibre = ref(null)
+
+// Pestaña 2: Escaneo por Ambiente
+const inputAmbienteRef = ref(null)
+const padronAmbiente = ref(null)
+const codigoAmbienteInput = ref('')
+const codigosSesionAmbiente = ref([])
+const detectadosOtroAmbiente = ref([])
+const observacionAmbiente = ref('')
+const guardandoInspeccion = ref(false)
+const descargandoPdf = ref(false)
+
+// Pestaña 3: Historial y Resumen
+const cargandoResumen = ref(false)
+const resumenUe = ref(null)
+
+// Cámara
+const mostrarCamara = ref(false)
+const destinoCamara = ref('libre')
+
+const estadoGpsFormateado = computed(() => {
+  if (validacionPerimetro.value) {
+    return formatearEstadoGps({
+      ...validacionPerimetro.value,
+      latitud: gpsActual.value.latitud,
+      longitud: gpsActual.value.longitud
+    })
+  }
+  return formatearEstadoGps({
+    latitud: gpsActual.value.latitud,
+    longitud: gpsActual.value.longitud,
+    distanciaMetros: null,
+    poligonoDisponible: true
+  })
+})
+
+const clasificacionSesion = computed(() =>
+  clasificarEscaneoAmbiente(
+    padronAmbiente.value?.activos || [],
+    codigosSesionAmbiente.value,
+    detectadosOtroAmbiente.value
+  )
+)
+
+function cambiarPestana(tab) {
+  pestanaActiva.value = tab
+  if (tab === 'historial') {
+    cargarResumenUe()
+  } else if (tab === 'libre') {
+    nextTick(() => inputLibreRef.value?.focus())
+  } else if (tab === 'ambiente') {
+    nextTick(() => inputAmbienteRef.value?.focus())
+  }
+}
+
+async function obtenerUbicacionGps() {
+  errorGps.value = null
+  if (!navigator?.geolocation) {
+    errorGps.value = 'El navegador no soporta geolocalización GPS.'
+    return
+  }
+
+  cargandoGps.value = true
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      gpsActual.value = {
+        latitud: pos.coords.latitude,
+        longitud: pos.coords.longitude,
+        precisionGpsM: pos.coords.accuracy ?? null
+      }
+      cargandoGps.value = false
+      await validarGpsContraPredioActual()
+      if (mostrarMiniMapa.value) {
+        await nextTick()
+        renderizarMiniMapa()
+      }
+    },
+    (err) => {
+      cargandoGps.value = false
+      errorGps.value = err?.message || 'No se pudo obtener la señal GPS. Verifique permisos de ubicación.'
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+  )
+}
+
+async function validarGpsContraPredioActual() {
+  if (!idEdificioSeleccionado.value) return
+  try {
+    validacionPerimetro.value = await inspeccionPerimetralService.validarUbicacion({
+      idSieInfraestructura: idEdificioSeleccionado.value,
+      latitud: gpsActual.value.latitud,
+      longitud: gpsActual.value.longitud,
+      precisionGpsM: gpsActual.value.precisionGpsM
+    })
+  } catch (err) {
+    console.warn('No se pudo validar perímetro GPS:', err?.message)
+  }
+}
+
+async function toggleMiniMapa() {
+  mostrarMiniMapa.value = !mostrarMiniMapa.value
+  if (mostrarMiniMapa.value) {
+    await nextTick()
+    renderizarMiniMapa()
+  } else if (leafletMap) {
+    leafletMap.remove()
+    leafletMap = null
+  }
+}
+
+function renderizarMiniMapa() {
+  if (!miniMapaRef.value) return
+  if (leafletMap) {
+    leafletMap.remove()
+    leafletMap = null
+  }
+
+  const wkt = validacionPerimetro.value?.poligonoWkt
+    || padronAmbiente.value?.poligonoWkt
+    || edificios.value.find((e) => e.idSieInfraestructura === idEdificioSeleccionado.value)?.areaPoligonoGps
+  const puntos = parsearWktAPuntos(wkt)
+
+  const centro = gpsActual.value.latitud !== null
+    ? [gpsActual.value.latitud, gpsActual.value.longitud]
+    : (puntos.length > 0 ? [puntos[0].lat, puntos[0].lng] : [COORDENADAS_DEFECTO_LA_PAZ.lat, COORDENADAS_DEFECTO_LA_PAZ.lng])
+
+  leafletMap = L.map(miniMapaRef.value).setView(centro, 17)
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap'
+  }).addTo(leafletMap)
+
+  const bounds = []
+  if (puntos.length >= 3) {
+    const latLngs = puntos.map((p) => [p.lat, p.lng])
+    L.polygon(latLngs, { color: '#0369a1', fillColor: '#38bdf8', fillOpacity: 0.25, weight: 2 }).addTo(leafletMap)
+    bounds.push(...latLngs)
+  }
+
+  if (gpsActual.value.latitud !== null && gpsActual.value.longitud !== null) {
+    const markerColor = validacionPerimetro.value?.dentroPerimetro ? '#15803d' : '#be123c'
+    L.circleMarker([gpsActual.value.latitud, gpsActual.value.longitud], {
+      radius: 8,
+      color: '#ffffff',
+      weight: 2,
+      fillColor: markerColor,
+      fillOpacity: 0.95
+    }).addTo(leafletMap).bindPopup('Posición GPS actual')
+    bounds.push([gpsActual.value.latitud, gpsActual.value.longitud])
+  }
+
+  if (bounds.length > 1) {
+    leafletMap.fitBounds(bounds, { padding: [24, 24] })
+  }
+}
+
+function abrirCamara(destino) {
+  destinoCamara.value = destino
+  mostrarCamara.value = true
+}
+
+function onCodigoEscaneadoCamara(codigo) {
+  mostrarCamara.value = false
+  if (destinoCamara.value === 'libre') {
+    codigoLibre.value = codigo
+    ejecutarEscaneoLibre(registrarAutoLibre.value)
+  } else {
+    codigoAmbienteInput.value = codigo
+    agregarCodigoEscaneadoAmbiente()
+  }
+}
+
+async function ejecutarEscaneoLibre(registrar) {
+  const cod = (codigoLibre.value || '').trim()
+  if (!cod) return
+  errorLibre.value = null
+  consultandoLibre.value = true
+  try {
+    resultadoLibre.value = await inspeccionPerimetralService.escaneoLibre({
+      codigoPatrimonial: cod,
+      latitud: gpsActual.value.latitud,
+      longitud: gpsActual.value.longitud,
+      precisionGpsM: gpsActual.value.precisionGpsM,
+      registrarVerificacion: Boolean(registrar)
+    })
+    if (resultadoLibre.value?.verificacionRegistrada) {
+      toast(`Verificación GPS registrada para ${cod}`, 'success')
+    }
+    codigoLibre.value = ''
+    nextTick(() => inputLibreRef.value?.focus())
+  } catch (err) {
+    errorLibre.value = err?.response?.data?.mensaje || err?.message || 'No se encontró el código patrimonial.'
+  } finally {
+    consultandoLibre.value = false
+  }
+}
+
+async function onCambioEdificio() {
+  idAmbienteSeleccionado.value = null
+  padronAmbiente.value = null
+  codigosSesionAmbiente.value = []
+  detectadosOtroAmbiente.value = []
+  if (idEdificioSeleccionado.value) {
+    try {
+      ambientesDisponibles.value = await infraestructuraService.listarAmbientesPorEdificio(idEdificioSeleccionado.value)
+    } catch {
+      ambientesDisponibles.value = []
+    }
+    await validarGpsContraPredioActual()
+    if (mostrarMiniMapa.value) {
+      await nextTick()
+      renderizarMiniMapa()
+    }
+  }
+}
+
+async function cargarPadronAmbiente() {
+  codigosSesionAmbiente.value = []
+  detectadosOtroAmbiente.value = []
+  if (!idAmbienteSeleccionado.value) {
+    padronAmbiente.value = null
+    return
+  }
+  try {
+    padronAmbiente.value = await inspeccionPerimetralService.obtenerPadronAmbiente(idAmbienteSeleccionado.value)
+    if (padronAmbiente.value?.idSieInfraestructura) {
+      idEdificioSeleccionado.value = padronAmbiente.value.idSieInfraestructura
+      await validarGpsContraPredioActual()
+    }
+    nextTick(() => inputAmbienteRef.value?.focus())
+  } catch (err) {
+    await notifyError(err?.response?.data?.mensaje || 'No se pudo cargar el padrón del ambiente.')
+  }
+}
+
+async function agregarCodigoEscaneadoAmbiente() {
+  const cod = (codigoAmbienteInput.value || '').trim()
+  if (!cod) return
+  codigoAmbienteInput.value = ''
+
+  if (!codigosSesionAmbiente.value.includes(cod)) {
+    codigosSesionAmbiente.value.push(cod)
+  }
+
+  const enEsteAula = (padronAmbiente.value?.activos || []).some((a) => a.codigoPatrimonial === cod)
+  if (!enEsteAula) {
+    // Consultar ficha informativa sin registrar aún para avisar de qué aula proviene
+    try {
+      const info = await inspeccionPerimetralService.escaneoLibre({
+        codigoPatrimonial: cod,
+        latitud: gpsActual.value.latitud,
+        longitud: gpsActual.value.longitud,
+        precisionGpsM: gpsActual.value.precisionGpsM,
+        registrarVerificacion: false
+      })
+      if (!detectadosOtroAmbiente.value.some((d) => d.codigoPatrimonial === cod)) {
+        detectadosOtroAmbiente.value.push({
+          codigoPatrimonial: cod,
+          nombreBien: info.nombreBien,
+          nombreAmbienteRegistrado: info.nombreAmbiente
+        })
+      }
+      toast(`Atención: ${cod} pertenece a "${info.nombreAmbiente || 'otra aula'}"`, 'warning')
+    } catch {
+      toast(`El código ${cod} no figura en el padrón oficial.`, 'warning')
+    }
+  } else {
+    toast(`Bien ${cod} verificado en aula`, 'success')
+  }
+
+  nextTick(() => inputAmbienteRef.value?.focus())
+}
+
+async function guardarConstanciaAmbiente() {
+  if (!idAmbienteSeleccionado.value || codigosSesionAmbiente.value.length === 0) return
+
+  const estaFuera = validacionPerimetro.value && validacionPerimetro.value.dentroPerimetro === false
+  if (estaFuera) {
+    const ok = await confirmar({
+      titulo: 'Ubicación fuera de perímetro',
+      mensaje: 'Su ubicación GPS actual figura fuera del perímetro escolar (tolerancia 25 m). La inspección quedará registrada con la marca "Fuera de perímetro". ¿Desea continuar?',
+      textoConfirmar: 'Registrar de todos modos',
+      textoCancelar: 'Cancelar',
+      peligro: true
+    })
+    if (!ok) return
+  }
+
+  guardandoInspeccion.value = true
+  try {
+    const res = await inspeccionPerimetralService.registrarInspeccionAmbiente(idAmbienteSeleccionado.value, {
+      latitud: gpsActual.value.latitud,
+      longitud: gpsActual.value.longitud,
+      precisionGpsM: gpsActual.value.precisionGpsM,
+      observacion: observacionAmbiente.value,
+      codigosEscaneados: codigosSesionAmbiente.value
+    })
+    toast(
+      `Inspección guardada: ${res.totalVerificadosEnAula}/${res.totalEsperados} verificados (${res.porcentajeVerificado}%)`,
+      'success'
+    )
+    await cargarPadronAmbiente()
+  } catch (err) {
+    await notifyError(err?.response?.data?.mensaje || 'No se pudo registrar la inspección del ambiente.')
+  } finally {
+    guardandoInspeccion.value = false
+  }
+}
+
+async function descargarPdfAmbiente(idAmb) {
+  if (!idAmb) return
+  descargandoPdf.value = true
+  try {
+    const blob = await inspeccionPerimetralService.descargarConstanciaPdf(idAmb)
+    const url = window.URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `constancia_inspeccion_ambiente_${idAmb}.pdf`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    window.URL.revokeObjectURL(url)
+  } catch (err) {
+    await notifyError(err?.response?.data?.mensaje || 'No se pudo descargar la Constancia PDF.')
+  } finally {
+    descargandoPdf.value = false
+  }
+}
+
+async function cargarResumenUe() {
+  const idUeTarget = idUeResumenSeleccionada.value || authStore.idUeActiva
+  if (!idUeTarget) return
+  cargandoResumen.value = true
+  try {
+    resumenUe.value = await inspeccionPerimetralService.obtenerResumenUe(idUeTarget)
+  } catch (err) {
+    console.error('Error al cargar resumen de inspecciones:', err)
+  } finally {
+    cargandoResumen.value = false
+  }
+}
+
+function formatearFechaHora(fechaStr) {
+  if (!fechaStr) return '-'
+  try {
+    const f = new Date(fechaStr)
+    return f.toLocaleDateString('es-BO', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  } catch {
+    return fechaStr
+  }
+}
+
+async function inicializarContexto() {
+  try {
+    if (esRolGlobal.value) {
+      const [eds, ues] = await Promise.allSettled([
+        infraestructuraService.listarEdificios(),
+        infraestructuraService.listarTodasUnidades()
+      ])
+      edificios.value = eds.status === 'fulfilled' ? (eds.value || []) : []
+      todasUnidades.value = ues.status === 'fulfilled' ? (ues.value || []) : []
+      if (edificios.value.length > 0) {
+        idEdificioSeleccionado.value = edificios.value[0].idSieInfraestructura
+        ambientesDisponibles.value = await infraestructuraService
+          .listarAmbientesPorEdificio(idEdificioSeleccionado.value)
+          .catch(() => [])
+      }
+      if (todasUnidades.value.length > 0) {
+        idUeResumenSeleccionada.value = todasUnidades.value[0].idUe
+      }
+    } else {
+      const idUe = authStore.idUeActiva
+      idUeResumenSeleccionada.value = idUe
+      if (idUe) {
+        ambientesDisponibles.value = await infraestructuraService.listarAmbientesPorUnidad(idUe).catch(() => [])
+        const primerAmb = ambientesDisponibles.value[0]
+        if (primerAmb?.idSieInfraestructura) {
+          idEdificioSeleccionado.value = primerAmb.idSieInfraestructura
+        }
+      }
+    }
+    if (pestanaActiva.value === 'historial') {
+      await cargarResumenUe()
+    }
+  } catch (err) {
+    console.error('Error inicializando contexto de inspección perimetral:', err)
+  }
+}
+
+onMounted(() => {
+  inicializarContexto()
+  obtenerUbicacionGps()
+})
+
+onBeforeUnmount(() => {
+  if (leafletMap) {
+    leafletMap.remove()
+    leafletMap = null
+  }
+})
+</script>

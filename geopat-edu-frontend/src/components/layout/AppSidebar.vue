@@ -278,10 +278,10 @@ const navModules = [
     id: 'auditoria',
     label: 'Auditoría, Cierre y Reportes',
     icon: ShieldCheck,
-    basePath: '/auditoria',
-    roles: [1, 3, 4, 5, 6],
+    basePath: '/inspeccion-perimetral',
+    roles: [1, 2, 3, 4, 5, 6],
     subItems: [
-      { title: 'Inspección Perimetral GPS', path: '/auditoria', roles: [1, 4, 5, 6] },
+      { title: 'Inspección Perimetral GPS', path: '/inspeccion-perimetral', roles: [1, 2, 3, 4, 5, 6] },
       { title: 'Declaración Jurada Anual', path: '/cierre-gestion', roles: [1, 3, 4] }
     ]
   },
@@ -307,8 +307,8 @@ const visibleModules = computed(() => {
   return navModules
     .filter(m => {
       if (esSaliente) {
-        // En Modo Director Saliente solo se permiten módulos específicos
-        const modulosPermitidosSaliente = ['inicio', 'inventario', 'movimientos', 'bajas']
+        // En Modo Director Saliente solo se permiten módulos específicos (incluyendo Inspección Perimetral)
+        const modulosPermitidosSaliente = ['inicio', 'inventario', 'movimientos', 'bajas', 'auditoria']
         if (!modulosPermitidosSaliente.includes(m.id)) return false
       }
       return m.roles.includes(rol)
@@ -324,7 +324,6 @@ const visibleModules = computed(() => {
           '/carga-plantillas',
           '/gestion-ambientes',
           '/cierre-gestion',
-          '/auditoria',
           '/usuarios'
         ]
         allowedSubs = allowedSubs.filter(s => !rutasProhibidasSaliente.includes(s.path))

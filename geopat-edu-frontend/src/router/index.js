@@ -36,6 +36,7 @@ import ReporteDanosView from '@/views/trazabilidad/ReporteDanosView.vue'
 import VistoBuenoBajasView from '@/views/trazabilidad/VistoBuenoBajasView.vue'
 import BandejaBajasView from '@/views/trazabilidad/BandejaBajasView.vue'
 import InspeccionGpsView from '@/views/trazabilidad/InspeccionGpsView.vue'
+import InspeccionPerimetralView from '@/views/trazabilidad/InspeccionPerimetralView.vue'
 
 // Vistas de Declaraciones Juradas y Seguridad
 import CierreGestionView from '@/views/declaraciones/CierreGestionView.vue'
@@ -189,10 +190,11 @@ const routes = [
 
       // 7. Auditoría, Cierre y Reportes
       {
-        path: 'auditoria',
-        name: 'auditoria',
-        component: InspeccionGpsView,
-        meta: { requiresAuth: true, title: 'Inspección Perimetral GPS', rolesPermitidos: [1, 4, 5, 6] }
+        path: 'inspeccion-perimetral',
+        alias: 'auditoria',
+        name: 'inspeccion-perimetral',
+        component: InspeccionPerimetralView,
+        meta: { requiresAuth: true, title: 'Inspección Perimetral GPS', rolesPermitidos: [1, 2, 3, 4, 5, 6] }
       },
       {
         path: 'cierre-gestion',
@@ -293,8 +295,7 @@ router.beforeEach((to, from, next) => {
         '/carga-plantillas',
         '/movimiento-interno',
         '/gestion-ambientes',
-        '/usuarios',
-        '/auditoria'
+        '/usuarios'
       ]
       if (rutasBloqueadasSaliente.some((r) => to.path.startsWith(r))) {
         toast(

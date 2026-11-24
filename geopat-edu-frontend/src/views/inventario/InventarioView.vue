@@ -1577,6 +1577,20 @@
                 <span class="font-bold text-slate-800">{{ activoSeleccionado.nombreAmbiente || 'No asignado' }}</span>
               </div>
               <div>
+                <span class="text-slate-400 font-medium block">Última Verificación GPS:</span>
+                <span
+                  v-if="activoSeleccionado.ultimaFechaVerificacion"
+                  class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold mt-0.5"
+                  :class="activoSeleccionado.ultimoDentroPerimetro
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200'"
+                >
+                  {{ formatearFecha(activoSeleccionado.ultimaFechaVerificacion) }}
+                  ({{ activoSeleccionado.ultimoDentroPerimetro ? 'En perímetro' : 'Fuera' }})
+                </span>
+                <span v-else class="text-slate-400 italic text-[11px]">Sin verificación GPS</span>
+              </div>
+              <div>
                 <span class="text-slate-400 font-medium block">Edificio Escolar:</span>
                 <span class="font-bold text-slate-800">{{ activoSeleccionado.nombreEdificio || '-' }}</span>
               </div>
