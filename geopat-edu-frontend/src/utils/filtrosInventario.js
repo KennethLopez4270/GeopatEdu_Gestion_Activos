@@ -19,7 +19,7 @@ export function esDadoDeBaja(item) {
  * Determina si un activo fijo se encuentra en proceso o trámite de baja (congelado por solicitud/reporte de daño).
  * En el backend (MovimientoTrazabilidadServiceImpl), mientras no se aprueba la resolución UBM,
  * marcaBaja permanece en false y estadoLegal se establece en 3.
- * Trámites de incorporación (códigos 2 y 802) no cuentan como baja.
+ * Trámites de incorporación (código 2) no cuentan como baja.
  * @param {object} item Objeto activo (plano o DTO)
  * @returns {boolean}
  */
@@ -27,7 +27,7 @@ export function esBajaEnTramite(item) {
   if (!item) return false
   if (item.marcaBaja === true) return false
   const leg = Number(item.estadoLegal)
-  return leg === 3 || leg === 803
+  return leg === 3
 }
 
 /**
@@ -190,10 +190,10 @@ export function filtrarActivos(activos = [], filtros = {}, todasUnidades = []) {
       const nomEf = String(item.nombreEstadoFisico || '').toUpperCase()
       let coincideEf = false
 
-      if (efVal === 1 && (efItem === 1 || efItem === 701 || nomEf.includes('BUENO') || nomEf.includes('ÓPTIMO'))) coincideEf = true
-      else if (efVal === 2 && (efItem === 2 || efItem === 702 || nomEf.includes('REGULAR'))) coincideEf = true
-      else if (efVal === 3 && (efItem === 3 || efItem === 703 || nomEf.includes('MALO') || nomEf.includes('REPARABLE'))) coincideEf = true
-      else if (efVal === 4 && (efItem === 4 || efItem === 704 || nomEf.includes('IRREPARABLE') || nomEf.includes('BAJA'))) coincideEf = true
+      if (efVal === 1 && (efItem === 1 || nomEf.includes('BUENO') || nomEf.includes('ÓPTIMO'))) coincideEf = true
+      else if (efVal === 2 && (efItem === 2 || nomEf.includes('REGULAR'))) coincideEf = true
+      else if (efVal === 3 && (efItem === 3 || nomEf.includes('MALO') || nomEf.includes('REPARABLE'))) coincideEf = true
+      else if (efVal === 4 && (efItem === 4 || nomEf.includes('IRREPARABLE') || nomEf.includes('BAJA'))) coincideEf = true
       else if (efItem === efVal) coincideEf = true
 
       if (!coincideEf) return false

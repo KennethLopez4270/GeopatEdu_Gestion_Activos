@@ -27,13 +27,10 @@ describe('categoriasBienes.spec.js - Categorías 1..7, Etiquetas, Badges y Filtr
     expect(OPCIONES_CATEGORIAS_NUMERADAS.map((c) => c.label)).toContain('7 - Juegos y Material Didáctico')
   })
 
-  it('debe resolver etiquetas exactas para categorías 5, 6 y 7 (incluyendo códigos legados 505..507)', () => {
+  it('debe resolver etiquetas exactas para categorías 5, 6 y 7', () => {
     expect(obtenerNombreCategoria(5)).toBe('Equipamiento Deportivo y Educación Física')
     expect(obtenerNombreCategoria(6)).toBe('Equipamiento de Educación Musical')
     expect(obtenerNombreCategoria(7)).toBe('Juegos y Material Didáctico')
-    expect(obtenerNombreCategoria(505)).toBe('Equipamiento Deportivo y Educación Física')
-    expect(obtenerNombreCategoria(506)).toBe('Equipamiento de Educación Musical')
-    expect(obtenerNombreCategoria(507)).toBe('Juegos y Material Didáctico')
 
     // Nunca degrada a "Mobiliario Escolar" ni "Sin categoría"
     for (const cat of [5, 6, 7]) {
@@ -52,12 +49,13 @@ describe('categoriasBienes.spec.js - Categorías 1..7, Etiquetas, Badges y Filtr
     expect(obtenerClaseBadgeCategoria(7)).toContain('teal')
   })
 
-  it('debe normalizar códigos 501..507 hacia 1..7', () => {
-    expect(normalizarCodigoCategoria(501)).toBe(1)
-    expect(normalizarCodigoCategoria(505)).toBe(5)
-    expect(normalizarCodigoCategoria(506)).toBe(6)
-    expect(normalizarCodigoCategoria(507)).toBe(7)
+  it('debe normalizar códigos correlativos 1..N y rechazar nulos o inválidos', () => {
+    expect(normalizarCodigoCategoria(1)).toBe(1)
+    expect(normalizarCodigoCategoria('5')).toBe(5)
+    expect(normalizarCodigoCategoria(6)).toBe(6)
+    expect(normalizarCodigoCategoria(7)).toBe(7)
     expect(normalizarCodigoCategoria(null)).toBeNull()
+    expect(normalizarCodigoCategoria(0)).toBeNull()
   })
 
   it('debe combinar conceptos dinámicos del Grupo 6 sin sobrescribir etiquetas oficiales 1..4', () => {

@@ -46,20 +46,20 @@ describe('filtrosInventario.js - Pruebas Unitarias de Lógica Pura de Filtrado',
     })
   })
 
-  // Test 2: Categoría 2 equivale a 502
+  // Test 2: Categoría correlativa 1..N
   describe('Categoría y Clasificadores presupuestarios', () => {
     const mockActivos = [
-      { idActivo: 1, categoria: 501, nombreCategoria: 'Mobiliario Escolar' },
-      { idActivo: 2, categoria: 502, nombreCategoria: 'Equipamiento Tecnológico y Computación' },
-      { idActivo: 3, categoria: 503, nombreCategoria: 'Equipamiento de Laboratorio' },
-      { idActivo: 4, categoria: 504, nombreCategoria: 'Maquinaria y Herramientas' }
+      { idActivo: 1, categoria: 1, nombreCategoria: 'Mobiliario Escolar' },
+      { idActivo: 2, categoria: 2, nombreCategoria: 'Equipamiento Tecnológico y Computación' },
+      { idActivo: 3, categoria: 3, nombreCategoria: 'Equipamiento de Laboratorio' },
+      { idActivo: 4, categoria: 4, nombreCategoria: 'Maquinaria y Herramientas' }
     ]
 
-    it('debe homologar categoría 2 seleccionada en el UI con código 502 del backend GAMLP', () => {
+    it('debe filtrar categoría 2 seleccionada en el UI con código correlativo 2 del backend', () => {
       const res = filtrarActivos(mockActivos, { filtroCategoria: 2 })
       expect(res).toHaveLength(1)
       expect(res[0].idActivo).toBe(2)
-      expect(res[0].categoria).toBe(502)
+      expect(res[0].categoria).toBe(2)
     })
   })
 
@@ -121,15 +121,15 @@ describe('filtrosInventario.js - Pruebas Unitarias de Lógica Pura de Filtrado',
   // Test 4: Filtros combinados (estado físico + operatividad)
   describe('Filtros combinados (Estado Físico + Operatividad)', () => {
     const mockActivos = [
-      { idActivo: 1, estadoFisico: 701, esOperativo: true, nombreBien: 'Laptop 1' },
-      { idActivo: 2, estadoFisico: 701, esOperativo: false, nombreBien: 'Laptop 2' },
-      { idActivo: 3, estadoFisico: 702, esOperativo: true, nombreBien: 'Laptop 3' },
-      { idActivo: 4, estadoFisico: 702, esOperativo: false, nombreBien: 'Laptop 4' }
+      { idActivo: 1, estadoFisico: 1, esOperativo: true, nombreBien: 'Laptop 1' },
+      { idActivo: 2, estadoFisico: 1, esOperativo: false, nombreBien: 'Laptop 2' },
+      { idActivo: 3, estadoFisico: 2, esOperativo: true, nombreBien: 'Laptop 3' },
+      { idActivo: 4, estadoFisico: 2, esOperativo: false, nombreBien: 'Laptop 4' }
     ]
 
     it('debe aplicar la conjunción de filtros sin omitir operatividad cuando coincide estado físico', () => {
       const res = filtrarActivos(mockActivos, {
-        filtroEstadoFisico: 1, // Bueno (701)
+        filtroEstadoFisico: 1, // Bueno
         filtroOperatividad: true // Operativo
       })
       expect(res).toHaveLength(1)
@@ -168,7 +168,7 @@ describe('filtrosInventario.js - Pruebas Unitarias de Lógica Pura de Filtrado',
       },
       {
         idActivo: 2,
-        estadoLegal: 802,
+        estadoLegal: 2,
         marcaBaja: false,
         nombreBien: 'Activo en trámite de incorporación'
       },
@@ -193,16 +193,16 @@ describe('filtrosInventario.js - Pruebas Unitarias de Lógica Pura de Filtrado',
       expect(res.some(a => a.idActivo === 1)).toBe(true)
     })
 
-    it('debe clasificar { estadoLegal: 802 } como ALTA (y no baja ni trámite de baja)', () => {
+    it('debe clasificar { estadoLegal: 2 } como TRAMITE_DOTACION (y no baja ni trámite de baja)', () => {
       expect(esDadoDeBaja(mockActivos[1])).toBe(false)
       expect(esBajaEnTramite(mockActivos[1])).toBe(false)
-      const res = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'ALTA' })
+      const res = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'TRAMITE_DOTACION' })
       expect(res.some(a => a.idActivo === 2)).toBe(true)
     })
 
-    it('debe filtrar bienes con estado patrimonial ALTA (vigentes e incorporaciones)', () => {
+    it('debe filtrar bienes con estado patrimonial ALTA (solo vigentes consolidados)', () => {
       const res = filtrarActivos(mockActivos, { filtroEstadoPatrimonial: 'ALTA' })
-      expect(res.map(a => a.idActivo)).toEqual([1, 2])
+      expect(res.map(a => a.idActivo)).toEqual([1])
     })
 
     it('debe clasificar { estadoLegal: 3, marcaBaja: false } como TRAMITE_BAJA (y no BAJA)', () => {

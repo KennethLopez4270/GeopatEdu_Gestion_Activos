@@ -2589,12 +2589,10 @@ function formatearTurno(turno) {
   if (!turno) return 'Mañana'
   if (typeof turno === 'string') return turno
   switch (turno) {
-    case 1:
-    case 101: return 'Mañana'
-    case 2:
-    case 102: return 'Tarde'
-    case 3:
-    case 103: return 'Noche'
+    case 1: return 'Mañana'
+    case 2: return 'Tarde'
+    case 3: return 'Noche'
+    case 4: return 'Continuo'
     default: return 'Continuo'
   }
 }
@@ -3288,11 +3286,7 @@ function abrirModalGestionAula(item) {
     return
   }
   activoSeleccionado.value = item
-  let ef = item.estadoFisico || 1
-  if (ef === 701) ef = 1
-  if (ef === 702) ef = 2
-  if (ef === 703) ef = 3
-  if (ef === 704) ef = 4
+  const ef = item.estadoFisico || 1
 
   formGestionAula.value = {
     idAmbiente: item.idAmbiente ?? item.id_ambiente ?? null,
@@ -3432,42 +3426,30 @@ function formatearNombreCategoria(cat) {
 
 function obtenerBadgeEstadoFisico(estado) {
   switch (estado) {
-    case 1:
-    case 701: return 'gp-badge-success'
-    case 2:
-    case 702: return 'gp-badge-info'
-    case 3:
-    case 703: return 'gp-badge-warning'
-    case 4:
-    case 704: return 'gp-badge-danger'
+    case 1: return 'gp-badge-success'
+    case 2: return 'gp-badge-info'
+    case 3: return 'gp-badge-warning'
+    case 4: return 'gp-badge-danger'
     default: return 'gp-badge-neutral'
   }
 }
 
 function obtenerTextoEstadoFisico(estado) {
   switch (estado) {
-    case 1:
-    case 701: return 'Bueno'
-    case 2:
-    case 702: return 'Regular'
-    case 3:
-    case 703: return 'Malo'
-    case 4:
-    case 704: return 'Irreparable'
+    case 1: return 'Bueno'
+    case 2: return 'Regular'
+    case 3: return 'Malo'
+    case 4: return 'Irreparable'
     default: return 'Bueno'
   }
 }
 
 function obtenerColorTextoEstado(estado) {
   switch (estado) {
-    case 1:
-    case 701: return 'text-emerald-700'
-    case 2:
-    case 702: return 'text-sky-700'
-    case 3:
-    case 703: return 'text-amber-700'
-    case 4:
-    case 704: return 'text-rose-700'
+    case 1: return 'text-emerald-700'
+    case 2: return 'text-sky-700'
+    case 3: return 'text-amber-700'
+    case 4: return 'text-rose-700'
     default: return 'text-slate-700'
   }
 }

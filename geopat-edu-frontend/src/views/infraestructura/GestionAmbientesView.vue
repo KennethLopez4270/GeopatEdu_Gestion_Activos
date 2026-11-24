@@ -2217,46 +2217,31 @@ async function confirmarBajaAmbiente(amb) {
 // ==========================================================================
 function formatearTurno(t) {
   switch (t) {
-    case 1:
-    case 101:
-    case 301: return 'Mañana'
-    case 2:
-    case 102:
-    case 302: return 'Tarde'
-    case 3:
-    case 103:
-    case 303: return 'Noche'
+    case 1: return 'Mañana'
+    case 2: return 'Tarde'
+    case 3: return 'Noche'
+    case 4: return 'Continuo'
     default: return String(t || 'General')
   }
 }
 
 function claseTurno(t) {
   switch (t) {
-    case 1:
-    case 101:
-    case 301: return 'gp-badge-info'
-    case 2:
-    case 102:
-    case 302: return 'gp-badge-warning'
-    case 3:
-    case 103:
-    case 303: return 'gp-badge-neutral'
+    case 1: return 'gp-badge-info'
+    case 2: return 'gp-badge-warning'
+    case 3: return 'gp-badge-neutral'
+    case 4: return 'gp-badge-info'
     default: return 'gp-badge-neutral'
   }
 }
 
 function formatearNivel(n) {
   switch (n) {
-    case 1:
-    case 201: return 'Inicial'
-    case 2:
-    case 202: return 'Primaria'
-    case 3:
-    case 203: return 'Secundaria'
-    case 4:
-    case 204: return 'Secundaria / General'
-    case 5:
-    case 205: return 'Educación Alternativa (CEA)'
+    case 1: return 'Inicial'
+    case 2: return 'Primaria'
+    case 3: return 'Secundaria'
+    case 4: return 'Educación Especial'
+    case 5: return 'Educación Alternativa (CEA)'
     default: return String(n || 'General')
   }
 }
@@ -2264,32 +2249,26 @@ function formatearNivel(n) {
 function formatearCategoria(c) {
   switch (c) {
     case 1:
-    case 401:
-    case 501:
       return 'Pedagógico (Aula / Laboratorio)'
     case 2:
-    case 402:
-    case 405:
-    case 502:
       return 'Administrativo (Dirección / Depósito)'
+    case 3:
+      return 'Espacio Semicubierto / Tinglado'
     default:
-      return c === 2 ? 'Administrativo (Dirección / Depósito)' : 'Pedagógico (Aula / Laboratorio)'
+      return 'Pedagógico (Aula / Laboratorio)'
   }
 }
 
 function claseCategoria(c) {
   switch (c) {
     case 1:
-    case 401:
-    case 501:
       return 'gp-badge-info'
     case 2:
-    case 402:
-    case 405:
-    case 502:
       return 'gp-badge-warning'
+    case 3:
+      return 'gp-badge-neutral'
     default:
-      return c === 2 ? 'gp-badge-warning' : 'gp-badge-info'
+      return 'gp-badge-info'
   }
 }
 

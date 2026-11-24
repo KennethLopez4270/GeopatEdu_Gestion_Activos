@@ -37,37 +37,29 @@ describe('Selector de Contexto Directivo y Utilidades de Formato Educativo', () 
   })
 
   describe('1. Utilidad formatearTurno', () => {
-    it('debe formatear turnos manana (codigos 1, 101, 301, texto y variaciones)', () => {
+    it('debe formatear turnos manana (codigo 1, texto y variaciones)', () => {
       expect(formatearTurno(1)).toBe('Mañana')
-      expect(formatearTurno(101)).toBe('Mañana')
-      expect(formatearTurno(301)).toBe('Mañana')
       expect(formatearTurno('1')).toBe('Mañana')
       expect(formatearTurno('Mañana')).toBe('Mañana')
       expect(formatearTurno('manana')).toBe('Mañana')
     })
 
-    it('debe formatear turnos tarde (codigos 2, 102, 302, texto y variaciones)', () => {
+    it('debe formatear turnos tarde (codigo 2, texto y variaciones)', () => {
       expect(formatearTurno(2)).toBe('Tarde')
-      expect(formatearTurno(102)).toBe('Tarde')
-      expect(formatearTurno(302)).toBe('Tarde')
       expect(formatearTurno('2')).toBe('Tarde')
       expect(formatearTurno('Tarde')).toBe('Tarde')
       expect(formatearTurno('tarde')).toBe('Tarde')
     })
 
-    it('debe formatear turnos noche (codigos 3, 103, 303, texto y variaciones)', () => {
+    it('debe formatear turnos noche (codigo 3, texto y variaciones)', () => {
       expect(formatearTurno(3)).toBe('Noche')
-      expect(formatearTurno(103)).toBe('Noche')
-      expect(formatearTurno(303)).toBe('Noche')
       expect(formatearTurno('3')).toBe('Noche')
       expect(formatearTurno('Noche')).toBe('Noche')
       expect(formatearTurno('nocturno')).toBe('Noche')
     })
 
-    it('debe formatear turnos vespertino / continuo (codigos 4, 104, 304, texto)', () => {
+    it('debe formatear turnos vespertino / continuo (codigo 4, texto)', () => {
       expect(formatearTurno(4)).toBe('Vespertino / Continuo')
-      expect(formatearTurno(104)).toBe('Vespertino / Continuo')
-      expect(formatearTurno(304)).toBe('Vespertino / Continuo')
       expect(formatearTurno('4')).toBe('Vespertino / Continuo')
       expect(formatearTurno('vespertino')).toBe('Vespertino / Continuo')
       expect(formatearTurno('continuo')).toBe('Vespertino / Continuo')

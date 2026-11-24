@@ -636,19 +636,16 @@ const opcionesUnidadesSelect = computed(() => {
     let turnoNombre = ''
     switch (ue.turno) {
       case 1:
-      case 101:
-      case 301:
         turnoNombre = 'Mañana'
         break
       case 2:
-      case 102:
-      case 302:
         turnoNombre = 'Tarde'
         break
       case 3:
-      case 103:
-      case 303:
         turnoNombre = 'Noche'
+        break
+      case 4:
+        turnoNombre = 'Continuo'
         break
       default:
         turnoNombre = 'General'

@@ -5,10 +5,10 @@
 
 /**
  * Convierte un código numérico o texto de turno escolar a su denominación formal.
- * Admite enteros (1, 2, 3), códigos de catálogo (101, 102, 103, 301, 302, 303) y texto.
+ * Admite códigos correlativos normalizados (1=Mañana, 2=Tarde, 3=Noche, 4=Continuo) y texto.
  *
  * @param {number|string|null|undefined} turno - Código o texto del turno
- * @returns {string} Denominación legible: "Mañana", "Tarde", "Noche" o "Regular"
+ * @returns {string} Denominación legible: "Mañana", "Tarde", "Noche", "Vespertino / Continuo" o "Regular"
  */
 export function formatearTurno(turno) {
   if (turno === null || turno === undefined || turno === '') {
@@ -28,20 +28,12 @@ export function formatearTurno(turno) {
 
   switch (turno) {
     case 1:
-    case 101:
-    case 301:
       return 'Mañana'
     case 2:
-    case 102:
-    case 302:
       return 'Tarde'
     case 3:
-    case 103:
-    case 303:
       return 'Noche'
     case 4:
-    case 104:
-    case 304:
       return 'Vespertino / Continuo'
     default:
       return 'Regular'

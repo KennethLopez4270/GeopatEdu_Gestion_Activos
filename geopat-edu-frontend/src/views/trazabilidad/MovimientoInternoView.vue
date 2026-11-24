@@ -824,16 +824,12 @@ const movimientosFiltrados = computed(() => {
 function obtenerBadgeEstadoFisico(estado) {
   switch (estado) {
     case 1:
-    case 701:
       return { texto: 'BUENO', clase: 'gp-badge-success' }
     case 2:
-    case 702:
       return { texto: 'REGULAR', clase: 'gp-badge-warning' }
     case 3:
-    case 703:
       return { texto: 'MALO', clase: 'gp-badge-danger' }
     case 4:
-    case 704:
       return { texto: 'IRREPARABLE', clase: 'gp-badge-danger' }
     default:
       return { texto: 'REGISTRADO', clase: 'gp-badge-info' }

@@ -145,7 +145,7 @@ export async function cargarCategoriasBienesDinamicas({ forzar = false } = {}) {
 }
 
 /**
- * Normaliza códigos legados 501..599 hacia sus códigos canónicos 1..N.
+ * Convierte el código de categoría de bien a entero positivo correlativo (1..N).
  * @param {number|string|null|undefined} cat
  * @returns {number|null}
  */
@@ -153,7 +153,6 @@ export function normalizarCodigoCategoria(cat) {
   if (cat === null || cat === undefined || cat === '') return null
   const num = Number(cat)
   if (Number.isNaN(num) || num <= 0) return null
-  if (num >= 501 && num <= 599) return num - 500
   return num
 }
 

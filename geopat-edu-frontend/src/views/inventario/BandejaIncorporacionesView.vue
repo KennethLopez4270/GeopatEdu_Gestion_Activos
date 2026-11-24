@@ -714,24 +714,20 @@ async function descargarPdf(sol) {
 
 function obtenerBadgeEstadoFisico(estado) {
   switch (estado) {
-    case 1:
-    case 701: return 'gp-badge-success'
-    case 2:
-    case 702: return 'gp-badge-info'
-    case 3:
-    case 703: return 'gp-badge-warning'
+    case 1: return 'gp-badge-success'
+    case 2: return 'gp-badge-info'
+    case 3: return 'gp-badge-warning'
+    case 4: return 'gp-badge-danger'
     default: return 'gp-badge-neutral'
   }
 }
 
 function obtenerTextoEstadoFisico(estado) {
   switch (estado) {
-    case 1:
-    case 701: return 'Bueno'
-    case 2:
-    case 702: return 'Regular'
-    case 3:
-    case 703: return 'Malo'
+    case 1: return 'Bueno'
+    case 2: return 'Regular'
+    case 3: return 'Malo'
+    case 4: return 'Irreparable'
     default: return 'Bueno'
   }
 }

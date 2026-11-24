@@ -90,7 +90,7 @@ export const inventarioService = {
   /**
    * Actualiza el estado físico de un bien en toma de inventario
    * @param {number} idActivo ID del bien
-   * @param {number} estadoFisico Código de estado (701: Bueno, 702: Regular, 703: Malo, 704: Irreparable)
+   * @param {number} estadoFisico Código de estado (1: Bueno, 2: Regular, 3: Malo, 4: Irreparable)
    * @param {number} usuarioModificacion ID del usuario que actualiza
    */
   async actualizarEstadoFisico(idActivo, estadoFisico, usuarioModificacion = 1) {
