@@ -90,13 +90,13 @@ const routes = [
         path: 'gestion-ambientes',
         name: 'gestion-ambientes',
         component: GestionAmbientesView,
-        meta: { requiresAuth: true, title: 'Colegios y Ambientes', rolesPermitidos: [3, 4] }
+        meta: { requiresAuth: true, title: 'Colegios y Ambientes', rolesPermitidos: [1, 3, 4, 5] }
       },
       {
         path: 'infraestructura',
         redirect: () => {
           const authStore = useAuthStore()
-          if ([3, 4].includes(authStore.userRole)) {
+          if ([1, 3, 4, 5].includes(authStore.userRole)) {
             return '/gestion-ambientes'
           }
           return '/visor'
@@ -164,7 +164,7 @@ const routes = [
         path: 'relevo-custodia',
         name: 'relevo-custodia',
         component: RelevoCustodiaView,
-        meta: { requiresAuth: true, title: 'Relevo Custodia Directiva', rolesPermitidos: [1, 4] }
+        meta: { requiresAuth: true, title: 'Relevo Custodia Directiva', rolesPermitidos: [1, 3, 4] }
       },
 
       // 6. Daños y Bajas
@@ -216,7 +216,7 @@ const routes = [
         path: 'reasignacion-directores',
         name: 'reasignacion-directores',
         component: ReasignacionDirectoresView,
-        meta: { requiresAuth: true, title: 'Reasignación de Directores', rolesPermitidos: [1] }
+        meta: { requiresAuth: true, title: 'Reasignación de Directores', rolesPermitidos: [3] }
       },
       {
         path: 'seguridad',

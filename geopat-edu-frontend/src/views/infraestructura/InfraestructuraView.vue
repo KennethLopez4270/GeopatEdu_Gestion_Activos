@@ -8,11 +8,14 @@
             <School class="w-3.5 h-3.5" />
             Módulo 2 &bull; Infraestructura Escolar y Territorial
           </span>
-          <span v-if="!canEditInfraestructura" class="gp-badge gp-badge-neutral">
+          <span v-if="esAdminUbm" class="gp-badge gp-badge-neutral">
+            Modo Consulta — UBM
+          </span>
+          <span v-else-if="!canEditInfraestructura" class="gp-badge gp-badge-neutral">
             Modo Consulta
           </span>
           <span v-else class="gp-badge gp-badge-success">
-            Gestión Autorizada
+            Gestión Autorizada — DME
           </span>
         </div>
         <h2 class="gp-header-title">Edificios Escolares SIE, Unidades y Ambientes</h2>
@@ -49,15 +52,6 @@
         >
           <Plus class="w-4 h-4" />
           <span>Nueva Unidad Educativa</span>
-        </button>
-
-        <button
-          v-if="canEditInfraestructura && tabActiva === 'ambientes'"
-          @click="abrirModalNuevoAmbiente"
-          class="gp-btn gp-btn-primary"
-        >
-          <Plus class="w-4 h-4" />
-          <span>Nuevo Ambiente</span>
         </button>
       </div>
     </div>
@@ -464,16 +458,22 @@
         </div>
       </div>
 
-      <!-- Tabla de Ambientes -->
+      <!-- Tabla de Ambientes (Modo Solo Lectura para UBM y DME) -->
       <div class="gp-table-container">
         <div class="p-4 border-b border-slate-100 flex items-center justify-between">
           <div class="flex items-center gap-2">
             <DoorOpen class="w-4 h-4 text-indigo-600" />
             <h3 class="font-bold text-slate-800 text-sm">Distribución de Espacios Físicos</h3>
+            <span class="gp-badge gp-badge-neutral text-[10px]">Solo Lectura</span>
           </div>
           <span class="text-xs text-slate-500 font-medium">
             {{ ambientes.length }} ambiente(s)
           </span>
+        </div>
+
+        <div class="p-3 bg-amber-50/70 border-b border-amber-200/60 text-xs text-amber-800 flex items-center gap-2">
+          <Info class="w-4 h-4 text-amber-600 flex-shrink-0" />
+          <span>Vista de consulta. La creación, edición y baja de ambientes corresponden a la Dirección y Secretaría de cada colegio en <strong>Colegios y Ambientes</strong>.</span>
         </div>
 
         <div class="overflow-x-auto">
@@ -487,7 +487,6 @@
                 <th>Nivel Pedagógico</th>
                 <th>Aforo (Capacidad)</th>
                 <th>Estado</th>
-                <th v-if="canEditInfraestructura" class="text-right">Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -525,20 +524,9 @@
                     {{ !amb.marcaBaja ? 'Activo' : 'Inactivo' }}
                   </span>
                 </td>
-                <td v-if="canEditInfraestructura" class="text-right whitespace-nowrap">
-                  <button
-                    type="button"
-                    @click="abrirModalEditarAmbiente(amb)"
-                    class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-indigo-700 hover:text-indigo-800"
-                    title="Editar ambiente escolar"
-                  >
-                    <Edit class="w-3.5 h-3.5" />
-                    <span>Editar</span>
-                  </button>
-                </td>
               </tr>
               <tr v-if="ambientes.length === 0 && !cargando">
-                <td :colspan="canEditInfraestructura ? 8 : 7" class="p-8 text-center text-slate-400">
+                <td colspan="7" class="p-8 text-center text-slate-400">
                   No se registran ambientes para este edificio escolar.
                 </td>
               </tr>
@@ -1297,7 +1285,7 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 // 1. Control de Permisos
-const canEditInfraestructura = computed(() => [1, 3].includes(authStore.userRole))
+const canEditInfraestructura = computed(() => authStore.userRole === 3)
 const esAdminUbm = computed(() => authStore.userRole === 1 || authStore.usuario?.rol === 1)
 
 // 2. Control de Pestaña Activa con sincronización ?tab=

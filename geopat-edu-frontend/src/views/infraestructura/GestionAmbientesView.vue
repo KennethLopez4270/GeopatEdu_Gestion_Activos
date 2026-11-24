@@ -51,10 +51,10 @@
           <span>Actualizar</span>
         </button>
 
-        <!-- Botones de Acción para Rol Central (Admin / DME) -->
+        <!-- Botones de Acción para Rol Central (Solo DME Rol 3 puede crear Edificios y Unidades) -->
         <template v-if="canManageGlobal">
           <button
-            v-if="tabActiva === 'edificios'"
+            v-if="tabActiva === 'edificios' && authStore.isDme"
             type="button"
             @click="abrirModalNuevoEdificio"
             class="gp-btn gp-btn-primary"
@@ -64,7 +64,7 @@
           </button>
 
           <button
-            v-if="tabActiva === 'unidades'"
+            v-if="tabActiva === 'unidades' && authStore.isDme"
             type="button"
             @click="abrirModalNuevaUnidad"
             class="gp-btn gp-btn-primary"
@@ -72,20 +72,10 @@
             <Plus class="w-4 h-4" />
             <span>Nueva Unidad Educativa</span>
           </button>
-
-          <button
-            v-if="tabActiva === 'ambientes' && !authStore.isDme"
-            type="button"
-            @click="abrirModalNuevoAmbiente"
-            class="gp-btn gp-btn-primary"
-          >
-            <Plus class="w-4 h-4" />
-            <span>Nuevo Ambiente</span>
-          </button>
         </template>
 
-        <!-- Botón de Acción para Director de Unidad Educativa -->
-        <template v-else-if="authStore.isDirector">
+        <!-- Botón de Acción para Director de Unidad Educativa y Secretaria -->
+        <template v-else-if="canEditAmbiente">
           <button
             type="button"
             @click="abrirModalNuevoAmbiente"
@@ -277,7 +267,9 @@
                 <th>Categoría</th>
                 <th>Nivel Pedagógico</th>
                 <th>Aforo Estimado</th>
+                <th>Activos Asignados</th>
                 <th>Impacto en Movimientos</th>
+                <th v-if="canEditAmbiente" class="text-right">Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -318,6 +310,15 @@
                   </span>
                 </td>
                 <td>
+                  <span
+                    class="gp-badge font-mono"
+                    :class="(amb.totalActivos || amb.activosVigentes || 0) > 0 ? 'gp-badge-info' : 'gp-badge-neutral'"
+                  >
+                    <Layers class="w-3 h-3" />
+                    {{ amb.totalActivos ?? amb.activosVigentes ?? 0 }} activos
+                  </span>
+                </td>
+                <td>
                   <div v-if="amb.tipoUso === 2" class="text-[11px] text-amber-700 font-medium flex items-center gap-1">
                     <AlertCircle class="w-3.5 h-3.5 shrink-0" />
                     <span>Notifica a directores co-habitantes</span>
@@ -326,9 +327,31 @@
                     Traslado local sin notificación externa
                   </div>
                 </td>
+                <td v-if="canEditAmbiente" class="text-right whitespace-nowrap">
+                  <div class="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      @click="abrirModalEditarAmbiente(amb)"
+                      class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-indigo-700 hover:text-indigo-800"
+                      title="Editar ambiente escolar"
+                    >
+                      <Edit class="w-3.5 h-3.5" />
+                      <span>Editar</span>
+                    </button>
+                    <button
+                      type="button"
+                      @click="confirmarBajaAmbiente(amb)"
+                      class="gp-btn gp-btn-danger py-1 px-2.5 text-xs"
+                      title="Dar de baja ambiente escolar"
+                    >
+                      <Trash2 class="w-3.5 h-3.5" />
+                      <span>Baja</span>
+                    </button>
+                  </div>
+                </td>
               </tr>
               <tr v-if="ambientesFiltrados.length === 0 && !cargando">
-                <td colspan="7" class="p-8 text-center text-slate-400">
+                <td :colspan="canEditAmbiente ? 9 : 8" class="p-8 text-center text-slate-400">
                   No se encontraron ambientes que coincidan con la búsqueda.
                 </td>
               </tr>
@@ -367,7 +390,6 @@
         </button>
 
         <button
-          v-if="!authStore.isDme"
           type="button"
           @click="cambiarTab('ambientes')"
           class="gp-tab-btn"
@@ -617,7 +639,14 @@
       </div>
 
       <!-- PESTAÑA CENTRAL 3: AMBIENTES Y AULAS DEL PREDIO -->
-      <div v-if="tabActiva === 'ambientes' && !authStore.isDme" class="space-y-5">
+      <div v-if="tabActiva === 'ambientes'" class="space-y-5">
+        <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-center gap-2">
+          <Info class="w-4 h-4 text-amber-600 shrink-0" />
+          <span>
+            <strong>Modo Consulta (Nivel Central):</strong> La creación, edición y baja de ambientes físicos corresponde a la Dirección de la Unidad Educativa y Secretaría.
+          </span>
+        </div>
+
         <div class="gp-card flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
@@ -677,8 +706,9 @@
                   <th>Categoría</th>
                   <th>Nivel Pedagógico</th>
                   <th>Aforo</th>
+                  <th>Activos Asignados</th>
                   <th>Estado</th>
-                  <th v-if="canManageGlobal" class="text-right">Acciones</th>
+                  <th v-if="canEditAmbiente" class="text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -720,13 +750,22 @@
                   </td>
                   <td>
                     <span
+                      class="gp-badge font-mono"
+                      :class="(amb.totalActivos || amb.activosVigentes || 0) > 0 ? 'gp-badge-info' : 'gp-badge-neutral'"
+                    >
+                      <Layers class="w-3 h-3" />
+                      {{ amb.totalActivos ?? amb.activosVigentes ?? 0 }} activos
+                    </span>
+                  </td>
+                  <td>
+                    <span
                       class="gp-badge"
                       :class="!amb.marcaBaja ? 'gp-badge-success' : 'gp-badge-danger'"
                     >
                       {{ !amb.marcaBaja ? 'Activo' : 'Inactivo' }}
                     </span>
                   </td>
-                  <td v-if="canManageGlobal" class="text-right whitespace-nowrap">
+                  <td v-if="canEditAmbiente" class="text-right whitespace-nowrap">
                     <button
                       type="button"
                       @click="abrirModalEditarAmbiente(amb)"
@@ -739,7 +778,7 @@
                   </td>
                 </tr>
                 <tr v-if="ambientesCentralFiltrados.length === 0 && !cargando">
-                  <td :colspan="canManageGlobal ? 8 : 7" class="p-8 text-center text-slate-400">
+                  <td :colspan="canEditAmbiente ? 9 : 8" class="p-8 text-center text-slate-400">
                     No se registran ambientes para el filtro seleccionado.
                   </td>
                 </tr>
@@ -1272,6 +1311,7 @@ import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
 import infraestructuraService from '@/services/infraestructuraService'
+import { confirmar, notifyExito, notifyError } from '@/utils/notify'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
@@ -1293,6 +1333,8 @@ import {
   RotateCcw,
   Crosshair,
   Edit,
+  Trash2,
+  Info,
   X
 } from 'lucide-vue-next'
 
@@ -1303,6 +1345,12 @@ const authStore = useAuthStore()
 // 1. Roles y Permisos
 const canManageGlobal = computed(() => [1, 3].includes(authStore.userRole))
 const isDirectorOrStaff = computed(() => [4, 5, 6].includes(authStore.userRole))
+const canEditAmbiente = computed(() => {
+  if (authStore.userRole === 4) {
+    return !authStore.esDirectorSaliente
+  }
+  return authStore.userRole === 5
+})
 
 // 2. Control de Pestañas (Para Nivel Central)
 const tabActiva = ref('edificios')
@@ -1311,18 +1359,13 @@ watch(
   () => route.query.tab,
   (newTab) => {
     if (newTab && ['edificios', 'unidades', 'ambientes'].includes(newTab)) {
-      if (authStore.isDme && newTab === 'ambientes') {
-        tabActiva.value = 'edificios'
-      } else {
-        tabActiva.value = newTab
-      }
+      tabActiva.value = newTab
     }
   },
   { immediate: true }
 )
 
 function cambiarTab(tab) {
-  if (authStore.isDme && tab === 'ambientes') return
   tabActiva.value = tab
   router.push({ query: { ...route.query, tab } })
 }
@@ -2139,6 +2182,33 @@ async function guardarNuevoAmbiente() {
     errorModalAmbiente.value = err.response?.data?.mensaje || 'Error al guardar el ambiente.'
   } finally {
     guardandoAmbiente.value = false
+  }
+}
+
+async function confirmarBajaAmbiente(amb) {
+  const activoCount = amb.totalActivos ?? amb.activosVigentes ?? 0
+  const confirmacion = await confirmar({
+    titulo: 'Dar de baja ambiente',
+    mensaje: `¿Confirma la baja lógica del ambiente "${amb.nombreAmbiente}"?${activoCount > 0 ? ` ADVERTENCIA: Registra ${activoCount} activo(s) asignado(s).` : ''}`,
+    textoConfirmar: 'Sí, dar de baja',
+    textoCancelar: 'Cancelar',
+    peligro: true
+  })
+
+  if (!confirmacion) return
+
+  try {
+    await infraestructuraService.darBajaAmbiente(amb.idAmbiente, authStore.usuario?.idUsuario || 1)
+    await notifyExito(`El ambiente "${amb.nombreAmbiente}" fue dado de baja correctamente.`, 'Baja registrada')
+    amb.marcaBaja = true
+    ambientesDelPredio.value = ambientesDelPredio.value.filter(a => a.idAmbiente !== amb.idAmbiente)
+    const idxCentral = ambientesCentral.value.findIndex(a => a.idAmbiente === amb.idAmbiente)
+    if (idxCentral !== -1) {
+      ambientesCentral.value[idxCentral].marcaBaja = true
+    }
+  } catch (err) {
+    const errorMsg = err.response?.data?.mensaje || err.message || 'No fue posible dar de baja el ambiente.'
+    await notifyError(errorMsg, 'No se puede dar de baja el ambiente')
   }
 }
 

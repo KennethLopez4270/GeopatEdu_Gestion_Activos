@@ -224,7 +224,7 @@ const navModules = [
     roles: [1, 3, 4, 5],
     subItems: [
       { title: 'Catastro de Infraestructura', path: '/infraestructura-catastro', roles: [1, 3] },
-      { title: 'Colegios y Ambientes', path: '/gestion-ambientes', roles: [3, 4] },
+      { title: 'Colegios y Ambientes', path: '/gestion-ambientes', roles: [1, 3, 4, 5] },
       { title: 'Visor Geográfico SIG', path: '/visor', roles: [1, 3, 4, 5] }
     ]
   },
@@ -256,10 +256,10 @@ const navModules = [
     label: 'Movimientos y Custodia',
     icon: ArrowLeftRight,
     basePath: '/movimiento-interno',
-    roles: [1, 4, 5],
+    roles: [1, 3, 4, 5],
     subItems: [
       { title: 'Traslados entre Aulas', path: '/movimiento-interno', roles: [4, 5] },
-      { title: 'Relevo Custodia Directiva', path: '/relevo-custodia', roles: [1, 4] }
+      { title: 'Relevo Custodia Directiva', path: '/relevo-custodia', roles: [1, 3, 4] }
     ]
   },
   {
@@ -293,7 +293,7 @@ const navModules = [
     roles: [1, 3, 4],
     subItems: [
       { title: 'Gestión de Usuarios', path: '/usuarios', roles: [1, 3, 4] },
-      { title: 'Reasignación de Directores', path: '/reasignacion-directores', roles: [1] },
+      { title: 'Reasignación de Directores', path: '/reasignacion-directores', roles: [3] },
       { title: 'Bitácora de Auditoría', path: '/logs', roles: [1] }
     ]
   }

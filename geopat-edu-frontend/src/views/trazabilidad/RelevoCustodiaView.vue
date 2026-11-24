@@ -38,7 +38,7 @@
     </div>
 
     <!-- Stepper Visual Horizontal en 3 Espacios en Blanco Limpio -->
-    <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm mb-6">
+    <div v-if="!authStore.isDme" class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm mb-6">
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 relative">
         <!-- Espacio 1 -->
         <button
@@ -143,6 +143,7 @@
 
       <!-- Pestaña 3: Aprobación Final UBM e Historial -->
       <button
+        v-if="!authStore.isDme"
         type="button"
         @click="seccionActiva = 'bandeja'"
         class="px-5 py-3 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition-all relative whitespace-nowrap"
@@ -160,9 +161,9 @@
         </span>
       </button>
 
-      <!-- Pestaña 4: Monitoreo de Plazos de Relevo (UBM - Rol 1) -->
+      <!-- Pestaña 4: Monitoreo de Plazos de Relevo (UBM y DME) -->
       <button
-        v-if="authStore.isAdmin"
+        v-if="authStore.isAdmin || authStore.isDme"
         type="button"
         @click="seccionActiva = 'plazos'"
         class="px-5 py-3 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition-all relative whitespace-nowrap"
@@ -171,7 +172,7 @@
           : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'"
       >
         <Clock class="w-4 h-4" />
-        <span>4. Control de Plazos (90 días)</span>
+        <span>{{ authStore.isDme ? 'Control de Plazos de Relevo (90 días)' : '4. Control de Plazos (90 días)' }}</span>
         <span
           v-if="kpisPlazos.alertasOVencidos > 0"
           class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 border border-rose-300 animate-pulse"
@@ -827,9 +828,9 @@
     </div>
 
     <!-- ============================================================== -->
-    <!-- ESPACIO 4: CONTROL DE PLAZOS Y RELOJ DE 90 DÍAS (UBM ROL 1) -->
+    <!-- ESPACIO 4: CONTROL DE PLAZOS Y RELOJ DE 90 DÍAS (UBM Y DME) -->
     <!-- ============================================================== -->
-    <div v-if="seccionActiva === 'plazos' && authStore.isAdmin" class="space-y-6">
+    <div v-if="seccionActiva === 'plazos' && (authStore.isAdmin || authStore.isDme)" class="space-y-6">
       <!-- KPIs de Monitoreo de Plazos -->
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-xs">
@@ -1119,7 +1120,7 @@ import { notifyError } from '@/utils/notify'
 const authStore = useAuthStore()
 
 // Estado UI
-const seccionActiva = ref(authStore.isAdmin ? 'bandeja' : 'iniciar')
+const seccionActiva = ref(authStore.isDme ? 'plazos' : (authStore.isAdmin ? 'bandeja' : 'iniciar'))
 const cargando = ref(false)
 const iniciandoRelevo = ref(false)
 const descargandoPdf = ref(false)
@@ -1335,8 +1336,8 @@ async function cargarDatos() {
     const todosUsuarios = await seguridadService.listarUsuarios()
     usuariosDirectores.value = todosUsuarios || []
 
-    // 4. Si es Administrador UBM, cargar el monitoreo de plazos de 90 días
-    if (authStore.isAdmin) {
+    // 4. Si es Administrador UBM o DME, cargar el monitoreo de plazos de 90 días
+    if (authStore.isAdmin || authStore.isDme) {
       try {
         const respPlazos = await trazabilidadService.obtenerMonitoreoPlazosRelevo()
         monitoreoPlazos.value = respPlazos || []

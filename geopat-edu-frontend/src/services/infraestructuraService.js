@@ -258,12 +258,24 @@ export const infraestructuraService = {
   },
 
   /**
-   * Actualiza un ambiente escolar existente (UBM Rol 1 o DME Rol 3)
+   * Actualiza un ambiente escolar existente (Rol 4 Titular o Rol 5 Secretaria del predio)
    * @param {number} idAmbiente ID del ambiente
    * @param {object} dto { nombreAmbiente, tipoUso, idUe, categoriaEspacio, nivelEscolar, capacidadAlumnos, usuarioModificacion }
    */
   async actualizarAmbiente(idAmbiente, dto) {
     const response = await api.put(`/infraestructura/ambientes/${idAmbiente}`, dto)
+    return response.data
+  },
+
+  /**
+   * Da de baja lógica a un ambiente físico (solo si no tiene activos activos asignados)
+   * @param {number} idAmbiente ID del ambiente
+   * @param {number} usuarioModificacion ID del usuario que solicita la baja
+   */
+  async darBajaAmbiente(idAmbiente, usuarioModificacion) {
+    const response = await api.patch(`/infraestructura/ambientes/${idAmbiente}/baja`, null, {
+      params: { usuarioModificacion }
+    })
     return response.data
   }
 }
