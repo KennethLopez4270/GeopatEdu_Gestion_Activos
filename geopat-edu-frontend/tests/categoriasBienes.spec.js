@@ -1,17 +1,24 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import {
   CATEGORIAS_BIENES,
   OPCIONES_CATEGORIAS_FILTRO,
   OPCIONES_CATEGORIAS_NUMERADAS,
+  PALETA_CATEGORIAS_DINAMICAS,
   normalizarCodigoCategoria,
   obtenerNombreCategoria,
   obtenerClaseBadgeCategoria,
   coincideCategoriaBien,
-  combinarOpcionesCategorias
+  combinarOpcionesCategorias,
+  establecerCacheCategoriasBienes,
+  invalidarCacheCategoriasBienes,
+  categoriasBienesCache
 } from '@/utils/categoriasBienes'
 import { filtrarActivos } from '@/utils/filtrosInventario'
 
 describe('categoriasBienes.spec.js - Categorías 1..7, Etiquetas, Badges y Filtrado', () => {
+  beforeEach(() => {
+    invalidarCacheCategoriasBienes()
+  })
   it('debe exponer las 7 categorías oficiales en opciones de filtro y formulario', () => {
     expect(CATEGORIAS_BIENES).toHaveLength(7)
     expect(OPCIONES_CATEGORIAS_FILTRO.map((c) => c.value)).toEqual([1, 2, 3, 4, 5, 6, 7])
@@ -97,5 +104,27 @@ describe('categoriasBienes.spec.js - Categorías 1..7, Etiquetas, Badges y Filtr
 
     expect(coincideCategoriaBien(activos[2], 6)).toBe(true)
     expect(coincideCategoriaBien(activos[2], 3)).toBe(false)
+  })
+
+  it('debe asignar badge determinístico y resolver etiquetas para categorías dinámicas (código >= 8) con invalidación de caché', () => {
+    // Paleta determinística para códigos 8, 9, 10, 11 y ciclo en 12
+    expect(obtenerClaseBadgeCategoria(8)).toBe(PALETA_CATEGORIAS_DINAMICAS[0].badgeClass)
+    expect(obtenerClaseBadgeCategoria(9)).toBe(PALETA_CATEGORIAS_DINAMICAS[1].badgeClass)
+    expect(obtenerClaseBadgeCategoria(10)).toBe(PALETA_CATEGORIAS_DINAMICAS[2].badgeClass)
+    expect(obtenerClaseBadgeCategoria(11)).toBe(PALETA_CATEGORIAS_DINAMICAS[3].badgeClass)
+    expect(obtenerClaseBadgeCategoria(12)).toBe(PALETA_CATEGORIAS_DINAMICAS[0].badgeClass)
+
+    // Establecer caché reactiva con categoría 8 creada por UBM
+    establecerCacheCategoriasBienes([
+      { conceptoId: 69, codigo: 8, descripcion: 'Equipamiento Audiovisual y Multimedia', totalBienesCatalogo: 0 }
+    ])
+    expect(obtenerNombreCategoria(8)).toBe('Equipamiento Audiovisual y Multimedia')
+    const opciones = combinarOpcionesCategorias()
+    expect(opciones.find((o) => o.value === 8)?.label).toBe('Equipamiento Audiovisual y Multimedia')
+
+    // Invalidación limpia la caché reactiva para forzar recarga
+    invalidarCacheCategoriasBienes()
+    expect(categoriasBienesCache.value).toHaveLength(0)
+    expect(obtenerNombreCategoria(8)).toBe('Categoría 8')
   })
 })

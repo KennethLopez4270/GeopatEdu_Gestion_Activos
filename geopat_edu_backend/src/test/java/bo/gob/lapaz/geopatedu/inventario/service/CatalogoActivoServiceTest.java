@@ -827,10 +827,12 @@ class CatalogoActivoServiceTest {
         assertEquals("Equipamiento Tecnológico y Computación", CatalogoActivoServiceImpl.formatearNombreCategoria(2));
         assertEquals("Equipamiento de Laboratorio", CatalogoActivoServiceImpl.formatearNombreCategoria(3));
         assertEquals("Maquinaria, Herramientas y Enseres", CatalogoActivoServiceImpl.formatearNombreCategoria(4));
-        assertEquals("Equipamiento Deportivo y Educación Física", CatalogoActivoServiceImpl.formatearNombreCategoria(5));
+        assertEquals("Equipamiento Deportivo y Educación Física",
+                CatalogoActivoServiceImpl.formatearNombreCategoria(5));
         assertEquals("Equipamiento de Educación Musical", CatalogoActivoServiceImpl.formatearNombreCategoria(6));
         assertEquals("Juegos y Material Didáctico", CatalogoActivoServiceImpl.formatearNombreCategoria(7));
-        assertEquals("Equipamiento Deportivo y Educación Física", CatalogoActivoServiceImpl.formatearNombreCategoria(505));
+        assertEquals("Equipamiento Deportivo y Educación Física",
+                CatalogoActivoServiceImpl.formatearNombreCategoria(505));
         assertEquals("Equipamiento de Educación Musical", CatalogoActivoServiceImpl.formatearNombreCategoria(506));
         assertEquals("Juegos y Material Didáctico", CatalogoActivoServiceImpl.formatearNombreCategoria(507));
     }
@@ -888,5 +890,33 @@ class CatalogoActivoServiceTest {
         assertEquals("Equipamiento Deportivo y Educación Física", resultado.get(0).getNombreCategoria());
         assertEquals("Equipamiento de Educación Musical", resultado.get(1).getNombreCategoria());
         assertEquals("Juegos y Material Didáctico", resultado.get(2).getNombreCategoria());
+    }
+
+    @Test
+    void testListarCatalogoActivo_ResuelveCategoriaDinamicaNueva8DesdeConceptos() {
+        CatalogoBien camara = new CatalogoBien();
+        camara.setIdCatalogo(38);
+        camara.setCodigoClasificador("45510");
+        camara.setNombreBien("Cámara Fotográfica Institucional");
+        camara.setCategoria(8);
+        camara.setNivelRecomendado(203);
+        camara.setDescripcion("Cámara DSLR para registro de actividades escolares");
+        camara.setMarcaBaja(false);
+
+        Concepto c8 = new Concepto();
+        c8.setConceptoId(69);
+        c8.setGrupoId(6);
+        c8.setCodigo(8);
+        c8.setDescripcion("Equipamiento Audiovisual y Multimedia");
+
+        when(catalogoBienRepository.findCatalogoActivo()).thenReturn(List.of(camara));
+        when(conceptoRepository.findByGrupoIdAndMarcaBajaFalseOrderByCodigoAsc(6)).thenReturn(List.of(c8));
+
+        List<CatalogoBienDTO> resultado = catalogoActivoService.listarCatalogoActivo();
+
+        assertEquals(1, resultado.size());
+        assertEquals(8, resultado.get(0).getCategoria());
+        assertEquals("Equipamiento Audiovisual y Multimedia", resultado.get(0).getNombreCategoria());
+        assertTrue(!"Clasificador General".equals(resultado.get(0).getNombreCategoria()));
     }
 }
