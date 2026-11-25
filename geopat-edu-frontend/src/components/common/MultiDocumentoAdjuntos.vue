@@ -16,6 +16,11 @@
       </span>
     </div>
 
+    <!-- Nota de ayuda contextual -->
+    <p v-if="notaAyuda" class="text-[11px] text-slate-600 leading-relaxed -mt-1">
+      {{ notaAyuda }}
+    </p>
+
     <!-- Error inline -->
     <div
       v-if="errorMensaje"
@@ -218,6 +223,10 @@ const props = defineProps({
     type: String,
     default: 'Documentos y Evidencias Adjuntas'
   },
+  notaAyuda: {
+    type: String,
+    default: ''
+  },
   maxArchivos: {
     type: Number,
     default: 10
@@ -262,6 +271,13 @@ function extraerError(err, fallback) {
   return err?.response?.data?.mensaje || err?.response?.data?.message || err?.message || fallback
 }
 
+function tienePdfEnLista(lista) {
+  return (lista || []).some(a =>
+    a?.contentType === 'application/pdf' ||
+    String(a?.nombreArchivo || '').toLowerCase().endsWith('.pdf')
+  )
+}
+
 async function cargarAdjuntos() {
   if (!props.idReferencia) {
     adjuntosServidor.value = []
@@ -272,6 +288,10 @@ async function cargarAdjuntos() {
   try {
     const data = await documentoAdjuntoService.listarAdjuntos(props.modulo, props.idReferencia)
     adjuntosServidor.value = Array.isArray(data) ? data : []
+    emit('actualizado', {
+      adjuntos: adjuntosServidor.value,
+      tienePdf: tienePdfEnLista(adjuntosServidor.value)
+    })
   } catch (err) {
     errorMensaje.value = extraerError(err, 'No se pudieron cargar los documentos adjuntos.')
   } finally {
@@ -341,14 +361,41 @@ function quitarPendiente(index) {
 
 async function subirPendientes(nuevoIdReferencia) {
   if (!nuevoIdReferencia || archivosPendientes.value.length === 0) return []
-  const resultados = []
-  for (const item of archivosPendientes.value) {
-    const res = await documentoAdjuntoService.subirAdjunto(props.modulo, nuevoIdReferencia, item)
-    resultados.push(res)
+  subiendo.value = true
+  errorMensaje.value = ''
+  try {
+    let resultados = []
+    if (typeof documentoAdjuntoService.subirAdjuntosMultiples === 'function') {
+      resultados = await documentoAdjuntoService.subirAdjuntosMultiples(
+        props.modulo,
+        nuevoIdReferencia,
+        archivosPendientes.value
+      )
+    } else {
+      for (const item of archivosPendientes.value) {
+        const res = await documentoAdjuntoService.subirAdjunto(props.modulo, nuevoIdReferencia, item)
+        resultados.push(res)
+      }
+    }
+    archivosPendientes.value = []
+    emit('update:pendientes', [])
+    return resultados
+  } catch (err) {
+    errorMensaje.value = extraerError(err, 'Error al subir los archivos adjuntos.')
+    throw err
+  } finally {
+    subiendo.value = false
   }
+}
+
+function obtenerPendientes() {
+  return archivosPendientes.value
+}
+
+function limpiarPendientes() {
   archivosPendientes.value = []
+  errorMensaje.value = ''
   emit('update:pendientes', [])
-  return resultados
 }
 
 async function descargar(adj) {
@@ -400,5 +447,5 @@ onMounted(() => {
   }
 })
 
-defineExpose({ subirPendientes, cargarAdjuntos })
+defineExpose({ subirPendientes, cargarAdjuntos, obtenerPendientes, limpiarPendientes })
 </script>

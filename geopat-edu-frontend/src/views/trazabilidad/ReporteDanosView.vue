@@ -476,66 +476,14 @@
             </div>
           </div>
 
-          <!-- 7. Expediente Escaneado en PDF (Opcional) -->
-          <div class="pt-1">
-            <div class="flex items-center justify-between mb-1.5">
-              <label class="font-bold text-slate-700 text-xs flex items-center gap-1.5">
-                <FileText class="w-3.5 h-3.5 text-slate-500" />
-                <span>7. Expediente Escaneado en PDF (Opcional)</span>
-              </label>
-              <span class="text-[11px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                Máx. 15 MB
-              </span>
-            </div>
-
-            <div v-if="!archivoPdfSeleccionado" class="space-y-2">
-              <input
-                ref="inputPdfRef"
-                type="file"
-                accept="application/pdf"
-                class="hidden"
-                @change="manejarSeleccionPdf"
-              />
-              <div
-                @click="$refs.inputPdfRef.click()"
-                class="border-2 border-dashed rounded-xl p-3 text-center cursor-pointer hover:border-slate-400 bg-slate-50/70 hover:bg-slate-50 transition-all flex items-center justify-center gap-2 border-slate-300"
-              >
-                <FileText class="w-5 h-5 text-rose-600" />
-                <div class="text-left">
-                  <p class="text-xs font-semibold text-slate-700">Adjuntar informe o antecedentes (PDF)</p>
-                  <p class="text-[10px] text-slate-500">Solo PDF &bull; Máx 15 MB (Obligatorio luego para baja UBM)</p>
-                </div>
-              </div>
-            </div>
-
-            <div v-else class="p-3 rounded-xl border border-rose-200 bg-rose-50/50 flex items-center justify-between gap-3">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <div class="p-2 rounded-lg bg-rose-100 text-rose-700 shrink-0">
-                  <FileText class="w-4 h-4" />
-                </div>
-                <div class="min-w-0">
-                  <p class="text-xs font-bold text-slate-800 truncate">{{ archivoPdfSeleccionado.name }}</p>
-                  <p class="text-[10px] text-slate-500 font-mono">{{ formatearTamanoArchivo(archivoPdfSeleccionado.size) }}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                @click="eliminarPdf"
-                class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-rose-700 hover:text-rose-800 shrink-0"
-                title="Quitar archivo PDF"
-              >
-                <Trash2 class="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
-          <!-- 8. Documentos y Evidencias Adicionales (Múltiples archivos PDF/Imagen) -->
+          <!-- 7. Documentos y Evidencias de Respaldo (Unificado — hasta 10 archivos) -->
           <div class="pt-1">
             <MultiDocumentoAdjuntos
               ref="adjuntosReporteRef"
               modulo="bajas"
               :id-referencia="null"
-              titulo="8. Documentos y Evidencias Adicionales (Opcional — hasta 10 archivos)"
+              titulo="7. Documentos y Evidencias de Respaldo (Opcional — hasta 10 archivos)"
+              nota-ayuda="Adjunta informes, denuncias o fotografías en PDF, JPG, PNG o WebP. Para remitir una baja a UBM se requerirá al menos un PDF."
             />
           </div>
 
@@ -1225,47 +1173,27 @@ async function enviarReporteDano() {
 
   enviando.value = true
   try {
-    if (archivoPdfSeleccionado.value) {
-      const formData = new FormData()
-      formData.append('idActivo', idActivoSeleccionado.value)
-      formData.append('usuarioReporto', authStore.usuario?.idUsuario || 4)
-      formData.append('nuevoEstadoFisico', nuevoEstadoFisico.value)
-      formData.append('esOperativo', esOperativo.value)
-      formData.append('observacion', descripcionDano.value.trim())
-      if (evidenciaFotoBase64.value) {
-        formData.append('evidenciaFoto', evidenciaFotoBase64.value)
-      }
-      formData.append('esDirectorCustodio', esDirectorCustodio.value)
-      if (tipoBajaReporte.value !== null && tipoBajaReporte.value !== '') {
-        formData.append('tipoBaja', Number(tipoBajaReporte.value))
-      }
-      formData.append('archivoExpedientePdf', archivoPdfSeleccionado.value)
-      const creado = await trazabilidadService.reportarDano(formData)
-      if (creado?.idMovimiento && adjuntosReporteRef.value) {
-        await adjuntosReporteRef.value.subirPendientes(creado.idMovimiento)
-      }
-    } else {
-      const dto = {
-        idActivo: idActivoSeleccionado.value,
-        usuarioReporto: authStore.usuario?.idUsuario || 4,
-        nuevoEstadoFisico: nuevoEstadoFisico.value,
-        esOperativo: esOperativo.value,
-        observacion: descripcionDano.value.trim(),
-        evidenciaFoto: evidenciaFotoBase64.value,
-        esDirectorCustodio: esDirectorCustodio.value,
-        tipoBaja: (tipoBajaReporte.value !== null && tipoBajaReporte.value !== '') ? Number(tipoBajaReporte.value) : null
-      }
-      const creado = await trazabilidadService.reportarDano(dto)
-      if (creado?.idMovimiento && adjuntosReporteRef.value) {
-        await adjuntosReporteRef.value.subirPendientes(creado.idMovimiento)
-      }
+    const dto = {
+      idActivo: idActivoSeleccionado.value,
+      usuarioReporto: authStore.usuario?.idUsuario || 4,
+      nuevoEstadoFisico: nuevoEstadoFisico.value,
+      esOperativo: esOperativo.value,
+      observacion: descripcionDano.value.trim(),
+      evidenciaFoto: evidenciaFotoBase64.value,
+      esDirectorCustodio: esDirectorCustodio.value,
+      tipoBaja: (tipoBajaReporte.value !== null && tipoBajaReporte.value !== '') ? Number(tipoBajaReporte.value) : null
+    }
+    const creado = await trazabilidadService.reportarDano(dto)
+
+    const idCreado = creado?.idMovimiento ?? creado?.id ?? null
+    if (idCreado && adjuntosReporteRef.value) {
+      await adjuntosReporteRef.value.subirPendientes(idCreado)
     }
 
     // Limpiar formulario
     idActivoSeleccionado.value = null
     descripcionDano.value = ''
     eliminarFoto()
-    eliminarPdf()
     nuevoEstadoFisico.value = 3
     esOperativo.value = false
     tipoBajaReporte.value = null

@@ -172,69 +172,19 @@
               Documento del Acta Escaneada / Factura (PDF Obligatorio) <span class="text-rose-500">*</span>
             </label>
 
-            <div
-              class="relative border-2 border-dashed rounded-2xl p-5 text-center transition-all bg-slate-50 flex flex-col items-center justify-center min-h-[220px]"
-              :class="archivoPdf ? 'border-emerald-400 bg-emerald-50/20' : 'border-slate-300 hover:border-sky-500'"
-            >
-              <input
-                type="file"
-                accept="application/pdf"
-                @change="onArchivoPdfSeleccionado"
-                class="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10"
-              />
-
-              <div v-if="!archivoPdf" class="space-y-2 pointer-events-none">
-                <div class="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto border border-sky-100">
-                  <Upload class="w-6 h-6" />
-                </div>
-                <div class="text-xs font-bold text-slate-700">Arrastre o haga clic para subir el Acta PDF</div>
-                <div class="text-[11px] text-slate-400">Formato Carta o A4 &bull; Máx. 10 MB</div>
-                <div class="inline-block mt-2 px-2.5 py-1 rounded-full bg-slate-200/80 text-[10px] font-semibold text-slate-600">
-                  Requisito Indispensable
-                </div>
-              </div>
-
-              <div v-else class="space-y-2 w-full">
-                <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-100">
-                  <FileText class="w-6 h-6" />
-                </div>
-                <div class="text-xs font-bold text-slate-800 break-all px-2">{{ nombreArchivoPdf }}</div>
-                <div class="text-[11px] text-slate-500">{{ tamanoArchivoPdf }}</div>
-                <div class="flex items-center justify-center gap-2 pt-2 relative z-20">
-                  <a
-                    v-if="urlPdfVistaPrevia"
-                    :href="urlPdfVistaPrevia"
-                    target="_blank"
-                    class="gp-btn gp-btn-secondary text-[11px] py-1 px-2.5"
-                  >
-                    <Eye class="w-3.5 h-3.5" />
-                    <span>Previsualizar</span>
-                  </a>
-                  <button
-                    type="button"
-                    @click.stop="quitarPdf"
-                    class="gp-btn gp-btn-danger text-[11px] py-1 px-2.5"
-                  >
-                    <Trash2 class="w-3.5 h-3.5" />
-                    <span>Cambiar</span>
-                  </button>
-                </div>
-              </div>
-            </div>
+            <!-- Cargador Unificado de Documentos de Respaldo (1:N — requiere al menos 1 PDF) -->
+            <MultiDocumentoAdjuntos
+              ref="adjuntosIncorporacionRef"
+              modulo="incorporaciones"
+              :id-referencia="null"
+              titulo="Documentos de Respaldo Legal (Acta PDF obligatoria + Facturas/Fotos — hasta 10 archivos)"
+              nota-ayuda="Adjunte el Acta de Donación o Factura en PDF (obligatorio al menos 1 PDF) y cualquier respaldo adicional en PDF, JPG, PNG o WebP."
+              @update:pendientes="onPendientesIncorporacion"
+            />
 
             <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-100 text-[11px] text-sky-800 flex items-start gap-2">
               <AlertCircle class="w-4 h-4 text-sky-600 flex-shrink-0 mt-0.5" />
-              <span>El acta debe incluir sellos y firmas de la junta escolar o donante para su validez legal.</span>
-            </div>
-
-            <!-- Documentos de Respaldo Adicionales (Múltiples archivos 1:N) -->
-            <div class="pt-2">
-              <MultiDocumentoAdjuntos
-                ref="adjuntosIncorporacionRef"
-                modulo="incorporaciones"
-                :id-referencia="null"
-                titulo="Documentos de Respaldo Adicionales (Facturas, Actas, Fotos — opcional)"
-              />
+              <span>El acta PDF debe incluir sellos y firmas de la junta escolar o donante para su validez legal.</span>
             </div>
           </div>
         </div>
@@ -998,7 +948,27 @@ async function cargarHistorial() {
   }
 }
 
-// Manejo del PDF
+// Manejo del PDF principal desde el cargador unificado MultiDocumentoAdjuntos
+function onPendientesIncorporacion(listaPendientes) {
+  const primerPdfItem = (listaPendientes || []).find(
+    (it) => it?.archivo && (it.archivo.type === 'application/pdf' || it.archivo.name.toLowerCase().endsWith('.pdf'))
+  )
+  if (!primerPdfItem) {
+    quitarPdf()
+    return
+  }
+  const file = primerPdfItem.archivo
+  archivoPdf.value = file
+  nombreArchivoPdf.value = file.name
+  tamanoArchivoPdf.value = `${(file.size / (1024 * 1024)).toFixed(2)} MB`
+  const reader = new FileReader()
+  reader.onload = (ev) => {
+    const result = ev.target.result || ''
+    base64Pdf.value = result.split(',')[1] || result
+  }
+  reader.readAsDataURL(file)
+}
+
 function onArchivoPdfSeleccionado(e) {
   const file = e.target.files?.[0]
   if (!file) return
