@@ -731,7 +731,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             Usuario entrante = rel.getDirectorEntrante();
 
             LocalDateTime inicio = rel.getFechaInicioProceso() != null ? rel.getFechaInicioProceso() : LocalDateTime.now();
-            LocalDateTime limite = rel.getFechaLimiteEstimada() != null ? rel.getFechaLimiteEstimada() : inicio.plusDays(15);
+            LocalDateTime limite = rel.getFechaLimiteEstimada() != null ? rel.getFechaLimiteEstimada() : inicio.plusDays(90);
             LocalDateTime cierre = rel.getFechaResolucionAprobacion();
 
             LocalDateTime finCalculo = cierre != null ? cierre : LocalDateTime.now();
@@ -894,7 +894,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             };
 
             LocalDateTime inicio = cabecera.getFechaHoraMovimiento() != null ? cabecera.getFechaHoraMovimiento() : LocalDateTime.now();
-            LocalDateTime limite = inicio.plusDays(15);
+            LocalDateTime limite = inicio.plusDays(90);
             LocalDateTime cierre = cabecera.getFechaAutorizacion();
             LocalDateTime finCalculo = cierre != null ? cierre : LocalDateTime.now();
             long diasTranscurridos = java.time.temporal.ChronoUnit.DAYS.between(inicio.toLocalDate(), finCalculo.toLocalDate());
@@ -1042,7 +1042,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         }
 
         LocalDateTime ahora = LocalDateTime.now();
-        LocalDateTime fechaLimite = ahora.plusDays(15);
+        LocalDateTime fechaLimite = ahora.plusDays(90);
 
         // Guardar expediente maestro en relevos_custodia
         RelevoCustodia nuevoRelevo = RelevoCustodia.builder()

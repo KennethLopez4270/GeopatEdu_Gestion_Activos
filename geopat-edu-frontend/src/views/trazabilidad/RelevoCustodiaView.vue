@@ -235,7 +235,7 @@
                 class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1"
               >
                 <Clock class="w-3.5 h-3.5" />
-                En plazo ({{ Math.max(0, 15 - (relevoActivoComoSaliente.diasTranscurridos || 0)) }} días restantes)
+                En plazo ({{ Math.max(0, 90 - (relevoActivoComoSaliente.diasTranscurridos || 0)) }} días restantes)
               </span>
             </div>
             <h3 class="text-base font-black text-amber-950 mt-1">
@@ -451,18 +451,18 @@
                 Vencido (+{{ relevo.diasRetraso }} días de retraso)
               </span>
               <span
-                v-else-if="15 - (relevo.diasTranscurridos || 0) <= 3"
+                v-else-if="90 - (relevo.diasTranscurridos || 0) <= 15"
                 class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1"
               >
                 <Clock class="w-3 h-3" />
-                Próximo a vencer ({{ Math.max(0, 15 - (relevo.diasTranscurridos || 0)) }} días restantes)
+                Próximo a vencer ({{ Math.max(0, 90 - (relevo.diasTranscurridos || 0)) }} días restantes)
               </span>
               <span
                 v-else
                 class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1"
               >
                 <Clock class="w-3 h-3" />
-                En plazo ({{ Math.max(0, 15 - (relevo.diasTranscurridos || 0)) }} días restantes)
+                En plazo ({{ Math.max(0, 90 - (relevo.diasTranscurridos || 0)) }} días restantes)
               </span>
             </div>
             <h3 class="text-base font-bold text-slate-900 mt-1">{{ relevo.nombreColegio }}</h3>
@@ -783,16 +783,16 @@
                       Vencido (+{{ r.diasRetraso }}d)
                     </span>
                   </template>
-                  <template v-else-if="15 - (r.diasTranscurridos || 0) <= 3">
+                  <template v-else-if="90 - (r.diasTranscurridos || 0) <= 15">
                     <span class="gp-badge gp-badge-warning text-[10px] font-bold flex items-center gap-1 justify-center">
                       <Clock class="w-3 h-3" />
-                      {{ Math.max(0, 15 - (r.diasTranscurridos || 0)) }}d restantes
+                      {{ Math.max(0, 90 - (r.diasTranscurridos || 0)) }}d restantes
                     </span>
                   </template>
                   <template v-else>
                     <span class="gp-badge gp-badge-success text-[10px] font-bold flex items-center gap-1 justify-center">
                       <CheckCircle2 class="w-3 h-3" />
-                      En plazo ({{ Math.max(0, 15 - (r.diasTranscurridos || 0)) }}d)
+                      En plazo ({{ Math.max(0, 90 - (r.diasTranscurridos || 0)) }}d)
                     </span>
                   </template>
                 </td>
