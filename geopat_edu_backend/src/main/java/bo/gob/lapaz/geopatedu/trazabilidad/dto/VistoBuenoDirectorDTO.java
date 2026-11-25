@@ -27,5 +27,8 @@ public class VistoBuenoDirectorDTO {
 
     @Schema(description = "Nombre original del archivo PDF del expediente escaneado", example = "expediente_baja_final.pdf")
     private String nombreArchivoExpedientePdf;
+
+    @Schema(description = "Código del tipo o motivo de baja patrimonial (conceptos grupo_id = 17)", example = "1")
+    private Integer tipoBaja;
 }
 

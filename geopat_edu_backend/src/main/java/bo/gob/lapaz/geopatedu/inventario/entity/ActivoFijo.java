@@ -61,4 +61,7 @@ public class ActivoFijo extends AuditoriaBaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_solicitud_dotacion")
     private SolicitudDotacion solicitudDotacion;
+
+    @Column(name = "tipo_baja")
+    private Integer tipoBaja;
 }

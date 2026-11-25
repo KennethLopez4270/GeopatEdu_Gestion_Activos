@@ -3,6 +3,7 @@ package bo.gob.lapaz.geopatedu.parametros.controller;
 import bo.gob.lapaz.geopatedu.parametros.dto.CategoriaBienDTO;
 import bo.gob.lapaz.geopatedu.parametros.dto.CategoriaBienRequestDTO;
 import bo.gob.lapaz.geopatedu.parametros.dto.ConceptoDTO;
+import bo.gob.lapaz.geopatedu.parametros.dto.TipoBajaDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.ConceptoService;
 import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -83,6 +84,39 @@ public class ConceptoController {
         String desc = request != null ? request.getDescripcion() : null;
         CategoriaBienDTO actualizada = conceptoService.actualizarCategoriaBien(conceptoId, desc, idOperador);
         return ResponseEntity.ok(actualizada);
+    }
+
+    @Operation(summary = "Listar tipos de baja patrimonial (grupo 17)", description = "Retorna motivos oficiales de baja activos con conteo de activos asociados")
+    @GetMapping("/tipos-baja")
+    public ResponseEntity<List<TipoBajaDTO>> listarTiposBaja() {
+        log.info("REST: Petición GET /api/parametros/conceptos/tipos-baja");
+        return ResponseEntity.ok(conceptoService.listarTiposBaja());
+    }
+
+    @Operation(summary = "Crear tipo de baja patrimonial (solo ADMIN_UBM)", description = "Registra un nuevo motivo de baja en conceptos (grupo_id = 17) con código correlativo automático")
+    @PostMapping("/tipos-baja")
+    public ResponseEntity<TipoBajaDTO> crearTipoBaja(
+            @RequestBody CategoriaBienRequestDTO request,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = validarYResolverOperadorUbm(authHeader, request != null ? request.getUsuarioOperador() : null);
+        log.info("REST: Petición POST /api/parametros/conceptos/tipos-baja por operador {}", idOperador);
+        String desc = request != null ? request.getDescripcion() : null;
+        TipoBajaDTO creado = conceptoService.crearTipoBaja(desc, idOperador);
+        return ResponseEntity.status(HttpStatus.CREATED).body(creado);
+    }
+
+    @Operation(summary = "Actualizar descripción de tipo de baja patrimonial (solo ADMIN_UBM)", description = "Actualiza únicamente la descripción de un tipo de baja existente del grupo 17")
+    @PutMapping("/tipos-baja/{conceptoId}")
+    public ResponseEntity<TipoBajaDTO> actualizarTipoBaja(
+            @Parameter(description = "ID del concepto de tipo de baja a actualizar", required = true, example = "84")
+            @PathVariable Integer conceptoId,
+            @RequestBody CategoriaBienRequestDTO request,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = validarYResolverOperadorUbm(authHeader, request != null ? request.getUsuarioOperador() : null);
+        log.info("REST: Petición PUT /api/parametros/conceptos/tipos-baja/{} por operador {}", conceptoId, idOperador);
+        String desc = request != null ? request.getDescripcion() : null;
+        TipoBajaDTO actualizado = conceptoService.actualizarTipoBaja(conceptoId, desc, idOperador);
+        return ResponseEntity.ok(actualizado);
     }
 
     private Integer validarYResolverOperadorUbm(String authHeader, Integer idUsuarioFallback) {

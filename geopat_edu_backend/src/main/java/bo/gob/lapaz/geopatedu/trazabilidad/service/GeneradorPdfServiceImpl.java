@@ -283,6 +283,9 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             agregarCeldaMeta(table, "Código UUID Verificación:", uuid, fontBold, fontRegular);
             agregarCeldaMeta(table, "Fecha y Hora Registro:", fecha, fontBold, fontRegular);
             agregarCeldaMeta(table, "Tipo de Movimiento:", tipoMovimiento, fontBold, fontRegular);
+            if (movimiento != null && movimiento.getTipoBaja() != null) {
+                agregarCeldaMeta(table, "Tipo / Motivo de Baja:", formatearTipoBaja(movimiento.getTipoBaja()), fontBold, fontRegular);
+            }
             agregarCeldaMeta(table, "Estado del Trámite:", estadoMovimiento, fontBold, fontRegular);
             agregarCeldaMeta(table, "Código Patrimonial:", codPatrimonial, fontBold, fontRegular);
             agregarCeldaMeta(table, "Descripción del Bien:", nombreBien, fontBold, fontRegular);
@@ -1209,6 +1212,19 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             case 7 -> "Mantenimiento / Reparación Técnica";
             case 8 -> "Inspección Física In Situ Georreferenciada";
             default -> "Movimiento #" + tipo;
+        };
+    }
+
+    private String formatearTipoBaja(Integer tipoBaja) {
+        if (tipoBaja == null) return "No especificado";
+        return switch (tipoBaja) {
+            case 1 -> "Deterioro o Desgaste Irreparable";
+            case 2 -> "Obsolescencia Tecnológica o Funcional";
+            case 3 -> "Robo o Hurto";
+            case 4 -> "Extravío o Pérdida";
+            case 5 -> "Siniestro o Caso Fortuito";
+            case 6 -> "Destrucción Accidental o Vandalismo";
+            default -> "Motivo #" + tipoBaja;
         };
     }
 

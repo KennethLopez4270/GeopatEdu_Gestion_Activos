@@ -149,5 +149,17 @@ public class HistorialMovimientoDTO {
 
     @Schema(description = "Nombre y apellido del usuario custodio asignado al activo", example = "Víctor Hugo Morales")
     private String nombreUsuarioCustodio;
+
+    @Schema(description = "Descripción técnica / características del bien patrimonial")
+    private String descripcionActivo;
+
+    @Schema(description = "Nombre legible de la categoría del bien patrimonial", example = "Mobiliario Escolar y de Oficina")
+    private String nombreCategoria;
+
+    @Schema(description = "Código del tipo o motivo oficial de baja patrimonial (conceptos grupo_id = 17)", example = "1")
+    private Integer tipoBaja;
+
+    @Schema(description = "Nombre legible del tipo o motivo oficial de baja patrimonial", example = "Deterioro o Desgaste Irreparable")
+    private String nombreTipoBaja;
 }
 

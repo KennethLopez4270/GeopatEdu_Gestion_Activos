@@ -1225,7 +1225,7 @@ class BajaExpedientePdfServiceTest {
 
         assertEquals(4, res.getEstadoMovimiento()); // BAJA_APROBADA_UBM
         assertTrue(Boolean.TRUE.equals(activo.getMarcaBaja()));
-        assertEquals(3, activo.getEstadoLegal());
+        assertEquals(4, activo.getEstadoLegal()); // 4 = Baja Definitiva (conceptos grupo 9)
         assertFalse(activo.getEsOperativo());
 
         verify(notificacionService).crearNotificacion(argThat(n ->
@@ -1268,7 +1268,7 @@ class BajaExpedientePdfServiceTest {
 
         assertEquals(4, resultado.getEstadoMovimiento()); // BAJA_APROBADA_UBM
         assertTrue(Boolean.TRUE.equals(activoRelevado.getMarcaBaja())); // Pasa a marcaBaja = true
-        assertEquals(3, activoRelevado.getEstadoLegal());
+        assertEquals(4, activoRelevado.getEstadoLegal()); // 4 = Baja Definitiva (conceptos grupo 9)
 
         // La notificación debe dirigirse al custodio actual (director entrante ID 7)
         verify(notificacionService).crearNotificacion(argThat(n ->

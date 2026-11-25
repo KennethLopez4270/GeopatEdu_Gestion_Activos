@@ -27,5 +27,11 @@ public class GestionAulaDTO {
 
     @Schema(description = "ID del usuario que realiza la modificación", example = "4")
     private Integer idUsuario;
+
+    @Schema(description = "Evidencia fotográfica en base64 (Data URI) o ruta", example = "data:image/jpeg;base64,...")
+    private String evidenciaFoto;
+
+    @Schema(description = "Código del tipo o motivo de baja patrimonial (conceptos grupo_id = 17) cuando se cataloga como Irreparable / Para Baja", example = "1")
+    private Integer tipoBaja;
 }
 

@@ -77,6 +77,8 @@ public class BajaActivoController {
             @RequestParam(value = "evidenciaFoto", required = false) String evidenciaFoto,
             @Parameter(description = "Indica si el usuario que reporta es el custodio nominal del bien", example = "false")
             @RequestParam(value = "esDirectorCustodio", required = false) Boolean esDirectorCustodio,
+            @Parameter(description = "Código del tipo o motivo de baja patrimonial (conceptos grupo_id = 17)", example = "1")
+            @RequestParam(value = "tipoBaja", required = false) Integer tipoBaja,
             @Parameter(description = "Archivo PDF escaneado con antecedentes o informe técnico (máx 15MB)")
             @RequestPart(value = "archivoExpedientePdf", required = false) MultipartFile archivoExpedientePdf) throws IOException {
         log.info("REST: Solicitud multipart de reporte de daño para activo ID: {}", idActivo);
@@ -98,6 +100,7 @@ public class BajaActivoController {
                 .observacion(observacion)
                 .evidenciaFoto(evidenciaFoto)
                 .esDirectorCustodio(esDirectorCustodio)
+                .tipoBaja(tipoBaja)
                 .archivoExpedientePdf(bytesPdf)
                 .nombreArchivoExpedientePdf(nombrePdf)
                 .build();
@@ -128,6 +131,8 @@ public class BajaActivoController {
             @RequestParam("accion") String accion,
             @Parameter(description = "Observaciones o justificativo técnico directivo")
             @RequestParam(value = "observacionesDirectivas", required = false) String observacionesDirectivas,
+            @Parameter(description = "Código del tipo o motivo de baja patrimonial (conceptos grupo_id = 17)", example = "1")
+            @RequestParam(value = "tipoBaja", required = false) Integer tipoBaja,
             @Parameter(description = "Archivo PDF escaneado del expediente (máx 15MB, obligatorio si no fue subido antes)")
             @RequestPart(value = "archivoExpedientePdf", required = false) MultipartFile archivoExpedientePdf) throws IOException {
         log.info("REST: Visto bueno directivo multipart para movimiento ID: {}, acción: {}", idMovimiento, accion);
@@ -145,6 +150,7 @@ public class BajaActivoController {
                 .idUsuarioDirector(idUsuarioDirector)
                 .accion(accion)
                 .observacionesDirectivas(observacionesDirectivas)
+                .tipoBaja(tipoBaja)
                 .archivoExpedientePdf(bytesPdf)
                 .nombreArchivoExpedientePdf(nombrePdf)
                 .build();

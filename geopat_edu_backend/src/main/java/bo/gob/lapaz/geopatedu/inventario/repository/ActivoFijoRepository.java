@@ -48,6 +48,8 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
 
     long countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaTrue(Integer idSieInfraestructura);
 
+    long countByTipoBaja(Integer tipoBaja);
+
     @org.springframework.data.jpa.repository.Query("""
         SELECT a FROM ActivoFijo a
         LEFT JOIN FETCH a.catalogoBien

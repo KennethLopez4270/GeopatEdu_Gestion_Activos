@@ -44,6 +44,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -369,6 +370,13 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         ActivoFijo activo = activoFijoRepository.findById(idActivo)
                 .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + idActivo));
 
+        if (Boolean.TRUE.equals(activo.getMarcaBaja())) {
+            throw new IllegalArgumentException(
+                    "No se puede modificar ni trasladar el activo porque ya cuenta con baja definitiva aprobada (congelado por trámite de baja).");
+        }
+
+        validarTipoBajaSiPresente(dto.getTipoBaja());
+
         Ambiente ambienteAnterior = activo.getAmbiente();
 
         Usuario usuarioEjecutor = null;
@@ -427,6 +435,19 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             huboCambioOperatividad = true;
         }
 
+        if (dto.getEvidenciaFoto() != null && !dto.getEvidenciaFoto().isBlank()) {
+            activo.setEvidenciaFoto(dto.getEvidenciaFoto().trim());
+        }
+
+        boolean pasaAIrreparableBaja = dto.getEstadoFisico() != null && dto.getEstadoFisico() == 4;
+        if (pasaAIrreparableBaja) {
+            activo.setEsOperativo(false);
+            activo.setEstadoLegal(3); // 3 = Congelado por Trámite de Baja
+            if (dto.getTipoBaja() != null) {
+                activo.setTipoBaja(dto.getTipoBaja());
+            }
+        }
+
         Integer usuarioMod = dto.getIdUsuario() != null ? dto.getIdUsuario() : 1;
         activo.setUsuarioModificacion(usuarioMod);
         activo.setFechaModificacion(LocalDateTime.now());
@@ -434,18 +455,26 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         ActivoFijo guardado = activoFijoRepository.save(activo);
 
         // Si hubo cambio de ambiente, estado físico u operatividad, registrar en historial_movimientos
-        if (huboCambioAmbiente || huboCambioEstado || huboCambioOperatividad) {
+        if (huboCambioAmbiente || huboCambioEstado || huboCambioOperatividad || pasaAIrreparableBaja) {
             HistorialMovimiento mov = new HistorialMovimiento();
             mov.setActivoFijo(guardado);
-            mov.setTipoMovimiento(huboCambioAmbiente ? 2 : 7); // 2 = Traslado de Ambiente, 7 = Mantenimiento / Ajuste Físico
-            mov.setEstadoMovimiento(4); // 4 = APROBADO_UBM / Concluido
+            if (pasaAIrreparableBaja) {
+                // Habilita el trámite real en Visto Bueno Directivo / Bandeja de Bajas
+                mov.setTipoMovimiento(6); // 6 = Solicitud de Baja / Reporte de Daño
+                mov.setEstadoMovimiento(1); // 1 = EN_REVISION_DIRECTOR
+                mov.setTipoBaja(dto.getTipoBaja());
+                mov.setEvidenciaFoto(dto.getEvidenciaFoto() != null ? dto.getEvidenciaFoto().trim() : guardado.getEvidenciaFoto());
+            } else {
+                mov.setTipoMovimiento(huboCambioAmbiente ? 2 : 7); // 2 = Traslado de Ambiente, 7 = Mantenimiento / Ajuste Físico
+                mov.setEstadoMovimiento(4); // 4 = APROBADO_UBM / Concluido
+                mov.setUsuarioAutorizador(usuarioMod);
+                mov.setFechaAutorizacion(LocalDateTime.now());
+            }
             mov.setUsuarioEmisor(usuarioMod);
             mov.setUsuarioReceptor(nuevoCustodio);
-            mov.setUsuarioAutorizador(usuarioMod);
             mov.setAmbienteOrigen(ambienteAnterior);
             mov.setAmbienteDestino(ambienteNuevo);
             mov.setFechaHoraMovimiento(LocalDateTime.now());
-            mov.setFechaAutorizacion(LocalDateTime.now());
             mov.setCodigoVerificacionUuid(UUID.randomUUID().toString());
             mov.setEstaSellado(false);
 
@@ -498,6 +527,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         ActivoFijo activo = activoFijoRepository.findById(idActivo)
                 .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + idActivo));
 
+        validarTipoBajaSiPresente(dto.getTipoBaja());
+
         if (dto.getEstadoFisico() != null) {
             activo.setEstadoFisico(dto.getEstadoFisico());
         }
@@ -509,6 +540,9 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
 
         if (dto.getEvidenciaFoto() != null && !dto.getEvidenciaFoto().isBlank()) {
             activo.setEvidenciaFoto(dto.getEvidenciaFoto().trim());
+        }
+        if (dto.getTipoBaja() != null) {
+            activo.setTipoBaja(dto.getTipoBaja());
         }
 
         Integer usuarioMod = dto.getIdUsuario() != null ? dto.getIdUsuario() : 1;
@@ -651,9 +685,43 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         return switch (est) {
             case 1 -> "Consolidado GAMLP";
             case 2 -> "En Trámite de Homologación";
-            case 3 -> "Dado de Baja";
+            case 3 -> "En Trámite de Baja (Congelado)";
             case 4 -> "Baja Definitiva (Desincorporado)";
             default -> "Consolidado GAMLP";
+        };
+    }
+
+    private void validarTipoBajaSiPresente(Integer tipoBaja) {
+        if (tipoBaja == null) return;
+        if (conceptoRepository != null) {
+            boolean existe = conceptoRepository.existsByGrupoIdAndCodigoAndMarcaBajaFalse(17, tipoBaja);
+            if (!existe) {
+                throw new IllegalArgumentException(
+                        "El tipo de baja especificado (código " + tipoBaja + ") no existe o no está activo en el catálogo (grupo 17).");
+            }
+        }
+    }
+
+    private String resolverNombreTipoBaja(Integer tipoBaja) {
+        if (tipoBaja == null) return null;
+        if (conceptoRepository != null) {
+            try {
+                Optional<Concepto> c = conceptoRepository.findByGrupoIdAndCodigoAndMarcaBajaFalse(17, tipoBaja);
+                if (c.isPresent() && c.get().getDescripcion() != null && !c.get().getDescripcion().isBlank()) {
+                    return c.get().getDescripcion().trim();
+                }
+            } catch (Exception ignored) {
+                // fallback
+            }
+        }
+        return switch (tipoBaja) {
+            case 1 -> "Deterioro o Desgaste Irreparable";
+            case 2 -> "Obsolescencia Tecnológica o Funcional";
+            case 3 -> "Robo o Hurto";
+            case 4 -> "Extravío o Pérdida";
+            case 5 -> "Siniestro o Caso Fortuito";
+            case 6 -> "Destrucción Accidental o Vandalismo";
+            default -> "Motivo #" + tipoBaja;
         };
     }
 
@@ -912,6 +980,9 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 .marcaBaja(activo.getMarcaBaja())
                 .ultimaFechaVerificacion(ultimaVerificacion != null ? ultimaVerificacion.getFechaVerificacion() : null)
                 .ultimoDentroPerimetro(ultimaVerificacion != null ? ultimaVerificacion.getDentroPerimetro() : null)
+                .descripcion(cat != null ? cat.getDescripcion() : null)
+                .tipoBaja(activo.getTipoBaja())
+                .nombreTipoBaja(resolverNombreTipoBaja(activo.getTipoBaja()))
                 .build();
     }
 }

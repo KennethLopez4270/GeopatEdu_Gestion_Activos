@@ -197,6 +197,7 @@ CREATE TABLE IF NOT EXISTS activos_fijos (
     usuario_modificacion int NULL,
     evidencia_foto text NULL,
     id_solicitud_dotacion int NULL,
+    tipo_baja int NULL,
     CONSTRAINT activos_fijos_pk PRIMARY KEY (id_activo),
     CONSTRAINT uq_activos_fijos_codigo UNIQUE (codigo_patrimonial)
 );
@@ -343,6 +344,7 @@ CREATE TABLE IF NOT EXISTS historial_movimientos (
     expediente_hash_sha256 varchar(64) NULL,
     expediente_fecha_subida timestamp NULL,
     expediente_usuario_subida int NULL,
+    tipo_baja int NULL,
     fecha_observacion_ubm timestamp NULL,
     CONSTRAINT historial_movimientos_pk PRIMARY KEY (id_movimiento)
 );

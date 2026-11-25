@@ -30,5 +30,8 @@ public class SolicitudBajaCreateDTO {
 
     @Schema(description = "Fotografía obligatoria de respaldo técnico que evidencia el daño irreparable", requiredMode = Schema.RequiredMode.REQUIRED)
     private byte[] archivoFotografia;
+
+    @Schema(description = "Código del tipo o motivo de baja patrimonial (conceptos grupo_id = 17)", example = "1")
+    private Integer tipoBaja;
 }
 

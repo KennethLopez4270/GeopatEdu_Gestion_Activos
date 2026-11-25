@@ -13,6 +13,8 @@ import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.inventario.util.TrasladoActivoValidator;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
+import bo.gob.lapaz.geopatedu.parametros.entity.Concepto;
+import bo.gob.lapaz.geopatedu.parametros.repository.ConceptoRepository;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
@@ -85,6 +87,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     private final DeclaracionJuradaRepository declaracionJuradaRepository;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
     private final bo.gob.lapaz.geopatedu.inventario.service.ResolutorCustodioService resolutorCustodioService;
+    private final ConceptoRepository conceptoRepository;
 
     private void notificarDirectoresCohabitantesAmbienteCompartido(Ambiente ambiente, ActivoFijo activo, Integer usuarioOrigen) {
         if (ambiente == null || ambiente.getSieInfraestructura() == null) return;
@@ -469,6 +472,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             throw new IllegalArgumentException("La fotografía de respaldo técnico es obligatoria para tramitar la baja del activo");
         }
 
+        validarTipoBajaSiPresente(dto.getTipoBaja());
+
         ActivoFijo activo = activoFijoRepository.findById(dto.getIdActivo())
                 .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + dto.getIdActivo()));
 
@@ -497,6 +502,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         mov.setAmbienteOrigen(activo.getAmbiente());
         mov.setCoordenadasGps(dto.getCoordenadasGps());
         mov.setObservaciones(dto.getObservaciones());
+        mov.setTipoBaja(dto.getTipoBaja());
         mov.setCodigoVerificacionUuid(uuid);
         mov.setFechaHoraMovimiento(LocalDateTime.now());
 
@@ -612,6 +618,9 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                     if (activo != null) {
                         activo.setEstadoLegal(4); // 4 = Baja Definitiva
                         activo.setMarcaBaja(true);
+                        if (mov.getTipoBaja() != null) {
+                            activo.setTipoBaja(mov.getTipoBaja());
+                        }
                         activo.setFechaModificacion(LocalDateTime.now());
                         activo.setUsuarioModificacion(dto.getUsuarioAutorizador());
                         activoFijoRepository.save(activo);
@@ -1583,7 +1592,60 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .expedienteNombreUsuarioSubida(nombreSubioExp)
                 .usuarioCustodio(idCustodio)
                 .nombreUsuarioCustodio(nombreCustodio)
+                .descripcionActivo(cat != null ? cat.getDescripcion() : null)
+                .nombreCategoria(cat != null ? resolverNombreCategoriaSeguro(cat.getCategoria()) : null)
+                .tipoBaja(m.getTipoBaja() != null ? m.getTipoBaja() : (act != null ? act.getTipoBaja() : null))
+                .nombreTipoBaja(resolverNombreTipoBaja(m.getTipoBaja() != null ? m.getTipoBaja() : (act != null ? act.getTipoBaja() : null)))
                 .build();
+    }
+
+    private void validarTipoBajaSiPresente(Integer tipoBaja) {
+        if (tipoBaja == null) return;
+        if (conceptoRepository != null) {
+            boolean existe = conceptoRepository.existsByGrupoIdAndCodigoAndMarcaBajaFalse(17, tipoBaja);
+            if (!existe) {
+                throw new IllegalArgumentException(
+                        "El tipo de baja especificado (código " + tipoBaja + ") no existe o no está activo en el catálogo (grupo 17).");
+            }
+        }
+    }
+
+    private String resolverNombreTipoBaja(Integer tipoBaja) {
+        if (tipoBaja == null) return null;
+        if (conceptoRepository != null) {
+            try {
+                Optional<Concepto> c = conceptoRepository.findByGrupoIdAndCodigoAndMarcaBajaFalse(17, tipoBaja);
+                if (c.isPresent() && c.get().getDescripcion() != null && !c.get().getDescripcion().isBlank()) {
+                    return c.get().getDescripcion().trim();
+                }
+            } catch (Exception ignored) {
+                // fallback
+            }
+        }
+        return switch (tipoBaja) {
+            case 1 -> "Deterioro o Desgaste Irreparable";
+            case 2 -> "Obsolescencia Tecnológica o Funcional";
+            case 3 -> "Robo o Hurto";
+            case 4 -> "Extravío o Pérdida";
+            case 5 -> "Siniestro o Caso Fortuito";
+            case 6 -> "Destrucción Accidental o Vandalismo";
+            default -> "Motivo #" + tipoBaja;
+        };
+    }
+
+    private String resolverNombreCategoriaSeguro(Integer cat) {
+        if (cat == null) return null;
+        if (conceptoRepository != null) {
+            try {
+                Optional<Concepto> c = conceptoRepository.findByGrupoIdAndCodigoAndMarcaBajaFalse(6, cat);
+                if (c.isPresent() && c.get().getDescripcion() != null && !c.get().getDescripcion().isBlank()) {
+                    return c.get().getDescripcion().trim();
+                }
+            } catch (Exception ignored) {
+                // fallback
+            }
+        }
+        return bo.gob.lapaz.geopatedu.inventario.service.CatalogoActivoServiceImpl.formatearNombreCategoria(cat);
     }
 
     private void validarArchivoPdf(byte[] bytes, String nombreArchivo) {
@@ -1648,6 +1710,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             throw new IllegalArgumentException("La evidencia fotográfica del daño o deterioro es obligatoria");
         }
 
+        validarTipoBajaSiPresente(dto.getTipoBaja());
+
         ActivoFijo activo = activoFijoRepository.findById(dto.getIdActivo())
                 .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + dto.getIdActivo()));
 
@@ -1676,6 +1740,9 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         mov.setAmbienteDestino(activo.getAmbiente());
         mov.setObservaciones(dto.getObservacion());
         mov.setEvidenciaFoto(dto.getEvidenciaFoto());
+        if (dto.getTipoBaja() != null) {
+            mov.setTipoBaja(dto.getTipoBaja());
+        }
         mov.setCodigoVerificacionUuid(uuid);
         mov.setFechaHoraMovimiento(LocalDateTime.now());
 
@@ -1860,6 +1927,10 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                         .build());
             }
         } else if ("SOLICITAR_BAJA_UBM".equalsIgnoreCase(dto.getAccion())) {
+            validarTipoBajaSiPresente(dto.getTipoBaja());
+            if (dto.getTipoBaja() != null) {
+                mov.setTipoBaja(dto.getTipoBaja());
+            }
             // Regla: Para solicitar la baja a UBM, el expediente PDF escaneado es OBLIGATORIO
             if (dto.getArchivoExpedientePdf() != null && dto.getArchivoExpedientePdf().length > 0) {
                 validarArchivoPdf(dto.getArchivoExpedientePdf(), dto.getNombreArchivoExpedientePdf());
@@ -2110,12 +2181,20 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         String detalleBitacora;
 
         if (dto.esAprobado()) {
+            validarTipoBajaSiPresente(dto.getTipoBaja());
+            if (dto.getTipoBaja() != null) {
+                mov.setTipoBaja(dto.getTipoBaja());
+            }
             mov.setEstadoMovimiento(4); // 4 = BAJA_APROBADA_UBM
             if (activo != null) {
                 activo.setMarcaBaja(true);
-                activo.setEstadoLegal(3); // 3 = DADO DE BAJA (Rojo en inventario)
+                activo.setEstadoLegal(4); // 4 = Baja Definitiva (Desincorporado en conceptos grupo 9)
                 activo.setEstadoFisico(4); // 4 = Irreparable
                 activo.setEsOperativo(false);
+                Integer tipoBajaFinal = mov.getTipoBaja() != null ? mov.getTipoBaja() : dto.getTipoBaja();
+                if (tipoBajaFinal != null) {
+                    activo.setTipoBaja(tipoBajaFinal);
+                }
                 activo.setFechaModificacion(LocalDateTime.now());
                 activo.setUsuarioModificacion(dto.getIdUsuarioUbm());
                 activoFijoRepository.save(activo);

@@ -116,5 +116,14 @@ public class ActivoFijoDTO {
 
     @Schema(description = "Indica si la última verificación física perimetral GPS ocurrió dentro del perímetro escolar")
     private Boolean ultimoDentroPerimetro;
+
+    @Schema(description = "Descripción técnica o características del bien según el catálogo oficial")
+    private String descripcion;
+
+    @Schema(description = "Código del tipo o motivo oficial de baja patrimonial (conceptos grupo_id = 17)", example = "1")
+    private Integer tipoBaja;
+
+    @Schema(description = "Nombre legible del tipo o motivo oficial de baja patrimonial", example = "Deterioro o Desgaste Irreparable")
+    private String nombreTipoBaja;
 }
 

@@ -1,8 +1,10 @@
 package bo.gob.lapaz.geopatedu.parametros.service;
 
+import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
 import bo.gob.lapaz.geopatedu.parametros.dto.CategoriaBienDTO;
 import bo.gob.lapaz.geopatedu.parametros.dto.ConceptoDTO;
+import bo.gob.lapaz.geopatedu.parametros.dto.TipoBajaDTO;
 import bo.gob.lapaz.geopatedu.parametros.entity.Concepto;
 import bo.gob.lapaz.geopatedu.parametros.repository.ConceptoRepository;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
@@ -21,9 +23,11 @@ import java.util.List;
 public class ConceptoServiceImpl implements ConceptoService {
 
     public static final int GRUPO_CATEGORIAS_BIENES = 6;
+    public static final int GRUPO_TIPOS_BAJA = 17;
 
     private final ConceptoRepository conceptoRepository;
     private final CatalogoBienRepository catalogoBienRepository;
+    private final ActivoFijoRepository activoFijoRepository;
     private final UsuarioRepository usuarioRepository;
 
     @Override
@@ -124,6 +128,77 @@ public class ConceptoServiceImpl implements ConceptoService {
         return mapToCategoriaDTO(actualizado);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<TipoBajaDTO> listarTiposBaja() {
+        log.info("Listando tipos de baja patrimonial activos (conceptos grupo_id = {})", GRUPO_TIPOS_BAJA);
+        List<Concepto> conceptos = conceptoRepository
+                .findByGrupoIdAndMarcaBajaFalseOrderByCodigoAsc(GRUPO_TIPOS_BAJA);
+        return conceptos.stream()
+                .map(this::mapToTipoBajaDTO)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public TipoBajaDTO crearTipoBaja(String descripcion, Integer idUsuarioOperador) {
+        validarRolAdminUbm(idUsuarioOperador, "crear tipos de baja patrimonial");
+        String descLimpia = validarDescripcionConcepto(descripcion, "tipo de baja patrimonial");
+
+        if (conceptoRepository.existsByGrupoIdAndDescripcionIgnoreCaseAndMarcaBajaFalse(
+                GRUPO_TIPOS_BAJA, descLimpia)) {
+            throw new IllegalArgumentException(
+                    "Ya existe un tipo de baja patrimonial registrado con la descripción: '" + descLimpia + "'.");
+        }
+
+        Integer maxCodigo = conceptoRepository.findMaxCodigoByGrupoId(GRUPO_TIPOS_BAJA);
+        int nuevoCodigo = (maxCodigo != null ? maxCodigo : 0) + 1;
+
+        Concepto entity = new Concepto();
+        entity.setGrupoId(GRUPO_TIPOS_BAJA);
+        entity.setCodigo(nuevoCodigo);
+        entity.setDescripcion(descLimpia);
+        entity.setMarcaBaja(false);
+        entity.setFechaCreacion(LocalDateTime.now());
+        entity.setUsuarioCreacion(idUsuarioOperador);
+
+        Concepto guardado = conceptoRepository.save(entity);
+        log.info("Tipo de baja patrimonial creado: conceptoId={}, codigo={}, descripcion='{}' por usuario={}",
+                guardado.getConceptoId(), guardado.getCodigo(), guardado.getDescripcion(), idUsuarioOperador);
+
+        return mapToTipoBajaDTO(guardado);
+    }
+
+    @Override
+    @Transactional
+    public TipoBajaDTO actualizarTipoBaja(Integer conceptoId, String descripcion, Integer idUsuarioOperador) {
+        validarRolAdminUbm(idUsuarioOperador, "modificar tipos de baja patrimonial");
+        String descLimpia = validarDescripcionConcepto(descripcion, "tipo de baja patrimonial");
+
+        Concepto entity = conceptoRepository.findById(conceptoId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Tipo de baja patrimonial no encontrado con ID: " + conceptoId));
+
+        if (!Integer.valueOf(GRUPO_TIPOS_BAJA).equals(entity.getGrupoId())
+                || Boolean.TRUE.equals(entity.getMarcaBaja())) {
+            throw new IllegalArgumentException(
+                    "El registro indicado no corresponde a un tipo de baja patrimonial activo (grupo_id = 17).");
+        }
+
+        if (conceptoRepository.existsByGrupoIdAndDescripcionIgnoreCaseAndConceptoIdNotAndMarcaBajaFalse(
+                GRUPO_TIPOS_BAJA, descLimpia, conceptoId)) {
+            throw new IllegalArgumentException(
+                    "Ya existe otro tipo de baja patrimonial registrado con la descripción: '" + descLimpia + "'.");
+        }
+
+        entity.setDescripcion(descLimpia);
+        Concepto actualizado = conceptoRepository.save(entity);
+        log.info("Tipo de baja patrimonial actualizado: conceptoId={}, codigo={}, nuevaDescripcion='{}' por usuario={}",
+                actualizado.getConceptoId(), actualizado.getCodigo(), actualizado.getDescripcion(), idUsuarioOperador);
+
+        return mapToTipoBajaDTO(actualizado);
+    }
+
     private void validarRolAdminUbm(Integer idUsuarioOperador, String operacion) {
         if (idUsuarioOperador == null) {
             throw new SecurityException(
@@ -139,15 +214,32 @@ public class ConceptoServiceImpl implements ConceptoService {
     }
 
     private String validarDescripcionCategoria(String descripcion) {
+        return validarDescripcionConcepto(descripcion, "categoría");
+    }
+
+    private String validarDescripcionConcepto(String descripcion, String entidadLabel) {
         if (descripcion == null || descripcion.trim().isEmpty()) {
-            throw new IllegalArgumentException("La descripción de la categoría es obligatoria.");
+            throw new IllegalArgumentException("La descripción de " + entidadLabel + " es obligatoria.");
         }
         String limpia = descripcion.trim();
         if (limpia.length() < 3 || limpia.length() > 120) {
             throw new IllegalArgumentException(
-                    "La descripción de la categoría debe tener entre 3 y 120 caracteres.");
+                    "La descripción de " + entidadLabel + " debe tener entre 3 y 120 caracteres.");
         }
         return limpia;
+    }
+
+    private TipoBajaDTO mapToTipoBajaDTO(Concepto entity) {
+        long totalActivos = (activoFijoRepository != null && entity.getCodigo() != null)
+                ? activoFijoRepository.countByTipoBaja(entity.getCodigo())
+                : 0L;
+
+        return TipoBajaDTO.builder()
+                .conceptoId(entity.getConceptoId())
+                .codigo(entity.getCodigo())
+                .descripcion(entity.getDescripcion())
+                .totalActivosConTipoBaja(totalActivos)
+                .build();
     }
 
     private CategoriaBienDTO mapToCategoriaDTO(Concepto entity) {

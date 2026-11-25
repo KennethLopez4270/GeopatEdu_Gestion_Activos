@@ -19,6 +19,8 @@ ALTER TABLE IF EXISTS historial_movimientos DROP COLUMN IF EXISTS url_documento_
 ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS evidencia_foto text NULL;
 ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS dictamen_ubm text NULL;
 ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS fecha_observacion_ubm timestamp NULL;
+ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS tipo_baja integer NULL;
+ALTER TABLE IF EXISTS activos_fijos ADD COLUMN IF NOT EXISTS tipo_baja integer NULL;
 
 -- =============================================================================
 -- 1. MÓDULO PARÁMETROS
@@ -148,6 +150,15 @@ INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, f
 INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES
 (79, 16, 1, 'Solicitud del Director', false, CURRENT_TIMESTAMP, 1),
 (80, 16, 2, 'De Oficio (DME)', false, CURRENT_TIMESTAMP, 1);
+
+-- Grupo 17: Tipos de Baja Patrimonial (1..6)
+INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES
+(84, 17, 1, 'Deterioro o Desgaste Irreparable', false, CURRENT_TIMESTAMP, 1),
+(85, 17, 2, 'Obsolescencia Tecnológica o Funcional', false, CURRENT_TIMESTAMP, 1),
+(86, 17, 3, 'Robo o Hurto', false, CURRENT_TIMESTAMP, 1),
+(87, 17, 4, 'Extravío o Pérdida', false, CURRENT_TIMESTAMP, 1),
+(88, 17, 5, 'Siniestro o Caso Fortuito', false, CURRENT_TIMESTAMP, 1),
+(89, 17, 6, 'Destrucción Accidental o Vandalismo', false, CURRENT_TIMESTAMP, 1);
 
 -- Tabla: notificaciones
 INSERT INTO notificaciones (id_notificacion, usuario_destino, rol_destino, tipo_notificacion, titulo_alerta, mensaje_alerta, leido, fecha_emision, fecha_leido) VALUES

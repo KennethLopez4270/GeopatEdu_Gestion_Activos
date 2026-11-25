@@ -34,6 +34,9 @@ public class ResolucionBajaUbmDTO {
     @Schema(description = "Código explícito del nuevo estado del movimiento (4=Aprobada, 5=Observada, 6=Rechazada Definitivamente)", example = "5")
     private Integer nuevoEstadoMovimiento;
 
+    @Schema(description = "Código del tipo o motivo de baja patrimonial (conceptos grupo_id = 17)", example = "1")
+    private Integer tipoBaja;
+
     public boolean esAprobado() {
         if (aprobado) return true;
         if ("APROBAR".equalsIgnoreCase(accion) || "APROBADA".equalsIgnoreCase(accion)) return true;

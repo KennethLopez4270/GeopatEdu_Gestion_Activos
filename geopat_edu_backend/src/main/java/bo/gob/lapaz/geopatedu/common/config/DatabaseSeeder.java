@@ -88,10 +88,12 @@ public class DatabaseSeeder implements CommandLineRunner {
         sincronizarEsquemaYAmbientes();
 
         // 5. Estandarización de roles oficiales en conceptos (Grupo 1), normalización
-        // correlativa 1..N de todos los grupos de conceptos y categorías de bienes (Grupo 6)
+        // correlativa 1..N de todos los grupos de conceptos y categorías de bienes
+        // (Grupo 6)
         estandarizarRolesConceptos();
         normalizarCodigosConceptosCorrelativos(jdbcTemplate);
         asegurarCategoriasBienesConceptos(jdbcTemplate);
+        asegurarTiposBajaConceptos(jdbcTemplate);
 
         // 6. Verificación y reparación idempotente de usuarios institucionales y
         // titularidad 1-a-1
@@ -215,6 +217,10 @@ public class DatabaseSeeder implements CommandLineRunner {
                             END IF;
                         END $$;
                     """);
+
+            // Asegurar columnas tipo_baja en activos_fijos y historial_movimientos (referencia a conceptos grupo 17)
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS activos_fijos ADD COLUMN IF NOT EXISTS tipo_baja integer NULL");
+            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS tipo_baja integer NULL");
 
             // Asegurar columna tipo_alcance en relevos_custodia (1: EXCLUSIVO, 2:
             // COMPARTIDO, 3: TOTAL)
@@ -559,37 +565,39 @@ public class DatabaseSeeder implements CommandLineRunner {
 
     static void normalizarCodigosConceptosCorrelativos(JdbcTemplate jdbc) {
         try {
-            // a) Eliminar cualquier UNIQUE global solo sobre codigo (si existiera en PostgreSQL)
-            //    y garantizar UNIQUE(grupo_id, codigo)
+            // a) Eliminar cualquier UNIQUE global solo sobre codigo (si existiera en
+            // PostgreSQL)
+            // y garantizar UNIQUE(grupo_id, codigo)
             try {
                 jdbc.execute("""
-                    DO $$
-                    DECLARE
-                        r RECORD;
-                    BEGIN
-                        FOR r IN (
-                            SELECT c.conname
-                            FROM pg_constraint c
-                            JOIN pg_class t ON t.oid = c.conrelid
-                            WHERE t.relname = 'conceptos'
-                              AND c.contype = 'u'
-                              AND array_length(c.conkey, 1) = 1
-                              AND EXISTS (
-                                  SELECT 1 FROM pg_attribute a
-                                  WHERE a.attrelid = t.oid
-                                    AND a.attnum = c.conkey[1]
-                                    AND a.attname = 'codigo'
-                              )
-                        ) LOOP
-                            EXECUTE format('ALTER TABLE conceptos DROP CONSTRAINT IF EXISTS %I', r.conname);
-                        END LOOP;
-                    END $$;
-                """);
+                            DO $$
+                            DECLARE
+                                r RECORD;
+                            BEGIN
+                                FOR r IN (
+                                    SELECT c.conname
+                                    FROM pg_constraint c
+                                    JOIN pg_class t ON t.oid = c.conrelid
+                                    WHERE t.relname = 'conceptos'
+                                      AND c.contype = 'u'
+                                      AND array_length(c.conkey, 1) = 1
+                                      AND EXISTS (
+                                          SELECT 1 FROM pg_attribute a
+                                          WHERE a.attrelid = t.oid
+                                            AND a.attnum = c.conkey[1]
+                                            AND a.attname = 'codigo'
+                                      )
+                                ) LOOP
+                                    EXECUTE format('ALTER TABLE conceptos DROP CONSTRAINT IF EXISTS %I', r.conname);
+                                END LOOP;
+                            END $$;
+                        """);
             } catch (Exception ignored) {
                 // Motor sin pg_constraint (ej. H2 en pruebas)
             }
 
-            // b) Normalizar todo grupo_id en conceptos que todavía tenga algún codigo >= 100
+            // b) Normalizar todo grupo_id en conceptos que todavía tenga algún codigo >=
+            // 100
             List<Integer> gruposConCentenas = jdbc.queryForList(
                     "SELECT DISTINCT grupo_id FROM conceptos WHERE codigo >= 100 ORDER BY grupo_id ASC",
                     Integer.class);
@@ -600,7 +608,8 @@ public class DatabaseSeeder implements CommandLineRunner {
                         Integer.class,
                         grupoId);
 
-                // Paso intermedio seguro a códigos negativos para evitar colisiones temporales con UNIQUE(grupo_id, codigo)
+                // Paso intermedio seguro a códigos negativos para evitar colisiones temporales
+                // con UNIQUE(grupo_id, codigo)
                 for (Integer cid : conceptoIds) {
                     jdbc.update("UPDATE conceptos SET codigo = ? WHERE concepto_id = ?", -cid - 100000, cid);
                 }
@@ -610,47 +619,66 @@ public class DatabaseSeeder implements CommandLineRunner {
                     jdbc.update("UPDATE conceptos SET codigo = ? WHERE concepto_id = ?", correlativo, cid);
                     correlativo++;
                 }
-                log.info("Conceptos Grupo {}: normalizados {} códigos correlativos a 1..{}", grupoId, conceptoIds.size(), conceptoIds.size());
+                log.info("Conceptos Grupo {}: normalizados {} códigos correlativos a 1..{}", grupoId,
+                        conceptoIds.size(), conceptoIds.size());
             }
 
             // Asegurar restricción compuesta UNIQUE(grupo_id, codigo) después de normalizar
             try {
-                jdbc.execute("""
-                    DO $$
-                    BEGIN
-                        IF NOT EXISTS (
-                            SELECT 1 FROM pg_constraint
-                            WHERE conrelid = 'conceptos'::regclass
-                              AND conname = 'uq_conceptos_grupo_codigo'
-                        ) THEN
-                            ALTER TABLE conceptos ADD CONSTRAINT uq_conceptos_grupo_codigo UNIQUE (grupo_id, codigo);
-                        END IF;
-                    END $$;
-                """);
+                jdbc.execute(
+                        """
+                                    DO $$
+                                    BEGIN
+                                        IF NOT EXISTS (
+                                            SELECT 1 FROM pg_constraint
+                                            WHERE conrelid = 'conceptos'::regclass
+                                              AND conname = 'uq_conceptos_grupo_codigo'
+                                        ) THEN
+                                            ALTER TABLE conceptos ADD CONSTRAINT uq_conceptos_grupo_codigo UNIQUE (grupo_id, codigo);
+                                        END IF;
+                                    END $$;
+                                """);
             } catch (Exception ignored) {
                 try {
-                    jdbc.execute("ALTER TABLE conceptos ADD CONSTRAINT uq_conceptos_grupo_codigo UNIQUE (grupo_id, codigo)");
+                    jdbc.execute(
+                            "ALTER TABLE conceptos ADD CONSTRAINT uq_conceptos_grupo_codigo UNIQUE (grupo_id, codigo)");
                 } catch (Exception ignoredAgain) {
                     // Ya existe en el esquema
                 }
             }
 
-            // c) Migración idempotente de columnas operativas con códigos en centenas/millares
-            ejecutarUpdateSeguro(jdbc, "UPDATE catalogo_bienes SET nivel_recomendado = nivel_recomendado - 200 WHERE nivel_recomendado >= 201 AND nivel_recomendado <= 299");
-            ejecutarUpdateSeguro(jdbc, "UPDATE catalogo_bienes SET categoria = categoria - 500 WHERE categoria >= 501 AND categoria <= 599");
-            ejecutarUpdateSeguro(jdbc, "UPDATE ambientes SET nivel_escolar = nivel_escolar - 200 WHERE nivel_escolar >= 201 AND nivel_escolar <= 299");
-            ejecutarUpdateSeguro(jdbc, "UPDATE ambientes SET tipo_uso = tipo_uso - 400 WHERE tipo_uso >= 401 AND tipo_uso <= 499");
-            ejecutarUpdateSeguro(jdbc, "UPDATE ambientes SET tipo_uso = tipo_uso - 300 WHERE tipo_uso >= 301 AND tipo_uso <= 399");
-            ejecutarUpdateSeguro(jdbc, "UPDATE ambientes SET categoria_espacio = categoria_espacio - 500 WHERE categoria_espacio >= 501 AND categoria_espacio <= 599");
-            ejecutarUpdateSeguro(jdbc, "UPDATE ambientes SET categoria_espacio = categoria_espacio - 400 WHERE categoria_espacio >= 401 AND categoria_espacio <= 499");
-            ejecutarUpdateSeguro(jdbc, "UPDATE unidades_educativas SET nivel_educativo = nivel_educativo - 200 WHERE nivel_educativo >= 201 AND nivel_educativo <= 299");
-            ejecutarUpdateSeguro(jdbc, "UPDATE unidades_educativas SET turno = turno - 300 WHERE turno >= 301 AND turno <= 399");
-            ejecutarUpdateSeguro(jdbc, "UPDATE unidades_educativas SET turno = turno - 100 WHERE turno >= 101 AND turno <= 199");
-            ejecutarUpdateSeguro(jdbc, "UPDATE activos_fijos SET origen_adquisicion = 3 WHERE origen_adquisicion = 604");
-            ejecutarUpdateSeguro(jdbc, "UPDATE activos_fijos SET origen_adquisicion = origen_adquisicion - 600 WHERE origen_adquisicion >= 601 AND origen_adquisicion <= 699");
-            ejecutarUpdateSeguro(jdbc, "UPDATE activos_fijos SET estado_fisico = estado_fisico - 700 WHERE estado_fisico >= 701 AND estado_fisico <= 799");
-            ejecutarUpdateSeguro(jdbc, "UPDATE activos_fijos SET estado_legal = estado_legal - 800 WHERE estado_legal >= 801 AND estado_legal <= 899");
-            ejecutarUpdateSeguro(jdbc, "UPDATE declaraciones_juradas SET tipo_acta = tipo_acta - 1000 WHERE tipo_acta >= 1001 AND tipo_acta <= 1099");
+            // c) Migración idempotente de columnas operativas con códigos en
+            // centenas/millares
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE catalogo_bienes SET nivel_recomendado = nivel_recomendado - 200 WHERE nivel_recomendado >= 201 AND nivel_recomendado <= 299");
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE catalogo_bienes SET categoria = categoria - 500 WHERE categoria >= 501 AND categoria <= 599");
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE ambientes SET nivel_escolar = nivel_escolar - 200 WHERE nivel_escolar >= 201 AND nivel_escolar <= 299");
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE ambientes SET tipo_uso = tipo_uso - 400 WHERE tipo_uso >= 401 AND tipo_uso <= 499");
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE ambientes SET tipo_uso = tipo_uso - 300 WHERE tipo_uso >= 301 AND tipo_uso <= 399");
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE ambientes SET categoria_espacio = categoria_espacio - 500 WHERE categoria_espacio >= 501 AND categoria_espacio <= 599");
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE ambientes SET categoria_espacio = categoria_espacio - 400 WHERE categoria_espacio >= 401 AND categoria_espacio <= 499");
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE unidades_educativas SET nivel_educativo = nivel_educativo - 200 WHERE nivel_educativo >= 201 AND nivel_educativo <= 299");
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE unidades_educativas SET turno = turno - 300 WHERE turno >= 301 AND turno <= 399");
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE unidades_educativas SET turno = turno - 100 WHERE turno >= 101 AND turno <= 199");
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE activos_fijos SET origen_adquisicion = 3 WHERE origen_adquisicion = 604");
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE activos_fijos SET origen_adquisicion = origen_adquisicion - 600 WHERE origen_adquisicion >= 601 AND origen_adquisicion <= 699");
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE activos_fijos SET estado_fisico = estado_fisico - 700 WHERE estado_fisico >= 701 AND estado_fisico <= 799");
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE activos_fijos SET estado_legal = estado_legal - 800 WHERE estado_legal >= 801 AND estado_legal <= 899");
+            ejecutarUpdateSeguro(jdbc,
+                    "UPDATE declaraciones_juradas SET tipo_acta = tipo_acta - 1000 WHERE tipo_acta >= 1001 AND tipo_acta <= 1099");
 
             log.info("Normalización correlativa 1..N de conceptos y referencias operativas completada.");
         } catch (Exception e) {
@@ -702,6 +730,47 @@ public class DatabaseSeeder implements CommandLineRunner {
             log.info("Verificación idempotente de categorías de bienes (Grupo 6: 1..7) completada.");
         } catch (Exception e) {
             log.warn("Aviso al asegurar categorías de bienes en conceptos: {}", e.getMessage());
+        }
+    }
+
+    static void asegurarTiposBajaConceptos(JdbcTemplate jdbc) {
+        try {
+            try {
+                jdbc.execute(
+                        "SELECT setval(pg_get_serial_sequence('conceptos', 'concepto_id'), COALESCE((SELECT MAX(concepto_id) FROM conceptos), 1), true)");
+            } catch (Exception ignored) {
+                // Compatible con H2 en entorno de pruebas
+            }
+
+            Object[][] tiposBaja = {
+                    { 1, "Deterioro o Desgaste Irreparable" },
+                    { 2, "Obsolescencia Tecnológica o Funcional" },
+                    { 3, "Robo o Hurto" },
+                    { 4, "Extravío o Pérdida" },
+                    { 5, "Siniestro o Caso Fortuito" },
+                    { 6, "Destrucción Accidental o Vandalismo" }
+            };
+
+            for (Object[] tipo : tiposBaja) {
+                Integer codigo = (Integer) tipo[0];
+                String descripcion = (String) tipo[1];
+                Integer count = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM conceptos WHERE grupo_id = 17 AND codigo = ?",
+                        Integer.class,
+                        codigo);
+                if (count == null || count == 0) {
+                    jdbc.update(
+                            """
+                                        INSERT INTO conceptos (grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion)
+                                        VALUES (17, ?, ?, false, CURRENT_TIMESTAMP, 1)
+                                    """,
+                            codigo, descripcion);
+                    log.info("Conceptos Grupo 17: registrado tipo de baja {} - {}", codigo, descripcion);
+                }
+            }
+            log.info("Verificación idempotente de tipos de baja patrimonial (Grupo 17: 1..6) completada.");
+        } catch (Exception e) {
+            log.warn("Aviso al asegurar tipos de baja en conceptos: {}", e.getMessage());
         }
     }
 

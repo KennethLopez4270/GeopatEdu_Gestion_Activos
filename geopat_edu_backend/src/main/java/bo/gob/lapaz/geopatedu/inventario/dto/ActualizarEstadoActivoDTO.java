@@ -27,5 +27,8 @@ public class ActualizarEstadoActivoDTO {
 
     @Schema(description = "ID del usuario que realiza la modificación", example = "5")
     private Integer idUsuario;
+
+    @Schema(description = "Código del tipo o motivo de baja patrimonial (conceptos grupo_id = 17) si aplica", example = "1")
+    private Integer tipoBaja;
 }
 

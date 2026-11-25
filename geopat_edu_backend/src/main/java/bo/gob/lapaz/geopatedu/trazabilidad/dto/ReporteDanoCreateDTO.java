@@ -39,5 +39,8 @@ public class ReporteDanoCreateDTO {
 
     @Schema(description = "Nombre original del archivo PDF del expediente escaneado", example = "informe_rotura.pdf")
     private String nombreArchivoExpedientePdf;
+
+    @Schema(description = "Código del tipo o motivo de baja patrimonial (conceptos grupo_id = 17)", example = "1")
+    private Integer tipoBaja;
 }
 

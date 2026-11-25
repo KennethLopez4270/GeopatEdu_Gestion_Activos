@@ -108,5 +108,8 @@ public class HistorialMovimiento {
 
     @Column(name = "fecha_observacion_ubm")
     private LocalDateTime fechaObservacionUbm;
+
+    @Column(name = "tipo_baja")
+    private Integer tipoBaja;
 }
 

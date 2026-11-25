@@ -633,7 +633,6 @@ class CatalogoActivoServiceTest {
                 .build();
 
         when(activoFijoRepository.findById(17)).thenReturn(Optional.of(activo));
-        when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> catalogoActivoService.gestionarActivoEnAula(17, dto));
