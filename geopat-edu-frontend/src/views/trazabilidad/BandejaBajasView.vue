@@ -345,9 +345,9 @@
     </div>
 
     <!-- Modal de Dictamen / Resolución UBM (Para Admin UBM) -->
-    <div v-if="mostrarModalResolucion" class="gp-modal-backdrop" @click.self="cerrarModalResolucion">
-      <div class="gp-modal max-w-4xl bg-white border border-slate-200 shadow-2xl rounded-2xl">
-        <div class="gp-modal-header border-b border-slate-100">
+    <div v-if="mostrarModalResolucion" class="gp-modal-backdrop overflow-y-auto p-4" @click.self="cerrarModalResolucion">
+      <div data-testid="modal-resolucion-ubm" class="gp-modal max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden bg-white border border-slate-200 shadow-2xl rounded-2xl">
+        <div class="gp-modal-header shrink-0 border-b border-slate-100">
           <div class="gp-modal-title text-slate-900 flex items-center gap-2">
             <Scale class="w-5 h-5 text-rose-600" />
             <span>Resolución Administrativa de Baja &bull; Expediente #EXP-{{ expedienteSeleccionado?.idMovimiento }}</span>
@@ -357,7 +357,7 @@
           </button>
         </div>
 
-        <div class="gp-modal-body">
+        <div class="gp-modal-body flex-1 overflow-y-auto min-h-0">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <!-- Panel Izquierdo: Datos Técnicos y Evidencia -->
             <div class="space-y-4">
@@ -535,44 +535,44 @@
                   </p>
                 </div>
               </div>
-
-              <!-- Botones de Decisión UBM -->
-              <div class="grid grid-cols-3 gap-2.5 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  @click="resolverExpedienteUbm('OBSERVAR')"
-                  :disabled="fundamentacionUbm.trim().length < 10 || procesando"
-                  class="gp-btn gp-btn-secondary text-amber-600 hover:text-amber-700 border-amber-200 bg-amber-50 py-2.5 text-xs font-bold flex items-center justify-center gap-1"
-                  title="Observar el trámite para subsanación del Director (activo continúa congelado en estado 3)"
-                >
-                  <Ban class="w-4 h-4 shrink-0" />
-                  <span class="truncate">Observar (5)</span>
-                </button>
-
-                <button
-                  type="button"
-                  @click="resolverExpedienteUbm('RECHAZAR')"
-                  :disabled="fundamentacionUbm.trim().length < 10 || procesando"
-                  class="gp-btn gp-btn-secondary text-slate-600 hover:text-slate-800 border-slate-300 bg-slate-100 py-2.5 text-xs font-bold flex items-center justify-center gap-1"
-                  title="Rechazar definitivamente la solicitud (el activo retorna a estado operativo 1)"
-                >
-                  <XCircle class="w-4 h-4 shrink-0" />
-                  <span class="truncate">Rechazar (6)</span>
-                </button>
-
-                <button
-                  type="button"
-                  @click="resolverExpedienteUbm('APROBAR')"
-                  :disabled="fundamentacionUbm.trim().length < 10 || !nroResolucion.trim() || procesando"
-                  class="gp-btn gp-btn-danger py-2.5 text-xs font-bold flex items-center justify-center gap-1 shadow-sm"
-                  title="Admitir y ejecutar la baja definitiva en el padrón municipal"
-                >
-                  <Check class="w-4 h-4 shrink-0" :class="{ 'animate-pulse': procesando }" />
-                  <span class="truncate">{{ procesando ? 'Procesando...' : 'Admitir Baja' }}</span>
-                </button>
-              </div>
             </div>
           </div>
+        </div>
+
+        <!-- Botones de Decisión UBM (Footer fijo) -->
+        <div class="gp-modal-footer shrink-0 border-t border-slate-100 bg-white grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button
+            type="button"
+            @click="resolverExpedienteUbm('OBSERVAR')"
+            :disabled="fundamentacionUbm.trim().length < 10 || procesando"
+            class="gp-btn gp-btn-secondary text-amber-600 hover:text-amber-700 border-amber-200 bg-amber-50 py-2.5 text-xs font-bold flex items-center justify-center gap-1"
+            title="Observar el trámite para subsanación del Director (activo continúa congelado en estado 3)"
+          >
+            <Ban class="w-4 h-4 shrink-0" />
+            <span class="truncate">Observar (5)</span>
+          </button>
+
+          <button
+            type="button"
+            @click="resolverExpedienteUbm('RECHAZAR')"
+            :disabled="fundamentacionUbm.trim().length < 10 || procesando"
+            class="gp-btn gp-btn-secondary text-slate-600 hover:text-slate-800 border-slate-300 bg-slate-100 py-2.5 text-xs font-bold flex items-center justify-center gap-1"
+            title="Rechazar definitivamente la solicitud (el activo retorna a estado operativo 1)"
+          >
+            <XCircle class="w-4 h-4 shrink-0" />
+            <span class="truncate">Rechazar (6)</span>
+          </button>
+
+          <button
+            type="button"
+            @click="resolverExpedienteUbm('APROBAR')"
+            :disabled="fundamentacionUbm.trim().length < 10 || !nroResolucion.trim() || procesando"
+            class="gp-btn gp-btn-danger py-2.5 text-xs font-bold flex items-center justify-center gap-1 shadow-sm"
+            title="Admitir y ejecutar la baja definitiva en el padrón municipal"
+          >
+            <Check class="w-4 h-4 shrink-0" :class="{ 'animate-pulse': procesando }" />
+            <span class="truncate">{{ procesando ? 'Procesando...' : 'Admitir Baja' }}</span>
+          </button>
         </div>
       </div>
     </div>

@@ -140,6 +140,7 @@
               <span>{{ activoSeleccionado.descripcion || 'Sin descripción adicional registrada' }}</span>
               <div class="mt-1.5 pt-1.5 border-t border-slate-100 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
                 <span>Categoría: <strong class="text-slate-700">{{ activoSeleccionado.nombreCategoria || 'General' }}</strong></span>
+                <span>Unidad Educativa: <strong class="text-slate-700">{{ activoSeleccionado.nombreColegio || authStore.usuario?.nombreColegio || 'Unidad Educativa Local' }}</strong></span>
                 <span>Custodio Nominal: <strong class="text-slate-700">{{ activoSeleccionado.nombreCustodio || 'Director Titular' }}</strong></span>
                 <span>Operatividad: <strong class="text-slate-700">{{ activoSeleccionado.esOperativo ? 'Operativo' : 'Fuera de Uso' }}</strong></span>
               </div>
@@ -204,6 +205,15 @@
             </div>
           </div>
 
+          <div
+            v-else
+            data-testid="aviso-seleccionar-activo-reporte"
+            class="p-3.5 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 text-xs text-slate-600 flex items-center gap-2.5"
+          >
+            <Building2 class="w-4 h-4 text-slate-400 shrink-0" />
+            <span>Seleccione o escanee un activo para verificar su descripción y ubicación antes de registrar el reporte.</span>
+          </div>
+
           <!-- Severidad del Daño Físico -->
           <div>
             <label class="font-bold text-slate-700 text-xs block mb-2">3. Severidad del Daño Físico Constatado *</label>
@@ -258,22 +268,55 @@
             </div>
           </div>
 
-          <!-- Selector de Tipo / Motivo Oficial de Baja (Grupo 17) cuando es Irreparable -->
-          <div v-if="nuevoEstadoFisico === 4" class="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 space-y-1.5">
-            <label class="font-bold text-rose-800 text-xs block">
-              Tipo / Motivo Oficial de Baja Patrimonial (Grupo 17) *
-            </label>
+          <!-- Selector de Tipo / Motivo de Baja o Deterioro (Grupo 17) — Siempre visible -->
+          <div
+            data-testid="bloque-tipo-baja-reporte"
+            class="p-3.5 rounded-xl border space-y-1.5 transition-all"
+            :class="nuevoEstadoFisico === 4 ? 'bg-rose-50/70 border-rose-300' : 'bg-slate-50 border-slate-200'"
+          >
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <label
+                class="font-bold text-xs block"
+                :class="nuevoEstadoFisico === 4 ? 'text-rose-800' : 'text-slate-700'"
+              >
+                3b. Tipo / Motivo de Baja o Deterioro (Grupo 17)
+                <span v-if="nuevoEstadoFisico === 4" class="text-rose-600">*</span>
+              </label>
+              <span
+                data-testid="badge-estado-tipo-baja-reporte"
+                class="text-[10px] font-bold px-2 py-0.5 rounded-full border"
+                :class="nuevoEstadoFisico === 4
+                  ? 'bg-rose-100 text-rose-800 border-rose-300'
+                  : 'bg-slate-100 text-slate-600 border-slate-300'"
+              >
+                {{ nuevoEstadoFisico === 4
+                  ? 'Obligatorio — Motivo oficial para trámite de baja patrimonial'
+                  : 'Opcional — Clasificación del motivo de deterioro' }}
+              </span>
+            </div>
             <select
-              v-model.number="tipoBajaReporte"
+              v-model="tipoBajaReporte"
               data-testid="select-tipo-baja-reporte"
-              class="gp-select text-xs w-full bg-white border-rose-300 font-semibold text-slate-800"
+              :required="nuevoEstadoFisico === 4"
+              class="gp-select text-xs w-full bg-white font-semibold text-slate-800"
+              :class="nuevoEstadoFisico === 4 ? 'border-rose-300' : 'border-slate-300'"
             >
+              <option :value="null">
+                {{ nuevoEstadoFisico === 4
+                  ? 'Seleccione el motivo oficial de baja...'
+                  : '— Sin clasificar (opcional si no tramita baja) —' }}
+              </option>
               <option v-for="tb in tiposBajaLista" :key="tb.codigo" :value="Number(tb.codigo)">
                 {{ tb.codigo }} — {{ tb.descripcion }}
               </option>
             </select>
-            <p class="text-[11px] text-rose-700">
-              Este motivo quedará registrado en el expediente de baja patrimonial para evaluación del Director y dictamen de la UBM.
+            <p
+              class="text-[11px]"
+              :class="nuevoEstadoFisico === 4 ? 'text-rose-700 font-medium' : 'text-slate-500'"
+            >
+              {{ nuevoEstadoFisico === 4
+                ? 'Obligatorio para estado Irreparable: este motivo quedará registrado en el expediente de baja patrimonial para evaluación del Director y dictamen de la UBM.'
+                : 'Opcional para estado Regular o Malo: puede clasificar el origen del deterioro para trazabilidad histórica.' }}
             </p>
           </div>
 
@@ -840,7 +883,7 @@ import {
   cargarTiposBaja
 } from '@/utils/tiposBaja'
 
-const tipoBajaReporte = ref(1)
+const tipoBajaReporte = ref(null)
 const tiposBajaLista = computed(() =>
   tiposBajaCache.value.length > 0 ? tiposBajaCache.value : TIPOS_BAJA_BASE
 )
@@ -939,12 +982,16 @@ const listaColegiosCompartidosTexto = computed(() => {
 
 // Validación del formulario
 const formularioValido = computed(() => {
+  const tipoBajaValido = nuevoEstadoFisico.value === 4
+    ? (tipoBajaReporte.value !== null && tipoBajaReporte.value !== '')
+    : true
   return (
     idActivoSeleccionado.value &&
     nuevoEstadoFisico.value &&
     esOperativo.value !== null &&
     descripcionDano.value.trim().length >= 10 &&
-    evidenciaFotoBase64.value
+    evidenciaFotoBase64.value &&
+    tipoBajaValido
   )
 })
 
@@ -1147,8 +1194,8 @@ async function enviarReporteDano() {
         formData.append('evidenciaFoto', evidenciaFotoBase64.value)
       }
       formData.append('esDirectorCustodio', esDirectorCustodio.value)
-      if (nuevoEstadoFisico.value === 4 && tipoBajaReporte.value) {
-        formData.append('tipoBaja', tipoBajaReporte.value)
+      if (tipoBajaReporte.value !== null && tipoBajaReporte.value !== '') {
+        formData.append('tipoBaja', Number(tipoBajaReporte.value))
       }
       formData.append('archivoExpedientePdf', archivoPdfSeleccionado.value)
       await trazabilidadService.reportarDano(formData)
@@ -1161,7 +1208,7 @@ async function enviarReporteDano() {
         observacion: descripcionDano.value.trim(),
         evidenciaFoto: evidenciaFotoBase64.value,
         esDirectorCustodio: esDirectorCustodio.value,
-        tipoBaja: nuevoEstadoFisico.value === 4 ? (tipoBajaReporte.value || 1) : null
+        tipoBaja: (tipoBajaReporte.value !== null && tipoBajaReporte.value !== '') ? Number(tipoBajaReporte.value) : null
       }
       await trazabilidadService.reportarDano(dto)
     }
@@ -1173,6 +1220,7 @@ async function enviarReporteDano() {
     eliminarPdf()
     nuevoEstadoFisico.value = 3
     esOperativo.value = false
+    tipoBajaReporte.value = null
 
     // Recargar bandeja y activos
     await cargarDatos()

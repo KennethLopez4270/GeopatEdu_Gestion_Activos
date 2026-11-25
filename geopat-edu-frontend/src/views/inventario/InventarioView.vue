@@ -1490,9 +1490,9 @@
     </div>
 
     <!-- MODAL: ACTUALIZAR ESTADO FÍSICO Y CONDICIÓN DEL BIEN (Director y Secretaría) -->
-    <div v-if="mostrarModalGestionAula && activoSeleccionado" class="gp-modal-backdrop" @click.self="mostrarModalGestionAula = false">
-      <div class="gp-modal !max-w-xl">
-        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+    <div v-if="mostrarModalGestionAula && activoSeleccionado" class="gp-modal-backdrop overflow-y-auto p-4" @click.self="mostrarModalGestionAula = false">
+      <div data-testid="modal-gestion-aula" class="gp-modal !max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+        <div class="p-5 shrink-0 border-b border-slate-100 flex items-center justify-between">
           <div>
             <div class="flex items-center gap-2">
               <span class="gp-badge gp-badge-info font-mono text-xs">{{ activoSeleccionado.codigoPatrimonial }}</span>
@@ -1506,7 +1506,8 @@
           </button>
         </div>
 
-        <form @submit.prevent="guardarGestionAula" class="p-5 space-y-4">
+        <form @submit.prevent="guardarGestionAula" class="flex-1 flex flex-col min-h-0 overflow-hidden">
+          <div data-testid="modal-gestion-aula-body" class="flex-1 overflow-y-auto min-h-0 p-5 space-y-4 pr-3">
           <!-- Ficha de Confirmación del Activo -->
           <div
             data-testid="ficha-confirmacion-gestion-aula"
@@ -1678,8 +1679,9 @@
               <strong>Atención:</strong> Al catalogar un bien como Irreparable, el sistema congelará el activo (estado en trámite de baja) y creará el expediente para Visto Bueno Directivo y dictamen UBM.
             </div>
           </div>
+          </div>
 
-          <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+          <div data-testid="modal-gestion-aula-footer" class="shrink-0 p-4 border-t border-slate-100 bg-white flex items-center justify-end gap-2">
             <button type="button" @click="mostrarModalGestionAula = false" class="gp-btn gp-btn-secondary">
               Cancelar
             </button>

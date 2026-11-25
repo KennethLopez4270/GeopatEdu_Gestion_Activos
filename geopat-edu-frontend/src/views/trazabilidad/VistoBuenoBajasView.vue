@@ -375,9 +375,9 @@
     </div>
 
     <!-- Modal 1: Dar Visto Bueno y Solicitar Baja Directa a UBM -->
-    <div v-if="mostrarModalVistoBueno" class="gp-modal-backdrop" @click.self="cerrarModalVistoBueno">
-      <div class="gp-modal max-w-xl bg-white border border-slate-200 shadow-2xl rounded-2xl">
-        <div class="gp-modal-header border-b border-slate-100">
+    <div v-if="mostrarModalVistoBueno" class="gp-modal-backdrop overflow-y-auto p-4" @click.self="cerrarModalVistoBueno">
+      <div data-testid="modal-visto-bueno-baja" class="gp-modal max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden bg-white border border-slate-200 shadow-2xl rounded-2xl">
+        <div class="gp-modal-header shrink-0 border-b border-slate-100">
           <div class="gp-title text-slate-900 flex items-center gap-2">
             <Send class="w-5 h-5 text-rose-600" />
             <span v-if="esSubsanacion">Subsanar y Reenviar a UBM &bull; Trámite Observado</span>
@@ -388,7 +388,7 @@
           </button>
         </div>
 
-        <div class="gp-modal-body space-y-4">
+        <div class="gp-modal-body flex-1 overflow-y-auto min-h-0 space-y-4">
           <!-- Alerta de Bloqueo si el usuario autenticado no es el Custodio Nominal del activo -->
           <div
             v-if="!esCustodioExpediente(expedienteSeleccionado)"
@@ -620,7 +620,7 @@
           </div>
         </div>
 
-        <div class="gp-modal-footer border-t border-slate-100 flex items-center justify-between">
+        <div class="gp-modal-footer shrink-0 border-t border-slate-100 bg-white flex items-center justify-between">
           <button type="button" @click="cerrarModalVistoBueno" class="gp-btn gp-btn-secondary text-xs">
             Cancelar
           </button>
@@ -702,7 +702,7 @@
           </div>
         </div>
 
-        <div class="gp-modal-footer border-t border-slate-100 flex items-center justify-between">
+        <div class="gp-modal-footer shrink-0 border-t border-slate-100 bg-white flex items-center justify-between">
           <button type="button" @click="cerrarModalReparacion" class="gp-btn gp-btn-secondary text-xs">
             Cancelar
           </button>
