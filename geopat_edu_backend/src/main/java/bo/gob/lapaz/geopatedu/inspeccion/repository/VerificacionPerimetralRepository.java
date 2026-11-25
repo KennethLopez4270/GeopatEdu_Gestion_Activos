@@ -26,6 +26,8 @@ public interface VerificacionPerimetralRepository extends JpaRepository<Verifica
     List<VerificacionPerimetral> findTop50ByUnidadEducativaContexto_IdUeOrderByFechaVerificacionDesc(
             Integer idUe);
 
+    List<VerificacionPerimetral> findByPerteneceUeFalseOrderByFechaVerificacionDesc();
+
     /**
      * Evaluación espacial geodésica real en PostGIS (SRID 4326 -> geography) con tolerancia de 25 metros.
      * Orden estricto de ST_MakePoint(longitud, latitud).

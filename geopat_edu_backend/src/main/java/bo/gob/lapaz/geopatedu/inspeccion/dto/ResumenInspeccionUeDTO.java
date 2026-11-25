@@ -54,6 +54,9 @@ public class ResumenInspeccionUeDTO {
         private String nombreAmbienteEscaneado;
         private String nombreAmbienteRegistrado;
         private Boolean coincideAmbiente;
+        private Boolean perteneceUe;
+        private String tipoDiscrepancia;
+        private String lugarHallazgo;
         private Boolean dentroPerimetro;
         private Double distanciaPerimetroM;
         private String nombreVerificador;

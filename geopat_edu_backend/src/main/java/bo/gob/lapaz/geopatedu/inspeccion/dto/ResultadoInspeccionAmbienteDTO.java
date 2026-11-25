@@ -36,6 +36,10 @@ public class ResultadoInspeccionAmbienteDTO {
     private Boolean alertaUbicacionEnviada;
     private String destinatarioAlerta;
     private String lugarHallazgoResumen;
+    private Boolean perteneceUe;
+    private String tipoDiscrepancia;
+    private String lugarHallazgo;
+    private Boolean alertaUbmEnviada;
     private List<String> alertasUbicacionResumen;
 
     @Data
@@ -54,5 +58,9 @@ public class ResultadoInspeccionAmbienteDTO {
         private Boolean alertaUbicacionEnviada;
         private String destinatarioAlerta;
         private String lugarHallazgoResumen;
+        private Boolean perteneceUe;
+        private String tipoDiscrepancia;
+        private String lugarHallazgo;
+        private Boolean alertaUbmEnviada;
     }
 }

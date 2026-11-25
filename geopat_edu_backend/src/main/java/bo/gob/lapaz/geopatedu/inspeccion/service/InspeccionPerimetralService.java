@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.inspeccion.service;
 
+import bo.gob.lapaz.geopatedu.inspeccion.dto.DiscrepanciasUbicacionResponseDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.EscaneoLibreRequestDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.EscaneoLibreResponseDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.PadronAmbienteInspeccionDTO;
@@ -21,6 +22,13 @@ public interface InspeccionPerimetralService {
             Integer idAmbiente, RegistrarInspeccionAmbienteRequestDTO request, Integer idUsuarioOperador);
 
     ResumenInspeccionUeDTO obtenerResumenUe(Integer idUe, Integer idUsuarioOperador);
+
+    DiscrepanciasUbicacionResponseDTO listarDiscrepanciasUbicacion(
+            Integer idUePropietaria,
+            Integer idEdificioHallazgo,
+            String tipoDiscrepancia,
+            String busqueda,
+            Integer idUsuarioOperador);
 
     byte[] generarConstanciaPdfAmbiente(Integer idAmbiente, Integer idUsuarioOperador);
 }

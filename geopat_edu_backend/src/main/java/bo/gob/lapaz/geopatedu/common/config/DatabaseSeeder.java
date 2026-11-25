@@ -154,7 +154,8 @@ public class DatabaseSeeder implements CommandLineRunner {
                 // Ignorar si ya tiene longitud compatible o motor de pruebas
             }
 
-            // Ampliar columnas de notificaciones para evitar SQLState 22001 en alertas largas
+            // Ampliar columnas de notificaciones para evitar SQLState 22001 en alertas
+            // largas
             try {
                 jdbcTemplate.execute("ALTER TABLE notificaciones ALTER COLUMN titulo_alerta TYPE VARCHAR(255)");
                 jdbcTemplate.execute("ALTER TABLE notificaciones ALTER COLUMN mensaje_alerta TYPE TEXT");
@@ -182,14 +183,25 @@ public class DatabaseSeeder implements CommandLineRunner {
                                         distancia_perimetro_m DOUBLE PRECISION NULL,
                                         dentro_perimetro BOOLEAN NOT NULL DEFAULT false,
                                         coincide_ambiente BOOLEAN NULL,
+                                        pertenece_ue BOOLEAN NOT NULL DEFAULT true,
+                                        tipo_discrepancia VARCHAR(60) NULL,
+                                        lugar_hallazgo TEXT NULL,
                                         observacion VARCHAR(300) NULL,
                                         fecha_verificacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
                                     )
                                 """);
                 jdbcTemplate.execute(
+                        "ALTER TABLE verificaciones_perimetrales ADD COLUMN IF NOT EXISTS pertenece_ue BOOLEAN NOT NULL DEFAULT true");
+                jdbcTemplate.execute(
+                        "ALTER TABLE verificaciones_perimetrales ADD COLUMN IF NOT EXISTS tipo_discrepancia VARCHAR(60) NULL");
+                jdbcTemplate.execute(
+                        "ALTER TABLE verificaciones_perimetrales ADD COLUMN IF NOT EXISTS lugar_hallazgo TEXT NULL");
+                jdbcTemplate.execute(
                         "CREATE INDEX IF NOT EXISTS idx_verif_perim_activo_fecha ON verificaciones_perimetrales (id_activo, fecha_verificacion DESC)");
                 jdbcTemplate.execute(
                         "CREATE INDEX IF NOT EXISTS idx_verif_perim_ambiente ON verificaciones_perimetrales (id_ambiente_escaneado, fecha_verificacion DESC)");
+                jdbcTemplate.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_verif_perim_discrepancia ON verificaciones_perimetrales (pertenece_ue, fecha_verificacion DESC)");
             } catch (Exception ignored) {
                 // Ignorar si el esquema aún está en inicialización previa a tablas base
             }

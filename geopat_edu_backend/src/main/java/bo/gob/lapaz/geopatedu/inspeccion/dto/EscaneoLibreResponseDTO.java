@@ -40,4 +40,8 @@ public class EscaneoLibreResponseDTO {
     private Boolean alertaUbicacionEnviada;
     private String destinatarioAlerta;
     private String lugarHallazgoResumen;
+    private Boolean perteneceUe;
+    private String tipoDiscrepancia;
+    private String lugarHallazgo;
+    private Boolean alertaUbmEnviada;
 }

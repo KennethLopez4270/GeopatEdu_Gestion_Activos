@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.inspeccion.controller;
 
+import bo.gob.lapaz.geopatedu.inspeccion.dto.DiscrepanciasUbicacionResponseDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.EscaneoLibreRequestDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.EscaneoLibreResponseDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.PadronAmbienteInspeccionDTO;
@@ -85,6 +86,20 @@ public class InspeccionPerimetralController {
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         Integer idOperador = resolverIdUsuario(authHeader, idUsuario);
         return ResponseEntity.ok(inspeccionPerimetralService.obtenerResumenUe(idUe, idOperador));
+    }
+
+    @GetMapping("/discrepancias")
+    @Operation(summary = "Registro global de activos hallados fuera de su U.E. o perímetro GPS (UBM global / Colegio acotado)")
+    public ResponseEntity<DiscrepanciasUbicacionResponseDTO> listarDiscrepanciasUbicacion(
+            @RequestParam(required = false) Integer idUePropietaria,
+            @RequestParam(required = false) Integer idEdificioHallazgo,
+            @RequestParam(required = false) String tipoDiscrepancia,
+            @RequestParam(required = false) String busqueda,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuario(authHeader, idUsuario);
+        return ResponseEntity.ok(inspeccionPerimetralService.listarDiscrepanciasUbicacion(
+                idUePropietaria, idEdificioHallazgo, tipoDiscrepancia, busqueda, idOperador));
     }
 
     @GetMapping("/ambiente/{idAmbiente}/constancia-pdf")

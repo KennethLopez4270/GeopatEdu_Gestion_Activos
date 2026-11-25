@@ -594,3 +594,27 @@ ALTER TABLE historial_asignacion_directores
 ALTER TABLE historial_movimientos
     ADD CONSTRAINT fk_movimiento_expediente_usuario
     FOREIGN KEY (expediente_usuario_subida) REFERENCES usuarios (id_usuario);
+
+
+-- Tabla: verificaciones_perimetrales (Inspección Perimetral GPS y Control de Discrepancias)
+CREATE TABLE IF NOT EXISTS verificaciones_perimetrales (
+    id_verificacion SERIAL PRIMARY KEY,
+    id_activo INTEGER NOT NULL REFERENCES activos_fijos(id_activo),
+    id_sie_infraestructura INTEGER NOT NULL REFERENCES sie_infraestructura(id_sie_infraestructura),
+    id_ue_contexto INTEGER NULL REFERENCES unidades_educativas(id_ue),
+    id_ambiente_escaneado INTEGER NULL REFERENCES ambientes(id_ambiente),
+    id_ambiente_registrado INTEGER NULL REFERENCES ambientes(id_ambiente),
+    usuario_verificador INTEGER NOT NULL REFERENCES usuarios(id_usuario),
+    modo_escaneo VARCHAR(20) NOT NULL,
+    latitud DOUBLE PRECISION NULL,
+    longitud DOUBLE PRECISION NULL,
+    precision_gps_m DOUBLE PRECISION NULL,
+    distancia_perimetro_m DOUBLE PRECISION NULL,
+    dentro_perimetro BOOLEAN NOT NULL DEFAULT false,
+    coincide_ambiente BOOLEAN NULL,
+    pertenece_ue BOOLEAN NOT NULL DEFAULT true,
+    tipo_discrepancia VARCHAR(60) NULL,
+    lugar_hallazgo TEXT NULL,
+    observacion VARCHAR(300) NULL,
+    fecha_verificacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

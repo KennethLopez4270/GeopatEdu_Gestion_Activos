@@ -81,6 +81,16 @@ public class VerificacionPerimetral {
     @Column(name = "coincide_ambiente")
     private Boolean coincideAmbiente;
 
+    @Builder.Default
+    @Column(name = "pertenece_ue", nullable = false)
+    private Boolean perteneceUe = true;
+
+    @Column(name = "tipo_discrepancia", length = 60)
+    private String tipoDiscrepancia;
+
+    @Column(name = "lugar_hallazgo", columnDefinition = "TEXT")
+    private String lugarHallazgo;
+
     @Column(name = "observacion", length = 300)
     private String observacion;
 

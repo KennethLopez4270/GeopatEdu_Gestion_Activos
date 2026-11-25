@@ -485,12 +485,18 @@ class InspeccionPerimetralServiceTest {
         assertTrue(res.getLugarHallazgoResumen().contains("Aula 3ro B"));
 
         ArgumentCaptor<NotificacionCreateDTO> captor = ArgumentCaptor.forClass(NotificacionCreateDTO.class);
-        verify(notificacionService).crearNotificacion(captor.capture());
-        assertEquals(directorTitularUe1.getIdUsuario(), captor.getValue().getUsuarioDestino());
-        assertEquals(InspeccionPerimetralServiceImpl.TITULO_ALERTA_UBICACION, captor.getValue().getTituloAlerta());
-        assertTrue(captor.getValue().getMensajeAlerta().contains("100000000000017"));
-        assertTrue(captor.getValue().getMensajeAlerta().contains("Edificio Escolar Bolívar"));
-        assertTrue(captor.getValue().getMensajeAlerta().contains("U.E. Bolívar Tarde"));
+        verify(notificacionService, times(2)).crearNotificacion(captor.capture());
+        NotificacionCreateDTO notifDir = captor.getAllValues().get(0);
+        NotificacionCreateDTO notifUbm = captor.getAllValues().get(1);
+        assertEquals(directorTitularUe1.getIdUsuario(), notifDir.getUsuarioDestino());
+        assertEquals(InspeccionPerimetralServiceImpl.TITULO_ALERTA_UBICACION, notifDir.getTituloAlerta());
+        assertTrue(notifDir.getMensajeAlerta().contains("100000000000017"));
+        assertTrue(notifDir.getMensajeAlerta().contains("Edificio Escolar Bolívar"));
+        assertTrue(notifDir.getMensajeAlerta().contains("U.E. Bolívar Tarde"));
+        assertNull(notifUbm.getUsuarioDestino());
+        assertEquals(1, notifUbm.getRolDestino());
+        assertEquals(InspeccionPerimetralServiceImpl.TITULO_ALERTA_UBM_UBICACION, notifUbm.getTituloAlerta());
+        assertTrue(notifUbm.getMensajeAlerta().contains("Edificio Escolar Bolívar"));
 
         // Regla crítica: CERO escrituras en activos_fijos
         verify(activoFijoRepository, never()).save(any());
@@ -545,9 +551,10 @@ class InspeccionPerimetralServiceTest {
         assertTrue(res.getLugarHallazgoResumen().contains("-16.505700"));
 
         ArgumentCaptor<NotificacionCreateDTO> captor = ArgumentCaptor.forClass(NotificacionCreateDTO.class);
-        verify(notificacionService).crearNotificacion(captor.capture());
-        assertTrue(captor.getValue().getMensajeAlerta().contains("Edificio Escolar Ayacucho"));
-        assertTrue(captor.getValue().getMensajeAlerta().contains("-16.505700"));
+        verify(notificacionService, times(2)).crearNotificacion(captor.capture());
+        assertTrue(captor.getAllValues().get(0).getMensajeAlerta().contains("Edificio Escolar Ayacucho"));
+        assertTrue(captor.getAllValues().get(0).getMensajeAlerta().contains("-16.505700"));
+        assertEquals(1, captor.getAllValues().get(1).getRolDestino());
         verify(activoFijoRepository, never()).save(any());
     }
 

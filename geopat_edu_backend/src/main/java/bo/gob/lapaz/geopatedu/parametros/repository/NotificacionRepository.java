@@ -22,6 +22,12 @@ public interface NotificacionRepository extends JpaRepository<Notificacion, Inte
             String fragmentoMensaje,
             LocalDateTime desde);
 
+    boolean existsByUsuarioDestinoIsNullAndRolDestinoAndTituloAlertaAndMensajeAlertaContainingAndFechaEmisionAfter(
+            Integer rolDestino,
+            String tituloAlerta,
+            String fragmentoMensaje,
+            LocalDateTime desde);
+
     @Query("""
         SELECT n FROM Notificacion n
         WHERE n.leido = false
