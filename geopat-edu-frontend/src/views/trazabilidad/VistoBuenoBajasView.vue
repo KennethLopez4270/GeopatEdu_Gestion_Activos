@@ -609,6 +609,16 @@
             </p>
           </div>
 
+          <!-- Múltiples Documentos Adjuntos (1:N) -->
+          <MultiDocumentoAdjuntos
+            v-if="expedienteSeleccionado?.idMovimiento"
+            modulo="bajas"
+            :id-referencia="expedienteSeleccionado.idMovimiento"
+            :solo-lectura="!esCustodioExpediente(expedienteSeleccionado)"
+            titulo="Documentos y Evidencias Adicionales del Expediente"
+            @actualizado="cargarDatos"
+          />
+
           <!-- Justificación Directiva Obligatoria -->
           <div>
             <div class="flex items-center justify-between mb-1">
@@ -843,6 +853,14 @@
               />
             </div>
           </div>
+
+          <MultiDocumentoAdjuntos
+            v-if="expedienteSeleccionado?.idMovimiento"
+            modulo="bajas"
+            :id-referencia="expedienteSeleccionado.idMovimiento"
+            :solo-lectura="true"
+            titulo="Documentos Adjuntos del Expediente"
+          />
         </div>
 
         <div class="gp-modal-footer border-t border-slate-100">
@@ -878,6 +896,7 @@ import {
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import BasePagination from '@/components/common/BasePagination.vue'
+import MultiDocumentoAdjuntos from '@/components/common/MultiDocumentoAdjuntos.vue'
 import { usePagination } from '@/composables/usePagination'
 import { useAuthStore } from '@/store/authStore'
 import { trazabilidadService } from '@/services/trazabilidadService'

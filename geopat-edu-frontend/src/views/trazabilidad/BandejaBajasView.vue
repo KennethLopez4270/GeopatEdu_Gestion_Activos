@@ -489,6 +489,15 @@
                   </div>
                 </div>
               </div>
+
+              <!-- Múltiples Documentos Adjuntos (solo lectura UBM) -->
+              <MultiDocumentoAdjuntos
+                v-if="expedienteSeleccionado?.idMovimiento"
+                modulo="bajas"
+                :id-referencia="expedienteSeleccionado.idMovimiento"
+                :solo-lectura="true"
+                titulo="Documentos y Evidencias Adjuntas"
+              />
             </div>
 
             <!-- Panel Derecho: Formulario de Resolución Administrativa -->
@@ -788,6 +797,7 @@ import {
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import BasePagination from '@/components/common/BasePagination.vue'
+import MultiDocumentoAdjuntos from '@/components/common/MultiDocumentoAdjuntos.vue'
 import { usePagination } from '@/composables/usePagination'
 import { useAuthStore } from '@/store/authStore'
 import { trazabilidadService } from '@/services/trazabilidadService'

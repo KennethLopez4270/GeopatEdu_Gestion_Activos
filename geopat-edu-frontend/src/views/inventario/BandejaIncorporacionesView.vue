@@ -310,6 +310,15 @@
             </button>
           </div>
 
+          <!-- Múltiples Documentos de Respaldo Adjuntos (1:N) -->
+          <MultiDocumentoAdjuntos
+            v-if="solicitudSeleccionada?.idSolicitudInc"
+            modulo="incorporaciones"
+            :id-referencia="solicitudSeleccionada.idSolicitudInc"
+            :solo-lectura="true"
+            titulo="Documentos y Evidencias Adjuntas de la Solicitud"
+          />
+
           <!-- Lista de Bienes a Homologar y Codificar -->
           <div>
             <div class="flex items-center justify-between mb-2">
@@ -500,6 +509,7 @@ import {
   AlertTriangle
 } from 'lucide-vue-next'
 import { notifyExito, notifyError, notifyAdvertencia } from '@/utils/notify'
+import MultiDocumentoAdjuntos from '@/components/common/MultiDocumentoAdjuntos.vue'
 import { resolverCatalogoInicial, validarCatalogoIncompleto } from '@/utils/incorporaciones'
 import {
   cargarCategoriasBienesDinamicas,

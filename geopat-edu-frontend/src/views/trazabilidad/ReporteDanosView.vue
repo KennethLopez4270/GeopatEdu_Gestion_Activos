@@ -529,6 +529,16 @@
             </div>
           </div>
 
+          <!-- 8. Documentos y Evidencias Adicionales (Múltiples archivos PDF/Imagen) -->
+          <div class="pt-1">
+            <MultiDocumentoAdjuntos
+              ref="adjuntosReporteRef"
+              modulo="bajas"
+              :id-referencia="null"
+              titulo="8. Documentos y Evidencias Adicionales (Opcional — hasta 10 archivos)"
+            />
+          </div>
+
           <!-- Mensaje Informativo y Botón de Envío -->
           <div class="space-y-3 pt-2">
             <div class="p-3.5 rounded-xl border border-sky-200 bg-sky-50 text-xs text-sky-900 flex items-start gap-2.5">
@@ -822,6 +832,16 @@
               />
             </div>
           </div>
+
+          <!-- Múltiples Documentos Adjuntos (1:N) -->
+          <MultiDocumentoAdjuntos
+            v-if="reporteSeleccionado?.idMovimiento"
+            modulo="bajas"
+            :id-referencia="reporteSeleccionado.idMovimiento"
+            :solo-lectura="reporteSeleccionado.estadoMovimiento === 4 || reporteSeleccionado.estadoMovimiento === 6"
+            titulo="Documentos y Evidencias Adjuntas del Expediente"
+            @actualizado="cargarDatos"
+          />
         </div>
 
         <div class="gp-modal-footer border-t border-slate-200 bg-slate-50 flex justify-end">
@@ -869,6 +889,7 @@ import {
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import BasePagination from '@/components/common/BasePagination.vue'
+import MultiDocumentoAdjuntos from '@/components/common/MultiDocumentoAdjuntos.vue'
 import Code128Barcode from '@/components/common/Code128Barcode.vue'
 import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
 import { usePagination } from '@/composables/usePagination'
@@ -914,6 +935,7 @@ const inputFotoRef = ref(null)
 const inputCamaraDirectaRef = ref(null)
 const archivoPdfSeleccionado = ref(null)
 const inputPdfRef = ref(null)
+const adjuntosReporteRef = ref(null)
 
 // Filtros de la Bandeja
 const filtroTexto = ref('')
@@ -1218,7 +1240,10 @@ async function enviarReporteDano() {
         formData.append('tipoBaja', Number(tipoBajaReporte.value))
       }
       formData.append('archivoExpedientePdf', archivoPdfSeleccionado.value)
-      await trazabilidadService.reportarDano(formData)
+      const creado = await trazabilidadService.reportarDano(formData)
+      if (creado?.idMovimiento && adjuntosReporteRef.value) {
+        await adjuntosReporteRef.value.subirPendientes(creado.idMovimiento)
+      }
     } else {
       const dto = {
         idActivo: idActivoSeleccionado.value,
@@ -1230,7 +1255,10 @@ async function enviarReporteDano() {
         esDirectorCustodio: esDirectorCustodio.value,
         tipoBaja: (tipoBajaReporte.value !== null && tipoBajaReporte.value !== '') ? Number(tipoBajaReporte.value) : null
       }
-      await trazabilidadService.reportarDano(dto)
+      const creado = await trazabilidadService.reportarDano(dto)
+      if (creado?.idMovimiento && adjuntosReporteRef.value) {
+        await adjuntosReporteRef.value.subirPendientes(creado.idMovimiento)
+      }
     }
 
     // Limpiar formulario

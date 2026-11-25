@@ -226,6 +226,16 @@
               <AlertCircle class="w-4 h-4 text-sky-600 flex-shrink-0 mt-0.5" />
               <span>El acta debe incluir sellos y firmas de la junta escolar o donante para su validez legal.</span>
             </div>
+
+            <!-- Documentos de Respaldo Adicionales (Múltiples archivos 1:N) -->
+            <div class="pt-2">
+              <MultiDocumentoAdjuntos
+                ref="adjuntosIncorporacionRef"
+                modulo="incorporaciones"
+                :id-referencia="null"
+                titulo="Documentos de Respaldo Adicionales (Facturas, Actas, Fotos — opcional)"
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -755,8 +765,10 @@ import {
   Loader2,
   AlertCircle
 } from 'lucide-vue-next'
+import MultiDocumentoAdjuntos from '@/components/common/MultiDocumentoAdjuntos.vue'
 
 const authStore = useAuthStore()
+const adjuntosIncorporacionRef = ref(null)
 
 // Modo de visualización: 'formulario' | 'historial'
 const modoVista = ref('formulario')
@@ -1114,6 +1126,9 @@ async function enviarDeclaracionFinal() {
 
   try {
     const creada = await inventarioService.crearSolicitudIncorporacion(payload)
+    if (creada?.idSolicitudInc && adjuntosIncorporacionRef.value) {
+      await adjuntosIncorporacionRef.value.subirPendientes(creada.idSolicitudInc)
+    }
     solicitudes.value.unshift(creada)
 
     // Resetear formulario completo
