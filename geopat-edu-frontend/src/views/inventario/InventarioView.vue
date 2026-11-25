@@ -477,7 +477,7 @@
                 </td>
               </tr>
               <tr
-                v-for="item in activosFiltrados"
+                v-for="item in activosPaginados"
                 :key="item.idActivo"
                 class="transition-colors"
                 :class="[
@@ -648,6 +648,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaActivos"
+          :total-pages="totalPaginasActivos"
+          :total-items="totalActivosPaginados"
+          :page-size="tamanoPaginaActivos"
+          item-label="activos"
+          @update:current-page="irAPaginaActivos"
+          @update:page-size="cambiarTamanoActivos"
+        />
       </div>
     </div>
 
@@ -712,7 +721,7 @@
                   <span>No se encontraron ítems en el catálogo que coincidan con la búsqueda.</span>
                 </td>
               </tr>
-              <tr v-for="c in catalogoBienesFiltrados" :key="c.idCatalogo || c.codigoClasificador" class="hover:bg-slate-50/70">
+              <tr v-for="c in catalogoPaginado" :key="c.idCatalogo || c.codigoClasificador" class="hover:bg-slate-50/70">
                 <td class="font-mono font-bold text-sky-700 text-xs">{{ c.codigoClasificador || c.codigoCatalogo }}</td>
                 <td class="font-bold text-slate-800">{{ c.nombreBien }}</td>
                 <td>
@@ -729,6 +738,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaCatalogo"
+          :total-pages="totalPaginasCatalogo"
+          :total-items="totalCatalogoPaginado"
+          :page-size="tamanoPaginaCatalogo"
+          item-label="bienes del catálogo"
+          @update:current-page="irAPaginaCatalogo"
+          @update:page-size="cambiarTamanoCatalogo"
+        />
       </div>
     </div>
 
@@ -1385,7 +1403,7 @@
                   <span>No se encontraron edificios escolares con el criterio ingresado.</span>
                 </td>
               </tr>
-              <tr v-for="ed in todosEdificiosResumen" :key="ed.idSieInfraestructura" class="hover:bg-slate-50/70">
+              <tr v-for="ed in edificiosResumenPaginados" :key="ed.idSieInfraestructura" class="hover:bg-slate-50/70">
                 <td class="text-xs text-slate-600">{{ ed.distritoMunicipal }}</td>
                 <td>
                   <div class="font-bold text-slate-800">{{ ed.nombreEdificio }}</div>
@@ -1419,6 +1437,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaEdificiosResumen"
+          :total-pages="totalPaginasEdificiosResumen"
+          :total-items="totalEdificiosResumenPag"
+          :page-size="tamanoPaginaEdificiosResumen"
+          item-label="edificios"
+          @update:current-page="irAPaginaEdificiosResumen"
+          @update:page-size="cambiarTamanoEdificiosResumen"
+        />
       </div>
 
       <!-- MODO 3: RESUMEN POR UNIDADES EDUCATIVAS -->
@@ -1452,7 +1479,7 @@
                   <span>No se encontraron unidades educativas con el criterio ingresado.</span>
                 </td>
               </tr>
-              <tr v-for="ue in todasUesResumen" :key="ue.idUe" class="hover:bg-slate-50/70">
+              <tr v-for="ue in uesResumenPaginadas" :key="ue.idUe" class="hover:bg-slate-50/70">
                 <td>
                   <div class="font-bold text-slate-800">{{ ue.nombreColegio }}</div>
                   <div class="font-mono text-xs text-slate-500">SIE: {{ ue.codigoSieAcademico }}</div>
@@ -1486,6 +1513,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaUesResumen"
+          :total-pages="totalPaginasUesResumen"
+          :total-items="totalUesResumenPag"
+          :page-size="tamanoPaginaUesResumen"
+          item-label="unidades educativas"
+          @update:current-page="irAPaginaUesResumen"
+          @update:page-size="cambiarTamanoUesResumen"
+        />
       </div>
     </div>
 
@@ -2159,8 +2195,10 @@ import infraestructuraService from '@/services/infraestructuraService'
 import trazabilidadService from '@/services/trazabilidadService'
 import parametrosService from '@/services/parametrosService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
+import BasePagination from '@/components/common/BasePagination.vue'
 import Code128Barcode from '@/components/common/Code128Barcode.vue'
 import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
+import { usePagination } from '@/composables/usePagination'
 import {
   CATEGORIAS_BIENES,
   categoriasBienesCache,
@@ -3160,6 +3198,47 @@ const todasUesResumen = computed(() => {
     u.turno.toLowerCase().includes(q)
   )
 })
+
+// Paginación unificada (20 por página) para tablas extensas de Inventario
+const {
+  currentPage: paginaActivos,
+  pageSize: tamanoPaginaActivos,
+  totalItems: totalActivosPaginados,
+  totalPages: totalPaginasActivos,
+  paginatedItems: activosPaginados,
+  goToPage: irAPaginaActivos,
+  setPageSize: cambiarTamanoActivos
+} = usePagination(activosFiltrados, { initialPageSize: 20 })
+
+const {
+  currentPage: paginaCatalogo,
+  pageSize: tamanoPaginaCatalogo,
+  totalItems: totalCatalogoPaginado,
+  totalPages: totalPaginasCatalogo,
+  paginatedItems: catalogoPaginado,
+  goToPage: irAPaginaCatalogo,
+  setPageSize: cambiarTamanoCatalogo
+} = usePagination(catalogoBienesFiltrados, { initialPageSize: 20 })
+
+const {
+  currentPage: paginaEdificiosResumen,
+  pageSize: tamanoPaginaEdificiosResumen,
+  totalItems: totalEdificiosResumenPag,
+  totalPages: totalPaginasEdificiosResumen,
+  paginatedItems: edificiosResumenPaginados,
+  goToPage: irAPaginaEdificiosResumen,
+  setPageSize: cambiarTamanoEdificiosResumen
+} = usePagination(todosEdificiosResumen, { initialPageSize: 20 })
+
+const {
+  currentPage: paginaUesResumen,
+  pageSize: tamanoPaginaUesResumen,
+  totalItems: totalUesResumenPag,
+  totalPages: totalPaginasUesResumen,
+  paginatedItems: uesResumenPaginadas,
+  goToPage: irAPaginaUesResumen,
+  setPageSize: cambiarTamanoUesResumen
+} = usePagination(todasUesResumen, { initialPageSize: 20 })
 
 // Métodos de control para Nivel 1 y Nivel 2
 function toggleMacrodistrito(nombre) {

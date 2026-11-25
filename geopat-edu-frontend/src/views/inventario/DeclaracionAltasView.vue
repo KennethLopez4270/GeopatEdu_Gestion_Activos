@@ -625,7 +625,7 @@
                   <span>No se registran trámites de incorporación con los filtros seleccionados.</span>
                 </td>
               </tr>
-              <tr v-for="sol in solicitudesFiltradas" :key="sol.idSolicitudInc" class="hover:bg-slate-50/70 transition-colors">
+              <tr v-for="sol in solicitudesPaginadas" :key="sol.idSolicitudInc" class="hover:bg-slate-50/70 transition-colors">
                 <!-- Trámite / Fecha -->
                 <td>
                   <div class="font-mono font-bold text-sky-700 text-xs">#INC-{{ sol.idSolicitudInc }}</div>
@@ -688,6 +688,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaSolicitudes"
+          :total-pages="totalPaginasSolicitudes"
+          :total-items="totalSolicitudesPaginadas"
+          :page-size="tamanoPaginaSolicitudes"
+          item-label="declaraciones"
+          @update:current-page="irAPaginaSolicitudes"
+          @update:page-size="cambiarTamanoSolicitudes"
+        />
       </div>
     </div>
 
@@ -709,6 +718,8 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useAuthStore } from '@/store/authStore'
+import BasePagination from '@/components/common/BasePagination.vue'
+import { usePagination } from '@/composables/usePagination'
 import inventarioService from '@/services/inventarioService'
 import infraestructuraService from '@/services/infraestructuraService'
 import parametrosService from '@/services/parametrosService'
@@ -902,6 +913,16 @@ const solicitudesFiltradas = computed(() => {
     return true
   })
 })
+
+const {
+  currentPage: paginaSolicitudes,
+  pageSize: tamanoPaginaSolicitudes,
+  totalItems: totalSolicitudesPaginadas,
+  totalPages: totalPaginasSolicitudes,
+  paginatedItems: solicitudesPaginadas,
+  goToPage: irAPaginaSolicitudes,
+  setPageSize: cambiarTamanoSolicitudes
+} = usePagination(solicitudesFiltradas, { initialPageSize: 20 })
 
 function alternarModoVista() {
   modoVista.value = modoVista.value === 'formulario' ? 'historial' : 'formulario'

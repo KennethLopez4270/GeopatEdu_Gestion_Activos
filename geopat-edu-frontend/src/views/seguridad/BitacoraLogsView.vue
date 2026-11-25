@@ -258,7 +258,7 @@
           </thead>
           <tbody>
             <tr
-              v-for="log in bitacoraFiltrada"
+              v-for="log in bitacoraPaginada"
               :key="log.idBitacora || log.id"
               class="hover:bg-slate-50/80 transition-colors"
             >
@@ -373,6 +373,15 @@
           </tbody>
         </table>
       </div>
+      <BasePagination
+        :current-page="paginaBitacora"
+        :total-pages="totalPaginasBitacora"
+        :total-items="totalBitacoraPaginada"
+        :page-size="tamanoPaginaBitacora"
+        item-label="eventos"
+        @update:current-page="irAPaginaBitacora"
+        @update:page-size="cambiarTamanoBitacora"
+      />
     </div>
 
     <!-- MODAL: Inspección Forense de Transacción -->
@@ -542,6 +551,8 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import BasePagination from '@/components/common/BasePagination.vue'
+import { usePagination } from '@/composables/usePagination'
 import {
   ScrollText,
   ShieldAlert,
@@ -688,6 +699,16 @@ const bitacoraFiltrada = computed(() => {
     return true
   })
 })
+
+const {
+  currentPage: paginaBitacora,
+  pageSize: tamanoPaginaBitacora,
+  totalItems: totalBitacoraPaginada,
+  totalPages: totalPaginasBitacora,
+  paginatedItems: bitacoraPaginada,
+  goToPage: irAPaginaBitacora,
+  setPageSize: cambiarTamanoBitacora
+} = usePagination(bitacoraFiltrada, { initialPageSize: 20 })
 
 // Ciclo de Vida
 onMounted(async () => {

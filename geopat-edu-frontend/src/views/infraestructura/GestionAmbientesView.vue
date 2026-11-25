@@ -273,7 +273,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="amb in ambientesFiltrados" :key="amb.idAmbiente">
+              <tr v-for="amb in ambientesPaginados" :key="amb.idAmbiente">
                 <td class="font-mono font-bold text-slate-700">#{{ amb.idAmbiente }}</td>
                 <td class="font-bold text-slate-800">
                   <div class="flex items-center gap-2">
@@ -358,6 +358,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaAmbientes"
+          :total-pages="totalPaginasAmbientes"
+          :total-items="totalAmbientesPaginados"
+          :page-size="tamanoPaginaAmbientes"
+          item-label="ambientes"
+          @update:current-page="irAPaginaAmbientes"
+          @update:page-size="cambiarTamanoAmbientes"
+        />
       </div>
     </div>
 
@@ -482,7 +491,7 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="ed in edificiosFiltrados" :key="ed.idSieInfraestructura">
+                <tr v-for="ed in edificiosPaginados" :key="ed.idSieInfraestructura">
                   <td class="font-mono font-bold text-slate-700">#{{ ed.idSieInfraestructura }}</td>
                   <td>
                     <span class="gp-badge gp-badge-info font-mono">
@@ -537,6 +546,15 @@
               </tbody>
             </table>
           </div>
+          <BasePagination
+            :current-page="paginaEdificios"
+            :total-pages="totalPaginasEdificios"
+            :total-items="totalEdificiosPaginados"
+            :page-size="tamanoPaginaEdificios"
+            item-label="edificios"
+            @update:current-page="irAPaginaEdificios"
+            @update:page-size="cambiarTamanoEdificios"
+          />
         </div>
       </div>
 
@@ -595,7 +613,7 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="ue in unidadesCentral" :key="ue.idUe">
+                <tr v-for="ue in unidadesCentralPaginadas" :key="ue.idUe">
                   <td class="font-mono font-bold text-slate-700">#{{ ue.idUe }}</td>
                   <td>
                     <span class="gp-badge gp-badge-info font-mono">
@@ -635,6 +653,15 @@
               </tbody>
             </table>
           </div>
+          <BasePagination
+            :current-page="paginaUnidadesCentral"
+            :total-pages="totalPaginasUnidadesCentral"
+            :total-items="totalUnidadesCentralPag"
+            :page-size="tamanoPaginaUnidadesCentral"
+            item-label="unidades educativas"
+            @update:current-page="irAPaginaUnidadesCentral"
+            @update:page-size="cambiarTamanoUnidadesCentral"
+          />
         </div>
       </div>
 
@@ -712,7 +739,7 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="amb in ambientesCentralFiltrados" :key="amb.idAmbiente">
+                <tr v-for="amb in ambientesCentralPaginados" :key="amb.idAmbiente">
                   <td class="font-mono font-bold text-slate-700">#{{ amb.idAmbiente }}</td>
                   <td class="font-bold text-slate-800">
                     <div class="flex items-center gap-2">
@@ -785,6 +812,15 @@
               </tbody>
             </table>
           </div>
+          <BasePagination
+            :current-page="paginaAmbientesCentral"
+            :total-pages="totalPaginasAmbientesCentral"
+            :total-items="totalAmbientesCentralPag"
+            :page-size="tamanoPaginaAmbientesCentral"
+            item-label="ambientes"
+            @update:current-page="irAPaginaAmbientesCentral"
+            @update:page-size="cambiarTamanoAmbientesCentral"
+          />
         </div>
       </div>
     </div>
@@ -1310,6 +1346,8 @@
 import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
+import BasePagination from '@/components/common/BasePagination.vue'
+import { usePagination } from '@/composables/usePagination'
 import infraestructuraService from '@/services/infraestructuraService'
 import { confirmar, notifyExito, notifyError } from '@/utils/notify'
 import L from 'leaflet'
@@ -1445,6 +1483,46 @@ const ambientesCentralFiltrados = computed(() => {
     return true
   })
 })
+
+const {
+  currentPage: paginaAmbientes,
+  pageSize: tamanoPaginaAmbientes,
+  totalItems: totalAmbientesPaginados,
+  totalPages: totalPaginasAmbientes,
+  paginatedItems: ambientesPaginados,
+  goToPage: irAPaginaAmbientes,
+  setPageSize: cambiarTamanoAmbientes
+} = usePagination(ambientesFiltrados, { initialPageSize: 20 })
+
+const {
+  currentPage: paginaEdificios,
+  pageSize: tamanoPaginaEdificios,
+  totalItems: totalEdificiosPaginados,
+  totalPages: totalPaginasEdificios,
+  paginatedItems: edificiosPaginados,
+  goToPage: irAPaginaEdificios,
+  setPageSize: cambiarTamanoEdificios
+} = usePagination(edificiosFiltrados, { initialPageSize: 20 })
+
+const {
+  currentPage: paginaUnidadesCentral,
+  pageSize: tamanoPaginaUnidadesCentral,
+  totalItems: totalUnidadesCentralPag,
+  totalPages: totalPaginasUnidadesCentral,
+  paginatedItems: unidadesCentralPaginadas,
+  goToPage: irAPaginaUnidadesCentral,
+  setPageSize: cambiarTamanoUnidadesCentral
+} = usePagination(unidadesCentral, { initialPageSize: 20 })
+
+const {
+  currentPage: paginaAmbientesCentral,
+  pageSize: tamanoPaginaAmbientesCentral,
+  totalItems: totalAmbientesCentralPag,
+  totalPages: totalPaginasAmbientesCentral,
+  paginatedItems: ambientesCentralPaginados,
+  goToPage: irAPaginaAmbientesCentral,
+  setPageSize: cambiarTamanoAmbientesCentral
+} = usePagination(ambientesCentralFiltrados, { initialPageSize: 20 })
 
 // 5. Carga de Datos
 async function inicializarDatos() {

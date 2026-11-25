@@ -483,7 +483,7 @@
                   <span>No hay lotes históricos en bandeja de revisión.</span>
                 </td>
               </tr>
-              <tr v-for="lote in lotes" :key="lote.idHistoricoCustodio" class="hover:bg-slate-50/70">
+              <tr v-for="lote in lotesPaginados" :key="lote.idHistoricoCustodio" class="hover:bg-slate-50/70">
                 <td>
                   <div class="font-mono font-bold text-sky-700 text-xs">#LOTE-{{ lote.idHistoricoCustodio }}</div>
                   <div class="text-[10px] text-slate-400">{{ formatearFecha(lote.fechaCargaSistema) }}</div>
@@ -539,6 +539,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaLotes"
+          :total-pages="totalPaginasLotes"
+          :total-items="totalLotesPaginados"
+          :page-size="tamanoPaginaLotes"
+          item-label="lotes"
+          @update:current-page="irAPaginaLotes"
+          @update:page-size="cambiarTamanoLotes"
+        />
       </div>
     </div>
 
@@ -574,7 +583,7 @@
                   <span>No hay lotes en trámite de incorporación UBM en este momento.</span>
                 </td>
               </tr>
-              <tr v-for="l in lotesPendientesUbm" :key="l.idHistoricoCustodio" class="hover:bg-slate-50/70">
+              <tr v-for="l in lotesPendientesPaginados" :key="l.idHistoricoCustodio" class="hover:bg-slate-50/70">
                 <td>
                   <div class="font-mono font-bold text-sky-700 text-xs">#LOTE-{{ l.idHistoricoCustodio }}</div>
                   <div class="text-[10px] text-slate-400">SIE: {{ l.codigoSie }}</div>
@@ -614,6 +623,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaLotesPendientes"
+          :total-pages="totalPaginasLotesPendientes"
+          :total-items="totalLotesPendientesPag"
+          :page-size="tamanoPaginaLotesPendientes"
+          item-label="lotes"
+          @update:current-page="irAPaginaLotesPendientes"
+          @update:page-size="cambiarTamanoLotesPendientes"
+        />
       </div>
     </div>
 
@@ -682,7 +700,7 @@
                     <span>Cargando ítems del lote...</span>
                   </td>
                 </tr>
-                <tr v-for="item in itemsLote" :key="item.idHistoricoActivo" class="hover:bg-slate-50/70">
+                <tr v-for="item in itemsLotePaginados" :key="item.idHistoricoActivo" class="hover:bg-slate-50/70">
                   <!-- Descripción (Editable para Director en Estado 1) -->
                   <td>
                     <input
@@ -759,6 +777,15 @@
               </tbody>
             </table>
           </div>
+          <BasePagination
+            :current-page="paginaItemsLote"
+            :total-pages="totalPaginasItemsLote"
+            :total-items="totalItemsLotePag"
+            :page-size="tamanoPaginaItemsLote"
+            item-label="ítems"
+            @update:current-page="irAPaginaItemsLote"
+            @update:page-size="cambiarTamanoItemsLote"
+          />
         </div>
 
         <div class="p-4 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
@@ -855,6 +882,8 @@
 import { ref, computed, onMounted } from 'vue'
 import * as XLSX from 'xlsx'
 import { useAuthStore } from '@/store/authStore'
+import BasePagination from '@/components/common/BasePagination.vue'
+import { usePagination } from '@/composables/usePagination'
 import migracionService from '@/services/migracionService'
 import inventarioService from '@/services/inventarioService'
 import infraestructuraService from '@/services/infraestructuraService'
@@ -961,6 +990,36 @@ const lotesPendientesDirector = computed(() => {
 const lotesPendientesUbm = computed(() => {
   return lotes.value.filter(l => l.estadoLote === 3)
 })
+
+const {
+  currentPage: paginaLotes,
+  pageSize: tamanoPaginaLotes,
+  totalItems: totalLotesPaginados,
+  totalPages: totalPaginasLotes,
+  paginatedItems: lotesPaginados,
+  goToPage: irAPaginaLotes,
+  setPageSize: cambiarTamanoLotes
+} = usePagination(lotes, { initialPageSize: 20 })
+
+const {
+  currentPage: paginaLotesPendientes,
+  pageSize: tamanoPaginaLotesPendientes,
+  totalItems: totalLotesPendientesPag,
+  totalPages: totalPaginasLotesPendientes,
+  paginatedItems: lotesPendientesPaginados,
+  goToPage: irAPaginaLotesPendientes,
+  setPageSize: cambiarTamanoLotesPendientes
+} = usePagination(lotesPendientesUbm, { initialPageSize: 20 })
+
+const {
+  currentPage: paginaItemsLote,
+  pageSize: tamanoPaginaItemsLote,
+  totalItems: totalItemsLotePag,
+  totalPages: totalPaginasItemsLote,
+  paginatedItems: itemsLotePaginados,
+  goToPage: irAPaginaItemsLote,
+  setPageSize: cambiarTamanoItemsLote
+} = usePagination(itemsLote, { initialPageSize: 20 })
 
 const tieneDuplicados = computed(() => {
   return itemsLote.value.some(item => item.esPosibleDuplicado === true)

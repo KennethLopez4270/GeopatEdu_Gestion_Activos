@@ -456,7 +456,7 @@
                     Escanee los bienes presentes en el ambiente.
                   </td>
                 </tr>
-                <tr v-for="item in clasificacionSesion.verificadosEnAula" :key="item.idActivo">
+                <tr v-for="item in verificadosAulaPaginados" :key="item.idActivo">
                   <td class="font-mono font-bold text-emerald-700">{{ item.codigoPatrimonial }}</td>
                   <td class="font-semibold text-slate-800">{{ item.nombreBien }}</td>
                   <td>
@@ -468,6 +468,15 @@
               </tbody>
             </table>
           </div>
+          <BasePagination
+            :current-page="paginaVerificadosAula"
+            :total-pages="totalPaginasVerificadosAula"
+            :total-items="totalVerificadosAulaPag"
+            :page-size="tamanoPaginaVerificadosAula"
+            item-label="activos verificados"
+            @update:current-page="irAPaginaVerificadosAula"
+            @update:page-size="cambiarTamanoVerificadosAula"
+          />
         </div>
 
         <!-- Pendientes de escanear -->
@@ -493,7 +502,7 @@
                     Todos los activos esperados del ambiente fueron escaneados.
                   </td>
                 </tr>
-                <tr v-for="item in clasificacionSesion.pendientes" :key="item.idActivo">
+                <tr v-for="item in pendientesAulaPaginados" :key="item.idActivo">
                   <td class="font-mono font-semibold text-slate-700">{{ item.codigoPatrimonial }}</td>
                   <td class="text-slate-800">{{ item.nombreBien }}</td>
                   <td class="text-[11px] text-slate-500">
@@ -503,6 +512,15 @@
               </tbody>
             </table>
           </div>
+          <BasePagination
+            :current-page="paginaPendientesAula"
+            :total-pages="totalPaginasPendientesAula"
+            :total-items="totalPendientesAulaPag"
+            :page-size="tamanoPaginaPendientesAula"
+            item-label="activos pendientes"
+            @update:current-page="irAPaginaPendientesAula"
+            @update:page-size="cambiarTamanoPendientesAula"
+          />
         </div>
       </div>
     </div>
@@ -657,7 +675,7 @@
               <tr v-if="!resumenUe.historialReciente || resumenUe.historialReciente.length === 0">
                 <td colspan="6" class="text-center py-6 text-slate-400">No existen verificaciones registradas todavía.</td>
               </tr>
-              <tr v-for="h in resumenUe.historialReciente" :key="h.idVerificacion">
+              <tr v-for="h in historialGpsPaginado" :key="h.idVerificacion">
                 <td class="whitespace-nowrap text-slate-600">{{ formatearFechaHora(h.fechaVerificacion) }}</td>
                 <td>
                   <span class="gp-badge gp-badge-neutral text-[10px]">{{ h.modoEscaneo }}</span>
@@ -690,6 +708,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaHistorialGps"
+          :total-pages="totalPaginasHistorialGps"
+          :total-items="totalHistorialGpsPag"
+          :page-size="tamanoPaginaHistorialGps"
+          item-label="verificaciones"
+          @update:current-page="irAPaginaHistorialGps"
+          @update:page-size="cambiarTamanoHistorialGps"
+        />
       </div>
     </div>
 
@@ -709,6 +736,8 @@ import { useAuthStore } from '@/store/authStore'
 import inspeccionPerimetralService from '@/services/inspeccionPerimetralService'
 import infraestructuraService from '@/services/infraestructuraService'
 import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
+import BasePagination from '@/components/common/BasePagination.vue'
+import { usePagination } from '@/composables/usePagination'
 import { parsearWktAPuntos, COORDENADAS_DEFECTO_LA_PAZ } from '@/utils/wktPoligono'
 import { obtenerClaseBadgeCategoria } from '@/utils/categoriasBienes'
 import {
@@ -814,6 +843,36 @@ const clasificacionSesion = computed(() =>
     detectadosOtroAmbiente.value
   )
 )
+
+const {
+  currentPage: paginaVerificadosAula,
+  pageSize: tamanoPaginaVerificadosAula,
+  totalItems: totalVerificadosAulaPag,
+  totalPages: totalPaginasVerificadosAula,
+  paginatedItems: verificadosAulaPaginados,
+  goToPage: irAPaginaVerificadosAula,
+  setPageSize: cambiarTamanoVerificadosAula
+} = usePagination(() => clasificacionSesion.value?.verificadosEnAula || [], { initialPageSize: 20 })
+
+const {
+  currentPage: paginaPendientesAula,
+  pageSize: tamanoPaginaPendientesAula,
+  totalItems: totalPendientesAulaPag,
+  totalPages: totalPaginasPendientesAula,
+  paginatedItems: pendientesAulaPaginados,
+  goToPage: irAPaginaPendientesAula,
+  setPageSize: cambiarTamanoPendientesAula
+} = usePagination(() => clasificacionSesion.value?.pendientes || [], { initialPageSize: 20 })
+
+const {
+  currentPage: paginaHistorialGps,
+  pageSize: tamanoPaginaHistorialGps,
+  totalItems: totalHistorialGpsPag,
+  totalPages: totalPaginasHistorialGps,
+  paginatedItems: historialGpsPaginado,
+  goToPage: irAPaginaHistorialGps,
+  setPageSize: cambiarTamanoHistorialGps
+} = usePagination(() => resumenUe.value?.historialReciente || [], { initialPageSize: 20 })
 
 function cambiarPestana(tab) {
   pestanaActiva.value = tab

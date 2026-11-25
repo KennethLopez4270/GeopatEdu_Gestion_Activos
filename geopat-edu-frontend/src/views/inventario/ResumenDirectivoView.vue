@@ -263,7 +263,7 @@
                   <span>No se registran trámites de dotación con los filtros aplicados.</span>
                 </td>
               </tr>
-              <tr v-for="d in dotacionesFiltradas" :key="d.idSolicitudDotacion" class="hover:bg-slate-50/70 transition-colors">
+              <tr v-for="d in dotacionesPaginadas" :key="d.idSolicitudDotacion" class="hover:bg-slate-50/70 transition-colors">
                 <!-- 1. Nro / Origen -->
                 <td>
                   <div class="font-mono font-bold text-sky-700 text-xs">#DOT-{{ d.idSolicitudDotacion }}</div>
@@ -491,6 +491,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaDotaciones"
+          :total-pages="totalPaginasDotaciones"
+          :total-items="totalDotacionesPaginadas"
+          :page-size="tamanoPaginaDotaciones"
+          item-label="solicitudes"
+          @update:current-page="irAPaginaDotaciones"
+          @update:page-size="cambiarTamanoDotaciones"
+        />
       </div>
     </div>
 
@@ -550,7 +559,7 @@
                     <span>No se encontraron registros de infraestructura escolar.</span>
                   </td>
                 </tr>
-                <tr v-for="ed in edificiosDeficit" :key="ed.idSieInfraestructura" class="hover:bg-slate-50/70 transition-colors">
+                <tr v-for="ed in edificiosDeficitPaginados" :key="ed.idSieInfraestructura" class="hover:bg-slate-50/70 transition-colors">
                   <!-- Predio Escolar -->
                   <td>
                     <div class="font-bold text-slate-800 text-xs">{{ ed.nombreEdificio }}</div>
@@ -606,6 +615,15 @@
               </tbody>
             </table>
           </div>
+          <BasePagination
+            :current-page="paginaDeficit"
+            :total-pages="totalPaginasDeficit"
+            :total-items="totalDeficitPaginados"
+            :page-size="tamanoPaginaDeficit"
+            item-label="edificios"
+            @update:current-page="irAPaginaDeficit"
+            @update:page-size="cambiarTamanoDeficit"
+          />
         </div>
       </div>
 
@@ -1437,6 +1455,8 @@
 import { ref, computed, onMounted } from 'vue'
 import * as XLSX from 'xlsx'
 import { useAuthStore } from '@/store/authStore'
+import BasePagination from '@/components/common/BasePagination.vue'
+import { usePagination } from '@/composables/usePagination'
 import inventarioService from '@/services/inventarioService'
 import infraestructuraService from '@/services/infraestructuraService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
@@ -1671,6 +1691,26 @@ const dotacionesFiltradas = computed(() => {
     soloOficio: filtroSoloOficio.value
   })
 })
+
+const {
+  currentPage: paginaDotaciones,
+  pageSize: tamanoPaginaDotaciones,
+  totalItems: totalDotacionesPaginadas,
+  totalPages: totalPaginasDotaciones,
+  paginatedItems: dotacionesPaginadas,
+  goToPage: irAPaginaDotaciones,
+  setPageSize: cambiarTamanoDotaciones
+} = usePagination(dotacionesFiltradas, { initialPageSize: 20 })
+
+const {
+  currentPage: paginaDeficit,
+  pageSize: tamanoPaginaDeficit,
+  totalItems: totalDeficitPaginados,
+  totalPages: totalPaginasDeficit,
+  paginatedItems: edificiosDeficitPaginados,
+  goToPage: irAPaginaDeficit,
+  setPageSize: cambiarTamanoDeficit
+} = usePagination(edificiosDeficit, { initialPageSize: 20 })
 
 // Etapas cronológicas calculadas para el modal de detalle
 const etapasLineaTiempo = computed(() => {

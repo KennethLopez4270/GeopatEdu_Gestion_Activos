@@ -294,7 +294,7 @@
                 </td>
               </tr>
               <tr
-                v-for="ue in unidadesFiltradas"
+                v-for="ue in unidadesPaginadas"
                 :key="ue.idUe"
                 class="hover:bg-slate-50 transition-colors"
                 :class="{ 'bg-sky-50/40': seleccionadosUe.has(ue.idUe) }"
@@ -355,6 +355,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaUnidades"
+          :total-pages="totalPaginasUnidades"
+          :total-items="totalUnidadesPaginadas"
+          :page-size="tamanoPaginaUnidades"
+          item-label="unidades educativas"
+          @update:current-page="irAPaginaUnidades"
+          @update:page-size="cambiarTamanoUnidades"
+        />
 
         <div class="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-slate-200">
           <p class="text-xs text-slate-500">
@@ -607,7 +616,7 @@
                   No se registran reasignaciones directivas previas en el historial.
                 </td>
               </tr>
-              <tr v-for="h in historial" :key="h.idAsignacion" class="hover:bg-slate-50 transition-colors">
+              <tr v-for="h in historialPaginado" :key="h.idAsignacion" class="hover:bg-slate-50 transition-colors">
                 <td class="p-3 whitespace-nowrap font-mono text-slate-600">
                   {{ formatFecha(h.fechaAsignacion) }}
                 </td>
@@ -652,6 +661,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaHistorial"
+          :total-pages="totalPaginasHistorial"
+          :total-items="totalHistorialPaginado"
+          :page-size="tamanoPaginaHistorial"
+          item-label="registros"
+          @update:current-page="irAPaginaHistorial"
+          @update:page-size="cambiarTamanoHistorial"
+        />
       </div>
     </div>
   </div>
@@ -678,6 +696,8 @@ import {
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
+import BasePagination from '@/components/common/BasePagination.vue'
+import { usePagination } from '@/composables/usePagination'
 import reasignacionService from '@/services/reasignacionService'
 import { notifyExito, notifyError, notifyAdvertencia } from '@/utils/notify'
 
@@ -766,6 +786,26 @@ const unidadesFiltradas = computed(() => {
     return nom.includes(q) || sie.includes(q) || dir.includes(q) || ci.includes(q)
   })
 })
+
+const {
+  currentPage: paginaUnidades,
+  pageSize: tamanoPaginaUnidades,
+  totalItems: totalUnidadesPaginadas,
+  totalPages: totalPaginasUnidades,
+  paginatedItems: unidadesPaginadas,
+  goToPage: irAPaginaUnidades,
+  setPageSize: cambiarTamanoUnidades
+} = usePagination(unidadesFiltradas, { initialPageSize: 20 })
+
+const {
+  currentPage: paginaHistorial,
+  pageSize: tamanoPaginaHistorial,
+  totalItems: totalHistorialPaginado,
+  totalPages: totalPaginasHistorial,
+  paginatedItems: historialPaginado,
+  goToPage: irAPaginaHistorial,
+  setPageSize: cambiarTamanoHistorial
+} = usePagination(historial, { initialPageSize: 20 })
 
 const todasFiltradasSeleccionadas = computed(() => {
   if (unidadesFiltradas.value.length === 0) return false

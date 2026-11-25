@@ -186,7 +186,7 @@
             </tr>
 
             <tr
-              v-for="exp in expedientesFiltrados"
+              v-for="exp in expedientesPaginados"
               :key="exp.idMovimiento"
               class="hover:bg-slate-50/70 transition-colors"
               :class="{ 'bg-sky-50/40': (exp.estadoTramite || exp.estadoMovimiento) === 3 }"
@@ -342,6 +342,15 @@
           </tbody>
         </table>
       </div>
+      <BasePagination
+        :current-page="paginaExpedientes"
+        :total-pages="totalPaginasExpedientes"
+        :total-items="totalExpedientesPaginados"
+        :page-size="tamanoPaginaExpedientes"
+        item-label="expedientes"
+        @update:current-page="irAPaginaExpedientes"
+        @update:page-size="cambiarTamanoExpedientes"
+      />
     </div>
 
     <!-- Modal de Dictamen / Resolución UBM (Para Admin UBM) -->
@@ -778,6 +787,8 @@ import {
   ShieldCheck
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
+import BasePagination from '@/components/common/BasePagination.vue'
+import { usePagination } from '@/composables/usePagination'
 import { useAuthStore } from '@/store/authStore'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
@@ -875,6 +886,16 @@ const expedientesFiltrados = computed(() => {
     return true
   })
 })
+
+const {
+  currentPage: paginaExpedientes,
+  pageSize: tamanoPaginaExpedientes,
+  totalItems: totalExpedientesPaginados,
+  totalPages: totalPaginasExpedientes,
+  paginatedItems: expedientesPaginados,
+  goToPage: irAPaginaExpedientes,
+  setPageSize: cambiarTamanoExpedientes
+} = usePagination(expedientesFiltrados, { initialPageSize: 20 })
 
 // Cargar Datos
 async function cargarDatos() {

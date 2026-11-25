@@ -680,7 +680,7 @@
                 </td>
               </tr>
               <tr
-                v-for="r in relevos"
+                v-for="r in relevosPaginados"
                 :key="r.idMovimiento"
                 class="hover:bg-slate-50/80 transition-colors"
                 :class="{ 'bg-sky-50/40': r.estadoTramite === 3 }"
@@ -842,6 +842,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaRelevos"
+          :total-pages="totalPaginasRelevos"
+          :total-items="totalRelevosPaginados"
+          :page-size="tamanoPaginaRelevos"
+          item-label="relevos"
+          @update:current-page="irAPaginaRelevos"
+          @update:page-size="cambiarTamanoRelevos"
+        />
       </div>
     </div>
 
@@ -947,7 +956,7 @@
                 </td>
               </tr>
               <tr
-                v-for="p in plazosFiltrados"
+                v-for="p in plazosPaginados"
                 :key="p.idRelevo"
                 class="hover:bg-slate-50/80 transition-colors"
               >
@@ -1017,6 +1026,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaPlazos"
+          :total-pages="totalPaginasPlazos"
+          :total-items="totalPlazosPaginados"
+          :page-size="tamanoPaginaPlazos"
+          item-label="plazos"
+          @update:current-page="irAPaginaPlazos"
+          @update:page-size="cambiarTamanoPlazos"
+        />
       </div>
     </div>
 
@@ -1128,6 +1146,8 @@ import {
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
+import BasePagination from '@/components/common/BasePagination.vue'
+import { usePagination } from '@/composables/usePagination'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { inventarioService } from '@/services/inventarioService'
 import { seguridadService } from '@/services/seguridadService'
@@ -1194,6 +1214,26 @@ const plazosFiltrados = computed(() => {
   }
   return lista
 })
+
+const {
+  currentPage: paginaRelevos,
+  pageSize: tamanoPaginaRelevos,
+  totalItems: totalRelevosPaginados,
+  totalPages: totalPaginasRelevos,
+  paginatedItems: relevosPaginados,
+  goToPage: irAPaginaRelevos,
+  setPageSize: cambiarTamanoRelevos
+} = usePagination(relevos, { initialPageSize: 20 })
+
+const {
+  currentPage: paginaPlazos,
+  pageSize: tamanoPaginaPlazos,
+  totalItems: totalPlazosPaginados,
+  totalPages: totalPaginasPlazos,
+  paginatedItems: plazosPaginados,
+  goToPage: irAPaginaPlazos,
+  setPageSize: cambiarTamanoPlazos
+} = usePagination(plazosFiltrados, { initialPageSize: 20 })
 
 function obtenerClaseBadgeAlertaPlazo(nivel) {
   switch (nivel) {

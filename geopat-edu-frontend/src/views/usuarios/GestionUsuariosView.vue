@@ -117,7 +117,7 @@
               </td>
             </tr>
 
-            <tr v-for="u in usuariosFiltrados" :key="u.idUsuario">
+            <tr v-for="u in usuariosPaginados" :key="u.idUsuario">
               <td class="font-mono font-bold text-slate-800">
                 {{ u.carnetIdentidad }}
               </td>
@@ -168,6 +168,15 @@
           </tbody>
         </table>
       </div>
+      <BasePagination
+        :current-page="paginaUsuarios"
+        :total-pages="totalPaginasUsuarios"
+        :total-items="totalUsuariosPaginados"
+        :page-size="tamanoPaginaUsuarios"
+        item-label="funcionarios"
+        @update:current-page="irAPaginaUsuarios"
+        @update:page-size="cambiarTamanoUsuarios"
+      />
     </div>
 
     <!-- MODAL DE REGISTRO DE FUNCIONARIO INSTITUCIONAL -->
@@ -400,6 +409,8 @@ import { seguridadService } from '@/services/seguridadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
 import { notifyError, confirmar } from '@/utils/notify'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
+import BasePagination from '@/components/common/BasePagination.vue'
+import { usePagination } from '@/composables/usePagination'
 import {
   Users,
   UserPlus,
@@ -557,6 +568,16 @@ const usuariosFiltrados = computed(() => {
 
   return res
 })
+
+const {
+  currentPage: paginaUsuarios,
+  pageSize: tamanoPaginaUsuarios,
+  totalItems: totalUsuariosPaginados,
+  totalPages: totalPaginasUsuarios,
+  paginatedItems: usuariosPaginados,
+  goToPage: irAPaginaUsuarios,
+  setPageSize: cambiarTamanoUsuarios
+} = usePagination(usuariosFiltrados, { initialPageSize: 20 })
 
 function puedeGestionarEstado(u) {
   if (authStore.isAdmin) {

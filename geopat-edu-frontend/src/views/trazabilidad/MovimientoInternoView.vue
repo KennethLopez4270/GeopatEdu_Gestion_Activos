@@ -404,7 +404,7 @@
                 </td>
               </tr>
               <tr
-                v-for="mov in movimientosFiltrados"
+                v-for="mov in movimientosPaginados"
                 :key="mov.idMovimiento"
                 class="hover:bg-slate-50 transition-colors"
                 :class="{ 'bg-amber-50/50': mov.estadoMovimiento === 1 }"
@@ -522,6 +522,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaMovimientos"
+          :total-pages="totalPaginasMovimientos"
+          :total-items="totalMovimientosPaginados"
+          :page-size="tamanoPaginaMovimientos"
+          item-label="movimientos"
+          @update:current-page="irAPaginaMovimientos"
+          @update:page-size="cambiarTamanoMovimientos"
+        />
       </div>
     </div>
 
@@ -671,6 +680,8 @@ import {
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
+import BasePagination from '@/components/common/BasePagination.vue'
+import { usePagination } from '@/composables/usePagination'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
 import { inventarioService } from '@/services/inventarioService'
@@ -819,6 +830,16 @@ const movimientosFiltrados = computed(() => {
     return true
   })
 })
+
+const {
+  currentPage: paginaMovimientos,
+  pageSize: tamanoPaginaMovimientos,
+  totalItems: totalMovimientosPaginados,
+  totalPages: totalPaginasMovimientos,
+  paginatedItems: movimientosPaginados,
+  goToPage: irAPaginaMovimientos,
+  setPageSize: cambiarTamanoMovimientos
+} = usePagination(movimientosFiltrados, { initialPageSize: 20 })
 
 // Mapeo visual de estado físico
 function obtenerBadgeEstadoFisico(estado) {

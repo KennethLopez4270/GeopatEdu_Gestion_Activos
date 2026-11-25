@@ -611,7 +611,7 @@
               </td>
             </tr>
             <tr
-              v-for="rep in reportesFiltrados"
+              v-for="rep in reportesPaginados"
               :key="rep.idMovimiento || rep.idActivo"
               class="hover:bg-slate-50/80 transition-colors"
             >
@@ -675,6 +675,15 @@
           </tbody>
         </table>
       </div>
+      <BasePagination
+        :current-page="paginaReportes"
+        :total-pages="totalPaginasReportes"
+        :total-items="totalReportesPaginados"
+        :page-size="tamanoPaginaReportes"
+        item-label="reportes"
+        @update:current-page="irAPaginaReportes"
+        @update:page-size="cambiarTamanoReportes"
+      />
     </div>
 
     <!-- Modal de Zoom de Fotografía -->
@@ -859,8 +868,10 @@ import {
   Bell
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
+import BasePagination from '@/components/common/BasePagination.vue'
 import Code128Barcode from '@/components/common/Code128Barcode.vue'
 import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
+import { usePagination } from '@/composables/usePagination'
 import { useAuthStore } from '@/store/authStore'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
@@ -1015,6 +1026,16 @@ const reportesFiltrados = computed(() => {
     return true
   })
 })
+
+const {
+  currentPage: paginaReportes,
+  pageSize: tamanoPaginaReportes,
+  totalItems: totalReportesPaginados,
+  totalPages: totalPaginasReportes,
+  paginatedItems: reportesPaginados,
+  goToPage: irAPaginaReportes,
+  setPageSize: cambiarTamanoReportes
+} = usePagination(reportesFiltrados, { initialPageSize: 20 })
 
 // Manejador del Escáner de Código de Barras
 function alEscanearCodigo(codigoEscaneado) {

@@ -361,7 +361,7 @@
                   No se registran bienes activos para el alcance seleccionado.
                 </td>
               </tr>
-              <tr v-for="act in activosFiltradosPorAlcance" :key="act.idActivo" class="hover:bg-slate-50/80 transition-colors">
+              <tr v-for="act in activosCierrePaginados" :key="act.idActivo" class="hover:bg-slate-50/80 transition-colors">
                 <td class="p-3 font-mono font-bold text-sky-700 whitespace-nowrap">{{ act.codigoPatrimonial }}</td>
                 <td class="p-3 font-semibold text-slate-900">{{ act.nombreCatalogo || act.descripcionBien || 'Bien Escolar' }}</td>
                 <td class="p-3 text-slate-700">{{ act.nombreAmbiente || 'Aula General' }}</td>
@@ -395,6 +395,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaActivosCierre"
+          :total-pages="totalPaginasActivosCierre"
+          :total-items="totalActivosCierrePag"
+          :page-size="tamanoPaginaActivosCierre"
+          item-label="activos"
+          @update:current-page="irAPaginaActivosCierre"
+          @update:page-size="cambiarTamanoActivosCierre"
+        />
       </div>
 
       <!-- Glosa de Conformidad y Botón de Emisión -->
@@ -655,7 +664,7 @@
                   No se encontraron declaraciones juradas para el filtro seleccionado.
                 </td>
               </tr>
-              <tr v-for="dec in declaracionesFiltradasBandeja" :key="dec.idDeclaracion" class="hover:bg-slate-50/80 transition-colors">
+              <tr v-for="dec in declaracionesPaginadas" :key="dec.idDeclaracion" class="hover:bg-slate-50/80 transition-colors">
                 <!-- Gestión -->
                 <td class="p-3.5 font-bold text-slate-900 text-sm font-mono">
                   {{ dec.gestion || 2026 }}
@@ -744,6 +753,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaDeclaraciones"
+          :total-pages="totalPaginasDeclaraciones"
+          :total-items="totalDeclaracionesPag"
+          :page-size="tamanoPaginaDeclaraciones"
+          item-label="declaraciones"
+          @update:current-page="irAPaginaDeclaraciones"
+          @update:page-size="cambiarTamanoDeclaraciones"
+        />
       </div>
     </div>
 
@@ -1020,6 +1038,8 @@ import {
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
+import BasePagination from '@/components/common/BasePagination.vue'
+import { usePagination } from '@/composables/usePagination'
 import infraestructuraService from '@/services/infraestructuraService'
 import inventarioService from '@/services/inventarioService'
 import declaracionService from '@/services/declaracionService'
@@ -1220,6 +1240,26 @@ const declaracionesFiltradasBandeja = computed(() => {
   if (filtroEstadoBandeja.value === null) return declaracionesHistoricas.value
   return declaracionesHistoricas.value.filter(d => d.estadoDeclaracion === filtroEstadoBandeja.value)
 })
+
+const {
+  currentPage: paginaActivosCierre,
+  pageSize: tamanoPaginaActivosCierre,
+  totalItems: totalActivosCierrePag,
+  totalPages: totalPaginasActivosCierre,
+  paginatedItems: activosCierrePaginados,
+  goToPage: irAPaginaActivosCierre,
+  setPageSize: cambiarTamanoActivosCierre
+} = usePagination(activosFiltradosPorAlcance, { initialPageSize: 20 })
+
+const {
+  currentPage: paginaDeclaraciones,
+  pageSize: tamanoPaginaDeclaraciones,
+  totalItems: totalDeclaracionesPag,
+  totalPages: totalPaginasDeclaraciones,
+  paginatedItems: declaracionesPaginadas,
+  goToPage: irAPaginaDeclaraciones,
+  setPageSize: cambiarTamanoDeclaraciones
+} = usePagination(declaracionesFiltradasBandeja, { initialPageSize: 20 })
 
 function contarPorEstado(estado) {
   return declaracionesHistoricas.value.filter(d => d.estadoDeclaracion === estado).length

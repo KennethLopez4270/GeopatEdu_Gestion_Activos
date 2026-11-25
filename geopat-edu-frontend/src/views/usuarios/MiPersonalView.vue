@@ -224,7 +224,7 @@
                 No existen funcionarios disponibles que coincidan con el filtro.
               </td>
             </tr>
-            <tr v-for="d in disponiblesFiltrados" :key="d.idUsuario">
+            <tr v-for="d in disponiblesPaginados" :key="d.idUsuario">
               <td class="font-semibold text-slate-900">
                 {{ d.nombreCompleto || `${d.nombres} ${d.apellidos}` }}
               </td>
@@ -255,6 +255,15 @@
           </tbody>
         </table>
       </div>
+      <BasePagination
+        :current-page="paginaDisponibles"
+        :total-pages="totalPaginasDisponibles"
+        :total-items="totalDisponiblesPaginados"
+        :page-size="tamanoPaginaDisponibles"
+        item-label="funcionarios disponibles"
+        @update:current-page="irAPaginaDisponibles"
+        @update:page-size="cambiarTamanoDisponibles"
+      />
     </div>
 
     <!-- MODAL: REGISTRAR NUEVO PERSONAL ESCOLAR (ROL 5 SECRETARÍA / ROL 6 CONSERJE) -->
@@ -407,6 +416,8 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import personalService from '@/services/personalService'
+import BasePagination from '@/components/common/BasePagination.vue'
+import { usePagination } from '@/composables/usePagination'
 import { formatearTurno } from '@/utils/formatoEducativo'
 import { confirmar, toast, notifyError } from '@/utils/notify'
 import {
@@ -470,6 +481,16 @@ const disponiblesFiltrados = computed(() => {
     return nombre.includes(q) || ci.includes(q)
   })
 })
+
+const {
+  currentPage: paginaDisponibles,
+  pageSize: tamanoPaginaDisponibles,
+  totalItems: totalDisponiblesPaginados,
+  totalPages: totalPaginasDisponibles,
+  paginatedItems: disponiblesPaginados,
+  goToPage: irAPaginaDisponibles,
+  setPageSize: cambiarTamanoDisponibles
+} = usePagination(disponiblesFiltrados, { initialPageSize: 20 })
 
 function extraerError(err, fallback) {
   return err?.response?.data?.mensaje || err?.response?.data?.message || err?.message || fallback

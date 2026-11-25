@@ -175,7 +175,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="ed in edificiosFiltrados" :key="ed.idSieInfraestructura">
+              <tr v-for="ed in edificiosPaginados" :key="ed.idSieInfraestructura">
                 <td class="font-mono font-bold text-slate-800">#{{ ed.idSieInfraestructura }}</td>
                 <td>
                   <span class="gp-badge gp-badge-info font-mono">
@@ -273,6 +273,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaEdificios"
+          :total-pages="totalPaginasEdificios"
+          :total-items="totalEdificiosPaginados"
+          :page-size="tamanoPaginaEdificios"
+          item-label="edificios"
+          @update:current-page="irAPaginaEdificios"
+          @update:page-size="cambiarTamanoEdificios"
+        />
       </div>
     </div>
 
@@ -336,7 +345,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="ue in unidades" :key="ue.idUe">
+              <tr v-for="ue in unidadesPaginadas" :key="ue.idUe">
                 <td class="font-mono font-bold text-slate-800">#{{ ue.idUe }}</td>
                 <td>
                   <span class="gp-badge gp-badge-info font-mono">
@@ -401,6 +410,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaUnidades"
+          :total-pages="totalPaginasUnidades"
+          :total-items="totalUnidadesPaginadas"
+          :page-size="tamanoPaginaUnidades"
+          item-label="unidades educativas"
+          @update:current-page="irAPaginaUnidades"
+          @update:page-size="cambiarTamanoUnidades"
+        />
       </div>
     </div>
 
@@ -504,7 +522,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="amb in ambientes" :key="amb.idAmbiente">
+              <tr v-for="amb in ambientesPaginados" :key="amb.idAmbiente">
                 <td class="font-mono font-bold text-slate-800">#{{ amb.idAmbiente }}</td>
                 <td class="font-bold text-slate-800">{{ amb.nombreAmbiente }}</td>
                 <td>
@@ -547,6 +565,15 @@
             </tbody>
           </table>
         </div>
+        <BasePagination
+          :current-page="paginaAmbientes"
+          :total-pages="totalPaginasAmbientes"
+          :total-items="totalAmbientesPaginados"
+          :page-size="tamanoPaginaAmbientes"
+          item-label="ambientes"
+          @update:current-page="irAPaginaAmbientes"
+          @update:page-size="cambiarTamanoAmbientes"
+        />
       </div>
     </div>
 
@@ -1320,6 +1347,8 @@
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
+import BasePagination from '@/components/common/BasePagination.vue'
+import { usePagination } from '@/composables/usePagination'
 import infraestructuraService from '@/services/infraestructuraService'
 import { reasignacionService } from '@/services/reasignacionService'
 import { notifyExito, notifyError } from '@/utils/notify'
@@ -1424,6 +1453,36 @@ const edificiosFiltrados = computed(() => {
     return true
   })
 })
+
+const {
+  currentPage: paginaEdificios,
+  pageSize: tamanoPaginaEdificios,
+  totalItems: totalEdificiosPaginados,
+  totalPages: totalPaginasEdificios,
+  paginatedItems: edificiosPaginados,
+  goToPage: irAPaginaEdificios,
+  setPageSize: cambiarTamanoEdificios
+} = usePagination(edificiosFiltrados, { initialPageSize: 20 })
+
+const {
+  currentPage: paginaUnidades,
+  pageSize: tamanoPaginaUnidades,
+  totalItems: totalUnidadesPaginadas,
+  totalPages: totalPaginasUnidades,
+  paginatedItems: unidadesPaginadas,
+  goToPage: irAPaginaUnidades,
+  setPageSize: cambiarTamanoUnidades
+} = usePagination(unidades, { initialPageSize: 20 })
+
+const {
+  currentPage: paginaAmbientes,
+  pageSize: tamanoPaginaAmbientes,
+  totalItems: totalAmbientesPaginados,
+  totalPages: totalPaginasAmbientes,
+  paginatedItems: ambientesPaginados,
+  goToPage: irAPaginaAmbientes,
+  setPageSize: cambiarTamanoAmbientes
+} = usePagination(ambientes, { initialPageSize: 20 })
 
 // 5. Métricas de Capacidad en Ambientes
 const ambientesCompartidos = computed(() => {
