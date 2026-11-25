@@ -530,6 +530,14 @@
                     <Clock class="w-3 h-3" />
                     <span>En trámite de baja</span>
                   </span>
+                  <div
+                    v-if="(esDadoDeBaja(item) || esBajaEnTramite(item)) && (item.nombreTipoBaja || item.tipoBaja)"
+                    class="mt-1"
+                  >
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">
+                      {{ item.nombreTipoBaja || obtenerNombreTipoBaja(item.tipoBaja) }}
+                    </span>
+                  </div>
                   <span
                     v-else-if="esDotacionEnTramite(item)"
                     class="gp-badge bg-amber-50 text-amber-800 border-amber-200"
@@ -835,6 +843,153 @@
               </tr>
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- SUB-SECCIÓN: TIPOS DE BAJA PATRIMONIAL (GRUPO 17 - EXCLUSIVO ROL 1 ADMIN_UBM) -->
+      <div data-testid="seccion-tipos-baja" class="space-y-4 pt-4 border-t border-slate-200">
+        <div class="gp-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+              <AlertOctagon class="w-4 h-4 text-rose-600" />
+              <span>Tipos de Baja Patrimonial (Grupo 17)</span>
+            </h3>
+            <p class="text-xs text-slate-500 mt-1">
+              Motivos oficiales disponibles al registrar, evaluar o dictaminar la baja de bienes patrimoniales en inventario y bandeja de bajas.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              @click="cargarTiposBajaVista({ forzar: true })"
+              :disabled="cargandoTiposBaja"
+              class="gp-btn gp-btn-secondary text-xs"
+            >
+              <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': cargandoTiposBaja }" />
+              <span>Actualizar</span>
+            </button>
+            <button
+              type="button"
+              data-testid="btn-nuevo-tipo-baja"
+              @click="abrirModalNuevoTipoBaja"
+              class="gp-btn gp-btn-primary text-xs"
+            >
+              <Plus class="w-4 h-4" />
+              <span>+ Nuevo Tipo de Baja</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="gp-table-container">
+          <div class="overflow-x-auto">
+            <table class="gp-table" data-testid="tabla-tipos-baja">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Descripción del Motivo de Baja</th>
+                  <th>Activos con este Motivo</th>
+                  <th class="text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="cargandoTiposBaja && tiposBajaLista.length === 0">
+                  <td colspan="4" class="text-center py-8 text-slate-400">
+                    <Loader2 class="w-5 h-5 animate-spin mx-auto mb-2 text-rose-600" />
+                    <span>Cargando tipos de baja patrimonial...</span>
+                  </td>
+                </tr>
+                <tr v-else-if="tiposBajaLista.length === 0">
+                  <td colspan="4" class="text-center py-8 text-slate-400">
+                    No se encontraron tipos de baja patrimonial registrados.
+                  </td>
+                </tr>
+                <tr v-for="tb in tiposBajaLista" :key="tb.conceptoId || tb.codigo" class="hover:bg-slate-50/70">
+                  <td class="font-mono font-bold text-slate-700 text-xs">#{{ tb.codigo }}</td>
+                  <td class="font-semibold text-slate-800">{{ tb.descripcion }}</td>
+                  <td>
+                    <span class="gp-badge gp-badge-neutral font-mono">
+                      {{ tb.totalActivosConTipoBaja ?? 0 }} activos
+                    </span>
+                  </td>
+                  <td class="text-right">
+                    <button
+                      type="button"
+                      @click="abrirModalEditarTipoBaja(tb)"
+                      class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-sky-700 hover:text-sky-900"
+                    >
+                      <Edit3 class="w-3.5 h-3.5" />
+                      <span>Editar</span>
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL: CREAR / EDITAR TIPO DE BAJA PATRIMONIAL (SOLO ROL 1) -->
+      <div
+        v-if="mostrarModalTipoBaja"
+        data-testid="modal-tipo-baja"
+        class="gp-modal-backdrop"
+        @click.self="cerrarModalTipoBaja"
+      >
+        <div class="gp-modal !max-w-md">
+          <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+            <div>
+              <h3 class="font-bold text-slate-900 text-base">
+                {{ editandoTipoBaja ? 'Editar Tipo de Baja Patrimonial' : 'Nuevo Tipo de Baja Patrimonial' }}
+              </h3>
+              <p class="text-xs text-slate-500">Catálogo oficial de motivos de baja (conceptos grupo 17)</p>
+            </div>
+            <button type="button" @click="cerrarModalTipoBaja" class="text-slate-400 hover:text-slate-600">
+              <XCircle class="w-5 h-5" />
+            </button>
+          </div>
+
+          <form @submit.prevent="guardarTipoBaja" class="p-5 space-y-4">
+            <div
+              v-if="errorModalTipoBaja"
+              data-testid="error-modal-tipo-baja"
+              class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2"
+            >
+              <AlertTriangle class="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{{ errorModalTipoBaja }}</span>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Descripción del Motivo de Baja <span class="text-rose-500">*</span>
+              </label>
+              <input
+                v-model.trim="formTipoBaja.descripcion"
+                data-testid="input-tipo-baja-descripcion"
+                type="text"
+                required
+                minlength="3"
+                maxlength="120"
+                placeholder="Ej. Transferencia Definitiva a Otra Entidad"
+                class="gp-input text-xs"
+              />
+            </div>
+
+            <div class="pt-2 flex items-center justify-end gap-2">
+              <button type="button" @click="cerrarModalTipoBaja" class="gp-btn gp-btn-secondary text-xs">
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                data-testid="btn-guardar-tipo-baja"
+                :disabled="guardandoTipoBaja"
+                class="gp-btn gp-btn-primary text-xs"
+              >
+                <Loader2 v-if="guardandoTipoBaja" class="w-3.5 h-3.5 animate-spin" />
+                <span>{{ guardandoTipoBaja ? 'Guardando...' : (editandoTipoBaja ? 'Guardar Cambios' : 'Registrar Tipo de Baja') }}</span>
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     </div>
@@ -1352,6 +1507,25 @@
         </div>
 
         <form @submit.prevent="guardarGestionAula" class="p-5 space-y-4">
+          <!-- Ficha de Confirmación del Activo -->
+          <div
+            data-testid="ficha-confirmacion-gestion-aula"
+            class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-800">{{ activoSeleccionado.nombreBien }}</span>
+              <span class="font-mono text-[11px] font-semibold text-sky-700">{{ activoSeleccionado.codigoPatrimonial }}</span>
+            </div>
+            <p class="text-slate-600 leading-relaxed">
+              <span class="font-semibold text-slate-700">Descripción / Características:</span>
+              {{ activoSeleccionado.descripcion || 'Sin descripción adicional registrada' }}
+            </p>
+            <p class="text-[11px] text-slate-500">
+              Ambiente actual: <strong class="text-slate-700">{{ activoSeleccionado.nombreAmbiente || 'No asignado' }}</strong>
+              &bull; Categoría: <strong class="text-slate-700">{{ activoSeleccionado.nombreCategoria || obtenerNombreCategoria(activoSeleccionado.categoria) }}</strong>
+            </p>
+          </div>
+
           <!-- Ambiente / Aula Escolar (Reubicación interna - Oculto para Secretaría) -->
           <div v-if="!isSecretaria">
             <label class="block text-xs font-semibold text-slate-700 mb-1">Ambiente o Aula Asignada (Reubicación)</label>
@@ -1483,8 +1657,26 @@
             </p>
           </div>
 
-          <div v-if="formGestionAula.estadoFisico === 4" class="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">
-            <strong>Atención:</strong> Al catalogar un bien como Irreparable, el sistema notificará a la Dirección y habilitará su inclusión en trámites de baja técnica y desecho.
+          <div v-if="formGestionAula.estadoFisico === 4" class="space-y-3">
+            <div>
+              <label class="block text-xs font-semibold text-rose-700 mb-1">
+                Tipo / Motivo de Baja Patrimonial <span class="text-rose-500">*</span>
+              </label>
+              <select
+                v-model.number="formGestionAula.tipoBaja"
+                data-testid="select-tipo-baja-inventario"
+                required
+                class="gp-select text-xs font-semibold border-rose-300"
+              >
+                <option :value="null" disabled>Seleccione el motivo oficial de baja...</option>
+                <option v-for="tb in tiposBajaLista" :key="tb.codigo" :value="Number(tb.codigo)">
+                  {{ tb.codigo }} — {{ tb.descripcion }}
+                </option>
+              </select>
+            </div>
+            <div class="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">
+              <strong>Atención:</strong> Al catalogar un bien como Irreparable, el sistema congelará el activo (estado en trámite de baja) y creará el expediente para Visto Bueno Directivo y dictamen UBM.
+            </div>
           </div>
 
           <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
@@ -1978,6 +2170,13 @@ import {
   combinarOpcionesCategorias
 } from '@/utils/categoriasBienes'
 import {
+  TIPOS_BAJA_BASE,
+  tiposBajaCache,
+  cargarTiposBaja,
+  invalidarCacheTiposBaja,
+  obtenerNombreTipoBaja
+} from '@/utils/tiposBaja'
+import {
   filtrarActivos,
   esDadoDeBaja,
   esBajaEnTramite,
@@ -2236,8 +2435,85 @@ const formGestionAula = ref({
   estadoFisico: 1,
   esOperativo: true,
   observacion: '',
-  evidenciaFoto: null
+  evidenciaFoto: null,
+  tipoBaja: null
 })
+
+// Estado de Tipos de Baja Patrimonial (Grupo 17 - CRUD exclusivo Rol 1 ADMIN_UBM)
+const cargandoTiposBaja = ref(false)
+const mostrarModalTipoBaja = ref(false)
+const guardandoTipoBaja = ref(false)
+const editandoTipoBaja = ref(null)
+const errorModalTipoBaja = ref(null)
+const formTipoBaja = ref({ descripcion: '' })
+
+const tiposBajaLista = computed(() => {
+  return tiposBajaCache.value.length > 0 ? tiposBajaCache.value : TIPOS_BAJA_BASE
+})
+
+async function cargarTiposBajaVista({ forzar = false } = {}) {
+  cargandoTiposBaja.value = true
+  try {
+    await cargarTiposBaja({ forzar })
+  } finally {
+    cargandoTiposBaja.value = false
+  }
+}
+
+function abrirModalNuevoTipoBaja() {
+  editandoTipoBaja.value = null
+  formTipoBaja.value = { descripcion: '' }
+  errorModalTipoBaja.value = null
+  mostrarModalTipoBaja.value = true
+}
+
+function abrirModalEditarTipoBaja(tb) {
+  editandoTipoBaja.value = tb
+  formTipoBaja.value = { descripcion: tb.descripcion || '' }
+  errorModalTipoBaja.value = null
+  mostrarModalTipoBaja.value = true
+}
+
+function cerrarModalTipoBaja() {
+  if (guardandoTipoBaja.value) return
+  mostrarModalTipoBaja.value = false
+  errorModalTipoBaja.value = null
+}
+
+async function guardarTipoBaja() {
+  errorModalTipoBaja.value = null
+  const desc = (formTipoBaja.value.descripcion || '').trim()
+  if (desc.length < 3) {
+    errorModalTipoBaja.value = 'La descripción del tipo de baja debe tener al menos 3 caracteres.'
+    return
+  }
+
+  guardandoTipoBaja.value = true
+  try {
+    const payload = {
+      descripcion: desc,
+      usuarioOperador: authStore.usuario?.idUsuario || 1
+    }
+    if (editandoTipoBaja.value?.conceptoId) {
+      await parametrosService.actualizarTipoBaja(editandoTipoBaja.value.conceptoId, payload)
+      toast('Tipo de baja patrimonial actualizado correctamente.', 'success')
+    } else {
+      await parametrosService.crearTipoBaja(payload)
+      toast('Nuevo tipo de baja patrimonial registrado correctamente.', 'success')
+    }
+    invalidarCacheTiposBaja()
+    await cargarTiposBajaVista({ forzar: true })
+    mostrarModalTipoBaja.value = false
+  } catch (err) {
+    errorModalTipoBaja.value =
+      err?.response?.data?.mensaje ||
+      err?.response?.data?.message ||
+      err?.message ||
+      'No se pudo guardar el tipo de baja patrimonial.'
+  } finally {
+    guardandoTipoBaja.value = false
+  }
+}
 
 // Formulario de catálogo
 const formCatalogo = ref({
@@ -3251,12 +3527,21 @@ function onCambioEstadoFisico(nuevoEstado) {
   if (nuevoEstado === 3 || nuevoEstado === 4) {
     formGestionAula.value.esOperativo = false
   }
+  if (nuevoEstado === 4 && !formGestionAula.value.tipoBaja) {
+    formGestionAula.value.tipoBaja = tiposBajaLista.value[0]?.codigo ?? 1
+  }
+  if (nuevoEstado !== 4) {
+    formGestionAula.value.tipoBaja = null
+  }
 }
 
 const esFormGestionValido = computed(() => {
   if (!formGestionAula.value.observacion?.trim()) return false
   if (formGestionAula.value.estadoFisico === 3 || formGestionAula.value.estadoFisico === 4) {
-    return !!formGestionAula.value.evidenciaFoto
+    if (!formGestionAula.value.evidenciaFoto) return false
+  }
+  if (formGestionAula.value.estadoFisico === 4 && !formGestionAula.value.tipoBaja) {
+    return false
   }
   return true
 })
@@ -3293,7 +3578,8 @@ function abrirModalGestionAula(item) {
     estadoFisico: ef,
     esOperativo: (ef === 3 || ef === 4) ? false : (item.esOperativo !== false),
     observacion: '',
-    evidenciaFoto: item.evidenciaFoto || null
+    evidenciaFoto: item.evidenciaFoto || null,
+    tipoBaja: item.tipoBaja ?? (ef === 4 ? (tiposBajaLista.value[0]?.codigo ?? 1) : null)
   }
   mostrarModalGestionAula.value = true
 }
@@ -3309,6 +3595,7 @@ async function guardarGestionAula() {
     esOperativo: formGestionAula.value.esOperativo,
     observacion: formGestionAula.value.observacion,
     evidenciaFoto: formGestionAula.value.evidenciaFoto,
+    tipoBaja: formGestionAula.value.estadoFisico === 4 ? formGestionAula.value.tipoBaja : null,
     idUsuario: usuarioId
   }
 
@@ -3318,6 +3605,9 @@ async function guardarGestionAula() {
     activoSeleccionado.value.esOperativo = resp.esOperativo
     activoSeleccionado.value.nombreEstadoFisico = resp.nombreEstadoFisico
     activoSeleccionado.value.evidenciaFoto = resp.evidenciaFoto
+    if (resp.estadoLegal !== undefined) activoSeleccionado.value.estadoLegal = resp.estadoLegal
+    if (resp.tipoBaja !== undefined) activoSeleccionado.value.tipoBaja = resp.tipoBaja
+    if (resp.nombreTipoBaja !== undefined) activoSeleccionado.value.nombreTipoBaja = resp.nombreTipoBaja
     if (resp.idAmbiente) activoSeleccionado.value.idAmbiente = resp.idAmbiente
     if (resp.nombreAmbiente) activoSeleccionado.value.nombreAmbiente = resp.nombreAmbiente
     if (resp.usuarioCustodio) activoSeleccionado.value.usuarioCustodio = resp.usuarioCustodio
@@ -3329,6 +3619,9 @@ async function guardarGestionAula() {
       activos.value[idx].esOperativo = resp.esOperativo
       activos.value[idx].nombreEstadoFisico = resp.nombreEstadoFisico
       activos.value[idx].evidenciaFoto = resp.evidenciaFoto
+      if (resp.estadoLegal !== undefined) activos.value[idx].estadoLegal = resp.estadoLegal
+      if (resp.tipoBaja !== undefined) activos.value[idx].tipoBaja = resp.tipoBaja
+      if (resp.nombreTipoBaja !== undefined) activos.value[idx].nombreTipoBaja = resp.nombreTipoBaja
       if (resp.idAmbiente) activos.value[idx].idAmbiente = resp.idAmbiente
       if (resp.nombreAmbiente) activos.value[idx].nombreAmbiente = resp.nombreAmbiente
       if (resp.usuarioCustodio) activos.value[idx].usuarioCustodio = resp.usuarioCustodio
@@ -3493,6 +3786,7 @@ function formatearFechaHora(fechaStr) {
 
 onMounted(() => {
   cargarCategoriasBienes()
+  cargarTiposBajaVista()
   cargarDatos()
 })
 </script>

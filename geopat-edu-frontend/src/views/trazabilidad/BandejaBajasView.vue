@@ -224,9 +224,17 @@
               <!-- Bien Mueble -->
               <td>
                 <div class="text-xs font-medium text-slate-900 truncate max-w-xs">{{ exp.nombreBien }}</div>
-                <span class="gp-badge mt-0.5 text-[10px]" :class="obtenerBadgeEstadoFisico(exp.estadoFisico)">
-                  {{ obtenerTextoEstadoFisico(exp.estadoFisico) }}
-                </span>
+                <div class="flex flex-wrap items-center gap-1 mt-0.5">
+                  <span class="gp-badge text-[10px]" :class="obtenerBadgeEstadoFisico(exp.estadoFisico)">
+                    {{ obtenerTextoEstadoFisico(exp.estadoFisico) }}
+                  </span>
+                  <span
+                    v-if="exp.nombreTipoBaja || exp.tipoBaja"
+                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-800 border border-rose-200"
+                  >
+                    {{ exp.nombreTipoBaja || obtenerNombreTipoBaja(exp.tipoBaja) }}
+                  </span>
+                </div>
               </td>
 
               <!-- Justificación Directiva -->
@@ -353,21 +361,37 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <!-- Panel Izquierdo: Datos Técnicos y Evidencia -->
             <div class="space-y-4">
-              <!-- Datos del Activo -->
-              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                <div class="flex items-start justify-between">
+              <!-- Ficha de Confirmación del Activo -->
+              <div
+                data-testid="ficha-confirmacion-activo-baja"
+                class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2"
+              >
+                <div class="flex items-start justify-between gap-2">
                   <div>
+                    <span class="text-[10px] uppercase tracking-wider font-bold text-slate-500 block">Ficha de Confirmación del Activo</span>
                     <span class="text-xs font-mono font-bold text-sky-600">{{ expedienteSeleccionado?.codigoPatrimonial }}</span>
                     <h4 class="text-sm font-bold text-slate-900">{{ expedienteSeleccionado?.nombreBien }}</h4>
                   </div>
-                  <span class="gp-badge gp-badge-danger">
-                    {{ obtenerTextoEstadoFisico(expedienteSeleccionado?.estadoFisico) }}
-                  </span>
+                  <div class="flex flex-col items-end gap-1">
+                    <span class="gp-badge gp-badge-danger">
+                      {{ obtenerTextoEstadoFisico(expedienteSeleccionado?.estadoFisico) }}
+                    </span>
+                    <span class="gp-badge text-[10px]" :class="expedienteSeleccionado?.esOperativo ? 'gp-badge-success' : 'gp-badge-neutral'">
+                      {{ expedienteSeleccionado?.esOperativo ? 'Operativo' : 'Inoperativo' }}
+                    </span>
+                  </div>
                 </div>
 
-                <div class="text-xs text-slate-500 space-y-1 pt-1 border-t border-slate-200">
-                  <p>Colegio: <strong class="text-slate-800">{{ expedienteSeleccionado?.nombreColegio || 'U.E. Local' }}</strong></p>
-                  <p>Ubicación: <span class="text-slate-700">{{ expedienteSeleccionado?.nombreAmbienteDestino || expedienteSeleccionado?.nombreAmbienteOrigen || 'No asignada' }}</span></p>
+                <div class="p-2.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-700 leading-relaxed">
+                  <span class="text-[11px] font-bold text-slate-500 block mb-0.5">Descripción / Características del Activo:</span>
+                  <span>{{ expedienteSeleccionado?.descripcionActivo || 'Sin descripción adicional registrada' }}</span>
+                </div>
+
+                <div class="text-xs text-slate-500 grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 border-t border-slate-200">
+                  <p>Categoría: <strong class="text-slate-800">{{ expedienteSeleccionado?.nombreCategoria || 'Sin categoría' }}</strong></p>
+                  <p>Unidad Educativa: <strong class="text-slate-800">{{ expedienteSeleccionado?.nombreColegio || 'U.E. Local' }}</strong></p>
+                  <p>Ambiente Actual: <strong class="text-slate-700">{{ expedienteSeleccionado?.nombreAmbienteDestino || expedienteSeleccionado?.nombreAmbienteOrigen || 'No asignada' }}</strong></p>
+                  <p>Custodio Nominal: <strong class="text-slate-800">{{ expedienteSeleccionado?.nombreUsuarioCustodio || 'No asignado' }}</strong></p>
                 </div>
               </div>
 
@@ -461,6 +485,19 @@
             <!-- Panel Derecho: Formulario de Resolución Administrativa -->
             <div class="space-y-4 flex flex-col justify-between">
               <div class="space-y-4">
+                <div>
+                  <label class="gp-label text-slate-700">Tipo / Motivo Oficial de Baja (Grupo 17) *</label>
+                  <select
+                    v-model.number="tipoBajaSeleccionado"
+                    data-testid="select-tipo-baja-ubm"
+                    class="gp-select text-xs w-full bg-white border-slate-300 text-slate-900 font-semibold"
+                  >
+                    <option v-for="tb in tiposBajaLista" :key="tb.codigo" :value="Number(tb.codigo)">
+                      {{ tb.codigo }} — {{ tb.descripcion }}
+                    </option>
+                  </select>
+                </div>
+
                 <div>
                   <label class="gp-label text-slate-700">N° de Resolución / Informe Técnico UBM *</label>
                   <input
@@ -745,6 +782,12 @@ import { useAuthStore } from '@/store/authStore'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
 import { notifyExito, notifyAdvertencia, notifyError, confirmar } from '@/utils/notify'
+import {
+  TIPOS_BAJA_BASE,
+  tiposBajaCache,
+  cargarTiposBaja,
+  obtenerNombreTipoBaja
+} from '@/utils/tiposBaja'
 
 const authStore = useAuthStore()
 
@@ -769,8 +812,13 @@ const mostrarModalDetalle = ref(false)
 const expedienteSeleccionado = ref(null)
 const nroResolucion = ref('')
 const fundamentacionUbm = ref('')
+const tipoBajaSeleccionado = ref(1)
 const fotoZoomUrl = ref('')
 const tituloZoom = ref('')
+
+const tiposBajaLista = computed(() =>
+  tiposBajaCache.value.length > 0 ? tiposBajaCache.value : TIPOS_BAJA_BASE
+)
 
 // KPIs Computados
 const totalPendientesUbm = computed(() => {
@@ -841,8 +889,8 @@ async function cargarDatos() {
     }
 
     // 2. Cargar Trámites de Bajas
-    // Si es Director (rol 4), filtra por su propio idUe; si es UBM (rol 1), consulta global
-    const idUe = authStore.isAdmin ? null : (authStore.usuario?.idUe || 1)
+    // Si es Director (rol 4), filtra por su UE activa; si es UBM (rol 1), consulta global
+    const idUe = authStore.isAdmin ? null : (authStore.ueActiva?.idUe || authStore.usuario?.idUe || 1)
     expedientes.value = await trazabilidadService.listarBajas(idUe)
   } catch (error) {
     console.error('Error al cargar datos en BandejaBajasView:', error)
@@ -856,6 +904,7 @@ function abrirModalResolucion(exp) {
   expedienteSeleccionado.value = exp
   nroResolucion.value = `RES-UBM-BAJA-2026-00${exp.idMovimiento || 1}`
   fundamentacionUbm.value = ''
+  tipoBajaSeleccionado.value = exp.tipoBaja ? Number(exp.tipoBaja) : (tiposBajaLista.value[0]?.codigo ?? 1)
   mostrarModalResolucion.value = true
 }
 
@@ -902,7 +951,8 @@ async function resolverExpedienteUbm(decision) {
       rechazoDefinitivo: esRechazar,
       accion: esAprobar ? 'APROBAR' : (esRechazar ? 'RECHAZAR' : 'OBSERVAR'),
       nroResolucion: esAprobar ? nroResolucion.value.trim() : null,
-      dictamenUbm: fundamentacionUbm.value.trim()
+      dictamenUbm: fundamentacionUbm.value.trim(),
+      tipoBaja: tipoBajaSeleccionado.value || 1
     }
 
     await trazabilidadService.resolverBajaUbm(expedienteSeleccionado.value.idMovimiento, dto)
@@ -917,7 +967,12 @@ async function resolverExpedienteUbm(decision) {
     }
   } catch (error) {
     console.error('Error al resolver baja UBM:', error)
-    notifyError(error.response?.data?.mensaje || 'Error al procesar el dictamen UBM. Intente nuevamente.')
+    notifyError(
+      error.response?.data?.mensaje ||
+      error.response?.data?.message ||
+      error.message ||
+      'Error al procesar el dictamen UBM. Intente nuevamente.'
+    )
   } finally {
     procesando.value = false
   }
@@ -1026,6 +1081,7 @@ function formatearFecha(fechaStr) {
 }
 
 onMounted(() => {
+  cargarTiposBaja()
   cargarDatos()
 })
 </script>

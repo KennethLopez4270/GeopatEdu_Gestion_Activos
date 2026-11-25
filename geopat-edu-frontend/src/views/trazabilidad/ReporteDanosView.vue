@@ -115,6 +115,7 @@
           <!-- TARJETA DESTACADA: UBICACIÓN DETECTADA, RÉGIMEN DEL ESPACIO Y NOTIFICACIÓN INTELIGENTE -->
           <div
             v-if="activoSeleccionado"
+            data-testid="ficha-confirmacion-activo-reporte"
             class="p-4 rounded-xl border-2 space-y-3 transition-all"
             :class="esEspacioCompartido ? 'border-indigo-300 bg-indigo-50/40' : 'border-slate-300 bg-slate-50'"
           >
@@ -131,6 +132,17 @@
               <span class="gp-badge" :class="obtenerBadgeEstadoFisico(activoSeleccionado.estadoFisico)">
                 {{ obtenerTextoEstadoFisico(activoSeleccionado.estadoFisico) }}
               </span>
+            </div>
+
+            <!-- Descripción / Características del Activo -->
+            <div class="p-2.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-700 leading-relaxed">
+              <span class="text-[11px] font-bold text-slate-500 block mb-0.5">Descripción / Características del Activo:</span>
+              <span>{{ activoSeleccionado.descripcion || 'Sin descripción adicional registrada' }}</span>
+              <div class="mt-1.5 pt-1.5 border-t border-slate-100 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                <span>Categoría: <strong class="text-slate-700">{{ activoSeleccionado.nombreCategoria || 'General' }}</strong></span>
+                <span>Custodio Nominal: <strong class="text-slate-700">{{ activoSeleccionado.nombreCustodio || 'Director Titular' }}</strong></span>
+                <span>Operatividad: <strong class="text-slate-700">{{ activoSeleccionado.esOperativo ? 'Operativo' : 'Fuera de Uso' }}</strong></span>
+              </div>
             </div>
 
             <!-- Código de Barras Code 128 Integrado -->
@@ -244,6 +256,25 @@
                 <p class="text-[11px] text-slate-600 leading-tight">Destrucción total / Inviable reparar. Candidato a baja.</p>
               </label>
             </div>
+          </div>
+
+          <!-- Selector de Tipo / Motivo Oficial de Baja (Grupo 17) cuando es Irreparable -->
+          <div v-if="nuevoEstadoFisico === 4" class="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 space-y-1.5">
+            <label class="font-bold text-rose-800 text-xs block">
+              Tipo / Motivo Oficial de Baja Patrimonial (Grupo 17) *
+            </label>
+            <select
+              v-model.number="tipoBajaReporte"
+              data-testid="select-tipo-baja-reporte"
+              class="gp-select text-xs w-full bg-white border-rose-300 font-semibold text-slate-800"
+            >
+              <option v-for="tb in tiposBajaLista" :key="tb.codigo" :value="Number(tb.codigo)">
+                {{ tb.codigo }} — {{ tb.descripcion }}
+              </option>
+            </select>
+            <p class="text-[11px] text-rose-700">
+              Este motivo quedará registrado en el expediente de baja patrimonial para evaluación del Director y dictamen de la UBM.
+            </p>
           </div>
 
           <!-- Operatividad Actual (Tarjetas Interactivas Verde / Rojo) -->
@@ -803,6 +834,16 @@ import { trazabilidadService } from '@/services/trazabilidadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
 import { inventarioService } from '@/services/inventarioService'
 import { notifyExito, notifyAdvertencia, notifyError } from '@/utils/notify'
+import {
+  TIPOS_BAJA_BASE,
+  tiposBajaCache,
+  cargarTiposBaja
+} from '@/utils/tiposBaja'
+
+const tipoBajaReporte = ref(1)
+const tiposBajaLista = computed(() =>
+  tiposBajaCache.value.length > 0 ? tiposBajaCache.value : TIPOS_BAJA_BASE
+)
 
 const authStore = useAuthStore()
 
@@ -1106,6 +1147,9 @@ async function enviarReporteDano() {
         formData.append('evidenciaFoto', evidenciaFotoBase64.value)
       }
       formData.append('esDirectorCustodio', esDirectorCustodio.value)
+      if (nuevoEstadoFisico.value === 4 && tipoBajaReporte.value) {
+        formData.append('tipoBaja', tipoBajaReporte.value)
+      }
       formData.append('archivoExpedientePdf', archivoPdfSeleccionado.value)
       await trazabilidadService.reportarDano(formData)
     } else {
@@ -1116,7 +1160,8 @@ async function enviarReporteDano() {
         esOperativo: esOperativo.value,
         observacion: descripcionDano.value.trim(),
         evidenciaFoto: evidenciaFotoBase64.value,
-        esDirectorCustodio: esDirectorCustodio.value
+        esDirectorCustodio: esDirectorCustodio.value,
+        tipoBaja: nuevoEstadoFisico.value === 4 ? (tipoBajaReporte.value || 1) : null
       }
       await trazabilidadService.reportarDano(dto)
     }
@@ -1207,6 +1252,7 @@ function formatearFecha(fechaStr) {
 }
 
 onMounted(() => {
+  cargarTiposBaja()
   cargarDatos()
 })
 </script>

@@ -245,6 +245,12 @@
                   >
                     {{ exp.esOperativo ? 'Operativo' : 'Fuera de Servicio' }}
                   </span>
+                  <span
+                    v-if="exp.nombreTipoBaja || exp.tipoBaja"
+                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-800 border border-rose-200 w-fit"
+                  >
+                    {{ exp.nombreTipoBaja || obtenerNombreTipoBaja(exp.tipoBaja) }}
+                  </span>
                 </div>
               </td>
 
@@ -396,21 +402,56 @@
             </div>
           </div>
 
-          <!-- Resumen del Activo -->
-          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-            <div class="flex items-start justify-between">
+          <!-- Ficha de Confirmación del Activo -->
+          <div
+            data-testid="ficha-confirmacion-activo-vobo"
+            class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2"
+          >
+            <div class="flex items-start justify-between gap-2">
               <div>
+                <span class="text-[10px] uppercase tracking-wider font-bold text-slate-500 block">Ficha de Confirmación del Activo</span>
                 <span class="text-xs font-mono font-bold text-sky-600">{{ expedienteSeleccionado?.codigoPatrimonial }}</span>
                 <h4 class="text-sm font-bold text-slate-900">{{ expedienteSeleccionado?.nombreBien }}</h4>
               </div>
-              <span class="gp-badge gp-badge-danger">
-                {{ obtenerTextoEstadoFisico(expedienteSeleccionado?.estadoFisico) }}
-              </span>
+              <div class="flex flex-col items-end gap-1">
+                <span class="gp-badge gp-badge-danger">
+                  {{ obtenerTextoEstadoFisico(expedienteSeleccionado?.estadoFisico) }}
+                </span>
+                <span class="gp-badge text-[10px]" :class="expedienteSeleccionado?.esOperativo ? 'gp-badge-success' : 'gp-badge-neutral'">
+                  {{ expedienteSeleccionado?.esOperativo ? 'Operativo' : 'Inoperativo' }}
+                </span>
+              </div>
             </div>
 
-            <p class="text-xs text-slate-600 italic pt-1 border-t border-slate-200">
+            <div class="p-2.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-700 leading-relaxed">
+              <span class="text-[11px] font-bold text-slate-500 block mb-0.5">Descripción / Características del Activo:</span>
+              <span>{{ expedienteSeleccionado?.descripcionActivo || 'Sin descripción adicional registrada' }}</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-600 pt-1 border-t border-slate-200">
+              <span>Categoría: <strong class="text-slate-800">{{ expedienteSeleccionado?.nombreCategoria || 'Sin categoría' }}</strong></span>
+              <span>Ambiente: <strong class="text-slate-800">{{ expedienteSeleccionado?.nombreAmbienteDestino || expedienteSeleccionado?.nombreAmbienteOrigen || 'No asignado' }}</strong></span>
+              <span>Unidad Educativa: <strong class="text-slate-800">{{ expedienteSeleccionado?.nombreColegio || authStore.usuario?.nombreColegio || 'U.E. Local' }}</strong></span>
+              <span>Custodio Nominal: <strong class="text-slate-800">{{ expedienteSeleccionado?.nombreUsuarioCustodio || 'No asignado' }}</strong></span>
+            </div>
+
+            <p v-if="expedienteSeleccionado?.observaciones" class="text-xs text-slate-600 italic pt-1 border-t border-slate-200">
               "{{ expedienteSeleccionado?.observaciones }}"
             </p>
+          </div>
+
+          <!-- Selector de Tipo / Motivo Oficial de Baja (Grupo 17) -->
+          <div>
+            <label class="gp-label text-slate-700 font-bold">Tipo / Motivo Oficial de Baja (Grupo 17) *</label>
+            <select
+              v-model.number="tipoBajaVistoBueno"
+              data-testid="select-tipo-baja-vobo"
+              class="gp-select text-xs w-full font-semibold"
+            >
+              <option v-for="tb in tiposBajaLista" :key="tb.codigo" :value="Number(tb.codigo)">
+                {{ tb.codigo }} — {{ tb.descripcion }}
+              </option>
+            </select>
           </div>
 
           <!-- Alerta de Observación UBM previa si es subsanación -->
@@ -831,6 +872,12 @@ import { useAuthStore } from '@/store/authStore'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
 import { notifyExito, notifyAdvertencia, notifyError } from '@/utils/notify'
+import {
+  TIPOS_BAJA_BASE,
+  tiposBajaCache,
+  cargarTiposBaja,
+  obtenerNombreTipoBaja
+} from '@/utils/tiposBaja'
 
 const authStore = useAuthStore()
 
@@ -870,7 +917,12 @@ const getAvisoCustodiaExpediente = (exp) => {
 
 const expedienteSeleccionado = ref(null)
 const justificacionDirectiva = ref('')
+const tipoBajaVistoBueno = ref(1)
 const instruccionReparacion = ref('')
+
+const tiposBajaLista = computed(() =>
+  tiposBajaCache.value.length > 0 ? tiposBajaCache.value : TIPOS_BAJA_BASE
+)
 const fotoZoomUrl = ref('')
 const tituloZoom = ref('')
 const archivoPdfVistoBueno = ref(null)
@@ -951,7 +1003,7 @@ const expedientesFiltrados = computed(() => {
 async function cargarDatos() {
   cargando.value = true
   try {
-    const idUe = authStore.usuario?.idUe || 1
+    const idUe = authStore.ueActiva?.idUe || authStore.usuario?.idUe || 1
 
     // 1. Cargar Ambientes
     try {
@@ -976,6 +1028,7 @@ async function cargarDatos() {
 function abrirModalVistoBueno(exp) {
   expedienteSeleccionado.value = exp
   justificacionDirectiva.value = ''
+  tipoBajaVistoBueno.value = exp.tipoBaja ? Number(exp.tipoBaja) : (tiposBajaLista.value[0]?.codigo ?? 1)
   archivoPdfVistoBueno.value = null
   reemplazarPdfActivo.value = false
   if (inputPdfVistoBuenoRef.value) inputPdfVistoBuenoRef.value.value = ''
@@ -1055,13 +1108,17 @@ async function confirmarVistoBuenoUbm() {
       formData.append('idUsuarioDirector', idDirectorActual)
       formData.append('accion', 'SOLICITAR_BAJA_UBM')
       formData.append('observacionesDirectivas', justificacionDirectiva.value.trim())
+      if (tipoBajaVistoBueno.value) {
+        formData.append('tipoBaja', tipoBajaVistoBueno.value)
+      }
       formData.append('archivoExpedientePdf', archivoPdfVistoBueno.value)
       await trazabilidadService.vistoBuenoDirector(expedienteSeleccionado.value.idMovimiento, formData)
     } else {
       const dto = {
         idUsuarioDirector: idDirectorActual,
         accion: 'SOLICITAR_BAJA_UBM',
-        observacionesDirectivas: justificacionDirectiva.value.trim()
+        observacionesDirectivas: justificacionDirectiva.value.trim(),
+        tipoBaja: tipoBajaVistoBueno.value || 1
       }
       await trazabilidadService.vistoBuenoDirector(expedienteSeleccionado.value.idMovimiento, dto)
     }
@@ -1205,6 +1262,7 @@ function formatearFecha(fechaStr) {
 }
 
 onMounted(() => {
+  cargarTiposBaja()
   cargarDatos()
 })
 </script>

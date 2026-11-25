@@ -51,6 +51,33 @@ export const parametrosService = {
   },
 
   /**
+   * Lista los tipos de baja patrimonial activos (conceptos grupo_id = 17) con conteo de activos asociados
+   */
+  async listarTiposBaja() {
+    const response = await api.get('/parametros/conceptos/tipos-baja')
+    return response.data
+  },
+
+  /**
+   * Registra un nuevo tipo de baja patrimonial en conceptos (grupo_id = 17). Exclusivo ADMIN_UBM (Rol 1).
+   * @param {object} payload { descripcion, usuarioOperador? }
+   */
+  async crearTipoBaja(payload) {
+    const response = await api.post('/parametros/conceptos/tipos-baja', payload)
+    return response.data
+  },
+
+  /**
+   * Actualiza la descripción de un tipo de baja patrimonial existente. Exclusivo ADMIN_UBM (Rol 1).
+   * @param {number} conceptoId ID del registro en conceptos
+   * @param {object} payload { descripcion, usuarioOperador? }
+   */
+  async actualizarTipoBaja(conceptoId, payload) {
+    const response = await api.put(`/parametros/conceptos/tipos-baja/${conceptoId}`, payload)
+    return response.data
+  },
+
+  /**
    * Obtiene las alertas activas no leídas para un usuario y su rol
    * @param {number} idUsuario ID del usuario autenticado
    * @param {number} rol ID del rol del usuario (opcional, default 0)
