@@ -298,6 +298,44 @@ public class DatabaseSeeder implements CommandLineRunner {
                     "ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS fecha_observacion_ubm timestamp NULL");
             jdbcTemplate.execute(
                     "ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS dictamen_ubm text NULL");
+            jdbcTemplate.execute(
+                    "ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS id_transferencia integer NULL");
+
+            // Tabla transferencias_custodia (Transferencias Parciales de Custodia entre U.E.)
+            try {
+                jdbcTemplate.execute("""
+                            CREATE TABLE IF NOT EXISTS transferencias_custodia (
+                                id_transferencia SERIAL PRIMARY KEY,
+                                codigo_acta VARCHAR(40) NOT NULL UNIQUE,
+                                id_ue_origen INTEGER NOT NULL REFERENCES unidades_educativas(id_ue),
+                                id_ue_destino INTEGER NOT NULL REFERENCES unidades_educativas(id_ue),
+                                id_ambiente_destino INTEGER NOT NULL REFERENCES ambientes(id_ambiente),
+                                id_director_origen INTEGER NULL REFERENCES usuarios(id_usuario),
+                                id_director_destino INTEGER NOT NULL REFERENCES usuarios(id_usuario),
+                                id_usuario_ubm INTEGER NOT NULL REFERENCES usuarios(id_usuario),
+                                motivo TEXT NOT NULL,
+                                total_activos INTEGER NOT NULL,
+                                estado_acta VARCHAR(30) NOT NULL DEFAULT 'PENDIENTE_FIRMA',
+                                acta_firmada_pdf BYTEA NULL,
+                                nombre_archivo_pdf VARCHAR(255) NULL,
+                                id_usuario_subio_acta INTEGER NULL REFERENCES usuarios(id_usuario),
+                                fecha_subida_acta TIMESTAMP NULL,
+                                fecha_creacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                                usuario_creacion INTEGER NULL,
+                                fecha_modificacion TIMESTAMP NULL,
+                                usuario_modificacion INTEGER NULL,
+                                marca_baja BOOLEAN NOT NULL DEFAULT FALSE
+                            )
+                        """);
+                jdbcTemplate.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_trf_custodia_origen ON transferencias_custodia (id_ue_origen, fecha_creacion DESC)");
+                jdbcTemplate.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_trf_custodia_destino ON transferencias_custodia (id_ue_destino, fecha_creacion DESC)");
+                jdbcTemplate.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_hist_mov_transferencia ON historial_movimientos (id_transferencia)");
+            } catch (Exception ignored) {
+                // Ignorar si el esquema aún está en inicialización previa a tablas base
+            }
 
             // Tabla historial_asignacion_directores
             jdbcTemplate.execute("""
@@ -791,6 +829,19 @@ public class DatabaseSeeder implements CommandLineRunner {
                 }
             }
             log.info("Verificación idempotente de tipos de baja patrimonial (Grupo 17: 1..6) completada.");
+
+            // Asegurar concepto Grupo 10 código 9: Transferencia de Custodia entre U.E.
+            Integer countTrf = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM conceptos WHERE grupo_id = 10 AND codigo = 9",
+                    Integer.class);
+            if (countTrf == null || countTrf == 0) {
+                jdbc.update(
+                        """
+                                    INSERT INTO conceptos (grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion)
+                                    VALUES (10, 9, 'Transferencia de Custodia entre U.E.', false, CURRENT_TIMESTAMP, 1)
+                                """);
+                log.info("Conceptos Grupo 10: registrado tipo de movimiento 9 - Transferencia de Custodia entre U.E.");
+            }
         } catch (Exception e) {
             log.warn("Aviso al asegurar tipos de baja en conceptos: {}", e.getMessage());
         }

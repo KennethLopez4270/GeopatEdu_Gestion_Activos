@@ -111,5 +111,8 @@ public class HistorialMovimiento {
 
     @Column(name = "tipo_baja")
     private Integer tipoBaja;
+
+    @Column(name = "id_transferencia")
+    private Integer idTransferencia;
 }
 

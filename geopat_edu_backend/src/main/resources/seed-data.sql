@@ -20,6 +20,7 @@ ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS evidencia_f
 ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS dictamen_ubm text NULL;
 ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS fecha_observacion_ubm timestamp NULL;
 ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS tipo_baja integer NULL;
+ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS id_transferencia integer NULL;
 ALTER TABLE IF EXISTS activos_fijos ADD COLUMN IF NOT EXISTS tipo_baja integer NULL;
 
 -- =============================================================================
@@ -106,7 +107,8 @@ INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, f
 (52, 10, 5, 'Reasignación Masiva UBM', false, CURRENT_TIMESTAMP, 1),
 (53, 10, 6, 'Solicitud de Baja Definitiva', false, CURRENT_TIMESTAMP, 1),
 (54, 10, 7, 'Mantenimiento / Reparación Técnica', false, CURRENT_TIMESTAMP, 1),
-(55, 10, 8, 'Inspección Física In Situ Georreferenciada', false, CURRENT_TIMESTAMP, 1);
+(55, 10, 8, 'Inspección Física In Situ Georreferenciada', false, CURRENT_TIMESTAMP, 1),
+(95, 10, 9, 'Transferencia de Custodia entre U.E.', false, CURRENT_TIMESTAMP, 1);
 
 -- Grupo 11: Estados de Movimiento / Flujo de Trámite
 INSERT INTO conceptos (concepto_id, grupo_id, codigo, descripcion, marca_baja, fecha_creacion, usuario_creacion) VALUES

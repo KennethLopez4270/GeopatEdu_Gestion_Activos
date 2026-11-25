@@ -26,6 +26,8 @@ public interface HistorialMovimientoRepository extends JpaRepository<HistorialMo
 
     List<HistorialMovimiento> findByTipoMovimientoInOrderByFechaHoraMovimientoDesc(List<Integer> tipos);
 
+    List<HistorialMovimiento> findByIdTransferenciaOrderByIdMovimientoAsc(Integer idTransferencia);
+
     @Query("""
         SELECT DISTINCT m FROM HistorialMovimiento m
         LEFT JOIN FETCH m.activoFijo a

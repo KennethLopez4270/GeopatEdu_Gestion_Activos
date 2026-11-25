@@ -7,6 +7,7 @@ import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DeclaracionJurada;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DetalleDeclaracionActivo;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.TransferenciaCustodia;
 
 import java.util.List;
 
@@ -87,5 +88,15 @@ public interface GeneradorPdfService {
      * @return Arreglo de bytes del PDF generado
      */
     byte[] generarPdfActaDotacion(SolicitudDotacion dotacion, List<ActivoFijo> activos);
+
+    /**
+     * Genera el Acta Oficial de Transferencia Parcial de Custodia entre Unidades Educativas
+     * en Tamaño Carta (PageSize.LETTER) con membrete GAMLP, tabla numerada de bienes y 3 bloques de firma.
+     *
+     * @param transferencia Cabecera de la transferencia entre U.E.
+     * @param activos Lista de activos transferidos en el lote
+     * @return Arreglo de bytes del PDF generado
+     */
+    byte[] generarPdfActaTransferenciaEntreUe(TransferenciaCustodia transferencia, List<ActivoFijo> activos);
 }
 

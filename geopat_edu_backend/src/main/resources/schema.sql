@@ -346,7 +346,40 @@ CREATE TABLE IF NOT EXISTS historial_movimientos (
     expediente_usuario_subida int NULL,
     tipo_baja int NULL,
     fecha_observacion_ubm timestamp NULL,
+    id_transferencia int NULL,
     CONSTRAINT historial_movimientos_pk PRIMARY KEY (id_movimiento)
+);
+
+-- 19b. Tabla: transferencias_custodia (Cabecera de transferencias parciales entre Unidades Educativas)
+CREATE TABLE IF NOT EXISTS transferencias_custodia (
+    id_transferencia SERIAL NOT NULL,
+    codigo_acta varchar(40) NOT NULL UNIQUE,
+    id_ue_origen int NOT NULL,
+    id_ue_destino int NOT NULL,
+    id_ambiente_destino int NOT NULL,
+    id_director_origen int NULL,
+    id_director_destino int NOT NULL,
+    id_usuario_ubm int NOT NULL,
+    motivo text NOT NULL,
+    total_activos int NOT NULL,
+    estado_acta varchar(30) NOT NULL DEFAULT 'PENDIENTE_FIRMA',
+    acta_firmada_pdf bytea NULL,
+    nombre_archivo_pdf varchar(255) NULL,
+    id_usuario_subio_acta int NULL,
+    fecha_subida_acta timestamp NULL,
+    fecha_creacion timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    usuario_creacion int NULL,
+    fecha_modificacion timestamp NULL,
+    usuario_modificacion int NULL,
+    marca_baja boolean NOT NULL DEFAULT false,
+    CONSTRAINT transferencias_custodia_pk PRIMARY KEY (id_transferencia),
+    CONSTRAINT fk_trf_ue_origen FOREIGN KEY (id_ue_origen) REFERENCES unidades_educativas(id_ue),
+    CONSTRAINT fk_trf_ue_destino FOREIGN KEY (id_ue_destino) REFERENCES unidades_educativas(id_ue),
+    CONSTRAINT fk_trf_ambiente_destino FOREIGN KEY (id_ambiente_destino) REFERENCES ambientes(id_ambiente),
+    CONSTRAINT fk_trf_director_origen FOREIGN KEY (id_director_origen) REFERENCES usuarios(id_usuario),
+    CONSTRAINT fk_trf_director_destino FOREIGN KEY (id_director_destino) REFERENCES usuarios(id_usuario),
+    CONSTRAINT fk_trf_usuario_ubm FOREIGN KEY (id_usuario_ubm) REFERENCES usuarios(id_usuario),
+    CONSTRAINT fk_trf_usuario_subio_acta FOREIGN KEY (id_usuario_subio_acta) REFERENCES usuarios(id_usuario)
 );
 
 -- 20. Tabla: evidencias_digitales (Fotografías y respaldos adjuntos a movimientos)

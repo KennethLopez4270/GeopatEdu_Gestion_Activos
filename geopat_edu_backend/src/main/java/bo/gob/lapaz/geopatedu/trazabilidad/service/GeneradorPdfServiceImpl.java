@@ -10,6 +10,7 @@ import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DeclaracionJurada;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DetalleDeclaracionActivo;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.TransferenciaCustodia;
 import com.lowagie.text.Document;
 import com.lowagie.text.Element;
 import com.lowagie.text.Font;
@@ -1364,6 +1365,201 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
         } catch (Exception e) {
             log.error("Error al generar Acta de Dotación en PDF: {}", e.getMessage(), e);
             throw new RuntimeException("Error al generar Acta de Dotación en PDF", e);
+        }
+    }
+
+    @Override
+    public byte[] generarPdfActaTransferenciaEntreUe(TransferenciaCustodia transferencia, List<ActivoFijo> activos) {
+        String codigoActa = transferencia != null && transferencia.getCodigoActa() != null
+                ? transferencia.getCodigoActa() : "TRF-SIN-CODIGO";
+        log.info("Generando Acta Oficial de Transferencia entre U.E. en PDF para código: {}", codigoActa);
+
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            Document document = new Document(PageSize.LETTER, 36, 36, 36, 36);
+            PdfWriter.getInstance(document, baos);
+            document.open();
+
+            Font fontTitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, COLOR_PRIMARIO);
+            Font fontSubtitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, Color.DARK_GRAY);
+            Font fontBold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Color.BLACK);
+            Font fontRegular = FontFactory.getFont(FontFactory.HELVETICA, 8, Color.BLACK);
+            Font fontLegal = FontFactory.getFont(FontFactory.HELVETICA, 7.5f, Color.DARK_GRAY);
+            Font fontHeaderTabla = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Color.WHITE);
+            Font fontFooter = FontFactory.getFont(FontFactory.HELVETICA, 7, Color.GRAY);
+
+            Paragraph pHeader = new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ - UNIDAD DE BIENES MUEBLES (UBM)", fontTitulo);
+            pHeader.setAlignment(Element.ALIGN_CENTER);
+            pHeader.setSpacingAfter(4f);
+            document.add(pHeader);
+
+            Paragraph pSub = new Paragraph("ACTA OFICIAL DE TRANSFERENCIA PARCIAL DE CUSTODIA ENTRE UNIDADES EDUCATIVAS", fontSubtitulo);
+            pSub.setAlignment(Element.ALIGN_CENTER);
+            pSub.setSpacingAfter(12f);
+            document.add(pSub);
+
+            String fechaTexto = (transferencia != null && transferencia.getFechaCreacion() != null)
+                    ? transferencia.getFechaCreacion().format(DATE_TIME_FORMATTER)
+                    : LocalDateTime.now().format(DATE_TIME_FORMATTER);
+            String ueOrigenNombre = (transferencia != null && transferencia.getUeOrigen() != null)
+                    ? transferencia.getUeOrigen().getNombreColegio() : "No especificada";
+            String ueDestinoNombre = (transferencia != null && transferencia.getUeDestino() != null)
+                    ? transferencia.getUeDestino().getNombreColegio() : "No especificada";
+            String ambDestinoNombre = (transferencia != null && transferencia.getAmbienteDestino() != null)
+                    ? transferencia.getAmbienteDestino().getNombreAmbiente() : "No especificado";
+
+            Usuario dirOrig = transferencia != null ? transferencia.getDirectorOrigen() : null;
+            Usuario dirDest = transferencia != null ? transferencia.getDirectorDestino() : null;
+            Usuario userUbm = transferencia != null ? transferencia.getUsuarioUbm() : null;
+
+            String nomDirOrig = dirOrig != null
+                    ? ((dirOrig.getNombres() != null ? dirOrig.getNombres() : "") + " " + (dirOrig.getApellidos() != null ? dirOrig.getApellidos() : "")).trim()
+                    : "Dirección Vacante / Sin Titular";
+            String ciDirOrig = (dirOrig != null && dirOrig.getCarnetIdentidad() != null) ? dirOrig.getCarnetIdentidad() : "N/A";
+            String nomDirDest = dirDest != null
+                    ? ((dirDest.getNombres() != null ? dirDest.getNombres() : "") + " " + (dirDest.getApellidos() != null ? dirDest.getApellidos() : "")).trim()
+                    : "Director Destino";
+            String ciDirDest = (dirDest != null && dirDest.getCarnetIdentidad() != null) ? dirDest.getCarnetIdentidad() : "N/A";
+            String nomUbm = userUbm != null
+                    ? ((userUbm.getNombres() != null ? userUbm.getNombres() : "") + " " + (userUbm.getApellidos() != null ? userUbm.getApellidos() : "")).trim()
+                    : "Unidad de Bienes Muebles";
+
+            String motivo = (transferencia != null && transferencia.getMotivo() != null) ? transferencia.getMotivo() : "-";
+            int total = activos != null ? activos.size() : (transferencia != null && transferencia.getTotalActivos() != null ? transferencia.getTotalActivos() : 0);
+
+            PdfPTable metaTable = new PdfPTable(4);
+            metaTable.setWidthPercentage(100f);
+            metaTable.setWidths(new float[]{22f, 28f, 22f, 28f});
+            metaTable.setSpacingAfter(10f);
+
+            agregarCeldaMeta(metaTable, "Código de Acta:", codigoActa, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Fecha de Emisión:", fechaTexto, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "U.E. de Origen (Entrega):", ueOrigenNombre, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Director Origen:", nomDirOrig + " (CI: " + ciDirOrig + ")", fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "U.E. de Destino (Recibe):", ueDestinoNombre, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Director Destino:", nomDirDest + " (CI: " + ciDirDest + ")", fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Ambiente Destino:", ambDestinoNombre, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Total Bienes Transferidos:", String.valueOf(total), fontBold, fontRegular);
+
+            document.add(metaTable);
+
+            PdfPTable motivoTable = new PdfPTable(1);
+            motivoTable.setWidthPercentage(100f);
+            motivoTable.setSpacingAfter(12f);
+            PdfPCell motivoCell = new PdfPCell(new Phrase("Motivo / Respaldo Administrativo: " + motivo, fontRegular));
+            motivoCell.setBackgroundColor(COLOR_GRIS_FONDO);
+            motivoCell.setBorderColor(COLOR_BORDE);
+            motivoCell.setPadding(6f);
+            motivoTable.addCell(motivoCell);
+            document.add(motivoTable);
+
+            // Tabla numerada de bienes transferidos
+            PdfPTable tablaActivos = new PdfPTable(5);
+            tablaActivos.setWidthPercentage(100f);
+            tablaActivos.setWidths(new float[]{6f, 22f, 30f, 26f, 16f});
+            tablaActivos.setSpacingAfter(12f);
+
+            String[] headers = {"N°", "Código Patrimonial (15 dígitos)", "Bien Clasificador", "Descripción / Detalle", "Estado Físico"};
+            for (String h : headers) {
+                PdfPCell cell = new PdfPCell(new Phrase(h, fontHeaderTabla));
+                cell.setBackgroundColor(COLOR_PRIMARIO);
+                cell.setHorizontalAlignment(Element.ALIGN_CENTER);
+                cell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+                cell.setPadding(4.5f);
+                tablaActivos.addCell(cell);
+            }
+
+            if (activos != null && !activos.isEmpty()) {
+                int idx = 1;
+                for (ActivoFijo a : activos) {
+                    Color filaColor = (idx % 2 == 0) ? COLOR_GRIS_FONDO : Color.WHITE;
+                    String cod = a.getCodigoPatrimonial() != null ? a.getCodigoPatrimonial() : "N/A";
+                    CatalogoBien cat = a.getCatalogoBien();
+                    String nombreBien = cat != null && cat.getNombreBien() != null ? cat.getNombreBien() : "Bien Mueble";
+                    String descripcion = cat != null && cat.getDescripcion() != null && !cat.getDescripcion().isBlank()
+                            ? cat.getDescripcion() : "-";
+                    String estado = formatearEstadoFisico(a.getEstadoFisico());
+
+                    agregarCeldaFila(tablaActivos, String.valueOf(idx++), Element.ALIGN_CENTER, fontRegular, filaColor);
+                    agregarCeldaFila(tablaActivos, cod, Element.ALIGN_CENTER, fontBold, filaColor);
+                    agregarCeldaFila(tablaActivos, nombreBien, Element.ALIGN_LEFT, fontRegular, filaColor);
+                    agregarCeldaFila(tablaActivos, descripcion, Element.ALIGN_LEFT, fontRegular, filaColor);
+                    agregarCeldaFila(tablaActivos, estado, Element.ALIGN_CENTER, fontRegular, filaColor);
+                }
+            } else {
+                PdfPCell empty = new PdfPCell(new Phrase("No se registran bienes en este lote de transferencia.", fontRegular));
+                empty.setColspan(5);
+                empty.setPadding(8f);
+                empty.setHorizontalAlignment(Element.ALIGN_CENTER);
+                tablaActivos.addCell(empty);
+            }
+            document.add(tablaActivos);
+
+            // Cláusula legal
+            Paragraph pLegal = new Paragraph(
+                    "CONFORMIDAD ADMINISTRATIVA Y CUSTODIA PATRIMONIAL:\n" +
+                    "En cumplimiento del D.S. 0181 (Normas Básicas del Sistema de Administración de Bienes y Servicios) y disposiciones de la " +
+                    "Unidad de Bienes Muebles (UBM) del GAMLP, se deja constancia de la transferencia parcial de custodia de los bienes detallados " +
+                    "desde " + ueOrigenNombre + " hacia " + ueDestinoNombre + " (ambiente destino: " + ambDestinoNombre + "). " +
+                    "La autoridad de origen queda descargada de la custodia patrimonial de los bienes detallados y la autoridad de destino asume " +
+                    "plena responsabilidad administrativa y física a partir de la presente fecha.",
+                    fontLegal);
+            pLegal.setAlignment(Element.ALIGN_JUSTIFIED);
+            pLegal.setSpacingAfter(16f);
+            document.add(pLegal);
+
+            // Bloque de 3 firmas: Director que Entrega, Director que Recibe y V°B° UBM
+            PdfPTable firmasTable = new PdfPTable(3);
+            firmasTable.setWidthPercentage(100f);
+            firmasTable.setWidths(new float[]{33.3f, 33.3f, 33.4f});
+            firmasTable.setSpacingBefore(14f);
+
+            PdfPCell cellF1 = new PdfPCell();
+            cellF1.setBorder(PdfPCell.NO_BORDER);
+            Paragraph pF1 = new Paragraph("\n\n_____________________________\n" +
+                    "DIRECTOR QUE ENTREGA\n" +
+                    nomDirOrig + "\n" +
+                    "CI: " + ciDirOrig + "\n" +
+                    ueOrigenNombre, fontBold);
+            pF1.setAlignment(Element.ALIGN_CENTER);
+            cellF1.addElement(pF1);
+
+            PdfPCell cellF2 = new PdfPCell();
+            cellF2.setBorder(PdfPCell.NO_BORDER);
+            Paragraph pF2 = new Paragraph("\n\n_____________________________\n" +
+                    "DIRECTOR QUE RECIBE\n" +
+                    nomDirDest + "\n" +
+                    "CI: " + ciDirDest + "\n" +
+                    ueDestinoNombre, fontBold);
+            pF2.setAlignment(Element.ALIGN_CENTER);
+            cellF2.addElement(pF2);
+
+            PdfPCell cellF3 = new PdfPCell();
+            cellF3.setBorder(PdfPCell.NO_BORDER);
+            Paragraph pF3 = new Paragraph("\n\n_____________________________\n" +
+                    "V°B° UNIDAD DE BIENES MUEBLES\n" +
+                    nomUbm + "\n" +
+                    "UBM — GAMLP\n" +
+                    "Autorización Institucional", fontBold);
+            pF3.setAlignment(Element.ALIGN_CENTER);
+            cellF3.addElement(pF3);
+
+            firmasTable.addCell(cellF1);
+            firmasTable.addCell(cellF2);
+            firmasTable.addCell(cellF3);
+            document.add(firmasTable);
+
+            Paragraph pFooter = new Paragraph(
+                    "\nDocumento oficial generado por GEOPAT-EDU (Código " + codigoActa + "). " +
+                    "Una vez suscrito por las partes, subir el ejemplar firmado en PDF al sistema para respaldo documental.",
+                    fontFooter);
+            pFooter.setAlignment(Element.ALIGN_CENTER);
+            document.add(pFooter);
+
+            document.close();
+            return baos.toByteArray();
+        } catch (Exception e) {
+            log.error("Error al generar Acta de Transferencia entre U.E. en PDF: {}", e.getMessage(), e);
+            throw new RuntimeException("Error al generar Acta de Transferencia entre U.E. en PDF", e);
         }
     }
 }
