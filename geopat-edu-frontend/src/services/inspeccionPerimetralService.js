@@ -30,6 +30,11 @@ export const inspeccionPerimetralService = {
     return response.data
   },
 
+  async listarDiscrepancias(params = {}) {
+    const response = await api.get('/inspeccion-perimetral/discrepancias', { params })
+    return response.data
+  },
+
   async descargarConstanciaPdf(idAmbiente) {
     const response = await api.get(`/inspeccion-perimetral/ambiente/${idAmbiente}/constancia-pdf`, {
       responseType: 'blob'

@@ -275,14 +275,14 @@
         </div>
 
         <div
-          v-if="resultadoLibre.alertaUbicacionEnviada"
+          v-if="resultadoLibre.perteneceUe === false || resultadoLibre.alertaUbicacionEnviada || resultadoLibre.alertaUbmEnviada"
           data-testid="alerta-ubicacion-libre"
           class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-start gap-2"
         >
           <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
           <span>
-            <strong>Alerta enviada al Director Custodio ({{ resultadoLibre.destinatarioAlerta || 'Custodio' }}):</strong>
-            {{ resultadoLibre.lugarHallazgoResumen }}.
+            <strong>Activo fuera de su U.E. — Alerta enviada al Director Custodio ({{ resultadoLibre.destinatarioAlerta || 'Custodio' }}) y registrada en el control global UBM:</strong>
+            {{ resultadoLibre.lugarHallazgo || resultadoLibre.lugarHallazgoResumen }}.
           </span>
         </div>
 
@@ -549,9 +549,185 @@
     </div>
 
     <!-- =======================================================================
-         PESTAÑA 3: HISTORIAL Y RESUMEN DE VERIFICACIONES (TODOS LOS ROLES 1..6)
+         PESTAÑA 3: HISTORIAL Y CONTROL DE HALLAZGOS (TODOS LOS ROLES 1..6)
          ======================================================================= -->
     <div v-if="pestanaActiva === 'historial'" class="space-y-5">
+      <!-- Interruptor UBM / Inspector: Resumen por U.E. vs Registro Global de Activos Fuera de su U.E. -->
+      <div v-if="esAdminOInspector" class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          data-testid="tab-resumen-ue"
+          @click="subVistaHistorial = 'resumen'"
+          class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-all"
+          :class="subVistaHistorial === 'resumen'
+            ? 'bg-sky-700 text-white border-sky-700 shadow-xs'
+            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+        >
+          Resumen por Unidad Educativa
+        </button>
+        <button
+          type="button"
+          data-testid="tab-discrepancias-globales"
+          @click="activarVistaDiscrepancias"
+          class="px-3.5 py-2 rounded-xl text-xs font-bold border transition-all inline-flex items-center gap-2"
+          :class="subVistaHistorial === 'discrepancias'
+            ? 'bg-rose-700 text-white border-rose-700 shadow-xs'
+            : 'bg-white text-rose-800 border-rose-200 hover:bg-rose-50'"
+        >
+          <AlertTriangle class="w-3.5 h-3.5" />
+          <span>Activos Fuera de su U.E. (Todas las U.E.)</span>
+          <span
+            data-testid="badge-total-discrepancias"
+            class="px-2 py-0.5 rounded-full text-[10px] font-black"
+            :class="subVistaHistorial === 'discrepancias' ? 'bg-white text-rose-700' : 'bg-rose-100 text-rose-800'"
+          >
+            {{ discrepanciasData.totalDiscrepancias }}
+          </span>
+        </button>
+      </div>
+
+      <!-- SUB-VISTA A: REGISTRO GLOBAL DE ACTIVOS FUERA DE SU U.E. (UBM ROL 1 / INSPECTOR ROL 2) -->
+      <div v-if="esAdminOInspector && subVistaHistorial === 'discrepancias'" data-testid="panel-discrepancias-globales" class="space-y-4">
+        <!-- 3 Mini-KPIs de Discrepancias -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="gp-card border-l-4 border-l-rose-600">
+            <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-500">En otra U.E. / Edificio</span>
+            <div class="text-2xl font-bold text-rose-700 mt-1">{{ discrepanciasData.porOtraUe }}</div>
+          </div>
+          <div class="gp-card border-l-4 border-l-amber-500">
+            <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-500">En ambiente exclusivo ajeno</span>
+            <div class="text-2xl font-bold text-amber-700 mt-1">{{ discrepanciasData.porAmbienteAjeno }}</div>
+          </div>
+          <div class="gp-card border-l-4 border-l-orange-500">
+            <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Fuera de perímetro GPS (&gt; 25 m)</span>
+            <div class="text-2xl font-bold text-orange-700 mt-1">{{ discrepanciasData.porFueraPerimetro }}</div>
+          </div>
+        </div>
+
+        <!-- Filtros de Control Global -->
+        <div class="gp-card grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+          <div>
+            <label class="gp-label text-xs">U.E. Propietaria</label>
+            <select
+              v-model="filtroUeDiscrepancia"
+              data-testid="filtro-ue-discrepancias"
+              @change="cargarDiscrepanciasGlobales"
+              class="gp-select text-xs"
+            >
+              <option :value="null">Todas las U.E.</option>
+              <option v-for="ue in todasUnidades" :key="ue.idUe" :value="ue.idUe">
+                {{ ue.nombreColegio }}
+              </option>
+            </select>
+          </div>
+
+          <div>
+            <label class="gp-label text-xs">Tipo de Discrepancia</label>
+            <select
+              v-model="filtroTipoDiscrepancia"
+              data-testid="filtro-tipo-discrepancia"
+              @change="cargarDiscrepanciasGlobales"
+              class="gp-select text-xs"
+            >
+              <option value="TODOS">Todos los tipos</option>
+              <option value="OTRA_UE_EDIFICIO">En otra U.E. / Edificio</option>
+              <option value="AMBIENTE_EXCLUSIVO_OTRA_UE">En ambiente exclusivo ajeno</option>
+              <option value="FUERA_PERIMETRO_GPS">Fuera de perímetro GPS</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="gp-label text-xs">Buscar código 15 díg. o bien</label>
+            <input
+              v-model.trim="filtroBusquedaDiscrepancia"
+              data-testid="filtro-busqueda-discrepancias"
+              type="text"
+              placeholder="Ej. 100000000000017 o Pupitre..."
+              class="gp-input text-xs"
+            />
+          </div>
+
+          <div class="flex justify-end">
+            <button
+              type="button"
+              @click="cargarDiscrepanciasGlobales"
+              :disabled="cargandoDiscrepancias"
+              class="gp-btn gp-btn-secondary text-xs w-full md:w-auto"
+            >
+              <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': cargandoDiscrepancias }" />
+              <span>Actualizar</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabla Global de Discrepancias con Paginación -->
+        <div class="gp-table-container">
+          <div class="p-3.5 border-b border-slate-100 flex items-center justify-between">
+            <h4 class="text-xs font-bold text-slate-800">
+              Registro Consolidado de Activos Hallados Fuera de su U.E. ({{ discrepanciasFiltradas.length }})
+            </h4>
+          </div>
+          <div class="overflow-x-auto">
+            <table data-testid="tabla-discrepancias-globales" class="gp-table text-xs">
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Activo (Código 15 díg. + Nombre)</th>
+                  <th>Pertenece a (U.E. Oficial + Director Custodio)</th>
+                  <th>Hallado en (Lugar / Edificio / Ambiente / GPS)</th>
+                  <th>Discrepancia</th>
+                  <th>Inspector</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="discrepanciasFiltradas.length === 0">
+                  <td colspan="6" class="text-center py-8 text-slate-400">
+                    No existen activos reportados fuera de su U.E. con los filtros seleccionados.
+                  </td>
+                </tr>
+                <tr v-for="d in discrepanciasPaginadas" :key="d.idVerificacion">
+                  <td class="whitespace-nowrap text-slate-600">{{ formatearFechaHora(d.fechaVerificacion) }}</td>
+                  <td>
+                    <div class="font-mono font-bold text-slate-900">{{ d.codigoPatrimonial }}</div>
+                    <div class="text-[11px] text-slate-600">{{ d.nombreBien }}</div>
+                  </td>
+                  <td>
+                    <div class="font-bold text-sky-900">{{ d.nombreUePropietaria }}</div>
+                    <div class="text-[11px] text-slate-500">Custodio: {{ d.nombreDirectorCustodio }}</div>
+                  </td>
+                  <td>
+                    <div class="font-semibold text-rose-800">{{ d.lugarHallazgo || d.nombreEdificioHallazgo }}</div>
+                    <div class="text-[11px] text-slate-500">
+                      {{ d.nombreEdificioHallazgo }} &bull; {{ d.nombreAmbienteHallazgo }}
+                    </div>
+                  </td>
+                  <td>
+                    <span
+                      class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                      :class="claseBadgeDiscrepancia(d.tipoDiscrepancia)"
+                    >
+                      {{ etiquetaDiscrepancia(d.tipoDiscrepancia) }}
+                    </span>
+                  </td>
+                  <td class="text-slate-700 whitespace-nowrap">{{ d.nombreInspector }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <BasePagination
+            :current-page="paginaDiscrepancias"
+            :total-pages="totalPaginasDiscrepancias"
+            :total-items="totalDiscrepanciasPag"
+            :page-size="tamanoPaginaDiscrepancias"
+            item-label="discrepancias"
+            @update:current-page="irAPaginaDiscrepancias"
+            @update:page-size="cambiarTamanoDiscrepancias"
+          />
+        </div>
+      </div>
+
+      <!-- SUB-VISTA B: RESUMEN POR UNIDAD EDUCATIVA -->
+      <template v-else>
       <div class="gp-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h3 class="text-sm font-bold text-slate-800">Resumen de Verificaciones Perimetrales por Unidad Educativa</h3>
@@ -712,6 +888,12 @@
                   <span v-if="h.coincideAmbiente === false" class="block text-[10px] font-semibold text-amber-700">
                     Registrado en: {{ h.nombreAmbienteRegistrado }}
                   </span>
+                  <span
+                    v-if="h.perteneceUe === false"
+                    class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200"
+                  >
+                    Fuera de su U.E.: {{ h.lugarHallazgo || etiquetaDiscrepancia(h.tipoDiscrepancia) }}
+                  </span>
                 </td>
                 <td>
                   <span
@@ -741,6 +923,7 @@
           @update:page-size="cambiarTamanoHistorialGps"
         />
       </div>
+      </template>
     </div>
 
     <!-- MODAL REUTILIZABLE DE ESCÁNER POR CÁMARA -->
@@ -796,6 +979,7 @@ const authStore = useAuthStore()
 // Roles y pestañas
 const puedeEscanear = computed(() => puedeOperarEscaneo(authStore.userRole))
 const esRolGlobal = computed(() => [1, 2, 3].includes(authStore.userRole))
+const esAdminOInspector = computed(() => [1, 2].includes(authStore.userRole))
 const idUeActual = computed(() => authStore.ueActiva?.idUe || authStore.usuario?.idUe || null)
 const pestanaActiva = ref(obtenerPestanaInicialInspeccion(authStore.userRole))
 
@@ -836,9 +1020,44 @@ const alertasUbicacionAmbiente = ref([])
 const guardandoInspeccion = ref(false)
 const descargandoPdf = ref(false)
 
-// Pestaña 3: Historial y Resumen
+// Pestaña 3: Historial, Resumen y Registro Global de Discrepancias (UBM/Inspector)
 const cargandoResumen = ref(false)
 const resumenUe = ref(null)
+const subVistaHistorial = ref('resumen')
+const cargandoDiscrepancias = ref(false)
+const filtroUeDiscrepancia = ref(null)
+const filtroTipoDiscrepancia = ref('TODOS')
+const filtroBusquedaDiscrepancia = ref('')
+const discrepanciasData = ref({
+  totalDiscrepancias: 0,
+  porOtraUe: 0,
+  porAmbienteAjeno: 0,
+  porFueraPerimetro: 0,
+  esVistaGlobal: false,
+  discrepancias: []
+})
+
+const discrepanciasFiltradas = computed(() => {
+  const q = filtroBusquedaDiscrepancia.value.trim().toLowerCase()
+  const lista = discrepanciasData.value?.discrepancias || []
+  if (!q) return lista
+  return lista.filter((d) =>
+    String(d.codigoPatrimonial || '').toLowerCase().includes(q)
+    || String(d.nombreBien || '').toLowerCase().includes(q)
+    || String(d.nombreUePropietaria || '').toLowerCase().includes(q)
+    || String(d.lugarHallazgo || '').toLowerCase().includes(q)
+  )
+})
+
+const {
+  currentPage: paginaDiscrepancias,
+  pageSize: tamanoPaginaDiscrepancias,
+  totalItems: totalDiscrepanciasPag,
+  totalPages: totalPaginasDiscrepancias,
+  paginatedItems: discrepanciasPaginadas,
+  goToPage: irAPaginaDiscrepancias,
+  setPageSize: cambiarTamanoDiscrepancias
+} = usePagination(discrepanciasFiltradas, { initialPageSize: 20 })
 
 // Cámara
 const mostrarCamara = ref(false)
@@ -1265,14 +1484,60 @@ async function descargarPdfAmbiente(idAmb) {
 
 async function cargarResumenUe() {
   const idUeTarget = idUeResumenSeleccionada.value || idUeActual.value
-  if (!idUeTarget) return
-  cargandoResumen.value = true
+  if (idUeTarget) {
+    cargandoResumen.value = true
+    try {
+      resumenUe.value = await inspeccionPerimetralService.obtenerResumenUe(idUeTarget)
+    } catch (err) {
+      console.error('Error al cargar resumen de inspecciones:', err)
+    } finally {
+      cargandoResumen.value = false
+    }
+  }
+  if (esAdminOInspector.value) {
+    await cargarDiscrepanciasGlobales()
+  }
+}
+
+async function activarVistaDiscrepancias() {
+  subVistaHistorial.value = 'discrepancias'
+  await cargarDiscrepanciasGlobales()
+}
+
+async function cargarDiscrepanciasGlobales() {
+  cargandoDiscrepancias.value = true
   try {
-    resumenUe.value = await inspeccionPerimetralService.obtenerResumenUe(idUeTarget)
+    const params = {}
+    if (filtroUeDiscrepancia.value) params.idUePropietaria = filtroUeDiscrepancia.value
+    if (filtroTipoDiscrepancia.value && filtroTipoDiscrepancia.value !== 'TODOS') {
+      params.tipoDiscrepancia = filtroTipoDiscrepancia.value
+    }
+    const resp = await inspeccionPerimetralService.listarDiscrepancias(params)
+    if (resp) {
+      discrepanciasData.value = resp
+    }
   } catch (err) {
-    console.error('Error al cargar resumen de inspecciones:', err)
+    console.error('Error al cargar discrepancias globales:', err)
   } finally {
-    cargandoResumen.value = false
+    cargandoDiscrepancias.value = false
+  }
+}
+
+function etiquetaDiscrepancia(tipo) {
+  switch (tipo) {
+    case 'OTRA_UE_EDIFICIO': return 'Otra U.E. / Edificio'
+    case 'AMBIENTE_EXCLUSIVO_OTRA_UE': return 'Ambiente ajeno'
+    case 'FUERA_PERIMETRO_GPS': return 'Fuera de perímetro GPS'
+    default: return tipo || 'Fuera de ubicación'
+  }
+}
+
+function claseBadgeDiscrepancia(tipo) {
+  switch (tipo) {
+    case 'OTRA_UE_EDIFICIO': return 'bg-rose-50 text-rose-800 border-rose-200'
+    case 'AMBIENTE_EXCLUSIVO_OTRA_UE': return 'bg-amber-50 text-amber-800 border-amber-200'
+    case 'FUERA_PERIMETRO_GPS': return 'bg-orange-50 text-orange-800 border-orange-200'
+    default: return 'bg-slate-100 text-slate-700 border-slate-200'
   }
 }
 
