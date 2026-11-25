@@ -154,6 +154,14 @@ public class DatabaseSeeder implements CommandLineRunner {
                 // Ignorar si ya tiene longitud compatible o motor de pruebas
             }
 
+            // Ampliar columnas de notificaciones para evitar SQLState 22001 en alertas largas
+            try {
+                jdbcTemplate.execute("ALTER TABLE notificaciones ALTER COLUMN titulo_alerta TYPE VARCHAR(255)");
+                jdbcTemplate.execute("ALTER TABLE notificaciones ALTER COLUMN mensaje_alerta TYPE TEXT");
+            } catch (Exception ignored) {
+                // Ignorar si ya tiene tipo compatible o motor de pruebas
+            }
+
             // Asegurar tabla idempotente verificaciones_perimetrales (Inspección Perimetral
             // GPS)
             try {
@@ -218,9 +226,11 @@ public class DatabaseSeeder implements CommandLineRunner {
                         END $$;
                     """);
 
-            // Asegurar columnas tipo_baja en activos_fijos y historial_movimientos (referencia a conceptos grupo 17)
+            // Asegurar columnas tipo_baja en activos_fijos y historial_movimientos
+            // (referencia a conceptos grupo 17)
             jdbcTemplate.execute("ALTER TABLE IF EXISTS activos_fijos ADD COLUMN IF NOT EXISTS tipo_baja integer NULL");
-            jdbcTemplate.execute("ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS tipo_baja integer NULL");
+            jdbcTemplate.execute(
+                    "ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS tipo_baja integer NULL");
 
             // Asegurar columna tipo_alcance en relevos_custodia (1: EXCLUSIVO, 2:
             // COMPARTIDO, 3: TOTAL)

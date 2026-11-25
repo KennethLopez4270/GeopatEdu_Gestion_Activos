@@ -9,6 +9,7 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -23,23 +24,38 @@ public class NotificacionServiceImpl implements NotificacionService {
     private final NotificacionRepository notificacionRepository;
     private final UsuarioRepository usuarioRepository;
 
+    private static final int MAX_TITULO_ALERTA = 250;
+
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void crearNotificacion(NotificacionCreateDTO dto) {
+        String tituloSeguro = recortarTituloSeguro(dto.getTituloAlerta());
+        String mensajeSeguro = dto.getMensajeAlerta() != null ? dto.getMensajeAlerta() : "";
         log.info("Creando notificación: título='{}', usuarioDestino={}, rolDestino={}",
-                dto.getTituloAlerta(), dto.getUsuarioDestino(), dto.getRolDestino());
+                tituloSeguro, dto.getUsuarioDestino(), dto.getRolDestino());
         Notificacion notificacion = new Notificacion();
         notificacion.setUsuarioDestino(dto.getUsuarioDestino());
         notificacion.setRolDestino(dto.getRolDestino());
         notificacion.setTipoNotificacion(dto.getTipoNotificacion());
-        notificacion.setTituloAlerta(dto.getTituloAlerta());
-        notificacion.setMensajeAlerta(dto.getMensajeAlerta());
+        notificacion.setTituloAlerta(tituloSeguro);
+        notificacion.setMensajeAlerta(mensajeSeguro);
         notificacion.setLeido(false);
         notificacion.setFechaEmision(LocalDateTime.now());
         Notificacion guardada = notificacionRepository.save(notificacion);
         if (guardada != null) {
             log.info("Notificación creada exitosamente con ID: {}", guardada.getIdNotificacion());
         }
+    }
+
+    private String recortarTituloSeguro(String titulo) {
+        if (titulo == null || titulo.isBlank()) {
+            return "Alerta del sistema";
+        }
+        String limpio = titulo.trim();
+        if (limpio.length() <= MAX_TITULO_ALERTA) {
+            return limpio;
+        }
+        return limpio.substring(0, MAX_TITULO_ALERTA - 3) + "...";
     }
 
     @Override

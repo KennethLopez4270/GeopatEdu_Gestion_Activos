@@ -35,10 +35,10 @@ public class Notificacion {
     @Column(name = "tipo_notificacion", nullable = false)
     private Integer tipoNotificacion;
 
-    @Column(name = "titulo_alerta", length = 100, nullable = false)
+    @Column(name = "titulo_alerta", length = 255, nullable = false)
     private String tituloAlerta;
 
-    @Column(name = "mensaje_alerta", length = 255, nullable = false)
+    @Column(name = "mensaje_alerta", columnDefinition = "TEXT", nullable = false)
     private String mensajeAlerta;
 
     @Column(name = "leido", nullable = false)
