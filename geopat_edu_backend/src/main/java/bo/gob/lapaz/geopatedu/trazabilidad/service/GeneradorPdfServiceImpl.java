@@ -1507,16 +1507,19 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             pLegal.setSpacingAfter(16f);
             document.add(pLegal);
 
-            // Bloque de 3 firmas: Director que Entrega, Director que Recibe y V°B° UBM
-            PdfPTable firmasTable = new PdfPTable(3);
+            // Bloque de 2 firmas centradas: Director(a) U.E. de Origen y Director(a) U.E. de Destino
+            PdfPTable firmasTable = new PdfPTable(2);
             firmasTable.setWidthPercentage(100f);
-            firmasTable.setWidths(new float[]{33.3f, 33.3f, 33.4f});
-            firmasTable.setSpacingBefore(14f);
+            firmasTable.setWidths(new float[]{50f, 50f});
+            firmasTable.setSpacingBefore(18f);
+            firmasTable.setSpacingAfter(12f);
 
             PdfPCell cellF1 = new PdfPCell();
             cellF1.setBorder(PdfPCell.NO_BORDER);
-            Paragraph pF1 = new Paragraph("\n\n_____________________________\n" +
-                    "DIRECTOR QUE ENTREGA\n" +
+            cellF1.setHorizontalAlignment(Element.ALIGN_CENTER);
+            Paragraph pF1 = new Paragraph("\n\n\n_________________________________________\n" +
+                    "ENTREGA CONFORME\n" +
+                    "DIRECTOR(A) U.E. DE ORIGEN\n" +
                     nomDirOrig + "\n" +
                     "CI: " + ciDirOrig + "\n" +
                     ueOrigenNombre, fontBold);
@@ -1525,32 +1528,23 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
             PdfPCell cellF2 = new PdfPCell();
             cellF2.setBorder(PdfPCell.NO_BORDER);
-            Paragraph pF2 = new Paragraph("\n\n_____________________________\n" +
-                    "DIRECTOR QUE RECIBE\n" +
+            cellF2.setHorizontalAlignment(Element.ALIGN_CENTER);
+            Paragraph pF2 = new Paragraph("\n\n\n_________________________________________\n" +
+                    "RECIBE CONFORME\n" +
+                    "DIRECTOR(A) U.E. DE DESTINO\n" +
                     nomDirDest + "\n" +
                     "CI: " + ciDirDest + "\n" +
                     ueDestinoNombre, fontBold);
             pF2.setAlignment(Element.ALIGN_CENTER);
             cellF2.addElement(pF2);
 
-            PdfPCell cellF3 = new PdfPCell();
-            cellF3.setBorder(PdfPCell.NO_BORDER);
-            Paragraph pF3 = new Paragraph("\n\n_____________________________\n" +
-                    "V°B° UNIDAD DE BIENES MUEBLES\n" +
-                    nomUbm + "\n" +
-                    "UBM — GAMLP\n" +
-                    "Autorización Institucional", fontBold);
-            pF3.setAlignment(Element.ALIGN_CENTER);
-            cellF3.addElement(pF3);
-
             firmasTable.addCell(cellF1);
             firmasTable.addCell(cellF2);
-            firmasTable.addCell(cellF3);
             document.add(firmasTable);
 
             Paragraph pFooter = new Paragraph(
-                    "\nDocumento oficial generado por GEOPAT-EDU (Código " + codigoActa + "). " +
-                    "Una vez suscrito por las partes, subir el ejemplar firmado en PDF al sistema para respaldo documental.",
+                    "\nDocumento oficial generado por GEOPAT-EDU (Código " + codigoActa + " | Registrado por UBM: " + nomUbm + "). " +
+                    "Una vez suscrito por ambos Directores, subir el ejemplar firmado en PDF al sistema para respaldo documental.",
                     fontFooter);
             pFooter.setAlignment(Element.ALIGN_CENTER);
             document.add(pFooter);
