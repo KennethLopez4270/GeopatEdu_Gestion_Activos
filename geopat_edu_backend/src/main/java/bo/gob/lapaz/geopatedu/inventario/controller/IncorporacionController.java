@@ -129,18 +129,36 @@ public class IncorporacionController {
     }
 
     @PostMapping(value = "/{idSolicitudInc}/adjuntos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Subir archivo adjunto respaldatorio (PDF/JPEG/PNG/WebP, máx 15MB, hasta 10 por solicitud)")
-    public ResponseEntity<DocumentoAdjuntoDTO> subirAdjunto(
+    @Operation(summary = "Subir uno o múltiples archivos adjuntos respaldatorios (PDF/JPEG/PNG/WebP, máx 15MB, hasta 10 por solicitud)")
+    public ResponseEntity<?> subirAdjunto(
             @PathVariable Integer idSolicitudInc,
-            @RequestPart("archivo") MultipartFile archivo,
+            @RequestPart(value = "archivo", required = false) MultipartFile archivo,
+            @RequestPart(value = "archivos", required = false) List<MultipartFile> archivos,
             @RequestParam(value = "tipoDocumento", defaultValue = "OTRO_RESPALDO") String tipoDocumento,
+            @RequestParam(value = "tiposDocumento", required = false) List<String> tiposDocumento,
             @RequestParam(value = "descripcion", required = false) String descripcion,
+            @RequestParam(value = "descripciones", required = false) List<String> descripciones,
             @RequestParam(required = false) Integer idUsuario,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
+        Integer idOperador = resolverIdUsuario(idUsuario, authHeader);
+        if (archivos != null && !archivos.isEmpty()) {
+            List<DocumentoAdjuntoService.ArchivoEntrada> lote = new java.util.ArrayList<>();
+            for (int i = 0; i < archivos.size(); i++) {
+                MultipartFile f = archivos.get(i);
+                if (f == null || f.isEmpty() || f.getSize() == 0) {
+                    throw new IllegalArgumentException("Uno de los archivos adjuntos está vacío (0 bytes).");
+                }
+                String tipo = (tiposDocumento != null && i < tiposDocumento.size() && tiposDocumento.get(i) != null && !tiposDocumento.get(i).isBlank())
+                        ? tiposDocumento.get(i) : tipoDocumento;
+                String desc = (descripciones != null && i < descripciones.size()) ? descripciones.get(i) : descripcion;
+                lote.add(new DocumentoAdjuntoService.ArchivoEntrada(f.getBytes(), f.getOriginalFilename(), tipo, desc));
+            }
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(documentoAdjuntoService.subirAdjuntosIncorporacionLote(idSolicitudInc, lote, idOperador));
+        }
         if (archivo == null || archivo.isEmpty() || archivo.getSize() == 0) {
             throw new IllegalArgumentException("El archivo adjunto está vacío (0 bytes).");
         }
-        Integer idOperador = resolverIdUsuario(idUsuario, authHeader);
         DocumentoAdjuntoDTO creado = documentoAdjuntoService.subirAdjuntoIncorporacion(
                 idSolicitudInc, archivo.getBytes(), archivo.getOriginalFilename(), tipoDocumento, descripcion, idOperador);
         return ResponseEntity.status(HttpStatus.CREATED).body(creado);

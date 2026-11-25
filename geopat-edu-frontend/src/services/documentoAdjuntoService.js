@@ -21,10 +21,20 @@ const documentoAdjuntoService = {
     if (descripcion && descripcion.trim()) {
       formData.append('descripcion', descripcion.trim())
     }
-    const response = await api.post(`${basePath(modulo, idReferencia)}/adjuntos`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
-    })
+    const response = await api.post(`${basePath(modulo, idReferencia)}/adjuntos`, formData)
     return response.data
+  },
+
+  async subirAdjuntosMultiples(modulo, idReferencia, items = []) {
+    if (!items || items.length === 0) return []
+    const formData = new FormData()
+    for (const item of items) {
+      formData.append('archivos', item.archivo)
+      formData.append('tiposDocumento', item.tipoDocumento || 'OTRO_RESPALDO')
+      formData.append('descripciones', (item.descripcion || '').trim())
+    }
+    const response = await api.post(`${basePath(modulo, idReferencia)}/adjuntos`, formData)
+    return Array.isArray(response.data) ? response.data : [response.data]
   },
 
   async descargarAdjunto(modulo, idReferencia, adjunto) {
@@ -39,6 +49,7 @@ const documentoAdjuntoService = {
     const response = await api.get(url, { responseType: 'blob' })
     const filename = adjunto?.nombreArchivo || `adjunto_${idReferencia}.pdf`
     triggerFileDownload(response.data, filename)
+    return response.data
   },
 
   async eliminarAdjunto(modulo, idReferencia, idAdjunto) {

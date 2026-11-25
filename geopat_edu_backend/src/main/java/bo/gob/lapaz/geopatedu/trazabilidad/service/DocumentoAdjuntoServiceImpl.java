@@ -46,7 +46,7 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
     public List<DocumentoAdjuntoDTO> listarAdjuntosBaja(Integer idMovimiento, Integer idUsuarioOperador) {
         Usuario operador = resolverOperador(idUsuarioOperador);
         HistorialMovimiento mov = buscarMovimiento(idMovimiento);
-        validarAccesoLectura(operador, resolverIdUeMovimiento(mov));
+        validarAccesoLecturaBaja(operador, mov);
 
         List<DocumentoAdjuntoTramite> activos = adjuntoRepository
                 .findByHistorialMovimiento_IdMovimientoAndMarcaBajaFalseOrderByFechaSubidaAsc(idMovimiento);
@@ -136,11 +136,33 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
     }
 
     @Override
+    @Transactional
+    public List<DocumentoAdjuntoDTO> subirAdjuntosBajaLote(
+            Integer idMovimiento,
+            List<ArchivoEntrada> archivos,
+            Integer idUsuarioOperador) {
+        if (archivos == null || archivos.isEmpty()) {
+            throw new IllegalArgumentException("Debe adjuntar al menos un archivo.");
+        }
+        List<DocumentoAdjuntoDTO> resultados = new ArrayList<>();
+        for (ArchivoEntrada item : archivos) {
+            resultados.add(subirAdjuntoBaja(
+                    idMovimiento,
+                    item.bytes(),
+                    item.nombreArchivo(),
+                    item.tipoDocumento(),
+                    item.descripcion(),
+                    idUsuarioOperador));
+        }
+        return resultados;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public DescargaAdjuntoResult descargarAdjuntoBaja(Integer idMovimiento, Long idAdjunto, Integer idUsuarioOperador) {
         Usuario operador = resolverOperador(idUsuarioOperador);
         HistorialMovimiento mov = buscarMovimiento(idMovimiento);
-        validarAccesoLectura(operador, resolverIdUeMovimiento(mov));
+        validarAccesoLecturaBaja(operador, mov);
 
         DocumentoAdjuntoTramite adj = adjuntoRepository.findById(idAdjunto)
                 .filter(a -> !Boolean.TRUE.equals(a.getMarcaBaja()))
@@ -249,6 +271,28 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
     }
 
     @Override
+    @Transactional
+    public List<DocumentoAdjuntoDTO> subirAdjuntosIncorporacionLote(
+            Integer idSolicitudInc,
+            List<ArchivoEntrada> archivos,
+            Integer idUsuarioOperador) {
+        if (archivos == null || archivos.isEmpty()) {
+            throw new IllegalArgumentException("Debe adjuntar al menos un archivo.");
+        }
+        List<DocumentoAdjuntoDTO> resultados = new ArrayList<>();
+        for (ArchivoEntrada item : archivos) {
+            resultados.add(subirAdjuntoIncorporacion(
+                    idSolicitudInc,
+                    item.bytes(),
+                    item.nombreArchivo(),
+                    item.tipoDocumento(),
+                    item.descripcion(),
+                    idUsuarioOperador));
+        }
+        return resultados;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public DescargaAdjuntoResult descargarAdjuntoIncorporacion(
             Integer idSolicitudInc, Long idAdjunto, Integer idUsuarioOperador) {
@@ -327,6 +371,18 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
                 .orElseThrow(() -> new SecurityException("Acceso denegado: usuario operador no encontrado."));
     }
 
+    private void validarAccesoLecturaBaja(Usuario operador, HistorialMovimiento mov) {
+        Integer rol = operador.getRol();
+        if (Objects.equals(rol, 1) || Objects.equals(rol, 2)) {
+            return;
+        }
+        if (tieneJurisdiccionBaja(operador, mov)) {
+            return;
+        }
+        throw new SecurityException(
+                "Acceso denegado: no tiene jurisdicción sobre los documentos adjuntos de este trámite.");
+    }
+
     private void validarAccesoLectura(Usuario operador, Integer idUeTramite) {
         Integer rol = operador.getRol();
         if (Objects.equals(rol, 1) || Objects.equals(rol, 2)) {
@@ -340,15 +396,42 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
                 "Acceso denegado: no tiene jurisdicción sobre los documentos adjuntos de este trámite.");
     }
 
+    private boolean tieneJurisdiccionBaja(Usuario operador, HistorialMovimiento mov) {
+        // 1. Quien emitió el reporte siempre tiene acceso a su propio trámite
+        if (mov.getUsuarioEmisor() != null && Objects.equals(mov.getUsuarioEmisor(), operador.getIdUsuario())) {
+            return true;
+        }
+        // 2. Custodio actual del activo
+        ActivoFijo act = mov.getActivoFijo();
+        if (act != null && act.getUsuarioCustodio() != null
+                && Objects.equals(act.getUsuarioCustodio(), operador.getIdUsuario())) {
+            return true;
+        }
+        UnidadEducativa ueOp = operador.getUnidadEducativa();
+        Integer idUeOp = ueOp != null ? ueOp.getIdUe() : null;
+        Integer idUeTramite = resolverIdUeMovimiento(mov);
+        // 3. Misma U.E. propietaria del ambiente
+        if (idUeOp != null && idUeTramite != null && Objects.equals(idUeOp, idUeTramite)) {
+            return true;
+        }
+        // 4. Ambiente compartido (unidadEducativa == null) dentro del mismo predio SIE del operador
+        Ambiente amb = act != null ? act.getAmbiente() : mov.getAmbienteOrigen();
+        if (amb != null && amb.getUnidadEducativa() == null && amb.getSieInfraestructura() != null
+                && ueOp != null && ueOp.getSieInfraestructura() != null
+                && Objects.equals(amb.getSieInfraestructura().getIdSieInfraestructura(),
+                        ueOp.getSieInfraestructura().getIdSieInfraestructura())) {
+            return true;
+        }
+        return false;
+    }
+
     private void validarAccesoEscrituraBaja(Usuario operador, HistorialMovimiento mov) {
         Integer rol = operador.getRol();
         boolean esUbm = Objects.equals(rol, 1);
-        Integer idUeTramite = resolverIdUeMovimiento(mov);
-        Integer idUeOp = operador.getUnidadEducativa() != null ? operador.getUnidadEducativa().getIdUe() : null;
-        boolean mismaUe = idUeTramite != null && Objects.equals(idUeOp, idUeTramite)
-                && (Objects.equals(rol, 4) || Objects.equals(rol, 5) || Objects.equals(rol, 6));
+        boolean personalAutorizado = (Objects.equals(rol, 4) || Objects.equals(rol, 5) || Objects.equals(rol, 6))
+                && tieneJurisdiccionBaja(operador, mov);
 
-        if (!esUbm && !mismaUe) {
+        if (!esUbm && !personalAutorizado) {
             throw new SecurityException(
                     "Acceso denegado: solo personal autorizado de la Unidad Educativa del trámite o la UBM puede modificar los adjuntos.");
         }

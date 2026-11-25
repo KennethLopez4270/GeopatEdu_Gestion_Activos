@@ -8,6 +8,8 @@ public interface DocumentoAdjuntoService {
 
     record DescargaAdjuntoResult(byte[] bytes, String nombreArchivo, String contentType) {}
 
+    record ArchivoEntrada(byte[] bytes, String nombreArchivo, String tipoDocumento, String descripcion) {}
+
     List<DocumentoAdjuntoDTO> listarAdjuntosBaja(Integer idMovimiento, Integer idUsuarioOperador);
 
     DocumentoAdjuntoDTO subirAdjuntoBaja(
@@ -16,6 +18,11 @@ public interface DocumentoAdjuntoService {
             String nombreArchivo,
             String tipoDocumento,
             String descripcion,
+            Integer idUsuarioOperador);
+
+    List<DocumentoAdjuntoDTO> subirAdjuntosBajaLote(
+            Integer idMovimiento,
+            List<ArchivoEntrada> archivos,
             Integer idUsuarioOperador);
 
     DescargaAdjuntoResult descargarAdjuntoBaja(Integer idMovimiento, Long idAdjunto, Integer idUsuarioOperador);
@@ -30,6 +37,11 @@ public interface DocumentoAdjuntoService {
             String nombreArchivo,
             String tipoDocumento,
             String descripcion,
+            Integer idUsuarioOperador);
+
+    List<DocumentoAdjuntoDTO> subirAdjuntosIncorporacionLote(
+            Integer idSolicitudInc,
+            List<ArchivoEntrada> archivos,
             Integer idUsuarioOperador);
 
     DescargaAdjuntoResult descargarAdjuntoIncorporacion(Integer idSolicitudInc, Long idAdjunto, Integer idUsuarioOperador);
