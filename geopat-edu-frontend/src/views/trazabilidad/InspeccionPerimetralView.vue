@@ -274,6 +274,18 @@
           </div>
         </div>
 
+        <div
+          v-if="resultadoLibre.alertaUbicacionEnviada"
+          data-testid="alerta-ubicacion-libre"
+          class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-start gap-2"
+        >
+          <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <span>
+            <strong>Alerta enviada al Director Custodio ({{ resultadoLibre.destinatarioAlerta || 'Custodio' }}):</strong>
+            {{ resultadoLibre.lugarHallazgoResumen }}.
+          </span>
+        </div>
+
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
           <span class="text-[11px] text-slate-500">
             Nota: Solo registro informativo de presencia física; no modifica ubicación ni custodia en el padrón oficial.
@@ -404,6 +416,17 @@
             class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium"
           >
             {{ errorAmbiente }}
+          </div>
+
+          <div
+            v-if="alertasUbicacionAmbiente.length > 0"
+            data-testid="alerta-ubicacion-ambiente"
+            class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-1"
+          >
+            <div v-for="(alerta, idx) in alertasUbicacionAmbiente" :key="idx" class="flex items-start gap-2">
+              <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>{{ alerta }}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -809,6 +832,7 @@ const codigosSesionAmbiente = ref([])
 const detectadosOtroAmbiente = ref([])
 const observacionAmbiente = ref('')
 const errorAmbiente = ref(null)
+const alertasUbicacionAmbiente = ref([])
 const guardandoInspeccion = ref(false)
 const descargandoPdf = ref(false)
 
@@ -1060,9 +1084,15 @@ async function ejecutarEscaneoLibre(registrar) {
       latitud: gpsActual.value.latitud,
       longitud: gpsActual.value.longitud,
       precisionGpsM: gpsActual.value.precisionGpsM,
-      registrarVerificacion: Boolean(registrar)
+      registrarVerificacion: Boolean(registrar),
+      idSieInfraestructuraInspeccion: idEdificioSeleccionado.value || null
     })
-    if (resultadoLibre.value?.verificacionRegistrada) {
+    if (resultadoLibre.value?.alertaUbicacionEnviada) {
+      toast(
+        `Alerta enviada al Director Custodio (${resultadoLibre.value.destinatarioAlerta || 'Custodio'}): ${resultadoLibre.value.lugarHallazgoResumen}.`,
+        'warning'
+      )
+    } else if (resultadoLibre.value?.verificacionRegistrada) {
       toast(`Verificación GPS registrada para ${cod}`, 'success')
     }
     codigoLibre.value = ''
@@ -1094,10 +1124,13 @@ async function onCambioEdificio() {
   }
 }
 
-async function cargarPadronAmbiente() {
+async function cargarPadronAmbiente({ limpiarAlertas = true } = {}) {
   codigosSesionAmbiente.value = []
   detectadosOtroAmbiente.value = []
   errorAmbiente.value = null
+  if (limpiarAlertas) {
+    alertasUbicacionAmbiente.value = []
+  }
   if (!idAmbienteSeleccionado.value) {
     padronAmbiente.value = null
     return
@@ -1189,11 +1222,20 @@ async function guardarConstanciaAmbiente() {
       observacion: observacionAmbiente.value,
       codigosEscaneados: codigosSesionAmbiente.value
     })
+    if (res?.alertaUbicacionEnviada) {
+      const listaAlertas = Array.isArray(res.alertasUbicacionResumen) && res.alertasUbicacionResumen.length > 0
+        ? res.alertasUbicacionResumen
+        : [`Alerta enviada al Director Custodio (${res.destinatarioAlerta || 'Custodio'}): ${res.lugarHallazgoResumen}.`]
+      alertasUbicacionAmbiente.value = listaAlertas
+      toast(listaAlertas[0], 'warning')
+    } else {
+      alertasUbicacionAmbiente.value = []
+    }
     toast(
       `Inspección guardada: ${res.totalVerificadosEnAula}/${res.totalEsperados} verificados (${res.porcentajeVerificado}%)`,
       'success'
     )
-    await cargarPadronAmbiente()
+    await cargarPadronAmbiente({ limpiarAlertas: false })
   } catch (err) {
     await notifyError(err?.response?.data?.mensaje || 'No se pudo registrar la inspección del ambiente.')
   } finally {
