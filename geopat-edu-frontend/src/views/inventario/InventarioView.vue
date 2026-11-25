@@ -1579,9 +1579,10 @@
               placeholder="Seleccionar operatividad..."
               search-placeholder="Buscar operatividad..."
               :allow-clear="false"
+              @update:model-value="onCambioOperatividad"
             />
-            <p v-if="formGestionAula.estadoFisico === 3 || formGestionAula.estadoFisico === 4" class="text-[11px] text-amber-600 mt-1 font-medium">
-              Nota: Al seleccionar estado Malo o Irreparable, la operatividad se establece automáticamente como Fuera de Uso.
+            <p class="text-[11px] text-slate-500 mt-1">
+              Marque <strong>Fuera de Uso</strong> únicamente cuando el bien ya no puede utilizarse (arruinado, obsoleto o inservible) y corresponda iniciar trámite de baja.
             </p>
           </div>
 
@@ -1602,7 +1603,7 @@
             <div class="flex items-center justify-between mb-1">
               <label class="block text-xs font-semibold text-slate-700">Fotografía de Evidencia de Estado</label>
               <span
-                v-if="formGestionAula.estadoFisico === 3 || formGestionAula.estadoFisico === 4"
+                v-if="formGestionAula.esOperativo === false || formGestionAula.estadoFisico === 3 || formGestionAula.estadoFisico === 4"
                 class="gp-badge gp-badge-danger text-[10px] font-bold"
               >
                 <AlertTriangle class="w-3 h-3" />
@@ -1617,7 +1618,7 @@
               class="relative border-2 border-dashed rounded-xl p-4 text-center transition-all bg-slate-50 flex flex-col items-center justify-center min-h-[140px]"
               :class="formGestionAula.evidenciaFoto
                 ? 'border-emerald-400 bg-emerald-50/20'
-                : ((formGestionAula.estadoFisico === 3 || formGestionAula.estadoFisico === 4) && !formGestionAula.evidenciaFoto
+                : ((formGestionAula.esOperativo === false || formGestionAula.estadoFisico === 3 || formGestionAula.estadoFisico === 4) && !formGestionAula.evidenciaFoto
                   ? 'border-rose-300 hover:border-rose-400'
                   : 'border-slate-300 hover:border-sky-500')"
             >
@@ -1653,12 +1654,12 @@
               </div>
             </div>
 
-            <p v-if="(formGestionAula.estadoFisico === 3 || formGestionAula.estadoFisico === 4) && !formGestionAula.evidenciaFoto" class="text-[11px] text-rose-600 font-medium mt-1">
-              * Debe adjuntar la fotografía de evidencia para poder guardar el cambio a estado Malo o Irreparable.
+            <p v-if="(formGestionAula.esOperativo === false || formGestionAula.estadoFisico === 3 || formGestionAula.estadoFisico === 4) && !formGestionAula.evidenciaFoto" class="text-[11px] text-rose-600 font-medium mt-1">
+              * Debe adjuntar la fotografía de evidencia para poder guardar cuando el bien está Fuera de Uso o en estado Malo/Irreparable.
             </p>
           </div>
 
-          <div v-if="formGestionAula.estadoFisico === 4" class="space-y-3">
+          <div v-if="formGestionAula.esOperativo === false" class="space-y-3">
             <div>
               <label class="block text-xs font-semibold text-rose-700 mb-1">
                 Tipo / Motivo de Baja Patrimonial <span class="text-rose-500">*</span>
@@ -1676,7 +1677,7 @@
               </select>
             </div>
             <div class="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">
-              <strong>Atención:</strong> Al catalogar un bien como Irreparable, el sistema congelará el activo (estado en trámite de baja) y creará el expediente para Visto Bueno Directivo y dictamen UBM.
+              <strong>Atención:</strong> Al marcar un bien como Fuera de Uso (no utilizable), el sistema congelará el activo (estado en trámite de baja) y creará el expediente para Visto Bueno Directivo y dictamen UBM.
             </div>
           </div>
           </div>
@@ -2593,7 +2594,7 @@ const opcionesEstadoPatrimonial = [
 
 const opcionesOperatividadEdicion = [
   { value: true, label: 'En Uso (Operativo en aula)' },
-  { value: false, label: 'Fuera de Uso (Inactivo / Depósito)' }
+  { value: false, label: 'Fuera de Uso (No utilizable / Candidato a baja)' }
 ]
 
 // Opciones dinámicas con respaldo de integridad y coherencia por UE
@@ -3523,26 +3524,27 @@ function limpiarFiltros() {
   filtroEstadoPatrimonial.value = null
 }
 
-// Funciones y validaciones para actualización de estado físico
+// Funciones y validaciones para actualización de estado físico y operatividad
 function onCambioEstadoFisico(nuevoEstado) {
   formGestionAula.value.estadoFisico = nuevoEstado
-  if (nuevoEstado === 3 || nuevoEstado === 4) {
-    formGestionAula.value.esOperativo = false
-  }
-  if (nuevoEstado === 4 && !formGestionAula.value.tipoBaja) {
+}
+
+function onCambioOperatividad(nuevaOperatividad) {
+  formGestionAula.value.esOperativo = nuevaOperatividad
+  if (nuevaOperatividad === false && !formGestionAula.value.tipoBaja) {
     formGestionAula.value.tipoBaja = tiposBajaLista.value[0]?.codigo ?? 1
   }
-  if (nuevoEstado !== 4) {
+  if (nuevaOperatividad !== false) {
     formGestionAula.value.tipoBaja = null
   }
 }
 
 const esFormGestionValido = computed(() => {
   if (!formGestionAula.value.observacion?.trim()) return false
-  if (formGestionAula.value.estadoFisico === 3 || formGestionAula.value.estadoFisico === 4) {
+  if (formGestionAula.value.esOperativo === false || formGestionAula.value.estadoFisico === 3 || formGestionAula.value.estadoFisico === 4) {
     if (!formGestionAula.value.evidenciaFoto) return false
   }
-  if (formGestionAula.value.estadoFisico === 4 && !formGestionAula.value.tipoBaja) {
+  if (formGestionAula.value.esOperativo === false && !formGestionAula.value.tipoBaja) {
     return false
   }
   return true
@@ -3574,14 +3576,15 @@ function abrirModalGestionAula(item) {
   }
   activoSeleccionado.value = item
   const ef = item.estadoFisico || 1
+  const esOp = item.esOperativo !== false
 
   formGestionAula.value = {
     idAmbiente: item.idAmbiente ?? item.id_ambiente ?? null,
     estadoFisico: ef,
-    esOperativo: (ef === 3 || ef === 4) ? false : (item.esOperativo !== false),
+    esOperativo: esOp,
     observacion: '',
     evidenciaFoto: item.evidenciaFoto || null,
-    tipoBaja: item.tipoBaja ?? (ef === 4 ? (tiposBajaLista.value[0]?.codigo ?? 1) : null)
+    tipoBaja: item.tipoBaja ?? (esOp === false ? (tiposBajaLista.value[0]?.codigo ?? 1) : null)
   }
   mostrarModalGestionAula.value = true
 }
@@ -3597,7 +3600,7 @@ async function guardarGestionAula() {
     esOperativo: formGestionAula.value.esOperativo,
     observacion: formGestionAula.value.observacion,
     evidenciaFoto: formGestionAula.value.evidenciaFoto,
-    tipoBaja: formGestionAula.value.estadoFisico === 4 ? formGestionAula.value.tipoBaja : null,
+    tipoBaja: formGestionAula.value.esOperativo === false ? formGestionAula.value.tipoBaja : null,
     idUsuario: usuarioId
   }
 

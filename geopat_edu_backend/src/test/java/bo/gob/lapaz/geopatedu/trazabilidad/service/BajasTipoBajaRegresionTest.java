@@ -107,7 +107,7 @@ class BajasTipoBajaRegresionTest {
         when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(inv -> inv.getArgument(0));
 
         GestionAulaDTO dto = GestionAulaDTO.builder()
-                .estadoFisico(4)
+                .estadoFisico(2) // Incluso en Regular, marcar Fuera de Uso (esOperativo=false) inicia trámite de baja
                 .esOperativo(false)
                 .observacion("Sustracción constatada con denuncia FELCC")
                 .evidenciaFoto("data:image/jpeg;base64,AAA")

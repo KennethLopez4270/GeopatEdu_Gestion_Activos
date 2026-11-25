@@ -208,7 +208,7 @@ describe('InventarioView.vue - Modal Actualizar Estado Físico con scroll intern
     parametrosService.listarCategoriasBienes.mockResolvedValue([])
   })
 
-  it('mantiene max-h-[90vh], cuerpo con scroll interno (overflow-y-auto) y footer fijo (shrink-0) al pasar a Irreparable (4)', async () => {
+  it('activa Tipo de Baja solo por operatividad (Fuera de Uso) y mantiene scroll interno y footer fijo', async () => {
     const authStore = useAuthStore()
     authStore.token = 'jwt-director'
     authStore.usuario = { idUsuario: 4, rol: 4, idUe: 10, nombres: 'Director', apellidos: 'Titular' }
@@ -236,7 +236,15 @@ describe('InventarioView.vue - Modal Actualizar Estado Físico con scroll intern
       esOperativo: true,
       usuarioCustodio: 4
     })
-    wrapper.vm.formGestionAula.estadoFisico = 4
+
+    // Cambiar solo estadoFisico a 4 NO debe activar Tipo de Baja si sigue En Uso (esOperativo = true)
+    wrapper.vm.onCambioEstadoFisico(4)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="select-tipo-baja-inventario"]').exists()).toBe(false)
+
+    // Cambiar operatividad a Fuera de Uso (false) SÍ activa Tipo de Baja (incluso con estadoFisico = 2)
+    wrapper.vm.onCambioEstadoFisico(2)
+    wrapper.vm.onCambioOperatividad(false)
     await flushPromises()
 
     const modal = wrapper.find('[data-testid="modal-gestion-aula"]')
