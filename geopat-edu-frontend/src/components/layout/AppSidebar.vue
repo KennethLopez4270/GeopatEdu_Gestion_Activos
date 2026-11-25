@@ -271,7 +271,7 @@ const navModules = [
     subItems: [
       { title: 'Reporte de Daños en Aula', path: '/reporte-danos', roles: [4, 5, 6] },
       { title: 'Visto Bueno Solicitud Baja', path: '/visto-bueno', roles: [4] },
-      { title: 'Bandeja de Bajas UBM', path: '/bajas', roles: [1, 4] }
+      { title: 'Bandeja de Bajas UBM', path: '/bajas', roles: [1] }
     ]
   },
   {

@@ -44,9 +44,15 @@ describe('router - Guardianes de Navegación y RBAC (Roles 1 a 6)', () => {
     // rolesPermitidos: [1] -> debe rebotar a dashboard
     expect(router.currentRoute.value.path).toBe('/dashboard')
 
+    await router.push('/bajas')
+    // Bandeja de Bajas UBM es exclusiva de Rol 1 -> debe rebotar a dashboard para Director
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+
     // Pero debe permitirle entrar a rutas permitidas para Director (rol 4)
     await router.push('/visto-bueno')
     expect(router.currentRoute.value.path).toBe('/visto-bueno')
+    await router.push('/reporte-danos')
+    expect(router.currentRoute.value.path).toBe('/reporte-danos')
   })
 
   it('debe bloquear a Rol 4 (Director) en /usuarios (Gestión de Usuarios) y permitirle /mi-personal; Rol 1 conserva /usuarios', async () => {

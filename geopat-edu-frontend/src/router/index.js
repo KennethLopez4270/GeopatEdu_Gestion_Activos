@@ -185,7 +185,7 @@ const routes = [
         path: 'bajas',
         name: 'bajas',
         component: BandejaBajasView,
-        meta: { requiresAuth: true, title: 'Bandeja de Bajas UBM', rolesPermitidos: [1, 4] }
+        meta: { requiresAuth: true, title: 'Bandeja de Bajas UBM', rolesPermitidos: [1] }
       },
 
       // 7. Auditoría, Cierre y Reportes
