@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Repository
@@ -14,6 +15,12 @@ public interface NotificacionRepository extends JpaRepository<Notificacion, Inte
     List<Notificacion> findByUsuarioDestinoAndLeidoFalseOrderByFechaEmisionDesc(Integer usuarioDestino);
 
     List<Notificacion> findByRolDestinoAndLeidoFalseOrderByFechaEmisionDesc(Integer rolDestino);
+
+    boolean existsByUsuarioDestinoAndTituloAlertaAndMensajeAlertaContainingAndFechaEmisionAfter(
+            Integer usuarioDestino,
+            String tituloAlerta,
+            String fragmentoMensaje,
+            LocalDateTime desde);
 
     @Query("""
         SELECT n FROM Notificacion n

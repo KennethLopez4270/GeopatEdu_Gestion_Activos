@@ -20,8 +20,11 @@ import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.inventario.service.CatalogoActivoServiceImpl;
+import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.entity.Concepto;
 import bo.gob.lapaz.geopatedu.parametros.repository.ConceptoRepository;
+import bo.gob.lapaz.geopatedu.parametros.repository.NotificacionRepository;
+import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
@@ -76,6 +79,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
     private static final Set<Integer> ROLES_GLOBALES = Set.of(1, 2, 3);
     private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of("PENDIENTE_FIRMA", "PENDIENTE_UBM", "OBSERVADO");
     private static final DateTimeFormatter FMT_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    static final String TITULO_ALERTA_UBICACION = "Alerta de Ubicación: Activo hallado fuera de su U.E.";
+    private static final int VENTANA_ANTISPAM_MINUTOS = 10;
 
     private final VerificacionPerimetralRepository verificacionRepository;
     private final ActivoFijoRepository activoFijoRepository;
@@ -85,6 +90,12 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
     private final UsuarioRepository usuarioRepository;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
     private final ConceptoRepository conceptoRepository;
+
+    @Autowired(required = false)
+    private NotificacionService notificacionService;
+
+    @Autowired(required = false)
+    private NotificacionRepository notificacionRepository;
 
     @Autowired(required = false)
     private DataSource dataSource;
@@ -174,6 +185,7 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                 && predio != null;
 
         VerificacionPerimetral registrada = null;
+        LocalDateTime ahoraLibre = LocalDateTime.now();
         if (registrable) {
             VerificacionPerimetral nueva = VerificacionPerimetral.builder()
                     .activo(activo)
@@ -190,9 +202,24 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                     .dentroPerimetro(Boolean.TRUE.equals(gps.getDentroPerimetro()))
                     .coincideAmbiente(null)
                     .observacion(limitarObservacion(request.getObservacion()))
-                    .fechaVerificacion(LocalDateTime.now())
+                    .fechaVerificacion(ahoraLibre)
                     .build();
             registrada = verificacionRepository.save(nueva);
+        }
+
+        ResultadoAlertaUbicacion alertaUbicacion = ResultadoAlertaUbicacion.sinAlerta();
+        if (registrada != null) {
+            SieInfraestructura predioInspeccion = null;
+            if (request.getIdSieInfraestructuraInspeccion() != null) {
+                predioInspeccion = sieInfraestructuraRepository
+                        .findById(request.getIdSieInfraestructuraInspeccion())
+                        .orElse(null);
+            } else if (operador.getUnidadEducativa() != null) {
+                predioInspeccion = operador.getUnidadEducativa().getSieInfraestructura();
+            }
+            alertaUbicacion = evaluarYNotificarDiscrepanciaUbicacion(
+                    activo, predioInspeccion, null, operador,
+                    request.getLatitud(), request.getLongitud(), gps, ahoraLibre);
         }
 
         VerificacionPerimetral refVerif = registrada != null ? registrada : ultimaPrev;
@@ -226,6 +253,9 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                 .verificacionRegistrada(registrada != null)
                 .idVerificacionRegistrada(registrada != null ? registrada.getIdVerificacion() : null)
                 .resultadoGps(gps)
+                .alertaUbicacionEnviada(alertaUbicacion.enviada())
+                .destinatarioAlerta(alertaUbicacion.destinatario())
+                .lugarHallazgoResumen(alertaUbicacion.lugarResumen())
                 .build();
     }
 
@@ -325,6 +355,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
         List<String> noEncontrados = new ArrayList<>();
         Set<Integer> idsVerificadosEnAula = new HashSet<>();
         Map<String, Long> detallePorCategoria = new LinkedHashMap<>();
+        List<String> alertasUbicacionResumen = new ArrayList<>();
+        ResultadoAlertaUbicacion primeraAlertaEnviada = ResultadoAlertaUbicacion.sinAlerta();
 
         for (String cod : codigosUnicos) {
             ActivoFijo activo = mapaEsperados.get(cod);
@@ -359,6 +391,16 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                     .build();
             verificacionRepository.save(verif);
 
+            ResultadoAlertaUbicacion alertaItem = evaluarYNotificarDiscrepanciaUbicacion(
+                    activo, predio, ambiente, operador, lat, lon, gps, ahora);
+            if (alertaItem.enviada()) {
+                if (!primeraAlertaEnviada.enviada()) {
+                    primeraAlertaEnviada = alertaItem;
+                }
+                alertasUbicacionResumen.add(
+                        "Alerta enviada al Director Custodio (" + alertaItem.destinatario() + "): " + alertaItem.lugarResumen());
+            }
+
             CatalogoBien cat = activo.getCatalogoBien();
             String nomCat = resolverNombreCategoria(cat != null ? cat.getCategoria() : null, mapaCategorias);
             Ambiente ambReg = activo.getAmbiente();
@@ -373,6 +415,9 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                     .nombreAmbienteRegistrado(ambReg != null ? ambReg.getNombreAmbiente() : "Sin ambiente")
                     .nombrePredioRegistrado(predioReg != null ? predioReg.getNombreEdificio() : null)
                     .coincideAmbiente(enAula)
+                    .alertaUbicacionEnviada(alertaItem.enviada())
+                    .destinatarioAlerta(alertaItem.destinatario())
+                    .lugarHallazgoResumen(alertaItem.lugarResumen())
                     .build();
 
             if (enAula) {
@@ -427,6 +472,10 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                 .deOtroAmbiente(deOtroAmbiente)
                 .faltantes(faltantes)
                 .detallePorCategoria(detallePorCategoria)
+                .alertaUbicacionEnviada(primeraAlertaEnviada.enviada())
+                .destinatarioAlerta(primeraAlertaEnviada.destinatario())
+                .lugarHallazgoResumen(primeraAlertaEnviada.lugarResumen())
+                .alertasUbicacionResumen(alertasUbicacionResumen)
                 .build();
     }
 
@@ -941,6 +990,259 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
 
         throw new SecurityException(
                 "Acceso denegado: no tiene jurisdicción territorial sobre el predio o unidad educativa solicitada.");
+    }
+
+    // =========================================================================
+    // DETECCIÓN DE HALLAZGO FUERA DE U.E. / PERÍMETRO Y NOTIFICACIÓN AL CUSTODIO
+    // =========================================================================
+
+    private record ResultadoAlertaUbicacion(boolean enviada, String destinatario, String lugarResumen) {
+        static ResultadoAlertaUbicacion sinAlerta() {
+            return new ResultadoAlertaUbicacion(false, null, null);
+        }
+    }
+
+    private ResultadoAlertaUbicacion evaluarYNotificarDiscrepanciaUbicacion(
+            ActivoFijo activo,
+            SieInfraestructura predioInspeccion,
+            Ambiente ambienteInspeccion,
+            Usuario operador,
+            Double lat,
+            Double lon,
+            ValidarUbicacionResponseDTO gpsContraPredio,
+            LocalDateTime fechaHora) {
+        if (activo == null || Boolean.TRUE.equals(activo.getMarcaBaja())) {
+            return ResultadoAlertaUbicacion.sinAlerta();
+        }
+
+        Ambiente ambOficial = activo.getAmbiente();
+        SieInfraestructura predioOficial = ambOficial != null ? ambOficial.getSieInfraestructura() : null;
+        UnidadEducativa ueOficial = ambOficial != null ? ambOficial.getUnidadEducativa() : null;
+        if (ueOficial == null && predioOficial != null) {
+            ueOficial = predioOficial.getUeResponsable();
+        }
+
+        // Caso A: otro edificio SIE o ambiente exclusivo de otra U.E.
+        boolean otroPredio = predioInspeccion != null && predioOficial != null
+                && !Objects.equals(predioInspeccion.getIdSieInfraestructura(), predioOficial.getIdSieInfraestructura());
+        boolean ambienteExclusivoOtraUe = ambienteInspeccion != null
+                && ambienteInspeccion.getUnidadEducativa() != null
+                && ueOficial != null
+                && !Objects.equals(ambienteInspeccion.getUnidadEducativa().getIdUe(), ueOficial.getIdUe());
+
+        // Caso B: fuera de perímetro GPS (> 25 m del predio oficial)
+        boolean fueraDePerimetro = gpsContraPredio != null
+                && Boolean.TRUE.equals(gpsContraPredio.getPoligonoDisponible())
+                && lat != null && lon != null
+                && !Boolean.TRUE.equals(gpsContraPredio.getDentroPerimetro());
+
+        // Exclusión obligatoria: dentro de su predio, dentro de perímetro y en aula propia o compartida (ue == null)
+        if (!otroPredio && !ambienteExclusivoOtraUe && !fueraDePerimetro) {
+            return ResultadoAlertaUbicacion.sinAlerta();
+        }
+
+        String lugarHallazgo = resolverLugarHallazgo(
+                predioOficial, predioInspeccion, ambienteInspeccion,
+                otroPredio, ambienteExclusivoOtraUe, fueraDePerimetro,
+                lat, lon, gpsContraPredio);
+
+        Usuario destinatario = resolverDirectorCustodioActivo(ueOficial, activo);
+        if (destinatario == null) {
+            return new ResultadoAlertaUbicacion(false, null, lugarHallazgo);
+        }
+
+        String nombreUeOficial = ueOficial != null && ueOficial.getNombreColegio() != null
+                ? ueOficial.getNombreColegio()
+                : (predioOficial != null ? predioOficial.getNombreEdificio() : "Unidad Educativa asignada");
+        String etiquetaDestinatario = formatearNombreUsuario(destinatario) + " — " + nombreUeOficial;
+
+        // Anti-spam: evitar duplicados recientes para el mismo activo y destinatario (ventana de 10 minutos)
+        if (notificacionRepository != null && activo.getCodigoPatrimonial() != null) {
+            try {
+                boolean yaNotificado = notificacionRepository
+                        .existsByUsuarioDestinoAndTituloAlertaAndMensajeAlertaContainingAndFechaEmisionAfter(
+                                destinatario.getIdUsuario(),
+                                TITULO_ALERTA_UBICACION,
+                                activo.getCodigoPatrimonial(),
+                                fechaHora.minusMinutes(VENTANA_ANTISPAM_MINUTOS));
+                if (yaNotificado) {
+                    return new ResultadoAlertaUbicacion(false, etiquetaDestinatario, lugarHallazgo);
+                }
+            } catch (Exception ex) {
+                log.debug("Aviso al verificar anti-spam de alerta de ubicación: {}", ex.getMessage());
+            }
+        }
+
+        if (notificacionService == null) {
+            return new ResultadoAlertaUbicacion(false, etiquetaDestinatario, lugarHallazgo);
+        }
+
+        String nombreBien = activo.getCatalogoBien() != null && activo.getCatalogoBien().getNombreBien() != null
+                ? activo.getCatalogoBien().getNombreBien()
+                : "Bien Mueble";
+        String nombreVerificador = formatearNombreUsuario(operador);
+        String rolVerificador = formatearNombreRol(operador != null ? operador.getRol() : null);
+
+        String mensaje = "Activo " + activo.getCodigoPatrimonial() + " (" + nombreBien + ") perteneciente a "
+                + nombreUeOficial + " fue detectado fuera de su ubicación oficial. "
+                + lugarHallazgo + ". "
+                + "Inspección realizada por: " + nombreVerificador + " (" + rolVerificador + ") el "
+                + fechaHora.format(FMT_FECHA) + ".";
+
+        try {
+            notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                    .usuarioDestino(destinatario.getIdUsuario())
+                    .rolDestino(destinatario.getRol() != null ? destinatario.getRol() : 4)
+                    .tipoNotificacion(1)
+                    .tituloAlerta(TITULO_ALERTA_UBICACION)
+                    .mensajeAlerta(mensaje)
+                    .build());
+            return new ResultadoAlertaUbicacion(true, etiquetaDestinatario, lugarHallazgo);
+        } catch (Exception ex) {
+            log.warn("No se pudo emitir la notificación de ubicación para activo {}: {}",
+                    activo.getCodigoPatrimonial(), ex.getMessage());
+            return new ResultadoAlertaUbicacion(false, null, lugarHallazgo);
+        }
+    }
+
+    private String resolverLugarHallazgo(
+            SieInfraestructura predioOficial,
+            SieInfraestructura predioInspeccion,
+            Ambiente ambienteInspeccion,
+            boolean otroPredio,
+            boolean ambienteExclusivoOtraUe,
+            boolean fueraDePerimetro,
+            Double lat,
+            Double lon,
+            ValidarUbicacionResponseDTO gps) {
+        StringBuilder sb = new StringBuilder();
+
+        if (otroPredio || ambienteExclusivoOtraUe) {
+            sb.append("Hallado en ");
+            if (predioInspeccion != null && predioInspeccion.getNombreEdificio() != null) {
+                sb.append("Edificio SIE \"").append(predioInspeccion.getNombreEdificio()).append("\"");
+            }
+            UnidadEducativa ueHallazgo = ambienteInspeccion != null && ambienteInspeccion.getUnidadEducativa() != null
+                    ? ambienteInspeccion.getUnidadEducativa()
+                    : (predioInspeccion != null ? predioInspeccion.getUeResponsable() : null);
+            if (ueHallazgo != null && ueHallazgo.getNombreColegio() != null) {
+                if (sb.length() > 11) sb.append(" / ");
+                sb.append("U.E. \"").append(ueHallazgo.getNombreColegio()).append("\"");
+            }
+            if (ambienteInspeccion != null && ambienteInspeccion.getNombreAmbiente() != null) {
+                sb.append(", Ambiente \"").append(ambienteInspeccion.getNombreAmbiente()).append("\"");
+            }
+            if (fueraDePerimetro && lat != null && lon != null) {
+                sb.append(String.format(" (GPS: %.6f, %.6f)", lat, lon));
+            }
+            return sb.toString();
+        }
+
+        // Fuera de perímetro GPS: buscar si las coordenadas coinciden con otro edificio SIE con WKT válido
+        if (lat != null && lon != null) {
+            SieInfraestructura otroPredioCoincidente = buscarOtroPredioPorCoordenadas(predioOficial, lat, lon);
+            if (otroPredioCoincidente != null) {
+                String uesTexto = obtenerListadoUesDePredio(otroPredioCoincidente);
+                sb.append("Hallado dentro del predio de otro establecimiento: ")
+                        .append(otroPredioCoincidente.getNombreEdificio());
+                if (!uesTexto.isEmpty()) {
+                    sb.append(" (U.E.: ").append(uesTexto).append(")");
+                }
+                sb.append(String.format(" (GPS: %.6f, %.6f)", lat, lon));
+                return sb.toString();
+            }
+        }
+
+        String distTexto = gps != null && gps.getDistanciaMetros() != null
+                ? String.format("%.1f", gps.getDistanciaMetros())
+                : "N/D";
+        sb.append("Hallado fuera del perímetro de su U.E. oficial a ").append(distTexto).append(" m");
+        if (lat != null && lon != null) {
+            sb.append(String.format(" (GPS: %.6f, %.6f)", lat, lon));
+        }
+        return sb.toString();
+    }
+
+    private SieInfraestructura buscarOtroPredioPorCoordenadas(SieInfraestructura predioOficial, double lat, double lon) {
+        if (sieInfraestructuraRepository == null) return null;
+        try {
+            List<SieInfraestructura> predios = sieInfraestructuraRepository.findAll();
+            if (predios == null || predios.isEmpty()) return null;
+
+            SieInfraestructura mejorCoincidencia = null;
+            double menorDistancia = Double.MAX_VALUE;
+            Integer idOficial = predioOficial != null ? predioOficial.getIdSieInfraestructura() : null;
+
+            for (SieInfraestructura p : predios) {
+                if (p == null || Boolean.TRUE.equals(p.getMarcaBaja())) continue;
+                if (idOficial != null && Objects.equals(idOficial, p.getIdSieInfraestructura())) continue;
+                List<double[]> vertices = parsearPoligonoWkt(p.getAreaPoligonoGps());
+                if (vertices.isEmpty()) continue;
+                double dist = calcularDistanciaPoligonoMetros(lat, lon, vertices);
+                if (dist <= TOLERANCIA_PERIMETRO_METROS && dist < menorDistancia) {
+                    menorDistancia = dist;
+                    mejorCoincidencia = p;
+                }
+            }
+            return mejorCoincidencia;
+        } catch (Exception ex) {
+            log.debug("Aviso al resolver predio por coordenadas: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    private String obtenerListadoUesDePredio(SieInfraestructura predio) {
+        if (predio == null || predio.getIdSieInfraestructura() == null || unidadEducativaRepository == null) {
+            return "";
+        }
+        try {
+            List<UnidadEducativa> ues = unidadEducativaRepository
+                    .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(
+                            predio.getIdSieInfraestructura());
+            if (ues == null || ues.isEmpty()) {
+                return predio.getUeResponsable() != null && predio.getUeResponsable().getNombreColegio() != null
+                        ? predio.getUeResponsable().getNombreColegio()
+                        : "";
+            }
+            return ues.stream()
+                    .map(UnidadEducativa::getNombreColegio)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.joining(", "));
+        } catch (Exception ex) {
+            return "";
+        }
+    }
+
+    private Usuario resolverDirectorCustodioActivo(UnidadEducativa ueOficial, ActivoFijo activo) {
+        if (usuarioRepository == null) return null;
+        Integer idTitular = ueOficial != null ? ueOficial.getUsuarioDirectorTitularActual() : null;
+        if (idTitular != null) {
+            Usuario titular = usuarioRepository.findById(idTitular).orElse(null);
+            if (titular != null && !Boolean.TRUE.equals(titular.getMarcaBaja())) {
+                return titular;
+            }
+        }
+        Integer idCustodio = activo != null ? activo.getUsuarioCustodio() : null;
+        if (idCustodio != null && !Objects.equals(idCustodio, idTitular)) {
+            Usuario custodio = usuarioRepository.findById(idCustodio).orElse(null);
+            if (custodio != null && !Boolean.TRUE.equals(custodio.getMarcaBaja())) {
+                return custodio;
+            }
+        }
+        return null;
+    }
+
+    private String formatearNombreRol(Integer rol) {
+        if (rol == null) return "Personal";
+        return switch (rol) {
+            case 1 -> "Admin UBM";
+            case 2 -> "Inspector Patrimonial";
+            case 3 -> "DME";
+            case 4 -> "Director U.E.";
+            case 5 -> "Secretaría";
+            case 6 -> "Conserje";
+            default -> "Rol " + rol;
+        };
     }
 
     // =========================================================================

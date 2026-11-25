@@ -33,6 +33,10 @@ public class ResultadoInspeccionAmbienteDTO {
     private List<ItemResultadoDTO> deOtroAmbiente;
     private List<ItemResultadoDTO> faltantes;
     private Map<String, Long> detallePorCategoria;
+    private Boolean alertaUbicacionEnviada;
+    private String destinatarioAlerta;
+    private String lugarHallazgoResumen;
+    private List<String> alertasUbicacionResumen;
 
     @Data
     @Builder
@@ -47,5 +51,8 @@ public class ResultadoInspeccionAmbienteDTO {
         private String nombreAmbienteRegistrado;
         private String nombrePredioRegistrado;
         private Boolean coincideAmbiente;
+        private Boolean alertaUbicacionEnviada;
+        private String destinatarioAlerta;
+        private String lugarHallazgoResumen;
     }
 }

@@ -16,4 +16,5 @@ public class EscaneoLibreRequestDTO {
     private Double precisionGpsM;
     private Boolean registrarVerificacion;
     private String observacion;
+    private Integer idSieInfraestructuraInspeccion;
 }

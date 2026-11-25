@@ -37,4 +37,7 @@ public class EscaneoLibreResponseDTO {
     private Boolean verificacionRegistrada;
     private Integer idVerificacionRegistrada;
     private ValidarUbicacionResponseDTO resultadoGps;
+    private Boolean alertaUbicacionEnviada;
+    private String destinatarioAlerta;
+    private String lugarHallazgoResumen;
 }
