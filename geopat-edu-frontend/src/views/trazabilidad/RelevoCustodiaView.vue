@@ -38,7 +38,7 @@
     </div>
 
     <!-- Stepper Visual Horizontal en 3 Espacios en Blanco Limpio -->
-    <div v-if="!authStore.isDme" class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm mb-6">
+    <div v-if="!authStore.isDme && authStore.userRole !== 2 && seccionActiva !== 'transferencias'" class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm mb-6">
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 relative">
         <!-- Espacio 1 -->
         <button
@@ -143,7 +143,7 @@
 
       <!-- Pestaña 3: Aprobación Final UBM e Historial -->
       <button
-        v-if="!authStore.isDme"
+        v-if="!authStore.isDme && authStore.userRole !== 2"
         type="button"
         @click="seccionActiva = 'bandeja'"
         class="px-5 py-3 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition-all relative whitespace-nowrap"
@@ -180,7 +180,30 @@
           {{ kpisPlazos.alertasOVencidos }}
         </span>
       </button>
+
+      <!-- Pestaña: Transferencias Parciales de Custodia entre U.E. (UBM, Director e Inspector) -->
+      <button
+        v-if="puedeVerTransferenciasUe"
+        type="button"
+        data-testid="tab-transferencias-ue"
+        @click="seccionActiva = 'transferencias'"
+        class="px-5 py-3 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition-all relative whitespace-nowrap"
+        :class="seccionActiva === 'transferencias'
+          ? 'border-sky-600 text-sky-700 bg-sky-50 rounded-t-xl'
+          : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'"
+      >
+        <ArrowLeftRight class="w-4 h-4" />
+        <span>Transferencias entre U.E.</span>
+      </button>
     </div>
+
+    <!-- ============================================================== -->
+    <!-- PESTAÑA: TRANSFERENCIAS PARCIALES DE CUSTODIA ENTRE U.E.       -->
+    <!-- ============================================================== -->
+    <TransferenciasEntreUeTab
+      v-if="seccionActiva === 'transferencias' && puedeVerTransferenciasUe"
+      :preseleccion="preseleccionTransferencia"
+    />
 
     <!-- ============================================================== -->
     <!-- ESPACIO 1: GENERAR TRANSFERENCIA DE CUSTODIA (DIRECTOR SALIENTE) -->
@@ -1123,8 +1146,10 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   UserCheck,
+  ArrowLeftRight,
   FileCheck,
   CheckCircle2,
   XCircle,
@@ -1147,6 +1172,7 @@ import {
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
 import BasePagination from '@/components/common/BasePagination.vue'
+import TransferenciasEntreUeTab from '@/components/trazabilidad/TransferenciasEntreUeTab.vue'
 import { usePagination } from '@/composables/usePagination'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { inventarioService } from '@/services/inventarioService'
@@ -1157,9 +1183,33 @@ import { determinarAlcanceRelevo } from '@/utils/alcanceRules'
 import { notifyError } from '@/utils/notify'
 
 const authStore = useAuthStore()
+const route = useRoute()
+
+const puedeVerTransferenciasUe = computed(() => [1, 2, 4].includes(authStore.userRole))
+
+const preseleccionTransferencia = computed(() => {
+  const q = route?.query || {}
+  if (q.ueOrigen || q.ueDestino || q.activoId) {
+    return {
+      ueOrigen: q.ueOrigen || null,
+      ueDestino: q.ueDestino || null,
+      activoId: q.activoId || null
+    }
+  }
+  return null
+})
+
+function resolverSeccionInicial() {
+  if (route?.query?.tab === 'transferencias' && [1, 2, 4].includes(authStore.userRole)) {
+    return 'transferencias'
+  }
+  if (authStore.userRole === 2) return 'transferencias'
+  if (authStore.isDme) return 'plazos'
+  return authStore.isAdmin ? 'bandeja' : 'iniciar'
+}
 
 // Estado UI
-const seccionActiva = ref(authStore.isDme ? 'plazos' : (authStore.isAdmin ? 'bandeja' : 'iniciar'))
+const seccionActiva = ref(resolverSeccionInicial())
 const cargando = ref(false)
 const iniciandoRelevo = ref(false)
 const descargandoPdf = ref(false)

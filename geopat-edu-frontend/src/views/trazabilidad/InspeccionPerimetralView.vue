@@ -677,11 +677,12 @@
                   <th>Hallado en (Lugar / Edificio / Ambiente / GPS)</th>
                   <th>Discrepancia</th>
                   <th>Inspector</th>
+                  <th v-if="authStore.userRole === 1" class="text-right">Acción UBM</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-if="discrepanciasFiltradas.length === 0">
-                  <td colspan="6" class="text-center py-8 text-slate-400">
+                  <td :colspan="authStore.userRole === 1 ? 7 : 6" class="text-center py-8 text-slate-400">
                     No existen activos reportados fuera de su U.E. con los filtros seleccionados.
                   </td>
                 </tr>
@@ -710,6 +711,17 @@
                     </span>
                   </td>
                   <td class="text-slate-700 whitespace-nowrap">{{ d.nombreInspector }}</td>
+                  <td v-if="authStore.userRole === 1" class="text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      data-testid="btn-transferir-discrepancia"
+                      @click="irATransferirDiscrepancia(d)"
+                      class="gp-btn gp-btn-secondary text-[11px] py-1 px-2.5"
+                      title="Abrir Transferencia entre U.E. preseleccionada"
+                    >
+                      Transferir a esta U.E.
+                    </button>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -938,6 +950,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, nextTick, onBeforeUnmount } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
 import inspeccionPerimetralService from '@/services/inspeccionPerimetralService'
 import infraestructuraService from '@/services/infraestructuraService'
@@ -975,6 +988,18 @@ import {
 } from 'lucide-vue-next'
 
 const authStore = useAuthStore()
+const router = useRouter()
+
+function irATransferirDiscrepancia(d) {
+  const ueDestino = todasUnidades.value.find(
+    (u) => u.idSieInfraestructura && d.idEdificioHallazgo && u.idSieInfraestructura === d.idEdificioHallazgo
+  )
+  const query = { tab: 'transferencias' }
+  if (d.idUePropietaria) query.ueOrigen = String(d.idUePropietaria)
+  if (ueDestino?.idUe) query.ueDestino = String(ueDestino.idUe)
+  if (d.idActivo) query.activoId = String(d.idActivo)
+  router.push({ path: '/relevo-custodia', query })
+}
 
 // Roles y pestañas
 const puedeEscanear = computed(() => puedeOperarEscaneo(authStore.userRole))

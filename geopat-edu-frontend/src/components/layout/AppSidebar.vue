@@ -256,10 +256,10 @@ const navModules = [
     label: 'Movimientos y Custodia',
     icon: ArrowLeftRight,
     basePath: '/movimiento-interno',
-    roles: [1, 3, 4, 5],
+    roles: [1, 2, 3, 4, 5],
     subItems: [
       { title: 'Traslados entre Aulas', path: '/movimiento-interno', roles: [4, 5] },
-      { title: 'Relevo Custodia Directiva', path: '/relevo-custodia', roles: [1, 3, 4] }
+      { title: 'Relevo Custodia Directiva', path: '/relevo-custodia', roles: [1, 2, 3, 4] }
     ]
   },
   {
