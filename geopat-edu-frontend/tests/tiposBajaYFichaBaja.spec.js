@@ -303,7 +303,7 @@ describe('ReporteDanosView.vue - Tipo/Motivo de Baja siempre visible y Ficha de 
     trazabilidadService.reportarDano.mockResolvedValue({ idMovimiento: 501 })
   })
 
-  it('muestra siempre el selector de Tipo/Motivo (opcional en Malo/Regular, obligatorio en Irreparable, sin texto Grupo 17) y la Ficha de Confirmación del Activo', async () => {
+  it('muestra siempre el selector de Tipo/Motivo como obligatorio (sin texto Grupo 17 ni Opcional), sugiere IRREPARABLE en motivos graves y muestra Ficha de Confirmación', async () => {
     const authStore = useAuthStore()
     authStore.token = 'jwt-director'
     authStore.usuario = { idUsuario: 4, rol: 4, idUe: 10, nombreColegio: 'U.E. Copacabana' }
@@ -319,12 +319,12 @@ describe('ReporteDanosView.vue - Tipo/Motivo de Baja siempre visible y Ficha de 
     })
     await flushPromises()
 
-    // 1. Al cargar (estado por defecto Malo = 3): selector visible como opcional y sin "Grupo 17"
+    // 1. Al cargar (estado por defecto Malo = 3): selector visible y SIEMPRE obligatorio, sin "Grupo 17" ni "Opcional"
     expect(wrapper.find('[data-testid="aviso-seleccionar-activo-reporte"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="select-tipo-baja-reporte"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="badge-estado-tipo-baja-reporte"]').text()).toContain('Opcional — Clasificación de deterioro')
+    expect(wrapper.find('[data-testid="badge-estado-tipo-baja-reporte"]').text()).toContain('Obligatorio — Motivo oficial del expediente')
     expect(wrapper.find('[data-testid="bloque-tipo-baja-reporte"]').text()).not.toContain('Grupo 17')
-    expect(wrapper.find('[data-testid="badge-estado-tipo-baja-reporte"]').text()).not.toContain('Obligatorio')
+    expect(wrapper.find('[data-testid="bloque-tipo-baja-reporte"]').text()).not.toContain('Opcional')
 
     // 2. Seleccionar activo: aparece Ficha de Confirmación completa
     wrapper.vm.idActivoSeleccionado = 77
@@ -338,17 +338,18 @@ describe('ReporteDanosView.vue - Tipo/Motivo de Baja siempre visible y Ficha de 
     expect(ficha.text()).toContain('U.E. Copacabana')
     expect(ficha.text()).toContain('Lic. Víctor Morales')
 
-    // 3. En Malo (3), si se elige un motivo grave (5 = Siniestro), aparece la sugerencia de marcar IRREPARABLE
+    // 3. En Malo (3) sin tipoBaja: el formulario queda bloqueado (obligatorio)
     wrapper.vm.nuevoEstadoFisico = 3
-    wrapper.vm.tipoBajaReporte = 5
-    await flushPromises()
-    expect(wrapper.find('[data-testid="aviso-sugerencia-irreparable"]').exists()).toBe(true)
-
-    // 4. En Malo (3) sin tipoBaja: sigue siendo válido (opcional) y envía tipoBaja: null
     wrapper.vm.tipoBajaReporte = null
     wrapper.vm.descripcionDano = 'Ventilador con ruido fuerte y sobrecalentamiento.'
     wrapper.vm.evidenciaFotoBase64 = 'data:image/png;base64,iVBORw0KGgo='
     await flushPromises()
+    expect(wrapper.vm.formularioValido).toBeFalsy()
+
+    // 4. En Malo (3) con motivo grave (5 = Siniestro): aparece sugerencia de marcar IRREPARABLE y habilita envío
+    wrapper.vm.tipoBajaReporte = 5
+    await flushPromises()
+    expect(wrapper.find('[data-testid="aviso-sugerencia-irreparable"]').exists()).toBe(true)
     expect(wrapper.vm.formularioValido).toBeTruthy()
     await wrapper.vm.enviarReporteDano()
     await flushPromises()
@@ -357,25 +358,19 @@ describe('ReporteDanosView.vue - Tipo/Motivo de Baja siempre visible y Ficha de 
       expect.objectContaining({
         idActivo: 77,
         nuevoEstadoFisico: 3,
-        tipoBaja: null
+        tipoBaja: 5
       })
     )
 
-    // 5. Al pasar a Irreparable (4) sin tipoBaja: cambia a Obligatorio y bloquea envío
+    // 5. En Irreparable (4) con tipoBaja = 5: oculta sugerencia y remite tipoBaja: 5
     wrapper.vm.idActivoSeleccionado = 77
     wrapper.vm.nuevoEstadoFisico = 4
-    wrapper.vm.tipoBajaReporte = null
+    wrapper.vm.tipoBajaReporte = 5
     wrapper.vm.descripcionDano = 'Lámpara quemada y placa madre fundida sin repuesto.'
     wrapper.vm.evidenciaFotoBase64 = 'data:image/png;base64,iVBORw0KGgo='
     await flushPromises()
 
-    expect(wrapper.find('[data-testid="badge-estado-tipo-baja-reporte"]').text()).toContain('Obligatorio — Motivo oficial del expediente')
     expect(wrapper.find('[data-testid="aviso-sugerencia-irreparable"]').exists()).toBe(false)
-    expect(wrapper.vm.formularioValido).toBeFalsy()
-
-    // 6. Al elegir tipoBaja = 5 en Irreparable (4): habilita envío y remite tipoBaja: 5
-    wrapper.vm.tipoBajaReporte = 5
-    await flushPromises()
     expect(wrapper.vm.formularioValido).toBeTruthy()
     await wrapper.vm.enviarReporteDano()
     await flushPromises()
