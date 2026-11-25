@@ -268,37 +268,62 @@
             </div>
           </div>
 
-          <!-- Selector de Tipo / Motivo de Baja o Deterioro — Siempre visible y obligatorio -->
+          <!-- Selector de Tipo / Motivo de Baja o Deterioro — Siempre visible -->
           <div
             data-testid="bloque-tipo-baja-reporte"
-            class="p-3.5 rounded-xl border border-rose-300 bg-rose-50/70 space-y-1.5 transition-all"
+            class="p-3.5 rounded-xl border space-y-1.5 transition-all"
+            :class="nuevoEstadoFisico === 4 ? 'border-rose-300 bg-rose-50/70' : 'border-slate-200 bg-slate-50'"
           >
             <div class="flex items-center justify-between flex-wrap gap-2">
-              <label class="font-bold text-xs text-rose-800 block">
-                3b. Tipo / Motivo de Baja o Deterioro <span class="text-rose-600">*</span>
+              <label
+                class="font-bold text-xs block"
+                :class="nuevoEstadoFisico === 4 ? 'text-rose-800' : 'text-slate-700'"
+              >
+                3b. Tipo / Motivo de Baja o Deterioro
+                <span v-if="nuevoEstadoFisico === 4" class="text-rose-600">*</span>
               </label>
               <span
                 data-testid="badge-estado-tipo-baja-reporte"
-                class="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-rose-100 text-rose-800 border-rose-300"
+                class="text-[10px] font-bold px-2 py-0.5 rounded-full border"
+                :class="nuevoEstadoFisico === 4
+                  ? 'bg-rose-100 text-rose-800 border-rose-300'
+                  : 'bg-slate-100 text-slate-600 border-slate-300'"
               >
-                Obligatorio — Motivo oficial del expediente
+                {{ nuevoEstadoFisico === 4
+                  ? 'Obligatorio — Motivo oficial del expediente'
+                  : 'Opcional — Clasificación de deterioro' }}
               </span>
             </div>
             <select
               v-model="tipoBajaReporte"
               data-testid="select-tipo-baja-reporte"
-              required
-              class="gp-select text-xs w-full bg-white border-rose-300 font-semibold text-slate-800"
+              :required="nuevoEstadoFisico === 4"
+              class="gp-select text-xs w-full bg-white font-semibold text-slate-800"
+              :class="nuevoEstadoFisico === 4 ? 'border-rose-300' : 'border-slate-300'"
             >
-              <option :value="null" disabled>
-                Seleccione el motivo oficial de baja o deterioro...
+              <option :value="null" :disabled="nuevoEstadoFisico === 4">
+                {{ nuevoEstadoFisico === 4
+                  ? 'Seleccione el motivo oficial de baja...'
+                  : '— Sin clasificar (opcional) —' }}
               </option>
               <option v-for="tb in tiposBajaLista" :key="tb.codigo" :value="Number(tb.codigo)">
                 {{ tb.codigo }} — {{ tb.descripcion }}
               </option>
             </select>
-            <p class="text-[11px] text-rose-700 font-medium">
-              Este motivo quedará registrado en el expediente del activo para evaluación del Director y dictamen de la UBM.
+            <p
+              class="text-[11px]"
+              :class="nuevoEstadoFisico === 4 ? 'text-rose-700 font-medium' : 'text-slate-500'"
+            >
+              {{ nuevoEstadoFisico === 4
+                ? 'Este motivo quedará registrado en el expediente del activo para evaluación del Director y dictamen de la UBM.'
+                : 'Puede clasificar el motivo del deterioro para trazabilidad histórica del bien.' }}
+            </p>
+            <p
+              v-if="esMotivoGraveEnNoIrreparable"
+              data-testid="aviso-sugerencia-irreparable"
+              class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 font-medium"
+            >
+              Sugerencia: para motivos como Robo/Hurto, Extravío o Siniestro, marque la severidad <strong>IRREPARABLE</strong> si desea iniciar el trámite formal de baja patrimonial.
             </p>
           </div>
 
@@ -962,9 +987,23 @@ const listaColegiosCompartidosTexto = computed(() => {
   return unidadesPredio.value.map(u => `${u.nombreColegio} (${u.turno || 'Regular'})`).join(', ')
 })
 
+// Sugerencia cuando el usuario elige un motivo grave (Robo/Hurto, Extravío, Siniestro) en Regular o Malo
+const esMotivoGraveEnNoIrreparable = computed(() => {
+  if (nuevoEstadoFisico.value === 4 || tipoBajaReporte.value === null || tipoBajaReporte.value === '') {
+    return false
+  }
+  const codigoNum = Number(tipoBajaReporte.value)
+  if ([3, 4, 5].includes(codigoNum)) return true
+  const item = tiposBajaLista.value.find(tb => Number(tb.codigo) === codigoNum)
+  const desc = (item?.descripcion || '').toLowerCase()
+  return /robo|hurto|extrav|siniestro|pérdida|perdida/.test(desc)
+})
+
 // Validación del formulario
 const formularioValido = computed(() => {
-  const tipoBajaValido = tipoBajaReporte.value !== null && tipoBajaReporte.value !== ''
+  const tipoBajaValido = nuevoEstadoFisico.value === 4
+    ? (tipoBajaReporte.value !== null && tipoBajaReporte.value !== '')
+    : true
   return (
     idActivoSeleccionado.value &&
     nuevoEstadoFisico.value &&
