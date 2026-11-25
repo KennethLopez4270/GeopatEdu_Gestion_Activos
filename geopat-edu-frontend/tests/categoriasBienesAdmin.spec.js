@@ -78,6 +78,11 @@ describe('categoriasBienesAdmin.spec.js - Pestaña Categorías de Bienes (Solo R
     const tab = wrapper.find('[data-testid="tab-categorias-bienes"]')
     expect(tab.exists()).toBe(true)
     expect(tab.text()).toContain('Categorías de Bienes')
+
+    await tab.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="seccion-tipos-baja"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="btn-nuevo-tipo-baja"]').exists()).toBe(true)
   })
 
   it('oculta la pestaña "Categorías de Bienes" para todos los demás roles (Roles 2, 3, 4, 5 y 6)', async () => {
