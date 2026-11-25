@@ -1,6 +1,7 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.service;
 
 import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudIncorporacion;
@@ -208,5 +209,75 @@ class DocumentoAdjuntoServiceTest {
         service.eliminarAdjuntoBaja(100, 55L, 4);
         assertTrue(Boolean.TRUE.equals(adj.getMarcaBaja()));
         verify(adjuntoRepository, times(1)).save(adj);
+    }
+
+    @Test
+    void testSubirLote2PdfsY1Imagen_EmisorEnAmbienteCompartidoMismoPredioYDescarga() {
+        SieInfraestructura predioCompartido = new SieInfraestructura();
+        predioCompartido.setIdSieInfraestructura(1);
+        predioCompartido.setUeResponsable(ue1);
+        ue1.setSieInfraestructura(predioCompartido);
+        ue2.setSieInfraestructura(predioCompartido);
+
+        Ambiente aulaCompartida = new Ambiente();
+        aulaCompartida.setIdAmbiente(202);
+        aulaCompartida.setUnidadEducativa(null); // Ambiente compartido
+        aulaCompartida.setSieInfraestructura(predioCompartido);
+
+        ActivoFijo activoCompartido = new ActivoFijo();
+        activoCompartido.setIdActivo(601);
+        activoCompartido.setAmbiente(aulaCompartida);
+
+        HistorialMovimiento reporteCompartido = new HistorialMovimiento();
+        reporteCompartido.setIdMovimiento(300);
+        reporteCompartido.setActivoFijo(activoCompartido);
+        reporteCompartido.setUsuarioEmisor(7); // Director de UE 2 (mismo predio SIE 1)
+        reporteCompartido.setEstadoMovimiento(1);
+        reporteCompartido.setFechaHoraMovimiento(LocalDateTime.now());
+
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorUe2));
+        when(historialMovimientoRepository.findById(300)).thenReturn(Optional.of(reporteCompartido));
+        when(adjuntoRepository.countByHistorialMovimiento_IdMovimientoAndMarcaBajaFalse(300)).thenReturn(0L, 1L, 2L);
+
+        final long[] seq = {10L};
+        when(adjuntoRepository.save(any(DocumentoAdjuntoTramite.class))).thenAnswer(inv -> {
+            DocumentoAdjuntoTramite d = inv.getArgument(0);
+            d.setIdAdjunto(seq[0]++);
+            return d;
+        });
+
+        byte[] pdf1 = "%PDF-1.4 Informe tecnico".getBytes(StandardCharsets.ISO_8859_1);
+        byte[] pdf2 = "%PDF-1.4 Denuncia policial".getBytes(StandardCharsets.ISO_8859_1);
+        byte[] jpg = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00};
+
+        List<DocumentoAdjuntoDTO> guardados = service.subirAdjuntosBajaLote(
+                300,
+                List.of(
+                        new DocumentoAdjuntoService.ArchivoEntrada(pdf1, "informe.pdf", "INFORME_TECNICO", "Informe de daño"),
+                        new DocumentoAdjuntoService.ArchivoEntrada(pdf2, "denuncia.pdf", "DENUNCIA_POLICIAL", "Denuncia FELCC"),
+                        new DocumentoAdjuntoService.ArchivoEntrada(jpg, "foto_extra.jpg", "FOTOGRAFIA_ADICIONAL", "Vista lateral")
+                ),
+                7);
+
+        assertEquals(3, guardados.size());
+        assertEquals("application/pdf", guardados.get(0).getContentType());
+        assertEquals("application/pdf", guardados.get(1).getContentType());
+        assertEquals("image/jpeg", guardados.get(2).getContentType());
+        assertNotNull(reporteCompartido.getExpedientePdf());
+        assertEquals("informe.pdf", reporteCompartido.getExpedienteNombreArchivo());
+
+        DocumentoAdjuntoTramite entityJpg = DocumentoAdjuntoTramite.builder()
+                .idAdjunto(12L)
+                .historialMovimiento(reporteCompartido)
+                .nombreArchivo("foto_extra.jpg")
+                .contentType("image/jpeg")
+                .archivoBytes(jpg)
+                .marcaBaja(false)
+                .build();
+        when(adjuntoRepository.findById(12L)).thenReturn(Optional.of(entityJpg));
+
+        DocumentoAdjuntoService.DescargaAdjuntoResult descarga = service.descargarAdjuntoBaja(300, 12L, 7);
+        assertEquals("image/jpeg", descarga.contentType());
+        assertArrayEquals(jpg, descarga.bytes());
     }
 }
