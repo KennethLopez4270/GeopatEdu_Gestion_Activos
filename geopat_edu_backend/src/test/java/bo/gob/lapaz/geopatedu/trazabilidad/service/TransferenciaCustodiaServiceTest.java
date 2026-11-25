@@ -18,6 +18,8 @@ import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.TransferenciaCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.TransferenciaCustodiaRepository;
+import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -266,6 +268,24 @@ class TransferenciaCustodiaServiceTest {
         assertNotNull(pdfBytes);
         assertTrue(pdfBytes.length > 500);
         assertEquals("%PDF-", new String(pdfBytes, 0, 5, StandardCharsets.ISO_8859_1));
+
+        // Verificar que el Acta PDF contiene únicamente las 2 firmas de Directores y NO tercera firma UBM
+        try (PdfReader reader = new PdfReader(pdfBytes)) {
+            StringBuilder textoPdf = new StringBuilder();
+            PdfTextExtractor extractor = new PdfTextExtractor(reader);
+            for (int p = 1; p <= reader.getNumberOfPages(); p++) {
+                textoPdf.append(extractor.getTextFromPage(p)).append("\n");
+            }
+            String contenido = textoPdf.toString();
+            assertTrue(contenido.contains("ENTREGA CONFORME"));
+            assertTrue(contenido.contains("DIRECTOR(A) U.E. DE ORIGEN"));
+            assertTrue(contenido.contains("RECIBE CONFORME"));
+            assertTrue(contenido.contains("DIRECTOR(A) U.E. DE DESTINO"));
+            assertFalse(contenido.contains("V°B° UNIDAD DE BIENES MUEBLES"));
+            assertFalse(contenido.contains("Autorización Institucional"));
+        } catch (Exception e) {
+            fail("Error al inspeccionar el contenido del Acta PDF: " + e.getMessage());
+        }
     }
 
     @Test

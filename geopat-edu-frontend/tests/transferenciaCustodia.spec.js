@@ -86,19 +86,21 @@ describe('transferenciaCustodia.spec.js - Pestaña Transferencias entre U.E. en 
 
     mockListarTransferencias.mockResolvedValue([])
     mockListarTodasUnidades.mockResolvedValue([
-      { idUe: 10, nombreColegio: 'U.E. Copacabana', usuarioDirectorTitularActual: 4, nombreDirectorTitular: 'Víctor Morales' },
-      { idUe: 20, nombreColegio: 'U.E. Bolívar Tarde', usuarioDirectorTitularActual: 7, nombreDirectorTitular: 'Carlos Quispe' }
+      { idUe: 10, nombreColegio: 'U.E. Copacabana', usuarioDirectorTitularActual: 4, nombreDirectorTitularActual: 'Víctor Morales' },
+      { idUe: 20, nombreColegio: 'U.E. Bolívar Tarde', usuarioDirectorTitularActual: 7, nombreDirectorTitularActual: 'Carlos Quispe' }
     ])
     mockListarActivosPorUe.mockResolvedValue([
-      { idActivo: 1001, codigoPatrimonial: '100000000000017', nombreBien: 'Pupitre Escolar', estadoFisico: 1, estadoLegal: 1, marcaBaja: false },
-      { idActivo: 1002, codigoPatrimonial: '100000000000025', nombreBien: 'Silla Metálica', estadoFisico: 2, estadoLegal: 1, marcaBaja: false },
-      { idActivo: 1003, codigoPatrimonial: '100000000000033', nombreBien: 'Mesa Congelada', estadoFisico: 4, estadoLegal: 3, marcaBaja: false }
+      { idActivo: 1001, codigoPatrimonial: '100000000000017', nombreBien: 'Pupitre Escolar', nombreAmbiente: 'Aula 1ro A', nombreCategoria: 'Mobiliario Escolar', estadoFisico: 1, estadoLegal: 1, marcaBaja: false },
+      { idActivo: 1002, codigoPatrimonial: '100000000000025', nombreBien: 'Silla Metálica', nombreAmbiente: 'Aula 2do B', nombreCategoria: 'Mobiliario Escolar', estadoFisico: 2, estadoLegal: 1, marcaBaja: false },
+      { idActivo: 1003, codigoPatrimonial: '100000000000033', nombreBien: 'Mesa Congelada', nombreAmbiente: 'Aula 1ro A', nombreCategoria: 'Mobiliario Escolar', estadoFisico: 4, estadoLegal: 3, marcaBaja: false }
     ])
     mockListarAmbientesPorUnidad.mockResolvedValue([
       { idAmbiente: 201, nombreAmbiente: 'Aula 3ro B' }
     ])
 
-    const wrapper = mount(RelevoCustodiaView)
+    const wrapper = mount(RelevoCustodiaView, {
+      global: { stubs: { BarcodeCameraScannerModal: true } }
+    })
     await flushPromises()
 
     const tabBtn = wrapper.find('[data-testid="tab-transferencias-ue"]')
@@ -116,11 +118,14 @@ describe('transferenciaCustodia.spec.js - Pestaña Transferencias entre U.E. en 
     expect(modal.html()).toContain('overflow-y-auto')
     expect(wrapper.find('[data-testid="footer-modal-nueva-transferencia"]').exists()).toBe(true)
 
-    // Seleccionar U.E. origen y verificar filtrado de activos elegibles (excluye estadoLegal=3)
+    // Seleccionar U.E. origen y verificar nombre real del director + filtrado de activos elegibles
     const selectOrigen = wrapper.get('[data-testid="select-ue-origen"]')
     await selectOrigen.setValue('10')
     await selectOrigen.trigger('change')
     await flushPromises()
+
+    expect(modal.text()).toContain('Víctor Morales')
+    expect(modal.text()).not.toContain('Titular #')
 
     const checkboxes = modal.findAll('input[type="checkbox"]')
     expect(checkboxes.length).toBe(2)
@@ -130,6 +135,116 @@ describe('transferenciaCustodia.spec.js - Pestaña Transferencias entre U.E. en 
     await flushPromises()
 
     expect(wrapper.get('[data-testid="contador-activos-seleccionados"]').text()).toContain('2 bienes seleccionados')
+  })
+
+  it('escaneo de código de 15 dígitos + Enter agrega el bien, detecta duplicados y alerta si no existe', async () => {
+    authStore.token = 'mock-token'
+    authStore.usuario = { idUsuario: 1, rol: 1, nombres: 'Admin', apellidos: 'UBM' }
+
+    mockListarTransferencias.mockResolvedValue([])
+    mockListarTodasUnidades.mockResolvedValue([
+      { idUe: 10, nombreColegio: 'U.E. Copacabana', usuarioDirectorTitularActual: 4, nombreDirectorTitularActual: 'Víctor Morales' }
+    ])
+    mockListarActivosPorUe.mockResolvedValue([
+      { idActivo: 1001, codigoPatrimonial: '100000000000017', nombreBien: 'Pupitre Escolar', nombreAmbiente: 'Aula 1ro A', nombreCategoria: 'Mobiliario Escolar', estadoFisico: 1, estadoLegal: 1, marcaBaja: false },
+      { idActivo: 1002, codigoPatrimonial: '100000000000025', nombreBien: 'Proyector Multimedia', nombreAmbiente: 'Laboratorio', nombreCategoria: 'Equipos de Computación', estadoFisico: 2, estadoLegal: 1, marcaBaja: false }
+    ])
+
+    const wrapper = mount(RelevoCustodiaView, {
+      global: { stubs: { BarcodeCameraScannerModal: true } }
+    })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="tab-transferencias-ue"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="btn-nueva-transferencia"]').trigger('click')
+    await flushPromises()
+
+    const selectOrigen = wrapper.get('[data-testid="select-ue-origen"]')
+    await selectOrigen.setValue('10')
+    await selectOrigen.trigger('change')
+    await flushPromises()
+
+    // 1. Escaneo válido con Enter
+    const inputEscaneo = wrapper.get('[data-testid="input-escaneo-transferencia"]')
+    await inputEscaneo.setValue('100000000000017')
+    await inputEscaneo.trigger('keydown.enter')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="contador-activos-seleccionados"]').text()).toContain('1 bienes seleccionados')
+    expect(wrapper.get('[data-testid="aviso-escaneo-transferencia"]').text()).toContain('Agregado a la lista: 100000000000017 — Pupitre Escolar')
+
+    // 2. Re-escaneo del mismo código -> aviso azul ya seleccionado
+    await inputEscaneo.setValue('100000000000017')
+    await inputEscaneo.trigger('keydown.enter')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="contador-activos-seleccionados"]').text()).toContain('1 bienes seleccionados')
+    expect(wrapper.get('[data-testid="aviso-escaneo-transferencia"]').text()).toContain('ya se encuentra seleccionado')
+
+    // 3. Código inexistente en esa U.E. -> aviso ámbar
+    await inputEscaneo.setValue('999999999999999')
+    await inputEscaneo.trigger('keydown.enter')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="aviso-escaneo-transferencia"]').text()).toContain('no pertenece a un bien elegible de la U.E. de origen seleccionada')
+  })
+
+  it('filtra por Ambiente, Categoría y Estado Físico y permite Seleccionar visibles, Solo seleccionados y Limpiar selección', async () => {
+    authStore.token = 'mock-token'
+    authStore.usuario = { idUsuario: 1, rol: 1, nombres: 'Admin', apellidos: 'UBM' }
+
+    mockListarTransferencias.mockResolvedValue([])
+    mockListarTodasUnidades.mockResolvedValue([
+      { idUe: 10, nombreColegio: 'U.E. Copacabana', usuarioDirectorTitularActual: 4, nombreDirectorTitularActual: 'Víctor Morales' }
+    ])
+    mockListarActivosPorUe.mockResolvedValue([
+      { idActivo: 1001, codigoPatrimonial: '100000000000017', nombreBien: 'Pupitre Escolar', nombreAmbiente: 'Aula 1ro A', nombreCategoria: 'Mobiliario Escolar', estadoFisico: 1, estadoLegal: 1, marcaBaja: false },
+      { idActivo: 1002, codigoPatrimonial: '100000000000025', nombreBien: 'Proyector Multimedia', nombreAmbiente: 'Laboratorio', nombreCategoria: 'Equipos de Computación', estadoFisico: 2, estadoLegal: 1, marcaBaja: false },
+      { idActivo: 1003, codigoPatrimonial: '100000000000033', nombreBien: 'Silla Escolar', nombreAmbiente: 'Aula 1ro A', nombreCategoria: 'Mobiliario Escolar', estadoFisico: 3, estadoLegal: 1, marcaBaja: false }
+    ])
+
+    const wrapper = mount(RelevoCustodiaView, {
+      global: { stubs: { BarcodeCameraScannerModal: true } }
+    })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="tab-transferencias-ue"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="btn-nueva-transferencia"]').trigger('click')
+    await flushPromises()
+
+    const selectOrigen = wrapper.get('[data-testid="select-ue-origen"]')
+    await selectOrigen.setValue('10')
+    await selectOrigen.trigger('change')
+    await flushPromises()
+
+    // Filtrar por Ambiente = Aula 1ro A + Categoría = Mobiliario Escolar + Estado = Bueno (1) -> solo 1 visible
+    await wrapper.get('[data-testid="filtro-ambiente-modal"]').setValue('Aula 1ro A')
+    await wrapper.get('[data-testid="filtro-categoria-modal"]').setValue('Mobiliario Escolar')
+    await wrapper.get('[data-testid="filtro-estado-modal"]').setValue('1')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="resumen-checklist-modal"]').text()).toContain('Mostrando 1 de 3 bienes elegibles')
+
+    // Seleccionar visibles (1)
+    await wrapper.get('[data-testid="btn-seleccionar-visibles"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="contador-activos-seleccionados"]').text()).toContain('1 bienes seleccionados')
+
+    // Limpiar filtros y activar Solo seleccionados -> muestra solo el 1 seleccionado
+    await wrapper.get('[data-testid="btn-limpiar-filtros-modal"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="resumen-checklist-modal"]').text()).toContain('Mostrando 3 de 3 bienes elegibles')
+
+    await wrapper.get('[data-testid="btn-solo-seleccionados-modal"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="resumen-checklist-modal"]').text()).toContain('Mostrando 1 de 3 bienes elegibles')
+
+    // Limpiar selección -> contador vuelve a 0
+    await wrapper.get('[data-testid="btn-limpiar-seleccion"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="contador-activos-seleccionados"]').text()).toContain('0 bienes seleccionados')
   })
 
   it('Director (Rol 4) ve sus transferencias con Descargar Acta y Subir Acta Firmada, SIN botón de crear', async () => {
