@@ -61,6 +61,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -2132,5 +2134,171 @@ class BajaExpedientePdfServiceTest {
         HistorialMovimientoDTO resOk = service.procesarVistoBuenoDirector(301, dtoOk);
         assertNotNull(resOk);
         assertEquals(3, resOk.getEstadoMovimiento());
+    }
+
+    @Test
+    @DisplayName("Normalización 26 tablas: Visto Bueno y aprobación UBM fallan con 400 si solo existen imágenes y pasan al existir 1 PDF activo en documentos_adjuntos_tramite")
+    void testVistoBuenoYAprobacionUbmRechazanSoloImagenesYAceptanConUnPdfActivo() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(400);
+        mov.setActivoFijo(activo);
+        mov.setEstadoMovimiento(1);
+        mov.setUsuarioEmisor(6);
+
+        // Registrar únicamente una imagen JPEG activa (0 PDFs)
+        adjuntosEnMemoria.add(DocumentoAdjuntoTramite.builder()
+                .idAdjunto(secuenciaAdjunto.getAndIncrement())
+                .historialMovimiento(mov)
+                .tipoDocumento("FOTOGRAFIA_ADICIONAL")
+                .nombreArchivo("foto_dano.jpg")
+                .contentType("image/jpeg")
+                .tamanoBytes(512L)
+                .hashSha256("sha_img_400")
+                .archivoBytes(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x00})
+                .usuarioSubida(usuarioConserje)
+                .fechaSubida(LocalDateTime.now().minusMinutes(10))
+                .marcaBaja(false)
+                .build());
+
+        when(historialMovimientoRepository.findById(400)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+
+        // 1. Visto Bueno sin PDF (aunque haya imagen) -> IllegalArgumentException (HTTP 400)
+        VistoBuenoDirectorDTO dtoSinPdf = VistoBuenoDirectorDTO.builder()
+                .idUsuarioDirector(4)
+                .accion("SOLICITAR_BAJA_UBM")
+                .observacionesDirectivas("Intento de VoBo solo con imagen")
+                .build();
+        IllegalArgumentException exVoBo = assertThrows(IllegalArgumentException.class,
+                () -> service.procesarVistoBuenoDirector(400, dtoSinPdf));
+        assertTrue(exVoBo.getMessage().contains("expediente PDF escaneado es obligatorio"));
+
+        // 2. Aprobación UBM sin PDF activo -> IllegalArgumentException (HTTP 400)
+        mov.setEstadoMovimiento(3);
+        ResolucionBajaUbmDTO dtoAprobarSinPdf = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(true)
+                .nroResolucion("RES-400")
+                .dictamenUbm("Intento sin PDF")
+                .build();
+        assertThrows(IllegalArgumentException.class, () -> service.resolverBajaUbm(400, dtoAprobarSinPdf));
+
+        // 3. Al agregar 1 PDF activo en documentos_adjuntos_tramite, Visto Bueno pasa exitosamente
+        mov.setEstadoMovimiento(1);
+        registrarPdfEnMemoria(mov, pdfValidoBytes, "informe_oficial_400.pdf");
+        HistorialMovimientoDTO resOk = service.procesarVistoBuenoDirector(400, dtoSinPdf);
+
+        assertEquals(3, resOk.getEstadoMovimiento());
+        assertTrue(Boolean.TRUE.equals(resOk.getTieneExpedientePdf()));
+        assertEquals("informe_oficial_400.pdf", resOk.getExpedienteNombreArchivo());
+        assertEquals(2, resOk.getCantidadAdjuntos());
+        assertTrue(Boolean.TRUE.equals(resOk.getTieneEvidenciaFotografica()));
+    }
+
+    @Test
+    @DisplayName("Normalización 26 tablas: descargarExpedientePdf retorna 404 sin PDF activo y descarga el primer PDF activo desde documentos_adjuntos_tramite")
+    void testDescargarExpedientePdf404SinPdfYDescargaPrimerPdfActivo() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(401);
+        mov.setActivoFijo(activo);
+        mov.setUsuarioEmisor(6);
+
+        // Solo imagen activa -> debe responder 404 NOT_FOUND
+        adjuntosEnMemoria.add(DocumentoAdjuntoTramite.builder()
+                .idAdjunto(secuenciaAdjunto.getAndIncrement())
+                .historialMovimiento(mov)
+                .tipoDocumento("FOTOGRAFIA_ADICIONAL")
+                .nombreArchivo("solo_foto.png")
+                .contentType("image/png")
+                .tamanoBytes(128L)
+                .hashSha256("sha_png_401")
+                .archivoBytes(new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47})
+                .usuarioSubida(usuarioConserje)
+                .fechaSubida(LocalDateTime.now().minusMinutes(5))
+                .marcaBaja(false)
+                .build());
+
+        when(historialMovimientoRepository.findById(401)).thenReturn(Optional.of(mov));
+
+        org.springframework.web.server.ResponseStatusException ex404 = assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> service.descargarExpedientePdf(401, 1));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex404.getStatusCode());
+
+        // Agregar 2 PDFs activos: debe descargar el primero cronológicamente
+        byte[] primerPdfBytes = "%PDF-1.4 Primer PDF cronologico".getBytes(StandardCharsets.UTF_8);
+        byte[] segundoPdfBytes = "%PDF-1.4 Segundo PDF complementario".getBytes(StandardCharsets.UTF_8);
+        registrarPdfEnMemoria(mov, primerPdfBytes, "primer_pdf.pdf", "sha_pdf_1",
+                LocalDateTime.now().minusHours(2), usuarioDirector);
+        registrarPdfEnMemoria(mov, segundoPdfBytes, "segundo_pdf.pdf", "sha_pdf_2",
+                LocalDateTime.now().minusHours(1), usuarioDirector);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+
+        byte[] descargado = service.descargarExpedientePdf(401, 1);
+        assertArrayEquals(primerPdfBytes, descargado);
+        assertEquals("primer_pdf.pdf", service.obtenerNombreExpedientePdf(401));
+    }
+
+    @Test
+    @DisplayName("Rendimiento sin BYTEA: listarTramitesBajas y obtenerLineaTiempoActivo consultan metadatos en lote sin cargar archivo_bytes")
+    void testListadosBajasYLineaTiempoUsanProyeccionSinByteaEnLote() {
+        HistorialMovimiento movConAdjuntos = new HistorialMovimiento();
+        movConAdjuntos.setIdMovimiento(402);
+        movConAdjuntos.setActivoFijo(activo);
+        movConAdjuntos.setTipoMovimiento(6);
+        movConAdjuntos.setEstadoMovimiento(3);
+        movConAdjuntos.setEvidenciaFoto(null); // Sin evidencia_foto inline: debe detectarla por adjunto image/jpeg
+
+        HistorialMovimiento movSinAdjuntos = new HistorialMovimiento();
+        movSinAdjuntos.setIdMovimiento(403);
+        movSinAdjuntos.setActivoFijo(activo);
+        movSinAdjuntos.setTipoMovimiento(6);
+        movSinAdjuntos.setEstadoMovimiento(1);
+        movSinAdjuntos.setEvidenciaFoto(null);
+
+        adjuntosEnMemoria.add(DocumentoAdjuntoTramite.builder()
+                .idAdjunto(secuenciaAdjunto.getAndIncrement())
+                .historialMovimiento(movConAdjuntos)
+                .tipoDocumento("FOTOGRAFIA_ADICIONAL")
+                .nombreArchivo("evidencia_lote.jpg")
+                .contentType("image/jpeg")
+                .tamanoBytes(256L)
+                .hashSha256("sha_jpg_402")
+                .archivoBytes(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x00})
+                .usuarioSubida(usuarioConserje)
+                .fechaSubida(LocalDateTime.now().minusHours(2))
+                .marcaBaja(false)
+                .build());
+        registrarPdfEnMemoria(movConAdjuntos, pdfValidoBytes, "primer_lote.pdf", "sha_pdf_402",
+                LocalDateTime.now().minusHours(1), usuarioDirector);
+
+        when(historialMovimientoRepository.findBajasYReportesDano())
+                .thenReturn(List.of(movConAdjuntos, movSinAdjuntos));
+        when(historialMovimientoRepository.findByActivoFijo_IdActivoOrderByFechaHoraMovimientoDesc(100))
+                .thenReturn(List.of(movConAdjuntos, movSinAdjuntos));
+
+        List<HistorialMovimientoDTO> bajas = service.listarTramitesBajas(null);
+        List<HistorialMovimientoDTO> lineaTiempo = service.obtenerLineaTiempoActivo(100);
+
+        assertEquals(2, bajas.size());
+        assertTrue(Boolean.TRUE.equals(bajas.get(0).getTieneExpedientePdf()));
+        assertEquals("primer_lote.pdf", bajas.get(0).getExpedienteNombreArchivo());
+        assertEquals(2, bajas.get(0).getCantidadAdjuntos());
+        assertTrue(Boolean.TRUE.equals(bajas.get(0).getTieneEvidenciaFotografica()));
+
+        assertFalse(Boolean.TRUE.equals(bajas.get(1).getTieneExpedientePdf()));
+        assertEquals(0, bajas.get(1).getCantidadAdjuntos());
+        assertFalse(Boolean.TRUE.equals(bajas.get(1).getTieneEvidenciaFotografica()));
+
+        assertEquals(2, lineaTiempo.size());
+        assertTrue(Boolean.TRUE.equals(lineaTiempo.get(0).getTieneExpedientePdf()));
+        assertEquals("primer_lote.pdf", lineaTiempo.get(0).getExpedienteNombreArchivo());
+
+        // Solo 1 llamada en lote por cada listado (2 total) y NUNCA consulta de entidad completa con BYTEA
+        verify(documentoAdjuntoTramiteRepository, times(2)).findResumenesActivosByMovimientoIds(anyCollection());
+        verify(documentoAdjuntoTramiteRepository, never())
+                .findByHistorialMovimiento_IdMovimientoAndMarcaBajaFalseOrderByFechaSubidaAsc(anyInt());
     }
 }

@@ -373,4 +373,17 @@ describe('bajaExpedientePdf.spec.js - Manejo de Expediente PDF Escaneado en Baja
     expect(expedientesFiltrados.length).toBe(2)
     expect(expedientesFiltrados.map(e => e.idMovimiento)).toEqual([1, 3])
   })
+
+  it('normalización 26 tablas: BitacoraLogsView usa documentos_adjuntos_tramite y VistoBuenoBajasView sincroniza eliminación del último PDF', async () => {
+    const fs = await import('fs')
+    const path = await import('path')
+
+    const bitacoraContent = fs.readFileSync(path.resolve(__dirname, '../src/views/seguridad/BitacoraLogsView.vue'), 'utf-8')
+    expect(bitacoraContent).not.toContain('evidencias_digitales')
+    expect(bitacoraContent).toContain("value: 'documentos_adjuntos_tramite'")
+
+    const voboContent = fs.readFileSync(path.resolve(__dirname, '../src/views/trazabilidad/VistoBuenoBajasView.vue'), 'utf-8')
+    expect(voboContent).toContain('expedienteSeleccionado.value.tieneExpedientePdf = tienePdf')
+    expect(voboContent).toContain('expedienteSeleccionado.value.cantidadAdjuntos = payload.total')
+  })
 })

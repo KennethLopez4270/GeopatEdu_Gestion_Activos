@@ -137,4 +137,18 @@ class BajaActivoControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.mensaje").value("Acceso denegado: No tiene autorización"));
     }
+
+    @Test
+    @DisplayName("Descargar expediente PDF inexistente retorna 404 Not Found")
+    void testDescargarExpedientePdfInexistenteRetorna404() throws Exception {
+        when(movimientoTrazabilidadService.descargarExpedientePdf(eq(10), eq(1)))
+                .thenThrow(new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND,
+                        "El trámite no cuenta con expediente PDF escaneado adjunto"));
+
+        mockMvc.perform(get("/api/trazabilidad/bajas/10/expediente-pdf")
+                        .param("idUsuario", "1"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.mensaje").value("El trámite no cuenta con expediente PDF escaneado adjunto"));
+    }
 }
