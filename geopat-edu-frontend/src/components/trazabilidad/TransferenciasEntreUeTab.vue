@@ -16,7 +16,7 @@
           Registro de Transferencias de Custodia entre U.E.
         </h3>
         <p class="text-xs text-slate-600 mt-0.5">
-          Ejecución directa por la UBM con acta oficial PDF de 3 firmas y respaldo documental cargado por cualquiera de los dos Directores involucrados o por la UBM.
+          Ejecución directa por la UBM con acta oficial PDF para firma de ambos Directores (Origen y Destino) y respaldo documental cargado por cualquiera de las partes o por la UBM.
         </p>
       </div>
 
@@ -56,7 +56,7 @@
         </p>
         <p class="mt-0.5 text-emerald-800">
           {{ ultimaCreada.nombreUeOrigen }} → {{ ultimaCreada.nombreUeDestino }} ({{ ultimaCreada.nombreAmbienteDestino }}).
-          Descargue ahora el Acta Oficial PDF para recabar las firmas.
+          Descargue ahora el Acta Oficial PDF para firma de ambos Directores (Origen y Destino).
         </p>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -155,13 +155,11 @@
               </td>
             </tr>
             <tr v-for="t in transferenciasPaginadas" :key="t.idTransferencia">
-              <!-- Código / Fecha -->
               <td class="whitespace-nowrap">
                 <div class="font-mono font-black text-slate-900">{{ t.codigoActa }}</div>
                 <div class="text-[11px] text-slate-500">{{ formatearFecha(t.fechaCreacion) }}</div>
               </td>
 
-              <!-- Origen -> Destino -->
               <td>
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="font-semibold text-slate-800">{{ t.nombreUeOrigen }}</span>
@@ -186,7 +184,6 @@
                 </div>
               </td>
 
-              <!-- Activos -->
               <td class="whitespace-nowrap">
                 <div class="flex items-center gap-2">
                   <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 font-bold">
@@ -202,7 +199,6 @@
                 </div>
               </td>
 
-              <!-- Estado Documental -->
               <td>
                 <span
                   class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border"
@@ -217,7 +213,6 @@
                 </div>
               </td>
 
-              <!-- Acciones -->
               <td class="text-right whitespace-nowrap">
                 <div class="inline-flex items-center gap-1.5 flex-wrap justify-end">
                   <button
@@ -225,7 +220,7 @@
                     data-testid="btn-descargar-acta-pdf"
                     @click="descargarActaOficial(t)"
                     class="gp-btn gp-btn-secondary text-[11px] py-1 px-2.5"
-                    title="Descargar Acta Oficial PDF para firmas"
+                    title="Descargar Acta Oficial PDF para firma de ambos Directores"
                   >
                     <Download class="w-3.5 h-3.5" />
                     <span>Descargar Acta PDF</span>
@@ -288,7 +283,7 @@
       data-testid="modal-nueva-transferencia"
       class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
     >
-      <div class="bg-white border border-slate-200 max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl rounded-2xl text-slate-800">
+      <div class="bg-white border border-slate-200 max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl rounded-2xl text-slate-800">
         <!-- Header fijo -->
         <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 shrink-0 bg-white">
           <div>
@@ -296,7 +291,7 @@
               Nueva Transferencia Parcial de Custodia entre U.E.
             </h3>
             <p class="text-xs text-slate-500">
-              Ejecución directa UBM. Los bienes seleccionados pasarán inmediatamente a la custodia de la U.E. destino y se generará el Acta Oficial PDF.
+              Ejecución directa UBM. Los bienes seleccionados pasarán a la custodia de la U.E. destino y se emitirá el Acta Oficial PDF para firma de ambos Directores (Origen y Destino).
             </p>
           </div>
           <button type="button" @click="cerrarModalNueva" class="text-slate-400 hover:text-slate-700">
@@ -305,7 +300,7 @@
         </div>
 
         <!-- Cuerpo scrolleable -->
-        <div class="p-6 overflow-y-auto flex-1 space-y-5 text-xs">
+        <div class="p-6 flex-1 overflow-y-auto min-h-0 space-y-5 text-xs">
           <div v-if="errorModal" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-medium">
             {{ errorModal }}
           </div>
@@ -316,7 +311,7 @@
             <select
               v-model.number="form.idUeOrigen"
               data-testid="select-ue-origen"
-              @change="onCambioUeOrigen"
+              @change="onCambioUeOrigen(false)"
               class="gp-select text-xs w-full"
             >
               <option :value="null">— Seleccione Unidad Educativa de Origen —</option>
@@ -327,13 +322,13 @@
             <div v-if="ueOrigenSeleccionada" class="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
               Director Custodio Origen:
               <strong class="text-slate-900">
-                {{ ueOrigenSeleccionada.nombreDirectorTitular || (ueOrigenSeleccionada.usuarioDirectorTitularActual ? 'Titular #' + ueOrigenSeleccionada.usuarioDirectorTitularActual : 'Dirección Vacante / Sin Titular') }}
+                {{ obtenerNombreDirectorUe(ueOrigenSeleccionada) }}
               </strong>
             </div>
           </div>
 
-          <!-- 2. Selección múltiple de activos elegibles -->
-          <div class="space-y-2">
+          <!-- 2. Escaneo rápido + Filtros + Checklist ergonómica -->
+          <div class="space-y-3">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <label class="font-bold text-slate-800">2. Seleccione los Bienes a Transferir *</label>
               <span
@@ -344,44 +339,217 @@
               </span>
             </div>
 
-            <input
-              v-model.trim="busquedaActivosModal"
-              data-testid="buscador-activos-modal"
-              type="text"
-              placeholder="Buscar por código 15 dígitos o nombre del bien..."
-              class="gp-input text-xs w-full"
-              :disabled="!form.idUeOrigen"
-            />
+            <!-- Barra compacta de Escaneo Rápido a la Checklist -->
+            <div class="bg-sky-50/70 border border-sky-200 rounded-xl p-3 space-y-2">
+              <div class="flex flex-col sm:flex-row gap-2">
+                <div class="relative flex-1">
+                  <Scan class="w-4 h-4 text-sky-600 absolute left-3 top-2.5" />
+                  <input
+                    ref="inputEscaneoRef"
+                    v-model.trim="codigoEscaneoInput"
+                    data-testid="input-escaneo-transferencia"
+                    type="text"
+                    maxlength="20"
+                    :disabled="!form.idUeOrigen"
+                    @keydown.enter.prevent="agregarPorCodigoEscaneado"
+                    placeholder="Escanear o escribir código (15 dígitos) y presionar Enter..."
+                    class="gp-input text-xs font-mono pl-9 w-full bg-white"
+                  />
+                </div>
+                <button
+                  type="button"
+                  data-testid="btn-agregar-codigo-escaneado"
+                  :disabled="!form.idUeOrigen || !codigoEscaneoInput"
+                  @click="agregarPorCodigoEscaneado"
+                  class="gp-btn gp-btn-primary text-xs shrink-0"
+                >
+                  <Plus class="w-3.5 h-3.5" />
+                  <span>Agregar</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="btn-escanear-camara-transferencia"
+                  :disabled="!form.idUeOrigen"
+                  @click="mostrarCamara = true"
+                  class="gp-btn gp-btn-secondary text-xs shrink-0"
+                  title="Escanear etiqueta Code 128 con cámara"
+                >
+                  <Camera class="w-3.5 h-3.5" />
+                  <span>Escanear con Cámara</span>
+                </button>
+              </div>
 
-            <div class="border border-slate-200 rounded-xl max-h-52 overflow-y-auto divide-y divide-slate-100 bg-slate-50/40">
-              <div v-if="!form.idUeOrigen" class="p-4 text-center text-slate-400">
+              <!-- Aviso inline del escaneo -->
+              <div
+                v-if="avisoEscaneo"
+                data-testid="aviso-escaneo-transferencia"
+                class="px-3 py-2 rounded-lg text-[11px] font-semibold border"
+                :class="claseAvisoEscaneo"
+              >
+                {{ avisoEscaneo.texto }}
+              </div>
+            </div>
+
+            <!-- Fila compacta de filtros combinados -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 items-center">
+              <div class="relative lg:col-span-2">
+                <Search class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                <input
+                  v-model.trim="busquedaActivosModal"
+                  data-testid="buscador-activos-modal"
+                  type="text"
+                  :disabled="!form.idUeOrigen"
+                  placeholder="Filtrar por código, bien o descripción..."
+                  class="gp-input text-xs pl-8 w-full"
+                />
+              </div>
+
+              <select
+                v-model="filtroAmbienteModal"
+                data-testid="filtro-ambiente-modal"
+                :disabled="!form.idUeOrigen"
+                class="gp-select text-xs w-full"
+              >
+                <option value="TODOS">Todos los ambientes</option>
+                <option v-for="amb in ambientesUnicosOrigen" :key="amb" :value="amb">
+                  {{ amb }}
+                </option>
+              </select>
+
+              <select
+                v-model="filtroCategoriaModal"
+                data-testid="filtro-categoria-modal"
+                :disabled="!form.idUeOrigen"
+                class="gp-select text-xs w-full"
+              >
+                <option value="TODAS">Todas las categorías</option>
+                <option v-for="cat in categoriasUnicasOrigen" :key="cat" :value="cat">
+                  {{ cat }}
+                </option>
+              </select>
+
+              <select
+                v-model="filtroEstadoFisicoModal"
+                data-testid="filtro-estado-modal"
+                :disabled="!form.idUeOrigen"
+                class="gp-select text-xs w-full"
+              >
+                <option value="TODOS">Todos los estados</option>
+                <option value="1">Bueno</option>
+                <option value="2">Regular</option>
+                <option value="3">Malo</option>
+              </select>
+            </div>
+
+            <!-- Barra de acciones rápidas encima de la checklist -->
+            <div class="flex items-center justify-between gap-2 flex-wrap bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span data-testid="resumen-checklist-modal" class="text-[11px] font-semibold text-slate-600">
+                  Mostrando {{ activosOrigenFiltrados.length }} de {{ activosOrigenElegibles.length }} bienes elegibles &middot; {{ form.activosIds.length }} seleccionados
+                </span>
+
+                <button
+                  type="button"
+                  data-testid="btn-solo-seleccionados-modal"
+                  :disabled="!form.idUeOrigen"
+                  @click="soloSeleccionadosModal = !soloSeleccionadosModal"
+                  class="px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors"
+                  :class="soloSeleccionadosModal
+                    ? 'bg-sky-600 text-white border-sky-600'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'"
+                >
+                  Solo seleccionados ({{ form.activosIds.length }})
+                </button>
+              </div>
+
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button
+                  v-if="activosOrigenFiltrados.length > 0"
+                  type="button"
+                  data-testid="btn-seleccionar-visibles"
+                  @click="seleccionarVisibles"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100"
+                >
+                  Seleccionar visibles ({{ activosOrigenFiltrados.length }})
+                </button>
+
+                <button
+                  v-if="cantidadVisiblesSeleccionados > 0"
+                  type="button"
+                  data-testid="btn-quitar-visibles"
+                  @click="quitarVisibles"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
+                >
+                  Quitar visibles
+                </button>
+
+                <button
+                  v-if="form.activosIds.length > 0"
+                  type="button"
+                  data-testid="btn-limpiar-seleccion"
+                  @click="form.activosIds = []"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
+                >
+                  Limpiar selección
+                </button>
+
+                <button
+                  v-if="hayFiltrosActivosModal"
+                  type="button"
+                  data-testid="btn-limpiar-filtros-modal"
+                  @click="limpiarFiltrosModal"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white text-slate-600 border border-slate-300 hover:bg-slate-100"
+                >
+                  Limpiar filtros
+                </button>
+              </div>
+            </div>
+
+            <!-- Lista de bienes elegibles -->
+            <div class="border border-slate-200 rounded-xl max-h-64 overflow-y-auto p-2 space-y-1.5 bg-slate-50/40">
+              <div v-if="!form.idUeOrigen" class="p-5 text-center text-slate-400">
                 Seleccione primero la Unidad Educativa de Origen para cargar sus activos elegibles.
               </div>
-              <div v-else-if="cargandoActivosOrigen" class="p-4 text-center text-slate-400">
+              <div v-else-if="cargandoActivosOrigen" class="p-5 text-center text-slate-400">
                 Cargando bienes vigentes de la U.E. origen...
               </div>
-              <div v-else-if="activosOrigenFiltrados.length === 0" class="p-4 text-center text-slate-400">
-                No se encontraron activos elegibles (se excluyen bienes dados de baja o congelados en trámite de baja).
+              <div v-else-if="activosOrigenFiltrados.length === 0" class="p-5 text-center text-slate-400">
+                No se encontraron activos elegibles con los filtros actuales.
               </div>
               <label
                 v-for="act in activosOrigenFiltrados"
                 :key="act.idActivo"
-                class="flex items-start gap-3 px-3 py-2.5 hover:bg-sky-50/60 cursor-pointer"
+                class="flex items-start gap-3 px-3 py-2.5 rounded-xl border cursor-pointer transition-colors"
+                :class="estaSeleccionado(act.idActivo)
+                  ? 'bg-sky-50 border-sky-300 ring-1 ring-sky-200'
+                  : 'bg-white border-slate-200 hover:bg-slate-50'"
               >
                 <input
                   type="checkbox"
                   :value="act.idActivo"
                   v-model="form.activosIds"
-                  class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                  class="mt-1 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
                 />
                 <div class="flex-1 min-w-0">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-mono font-bold text-slate-900">{{ act.codigoPatrimonial }}</span>
-                    <span class="font-semibold text-slate-800">{{ act.nombreBien || act.catalogoBien?.nombreBien || 'Bien Mueble' }}</span>
+                  <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="font-mono font-bold text-slate-900">{{ act.codigoPatrimonial }}</span>
+                      <span class="font-semibold text-slate-800">{{ act.nombreBien || act.catalogoBien?.nombreBien || 'Bien Mueble' }}</span>
+                    </div>
+                    <span
+                      class="px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                      :class="claseBadgeEstadoFisico(act.estadoFisico)"
+                    >
+                      {{ act.nombreEstadoFisico || formatearEstadoFisico(act.estadoFisico) }}
+                    </span>
                   </div>
-                  <div class="text-[11px] text-slate-500 truncate">
-                    Ambiente actual: {{ act.nombreAmbiente || act.ambiente?.nombreAmbiente || '-' }} &bull;
-                    Estado: {{ act.nombreEstadoFisico || formatearEstadoFisico(act.estadoFisico) }}
+                  <div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
+                    <span>Categoría: <strong class="text-slate-700">{{ obtenerCategoriaActivo(act) }}</strong></span>
+                    <span>&bull;</span>
+                    <span>Ambiente: <strong class="text-slate-700">{{ obtenerAmbienteActivo(act) }}</strong></span>
+                  </div>
+                  <div v-if="act.descripcion" class="text-[10px] text-slate-400 truncate mt-0.5">
+                    {{ act.descripcion }}
                   </div>
                 </div>
               </label>
@@ -417,7 +585,7 @@
                   : 'bg-rose-50 border-rose-200 text-rose-800 font-semibold'"
               >
                 <span v-if="ueDestinoTieneTitular">
-                  Director Titular Receptor: <strong>{{ ueDestinoSeleccionada.nombreDirectorTitular || ('Titular #' + ueDestinoSeleccionada.usuarioDirectorTitularActual) }}</strong>
+                  Director Titular Receptor: <strong>{{ obtenerNombreDirectorUe(ueDestinoSeleccionada) }}</strong>
                 </span>
                 <span v-else>
                   Atención: Esta U.E. no tiene Director Titular activo asignado y no puede recibir transferencias.
@@ -533,11 +701,19 @@
         </div>
       </div>
     </div>
+
+    <!-- MODAL REUTILIZABLE DE ESCÁNER POR CÁMARA CODE 128 -->
+    <BarcodeCameraScannerModal
+      v-if="mostrarCamara"
+      v-model="mostrarCamara"
+      @scan="onCodigoEscaneadoCamara"
+      @close="mostrarCamara = false"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import {
   ArrowLeftRight,
   Plus,
@@ -546,10 +722,13 @@ import {
   Upload,
   FileText,
   Search,
+  Scan,
+  Camera,
   X
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/store/authStore'
 import BasePagination from '@/components/common/BasePagination.vue'
+import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
 import { usePagination } from '@/composables/usePagination'
 import transferenciaCustodiaService from '@/services/transferenciaCustodiaService'
 import infraestructuraService from '@/services/infraestructuraService'
@@ -583,14 +762,24 @@ const subiendoId = ref(null)
 
 // Modal nueva transferencia (UBM)
 const mostrarModalNueva = ref(false)
+const mostrarCamara = ref(false)
 const guardando = ref(false)
 const errorModal = ref('')
 const unidadesEducativas = ref([])
 const activosOrigen = ref([])
 const cargandoActivosOrigen = ref(false)
-const busquedaActivosModal = ref('')
 const ambientesDestino = ref([])
 const cargandoAmbientesDestino = ref(false)
+
+// Escaneo rápido y filtros combinados del modal
+const inputEscaneoRef = ref(null)
+const codigoEscaneoInput = ref('')
+const avisoEscaneo = ref(null) // { tipo: 'exito' | 'info' | 'alerta', texto: string }
+const busquedaActivosModal = ref('')
+const filtroAmbienteModal = ref('TODOS')
+const filtroCategoriaModal = ref('TODAS')
+const filtroEstadoFisicoModal = ref('TODOS')
+const soloSeleccionadosModal = ref(false)
 
 const form = ref({
   idUeOrigen: null,
@@ -648,22 +837,100 @@ const ueDestinoSeleccionada = computed(() =>
   unidadesEducativas.value.find(u => u.idUe === form.value.idUeDestino) || null
 )
 
+function obtenerNombreDirectorUe(ue) {
+  if (!ue) return 'Dirección Vacante / Sin Titular'
+  const nombre = (ue.nombreDirectorTitularActual || ue.nombreDirectorTitular || '').trim()
+  if (nombre) return nombre
+  return ue.usuarioDirectorTitularActual
+    ? `Director asignado (ID ${ue.usuarioDirectorTitularActual})`
+    : 'Dirección Vacante / Sin Titular'
+}
+
 const ueDestinoTieneTitular = computed(() => {
   if (!ueDestinoSeleccionada.value) return false
-  return Boolean(ueDestinoSeleccionada.value.usuarioDirectorTitularActual || ueDestinoSeleccionada.value.nombreDirectorTitular)
+  return Boolean(
+    ueDestinoSeleccionada.value.usuarioDirectorTitularActual ||
+    ueDestinoSeleccionada.value.nombreDirectorTitularActual ||
+    ueDestinoSeleccionada.value.nombreDirectorTitular
+  )
 })
 
+function obtenerAmbienteActivo(act) {
+  return act?.nombreAmbiente || act?.ambiente?.nombreAmbiente || 'Sin ambiente'
+}
+
+function obtenerCategoriaActivo(act) {
+  return act?.nombreCategoria || act?.catalogoBien?.nombreCategoria || 'Sin categoría'
+}
+
+const activosOrigenElegibles = computed(() =>
+  (activosOrigen.value || []).filter(a => !a.marcaBaja && a.estadoLegal !== 3 && a.estadoLegal !== 4)
+)
+
+const ambientesUnicosOrigen = computed(() => {
+  const set = new Set()
+  for (const a of activosOrigenElegibles.value) {
+    const amb = obtenerAmbienteActivo(a)
+    if (amb) set.add(amb)
+  }
+  return [...set].sort((a, b) => a.localeCompare(b))
+})
+
+const categoriasUnicasOrigen = computed(() => {
+  const set = new Set()
+  for (const a of activosOrigenElegibles.value) {
+    const cat = obtenerCategoriaActivo(a)
+    if (cat) set.add(cat)
+  }
+  return [...set].sort((a, b) => a.localeCompare(b))
+})
+
+const hayFiltrosActivosModal = computed(() =>
+  Boolean(busquedaActivosModal.value) ||
+  filtroAmbienteModal.value !== 'TODOS' ||
+  filtroCategoriaModal.value !== 'TODAS' ||
+  filtroEstadoFisicoModal.value !== 'TODOS' ||
+  soloSeleccionadosModal.value
+)
+
 const activosOrigenFiltrados = computed(() => {
-  const elegibles = (activosOrigen.value || []).filter(a =>
-    !a.marcaBaja && a.estadoLegal !== 3 && a.estadoLegal !== 4
-  )
-  if (!busquedaActivosModal.value) return elegibles
-  const q = busquedaActivosModal.value.toLowerCase()
-  return elegibles.filter(a =>
-    (a.codigoPatrimonial && a.codigoPatrimonial.toLowerCase().includes(q)) ||
-    (a.nombreBien && a.nombreBien.toLowerCase().includes(q)) ||
-    (a.catalogoBien?.nombreBien && a.catalogoBien.nombreBien.toLowerCase().includes(q))
-  )
+  let lista = activosOrigenElegibles.value
+  if (soloSeleccionadosModal.value) {
+    const sel = new Set(form.value.activosIds)
+    lista = lista.filter(a => sel.has(a.idActivo))
+  }
+  if (filtroAmbienteModal.value !== 'TODOS') {
+    lista = lista.filter(a => obtenerAmbienteActivo(a) === filtroAmbienteModal.value)
+  }
+  if (filtroCategoriaModal.value !== 'TODAS') {
+    lista = lista.filter(a => obtenerCategoriaActivo(a) === filtroCategoriaModal.value)
+  }
+  if (filtroEstadoFisicoModal.value !== 'TODOS') {
+    const estNum = Number(filtroEstadoFisicoModal.value)
+    lista = lista.filter(a => Number(a.estadoFisico) === estNum)
+  }
+  if (busquedaActivosModal.value) {
+    const q = busquedaActivosModal.value.toLowerCase()
+    lista = lista.filter(a =>
+      (a.codigoPatrimonial && a.codigoPatrimonial.toLowerCase().includes(q)) ||
+      (a.nombreBien && a.nombreBien.toLowerCase().includes(q)) ||
+      (a.catalogoBien?.nombreBien && a.catalogoBien.nombreBien.toLowerCase().includes(q)) ||
+      (a.descripcion && a.descripcion.toLowerCase().includes(q))
+    )
+  }
+  return lista
+})
+
+const cantidadVisiblesSeleccionados = computed(() => {
+  const sel = new Set(form.value.activosIds)
+  return activosOrigenFiltrados.value.filter(a => sel.has(a.idActivo)).length
+})
+
+const claseAvisoEscaneo = computed(() => {
+  if (!avisoEscaneo.value) return ''
+  if (avisoEscaneo.value.tipo === 'exito') return 'bg-emerald-50 text-emerald-800 border-emerald-300'
+  if (avisoEscaneo.value.tipo === 'info') return 'bg-sky-50 text-sky-800 border-sky-300'
+  return 'bg-amber-50 text-amber-900 border-amber-300'
 })
 
 const formularioValido = computed(() =>
@@ -674,6 +941,76 @@ const formularioValido = computed(() =>
   form.value.activosIds.length > 0 &&
   form.value.motivo.trim().length >= 5
 )
+
+function estaSeleccionado(idActivo) {
+  return form.value.activosIds.includes(idActivo)
+}
+
+function limpiarFiltrosModal() {
+  busquedaActivosModal.value = ''
+  filtroAmbienteModal.value = 'TODOS'
+  filtroCategoriaModal.value = 'TODAS'
+  filtroEstadoFisicoModal.value = 'TODOS'
+  soloSeleccionadosModal.value = false
+}
+
+function seleccionarVisibles() {
+  const sel = new Set(form.value.activosIds)
+  for (const act of activosOrigenFiltrados.value) {
+    sel.add(act.idActivo)
+  }
+  form.value.activosIds = [...sel]
+}
+
+function quitarVisibles() {
+  const visibles = new Set(activosOrigenFiltrados.value.map(a => a.idActivo))
+  form.value.activosIds = form.value.activosIds.filter(id => !visibles.has(id))
+}
+
+function procesarCodigoEscaneado(codigoRaw) {
+  const codigo = String(codigoRaw || '').trim()
+  if (!codigo) return
+
+  const encontrado = activosOrigenElegibles.value.find(
+    a => String(a.codigoPatrimonial || '').trim() === codigo
+  )
+
+  if (!encontrado) {
+    avisoEscaneo.value = {
+      tipo: 'alerta',
+      texto: `El código ${codigo} no pertenece a un bien elegible de la U.E. de origen seleccionada`
+    }
+    return
+  }
+
+  const nombreBien = encontrado.nombreBien || encontrado.catalogoBien?.nombreBien || 'Bien Mueble'
+  if (form.value.activosIds.includes(encontrado.idActivo)) {
+    avisoEscaneo.value = {
+      tipo: 'info',
+      texto: `El bien ${codigo} ya se encuentra seleccionado`
+    }
+  } else {
+    form.value.activosIds = [...form.value.activosIds, encontrado.idActivo]
+    avisoEscaneo.value = {
+      tipo: 'exito',
+      texto: `Agregado a la lista: ${codigo} — ${nombreBien}`
+    }
+  }
+
+  codigoEscaneoInput.value = ''
+  nextTick(() => {
+    inputEscaneoRef.value?.focus()
+  })
+}
+
+function agregarPorCodigoEscaneado() {
+  procesarCodigoEscaneado(codigoEscaneoInput.value)
+}
+
+function onCodigoEscaneadoCamara(codigo) {
+  mostrarCamara.value = false
+  procesarCodigoEscaneado(codigo)
+}
 
 function extraerMensajeError(err, fallback) {
   return err?.response?.data?.mensaje || err?.response?.data?.message || err?.message || fallback
@@ -710,7 +1047,9 @@ async function cargarUnidadesSiNecesario() {
 
 async function abrirModalNuevaTransferencia(pre = null) {
   errorModal.value = ''
-  busquedaActivosModal.value = ''
+  codigoEscaneoInput.value = ''
+  avisoEscaneo.value = null
+  limpiarFiltrosModal()
   form.value = {
     idUeOrigen: pre?.ueOrigen ? Number(pre.ueOrigen) : null,
     idUeDestino: pre?.ueDestino ? Number(pre.ueDestino) : null,
@@ -730,10 +1069,14 @@ async function abrirModalNuevaTransferencia(pre = null) {
 
 function cerrarModalNueva() {
   mostrarModalNueva.value = false
+  mostrarCamara.value = false
   errorModal.value = ''
 }
 
 async function onCambioUeOrigen(mantenerPreseleccion = false) {
+  limpiarFiltrosModal()
+  codigoEscaneoInput.value = ''
+  avisoEscaneo.value = null
   if (!mantenerPreseleccion) {
     form.value.activosIds = []
   }
@@ -851,6 +1194,13 @@ function formatearFecha(valor) {
 function formatearEstadoFisico(estado) {
   const map = { 1: 'Bueno', 2: 'Regular', 3: 'Malo', 4: 'Irreparable' }
   return map[estado] || 'N/A'
+}
+
+function claseBadgeEstadoFisico(estado) {
+  const n = Number(estado)
+  if (n === 1) return 'bg-emerald-50 text-emerald-800 border-emerald-200'
+  if (n === 2) return 'bg-amber-50 text-amber-800 border-amber-200'
+  return 'bg-rose-50 text-rose-800 border-rose-200'
 }
 
 watch(
