@@ -1,6 +1,7 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.service;
 
 import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
@@ -10,6 +11,7 @@ import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.inventario.service.CatalogoActivoServiceImpl;
+import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.entity.Concepto;
 import bo.gob.lapaz.geopatedu.parametros.repository.ConceptoRepository;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
@@ -17,6 +19,7 @@ import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.HistorialMovimientoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ReporteDanoCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionBajaUbmDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.EvidenciaDigitalRepository;
@@ -28,14 +31,18 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -222,5 +229,153 @@ class BajasTipoBajaRegresionTest {
                 .build();
 
         assertThrows(IllegalArgumentException.class, () -> movimientoTrazabilidadService.resolverBajaUbm(901, dto));
+    }
+
+    @Test
+    void testReportarDano_AmbienteCompartidoConMensajeLargo_GuardaSinError() {
+        SieInfraestructura sie = new SieInfraestructura();
+        sie.setIdSieInfraestructura(7);
+        sie.setNombreEdificio("Infraestructura Educativa Compartida Complejo Escolar Macrodistrito Sur Zona Calacoto Bloque Principal");
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setNombreColegio("U.E. Copacabana Turno Mañana");
+        ue.setSieInfraestructura(sie);
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(25);
+        amb.setNombreAmbiente("Laboratorio Multidisciplinario de Ciencias Exactas, Física, Química y Robótica Educativa Compartido Planta Alta");
+        amb.setTipoUso(2); // Uso Compartido
+        amb.setSieInfraestructura(sie);
+        amb.setUnidadEducativa(ue);
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(2);
+        cat.setNombreBien("Estación de Trabajo Computacional y Proyección Interactiva de Alta Resolución para Laboratorios Escolares");
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(70);
+        activo.setCodigoPatrimonial("100000000000070");
+        activo.setCatalogoBien(cat);
+        activo.setAmbiente(amb);
+        activo.setEstadoFisico(1);
+        activo.setEsOperativo(true);
+        activo.setEstadoLegal(1);
+        activo.setMarcaBaja(false);
+        activo.setUsuarioCustodio(4);
+
+        Usuario secretaria = new Usuario();
+        secretaria.setIdUsuario(5);
+        secretaria.setRol(5);
+        secretaria.setUnidadEducativa(ue);
+
+        Usuario director = new Usuario();
+        director.setIdUsuario(4);
+        director.setRol(4);
+        director.setUnidadEducativa(ue);
+
+        when(activoFijoRepository.findById(70)).thenReturn(Optional.of(activo));
+        when(usuarioRepository.findById(5)).thenReturn(Optional.of(secretaria));
+        when(unidadEducativaRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(7))
+                .thenReturn(List.of(ue));
+        when(usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, 10))
+                .thenReturn(List.of(director));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(inv -> {
+            HistorialMovimiento h = inv.getArgument(0);
+            h.setIdMovimiento(701);
+            return h;
+        });
+
+        ReporteDanoCreateDTO dto = ReporteDanoCreateDTO.builder()
+                .idActivo(70)
+                .usuarioReporto(5)
+                .nuevoEstadoFisico(3)
+                .esOperativo(false)
+                .observacion("Cortocircuito en fuente de poder observado durante clases.")
+                .evidenciaFoto("data:image/png;base64,AAA")
+                .build();
+
+        HistorialMovimientoDTO res = movimientoTrazabilidadService.reportarDanoActivo(dto);
+
+        assertNotNull(res);
+        assertEquals(701, res.getIdMovimiento());
+        ArgumentCaptor<NotificacionCreateDTO> notifCaptor = ArgumentCaptor.forClass(NotificacionCreateDTO.class);
+        verify(notificacionService).crearNotificacion(notifCaptor.capture());
+        assertTrue(notifCaptor.getValue().getMensajeAlerta().length() > 350);
+    }
+
+    @Test
+    void testReportarDano_FalloEnNotificacionSecundaria_NoRompeGuardadoDelReporte() {
+        SieInfraestructura sie = new SieInfraestructura();
+        sie.setIdSieInfraestructura(8);
+        sie.setNombreEdificio("Edificio Escolar Central");
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(11);
+        ue.setNombreColegio("U.E. Bolivia");
+        ue.setSieInfraestructura(sie);
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(26);
+        amb.setNombreAmbiente("Aula Compartida 101");
+        amb.setTipoUso(2);
+        amb.setSieInfraestructura(sie);
+        amb.setUnidadEducativa(ue);
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(3);
+        cat.setNombreBien("Pizarra Acrílica");
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(71);
+        activo.setCodigoPatrimonial("100000000000071");
+        activo.setCatalogoBien(cat);
+        activo.setAmbiente(amb);
+        activo.setEstadoFisico(1);
+        activo.setEsOperativo(true);
+        activo.setEstadoLegal(1);
+        activo.setMarcaBaja(false);
+        activo.setUsuarioCustodio(4);
+
+        Usuario secretaria = new Usuario();
+        secretaria.setIdUsuario(5);
+        secretaria.setRol(5);
+        secretaria.setUnidadEducativa(ue);
+
+        Usuario director = new Usuario();
+        director.setIdUsuario(4);
+        director.setRol(4);
+        director.setUnidadEducativa(ue);
+
+        when(activoFijoRepository.findById(71)).thenReturn(Optional.of(activo));
+        when(usuarioRepository.findById(5)).thenReturn(Optional.of(secretaria));
+        when(unidadEducativaRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(8))
+                .thenReturn(List.of(ue));
+        when(usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, 11))
+                .thenReturn(List.of(director));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(inv -> {
+            HistorialMovimiento h = inv.getArgument(0);
+            h.setIdMovimiento(702);
+            return h;
+        });
+        doThrow(new DataIntegrityViolationException("Fallo simulado en notificación secundaria"))
+                .when(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+
+        ReporteDanoCreateDTO dto = ReporteDanoCreateDTO.builder()
+                .idActivo(71)
+                .usuarioReporto(5)
+                .nuevoEstadoFisico(3)
+                .esOperativo(false)
+                .observacion("Marco roto y superficie dañada en aula compartida.")
+                .evidenciaFoto("data:image/png;base64,BBB")
+                .build();
+
+        HistorialMovimientoDTO res = movimientoTrazabilidadService.reportarDanoActivo(dto);
+
+        assertNotNull(res);
+        assertEquals(702, res.getIdMovimiento());
+        verify(historialMovimientoRepository).save(any(HistorialMovimiento.class));
     }
 }

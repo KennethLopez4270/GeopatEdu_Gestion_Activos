@@ -12,7 +12,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.lang.reflect.Method;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -96,6 +99,43 @@ class NotificacionServiceTest {
         assertTrue(notif1.getLeido());
         assertNotNull(notif1.getFechaLeido());
         verify(notificacionRepository).save(notif1);
+    }
+
+    @Test
+    void testCrearNotificacion_TituloYMensajeLargos_RecortaTituloYConservaMensajeConRequiresNew() throws Exception {
+        String tituloLargo = "Daño Reportado en Ambiente Compartido: " + "A".repeat(260);
+        String mensajeLargo = "[REPORTE DE DAÑO EN ESPACIO COMPARTIDO] " + "Detalle extenso del deterioro físico constatado en el aula compartida multiturno. ".repeat(6);
+        assertTrue(tituloLargo.length() > 260);
+        assertTrue(mensajeLargo.length() > 350);
+
+        NotificacionCreateDTO dto = NotificacionCreateDTO.builder()
+                .usuarioDestino(10)
+                .rolDestino(4)
+                .tipoNotificacion(1)
+                .tituloAlerta(tituloLargo)
+                .mensajeAlerta(mensajeLargo)
+                .build();
+
+        when(notificacionRepository.save(any(Notificacion.class))).thenAnswer(invocation -> {
+            Notificacion n = invocation.getArgument(0);
+            n.setIdNotificacion(99);
+            return n;
+        });
+
+        notificacionService.crearNotificacion(dto);
+
+        ArgumentCaptor<Notificacion> captor = ArgumentCaptor.forClass(Notificacion.class);
+        verify(notificacionRepository).save(captor.capture());
+
+        Notificacion saved = captor.getValue();
+        assertEquals(250, saved.getTituloAlerta().length());
+        assertTrue(saved.getTituloAlerta().endsWith("..."));
+        assertEquals(mensajeLargo, saved.getMensajeAlerta());
+
+        Method metodo = NotificacionServiceImpl.class.getMethod("crearNotificacion", NotificacionCreateDTO.class);
+        Transactional tx = metodo.getAnnotation(Transactional.class);
+        assertNotNull(tx);
+        assertEquals(Propagation.REQUIRES_NEW, tx.propagation());
     }
 }
 
