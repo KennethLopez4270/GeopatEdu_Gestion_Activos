@@ -58,6 +58,10 @@ public interface MovimientoTrazabilidadService {
 
     byte[] descargarExpedientePdf(Integer idMovimiento, Integer idUsuarioSolicitante);
 
+    default String obtenerNombreExpedientePdf(Integer idMovimiento) {
+        return "expediente_baja_" + idMovimiento + ".pdf";
+    }
+
     HistorialMovimientoDTO registrarInspeccionAula(bo.gob.lapaz.geopatedu.trazabilidad.dto.InspeccionAulaRequestDTO dto);
 
     List<HistorialMovimientoDTO> listarInspecciones(Integer idUe);

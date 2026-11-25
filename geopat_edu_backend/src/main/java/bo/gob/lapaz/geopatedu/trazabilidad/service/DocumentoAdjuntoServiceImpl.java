@@ -51,32 +51,10 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
         List<DocumentoAdjuntoTramite> activos = adjuntoRepository
                 .findByHistorialMovimiento_IdMovimientoAndMarcaBajaFalseOrderByFechaSubidaAsc(idMovimiento);
 
-        if (activos != null && !activos.isEmpty()) {
-            return activos.stream().map(this::mapearADto).toList();
+        if (activos == null || activos.isEmpty()) {
+            return List.of();
         }
-
-        // Retrocompatibilidad: si aún tiene 0 filas en documentos_adjuntos_tramite pero tiene expediente_pdf legado
-        List<DocumentoAdjuntoDTO> lista = new ArrayList<>();
-        if (mov.getExpedientePdf() != null && mov.getExpedientePdf().length > 0) {
-            lista.add(DocumentoAdjuntoDTO.builder()
-                    .idAdjunto(null)
-                    .idMovimiento(idMovimiento)
-                    .tipoDocumento("Expediente Principal")
-                    .descripcion("Documento PDF principal registrado en el trámite")
-                    .nombreArchivo(mov.getExpedienteNombreArchivo() != null && !mov.getExpedienteNombreArchivo().isBlank()
-                            ? mov.getExpedienteNombreArchivo() : "expediente_baja_" + idMovimiento + ".pdf")
-                    .contentType("application/pdf")
-                    .tamanoBytes(mov.getExpedienteTamanoBytes() != null
-                            ? mov.getExpedienteTamanoBytes() : (long) mov.getExpedientePdf().length)
-                    .hashSha256(mov.getExpedienteHashSha256())
-                    .usuarioSubida(mov.getExpedienteUsuarioSubida())
-                    .nombreUsuarioSubida(resolverNombreUsuario(mov.getExpedienteUsuarioSubida()))
-                    .fechaSubida(mov.getExpedienteFechaSubida() != null
-                            ? mov.getExpedienteFechaSubida() : mov.getFechaHoraMovimiento())
-                    .esLegado(true)
-                    .build());
-        }
-        return lista;
+        return activos.stream().map(this::mapearADto).toList();
     }
 
     @Override
@@ -119,19 +97,6 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
                 .build();
 
         DocumentoAdjuntoTramite guardado = adjuntoRepository.save(adj);
-
-        // Sincronización retrocompatible: si es el primer PDF y el trámite aún no tiene expediente_pdf
-        if ("application/pdf".equals(contentType)
-                && (mov.getExpedientePdf() == null || mov.getExpedientePdf().length == 0)) {
-            mov.setExpedientePdf(bytes);
-            mov.setExpedienteNombreArchivo(nombreLimpio);
-            mov.setExpedienteTamanoBytes((long) bytes.length);
-            mov.setExpedienteHashSha256(sha256);
-            mov.setExpedienteFechaSubida(ahora);
-            mov.setExpedienteUsuarioSubida(operador.getIdUsuario());
-            historialMovimientoRepository.save(mov);
-        }
-
         return mapearADto(guardado);
     }
 

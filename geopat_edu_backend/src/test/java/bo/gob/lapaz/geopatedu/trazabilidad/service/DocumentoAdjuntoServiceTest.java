@@ -124,10 +124,8 @@ class DocumentoAdjuntoServiceTest {
         assertNotNull(resPdf.getHashSha256());
         assertEquals(64, resPdf.getHashSha256().length());
         assertFalse(Boolean.TRUE.equals(resPdf.getEsLegado()));
-        // Sincronización con expediente_pdf legado
-        assertNotNull(bajaAbierta.getExpedientePdf());
-        assertEquals("informe.pdf", bajaAbierta.getExpedienteNombreArchivo());
-        verify(historialMovimientoRepository, times(1)).save(bajaAbierta);
+        // Persistencia única en documentos_adjuntos_tramite (sin escritura redundante en historial_movimientos)
+        verify(historialMovimientoRepository, never()).save(any());
 
         // Validar firmas mágicas de JPEG, PNG y WebP
         assertEquals("image/jpeg", DocumentoAdjuntoServiceImpl.validarYDetectarContentType(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x00}));
@@ -159,23 +157,18 @@ class DocumentoAdjuntoServiceTest {
     }
 
     @Test
-    void testRetrocompatibilidadLegado_RetornaItemVirtualSinDuplicarBytes() {
+    void testRetrocompatibilidadLegado_IncorporacionRetornaItemVirtualYBajaSinAdjuntosRetornaVacio() {
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
 
-        // 1. Baja con expediente_pdf legado y 0 adjuntos en nueva tabla
-        bajaAbierta.setExpedientePdf("%PDF-1.4 legado".getBytes(StandardCharsets.ISO_8859_1));
-        bajaAbierta.setExpedienteNombreArchivo("expediente_antiguo.pdf");
+        // 1. Baja con 0 adjuntos en documentos_adjuntos_tramite retorna lista vacía (sin columnas expediente_* legadas)
         when(historialMovimientoRepository.findById(100)).thenReturn(Optional.of(bajaAbierta));
         when(adjuntoRepository.findByHistorialMovimiento_IdMovimientoAndMarcaBajaFalseOrderByFechaSubidaAsc(100))
                 .thenReturn(Collections.emptyList());
 
         List<DocumentoAdjuntoDTO> adjBaja = service.listarAdjuntosBaja(100, 1);
-        assertEquals(1, adjBaja.size());
-        assertTrue(Boolean.TRUE.equals(adjBaja.get(0).getEsLegado()));
-        assertNull(adjBaja.get(0).getIdAdjunto());
-        assertEquals("expediente_antiguo.pdf", adjBaja.get(0).getNombreArchivo());
+        assertTrue(adjBaja.isEmpty());
 
-        // 2. Incorporación con documento_acta legado y 0 adjuntos en nueva tabla
+        // 2. Incorporación con documento_acta legado y 0 adjuntos en nueva tabla (retrocompatibilidad intacta)
         incorpAbierta.setDocumentoActa("%PDF-1.4 acta donacion".getBytes(StandardCharsets.ISO_8859_1));
         when(solicitudIncorporacionRepository.findById(200)).thenReturn(Optional.of(incorpAbierta));
         when(adjuntoRepository.findBySolicitudIncorporacion_IdSolicitudIncAndMarcaBajaFalseOrderByFechaSubidaAsc(200))
@@ -263,8 +256,7 @@ class DocumentoAdjuntoServiceTest {
         assertEquals("application/pdf", guardados.get(0).getContentType());
         assertEquals("application/pdf", guardados.get(1).getContentType());
         assertEquals("image/jpeg", guardados.get(2).getContentType());
-        assertNotNull(reporteCompartido.getExpedientePdf());
-        assertEquals("informe.pdf", reporteCompartido.getExpedienteNombreArchivo());
+        verify(historialMovimientoRepository, never()).save(any());
 
         DocumentoAdjuntoTramite entityJpg = DocumentoAdjuntoTramite.builder()
                 .idAdjunto(12L)

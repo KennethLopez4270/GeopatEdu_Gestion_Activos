@@ -192,9 +192,9 @@ public class BajaActivoController {
         Integer idTarget = resolverIdUsuario(idUsuario, authHeader);
         byte[] pdf = movimientoTrazabilidadService.descargarExpedientePdf(idMovimiento, idTarget);
 
-        HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento).orElse(null);
-        String filename = (mov != null && mov.getExpedienteNombreArchivo() != null && !mov.getExpedienteNombreArchivo().isBlank())
-                ? mov.getExpedienteNombreArchivo() : "expediente_baja_" + idMovimiento + ".pdf";
+        String nombreResuelto = movimientoTrazabilidadService.obtenerNombreExpedientePdf(idMovimiento);
+        String filename = (nombreResuelto != null && !nombreResuelto.isBlank())
+                ? nombreResuelto : "expediente_baja_" + idMovimiento + ".pdf";
 
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)

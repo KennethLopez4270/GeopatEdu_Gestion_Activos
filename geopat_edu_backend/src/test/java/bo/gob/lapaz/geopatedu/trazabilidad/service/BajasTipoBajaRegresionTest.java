@@ -22,7 +22,7 @@ import bo.gob.lapaz.geopatedu.trazabilidad.dto.HistorialMovimientoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ReporteDanoCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionBajaUbmDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
-import bo.gob.lapaz.geopatedu.trazabilidad.repository.EvidenciaDigitalRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.DocumentoAdjuntoTramiteRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import org.junit.jupiter.api.Test;
@@ -54,7 +54,7 @@ class BajasTipoBajaRegresionTest {
     @Mock private UnidadEducativaRepository unidadEducativaRepository;
     @Mock private UsuarioRepository usuarioRepository;
     @Mock private HistorialMovimientoRepository historialMovimientoRepository;
-    @Mock private EvidenciaDigitalRepository evidenciaDigitalRepository;
+    @Mock private DocumentoAdjuntoTramiteRepository documentoAdjuntoTramiteRepository;
     @Mock private RelevoCustodiaRepository relevoCustodiaRepository;
     @Mock private NotificacionService notificacionService;
     @Mock private BitacoraAuditoriaService bitacoraAuditoriaService;
@@ -184,6 +184,8 @@ class BajasTipoBajaRegresionTest {
         tipoSiniestro.setMarcaBaja(false);
 
         when(historialMovimientoRepository.findById(900)).thenReturn(Optional.of(mov));
+        when(documentoAdjuntoTramiteRepository.existsByHistorialMovimiento_IdMovimientoAndMarcaBajaFalseAndContentTypeIgnoreCase(900, "application/pdf"))
+                .thenReturn(true);
         when(conceptoRepository.existsByGrupoIdAndCodigoAndMarcaBajaFalse(17, 5)).thenReturn(true);
         when(conceptoRepository.findByGrupoIdAndCodigoAndMarcaBajaFalse(17, 5)).thenReturn(Optional.of(tipoSiniestro));
         when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(inv -> inv.getArgument(0));

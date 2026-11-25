@@ -20,10 +20,11 @@ import bo.gob.lapaz.geopatedu.trazabilidad.dto.ReporteDanoCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionBajaUbmDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.VistoBuenoDirectorDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.DocumentoAdjuntoTramite;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.DeclaracionJuradaRepository;
-import bo.gob.lapaz.geopatedu.trazabilidad.repository.EvidenciaDigitalRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.DocumentoAdjuntoTramiteRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,8 +38,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,9 +54,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -60,7 +71,7 @@ class BajaExpedientePdfServiceTest {
     private HistorialMovimientoRepository historialMovimientoRepository;
 
     @Mock
-    private EvidenciaDigitalRepository evidenciaDigitalRepository;
+    private DocumentoAdjuntoTramiteRepository documentoAdjuntoTramiteRepository;
 
     @Mock
     private ActivoFijoRepository activoFijoRepository;
@@ -106,10 +117,109 @@ class BajaExpedientePdfServiceTest {
     private Usuario usuarioConserje;
     private Usuario usuarioUbm;
     private Usuario usuarioAjeno;
+    private List<DocumentoAdjuntoTramite> adjuntosEnMemoria;
+    private AtomicLong secuenciaAdjunto;
+
+    private DocumentoAdjuntoTramite registrarPdfEnMemoria(HistorialMovimiento mov, byte[] bytes) {
+        return registrarPdfEnMemoria(mov, bytes, "expediente_baja_" + mov.getIdMovimiento() + ".pdf",
+                "sha256_mock_" + mov.getIdMovimiento(), LocalDateTime.now().minusHours(1), usuarioDirector);
+    }
+
+    private DocumentoAdjuntoTramite registrarPdfEnMemoria(HistorialMovimiento mov, byte[] bytes, String nombre) {
+        return registrarPdfEnMemoria(mov, bytes, nombre,
+                "sha256_mock_" + mov.getIdMovimiento(), LocalDateTime.now().minusHours(1), usuarioDirector);
+    }
+
+    private DocumentoAdjuntoTramite registrarPdfEnMemoria(
+            HistorialMovimiento mov, byte[] bytes, String nombre, String hash, LocalDateTime fecha, Usuario subidor) {
+        DocumentoAdjuntoTramite adj = DocumentoAdjuntoTramite.builder()
+                .idAdjunto(secuenciaAdjunto.getAndIncrement())
+                .historialMovimiento(mov)
+                .tipoDocumento("EXPEDIENTE_PRINCIPAL")
+                .nombreArchivo(nombre)
+                .contentType("application/pdf")
+                .tamanoBytes(bytes != null ? (long) bytes.length : 0L)
+                .hashSha256(hash)
+                .archivoBytes(bytes)
+                .usuarioSubida(subidor)
+                .fechaSubida(fecha != null ? fecha : LocalDateTime.now())
+                .marcaBaja(false)
+                .build();
+        adjuntosEnMemoria.add(adj);
+        return adj;
+    }
 
     @BeforeEach
     void setUp() {
+        adjuntosEnMemoria = new ArrayList<>();
+        secuenciaAdjunto = new AtomicLong(1L);
         pdfValidoBytes = "%PDF-1.4 Mock Dossier Scanned Document Content".getBytes(StandardCharsets.UTF_8);
+
+        lenient().when(documentoAdjuntoTramiteRepository.save(any(DocumentoAdjuntoTramite.class))).thenAnswer(inv -> {
+            DocumentoAdjuntoTramite d = inv.getArgument(0);
+            if (d.getIdAdjunto() == null) {
+                d.setIdAdjunto(secuenciaAdjunto.getAndIncrement());
+            }
+            if (!adjuntosEnMemoria.contains(d)) {
+                adjuntosEnMemoria.add(d);
+            }
+            return d;
+        });
+
+        lenient().when(documentoAdjuntoTramiteRepository
+                .existsByHistorialMovimiento_IdMovimientoAndMarcaBajaFalseAndContentTypeIgnoreCase(anyInt(), anyString()))
+                .thenAnswer(inv -> {
+                    Integer idMov = inv.getArgument(0);
+                    String ct = inv.getArgument(1);
+                    return adjuntosEnMemoria.stream().anyMatch(d ->
+                            !Boolean.TRUE.equals(d.getMarcaBaja())
+                                    && d.getHistorialMovimiento() != null
+                                    && Objects.equals(d.getHistorialMovimiento().getIdMovimiento(), idMov)
+                                    && d.getContentType() != null
+                                    && d.getContentType().equalsIgnoreCase(ct));
+                });
+
+        lenient().when(documentoAdjuntoTramiteRepository
+                .findFirstByHistorialMovimiento_IdMovimientoAndMarcaBajaFalseAndContentTypeIgnoreCaseOrderByFechaSubidaAscIdAdjuntoAsc(anyInt(), anyString()))
+                .thenAnswer(inv -> {
+                    Integer idMov = inv.getArgument(0);
+                    String ct = inv.getArgument(1);
+                    return adjuntosEnMemoria.stream()
+                            .filter(d -> !Boolean.TRUE.equals(d.getMarcaBaja())
+                                    && d.getHistorialMovimiento() != null
+                                    && Objects.equals(d.getHistorialMovimiento().getIdMovimiento(), idMov)
+                                    && d.getContentType() != null
+                                    && d.getContentType().equalsIgnoreCase(ct))
+                            .sorted(Comparator.comparing(DocumentoAdjuntoTramite::getFechaSubida,
+                                            Comparator.nullsLast(Comparator.naturalOrder()))
+                                    .thenComparing(DocumentoAdjuntoTramite::getIdAdjunto,
+                                            Comparator.nullsLast(Comparator.naturalOrder())))
+                            .findFirst();
+                });
+
+        lenient().when(documentoAdjuntoTramiteRepository.findResumenesActivosByMovimientoIds(anyCollection()))
+                .thenAnswer(inv -> {
+                    Collection<Integer> ids = inv.getArgument(0);
+                    return adjuntosEnMemoria.stream()
+                            .filter(d -> !Boolean.TRUE.equals(d.getMarcaBaja())
+                                    && d.getHistorialMovimiento() != null
+                                    && ids.contains(d.getHistorialMovimiento().getIdMovimiento()))
+                            .sorted(Comparator.comparing(DocumentoAdjuntoTramite::getFechaSubida,
+                                            Comparator.nullsLast(Comparator.naturalOrder()))
+                                    .thenComparing(DocumentoAdjuntoTramite::getIdAdjunto,
+                                            Comparator.nullsLast(Comparator.naturalOrder())))
+                            .map(d -> (DocumentoAdjuntoTramiteRepository.DocumentoAdjuntoResumen) new DocumentoAdjuntoTramiteRepository.DocumentoAdjuntoResumen() {
+                                @Override public Long getIdAdjunto() { return d.getIdAdjunto(); }
+                                @Override public Integer getIdMovimiento() { return d.getHistorialMovimiento().getIdMovimiento(); }
+                                @Override public String getNombreArchivo() { return d.getNombreArchivo(); }
+                                @Override public String getContentType() { return d.getContentType(); }
+                                @Override public Long getTamanoBytes() { return d.getTamanoBytes(); }
+                                @Override public String getHashSha256() { return d.getHashSha256(); }
+                                @Override public LocalDateTime getFechaSubida() { return d.getFechaSubida(); }
+                                @Override public Integer getUsuarioSubidaId() { return d.getUsuarioSubida() != null ? d.getUsuarioSubida().getIdUsuario() : null; }
+                            })
+                            .toList();
+                });
 
         ue = new UnidadEducativa();
         ue.setIdUe(10);
@@ -262,18 +372,13 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(50);
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(1); // Pendiente visto bueno director
-        mov.setExpedientePdf(pdfValidoBytes);
-        mov.setExpedienteNombreArchivo("expediente_original.pdf");
-        mov.setExpedienteTamanoBytes((long) pdfValidoBytes.length);
-        mov.setExpedienteHashSha256("hash_anterior_123");
-        mov.setExpedienteFechaSubida(LocalDateTime.now().minusDays(1));
-        mov.setExpedienteUsuarioSubida(6);
+        registrarPdfEnMemoria(mov, pdfValidoBytes, "expediente_original.pdf", "hash_anterior_123",
+                LocalDateTime.now().minusDays(1), usuarioConserje);
 
         byte[] nuevoPdf = "%PDF-1.4 Nuevo Expediente Actualizado con firmas técnicas".getBytes(StandardCharsets.UTF_8);
 
         when(historialMovimientoRepository.findById(50)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         HistorialMovimientoDTO resultado = service.adjuntarOReemplazarExpedientePdf(50, 4, nuevoPdf, "expediente_actualizado.pdf");
 
@@ -294,8 +399,7 @@ class BajaExpedientePdfServiceTest {
         HistorialMovimiento mov = new HistorialMovimiento();
         mov.setIdMovimiento(50);
         mov.setActivoFijo(activo);
-        mov.setEstadoMovimiento(1); // Pendiente Visto Bueno
-        mov.setExpedientePdf(null); // Sin PDF previo
+        mov.setEstadoMovimiento(1); // Pendiente Visto Bueno (sin PDF en documentos_adjuntos_tramite)
 
         when(historialMovimientoRepository.findById(50)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
@@ -321,7 +425,6 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(50);
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(1);
-        mov.setExpedientePdf(null);
 
         when(historialMovimientoRepository.findById(50)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
@@ -350,7 +453,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(50);
         mov.setUsuarioEmisor(6); // Reportante
         mov.setActivoFijo(activo);
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
 
         when(historialMovimientoRepository.findById(50)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(6)).thenReturn(Optional.of(usuarioConserje));
@@ -367,7 +470,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(50);
         mov.setUsuarioEmisor(6);
         mov.setActivoFijo(activo); // activo.getAmbiente().getUnidadEducativa().getIdUe() == 10
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
 
         when(historialMovimientoRepository.findById(50)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector)); // Director con idUe == 10
@@ -384,7 +487,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(50);
         mov.setUsuarioEmisor(6);
         mov.setActivoFijo(activo);
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
 
         when(historialMovimientoRepository.findById(50)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm)); // Rol 1
@@ -401,7 +504,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(50);
         mov.setUsuarioEmisor(6);
         mov.setActivoFijo(activo); // UE 10
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
 
         when(historialMovimientoRepository.findById(50)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(99)).thenReturn(Optional.of(usuarioAjeno)); // Director UE 20
@@ -420,8 +523,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(60);
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(3); // 3 = Pendiente Dictamen UBM
-        mov.setExpedientePdf(pdfValidoBytes);
-        mov.setExpedienteNombreArchivo("dossier_revision.pdf");
+        registrarPdfEnMemoria(mov, pdfValidoBytes, "dossier_revision.pdf");
 
         when(historialMovimientoRepository.findById(60)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
@@ -440,8 +542,7 @@ class BajaExpedientePdfServiceTest {
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(4); // 4 = Baja Aprobada UBM
         mov.setNroResolucionRespaldo("RES-UBM-BAJA-2026-001");
-        mov.setExpedientePdf(pdfValidoBytes);
-        mov.setExpedienteNombreArchivo("dossier_baja_aprobada.pdf");
+        registrarPdfEnMemoria(mov, pdfValidoBytes, "dossier_baja_aprobada.pdf");
 
         when(historialMovimientoRepository.findById(61)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
@@ -460,8 +561,7 @@ class BajaExpedientePdfServiceTest {
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(5); // 5 = Observado / Rechazado UBM
         mov.setDictamenUbm("Se deriva a mantenimiento especializado");
-        mov.setExpedientePdf(pdfValidoBytes);
-        mov.setExpedienteNombreArchivo("dossier_observado.pdf");
+        registrarPdfEnMemoria(mov, pdfValidoBytes, "dossier_observado.pdf");
 
         when(historialMovimientoRepository.findById(62)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
@@ -473,7 +573,7 @@ class BajaExpedientePdfServiceTest {
     }
 
     @Test
-    @DisplayName("Integridad criptográfica: El hash SHA-256 del PDF descargado coincide byte a byte con expediente_hash_sha256")
+    @DisplayName("Integridad criptográfica: El hash SHA-256 del PDF descargado coincide byte a byte con hash_sha256 del adjunto")
     void testDescargaCoincideConHashSha256() throws Exception {
         MessageDigest md = MessageDigest.getInstance("SHA-256");
         byte[] hashCalculadoBytes = md.digest(pdfValidoBytes);
@@ -482,8 +582,8 @@ class BajaExpedientePdfServiceTest {
         HistorialMovimiento mov = new HistorialMovimiento();
         mov.setIdMovimiento(63);
         mov.setActivoFijo(activo);
-        mov.setExpedientePdf(pdfValidoBytes);
-        mov.setExpedienteHashSha256(hashEsperadoHex);
+        DocumentoAdjuntoTramite adj = registrarPdfEnMemoria(mov, pdfValidoBytes, "integridad.pdf", hashEsperadoHex,
+                LocalDateTime.now(), usuarioDirector);
 
         when(historialMovimientoRepository.findById(63)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
@@ -493,22 +593,18 @@ class BajaExpedientePdfServiceTest {
         MessageDigest mdDescargado = MessageDigest.getInstance("SHA-256");
         String hashDescargadoHex = HexFormat.of().formatHex(mdDescargado.digest(descargado));
 
-        assertEquals(mov.getExpedienteHashSha256(), hashDescargadoHex);
+        assertEquals(adj.getHashSha256(), hashDescargadoHex);
     }
 
     @Test
-    @DisplayName("Inmutabilidad del expediente: Al emitir Resolución Administrativa el expediente_pdf no se modifica ni se borra")
+    @DisplayName("Inmutabilidad del expediente: Al emitir Resolución Administrativa el adjunto PDF no se modifica ni se borra")
     void testResolucionAdministrativaNoModificaExpedientePdf() {
         HistorialMovimiento mov = new HistorialMovimiento();
         mov.setIdMovimiento(64);
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(3);
-        mov.setExpedientePdf(pdfValidoBytes);
-        mov.setExpedienteNombreArchivo("expediente_escolar_original.pdf");
-        mov.setExpedienteTamanoBytes((long) pdfValidoBytes.length);
-        mov.setExpedienteHashSha256("sha256_inmutable_abc123");
-        mov.setExpedienteFechaSubida(LocalDateTime.now().minusDays(2));
-        mov.setExpedienteUsuarioSubida(4);
+        DocumentoAdjuntoTramite adjOriginal = registrarPdfEnMemoria(mov, pdfValidoBytes, "expediente_escolar_original.pdf",
+                "sha256_inmutable_abc123", LocalDateTime.now().minusDays(2), usuarioDirector);
 
         when(historialMovimientoRepository.findById(64)).thenReturn(Optional.of(mov));
         when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -529,7 +625,7 @@ class BajaExpedientePdfServiceTest {
         assertEquals("expediente_escolar_original.pdf", dtoResultado.getExpedienteNombreArchivo());
         assertEquals((long) pdfValidoBytes.length, dtoResultado.getExpedienteTamanoBytes());
         assertEquals("sha256_inmutable_abc123", dtoResultado.getExpedienteHashSha256());
-        assertArrayEquals(pdfValidoBytes, mov.getExpedientePdf());
+        assertArrayEquals(pdfValidoBytes, adjOriginal.getArchivoBytes());
     }
 
     @Test
@@ -550,7 +646,7 @@ class BajaExpedientePdfServiceTest {
         HistorialMovimiento movDistinto = new HistorialMovimiento();
         movDistinto.setIdMovimiento(65);
         movDistinto.setActivoFijo(activoDistinto);
-        movDistinto.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(movDistinto, pdfValidoBytes);
 
         Usuario ubmGlobal = new Usuario();
         ubmGlobal.setIdUsuario(1);
@@ -573,7 +669,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(70);
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(3); // En dictamen UBM
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
 
         when(historialMovimientoRepository.findById(70)).thenReturn(Optional.of(mov));
 
@@ -593,7 +689,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(71);
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(4); // Aprobada definitivamente
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
 
         when(historialMovimientoRepository.findById(71)).thenReturn(Optional.of(mov));
 
@@ -720,7 +816,6 @@ class BajaExpedientePdfServiceTest {
 
         when(historialMovimientoRepository.findById(82)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(6)).thenReturn(Optional.of(usuarioConserje));
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         HistorialMovimientoDTO resultado = service.adjuntarOReemplazarExpedientePdf(82, 6, pdfValidoBytes, "pdf_por_reportante.pdf");
 
@@ -766,10 +861,8 @@ class BajaExpedientePdfServiceTest {
         mov.setDictamenUbm("Falta informe técnico de peritaje eléctrico");
         mov.setFechaObservacionUbm(fechaObservacionPrevia);
         mov.setNroResolucionRespaldo("OBS-2026-001");
-        mov.setExpedientePdf(pdfValidoBytes);
-        mov.setExpedienteNombreArchivo("expediente_previo.pdf");
-        mov.setExpedienteTamanoBytes((long) pdfValidoBytes.length);
-        mov.setExpedienteHashSha256("hash_anterior");
+        registrarPdfEnMemoria(mov, pdfValidoBytes, "expediente_previo.pdf", "hash_anterior",
+                LocalDateTime.now().minusDays(4), usuarioDirector);
 
         when(historialMovimientoRepository.findById(84)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
@@ -802,7 +895,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(85);
         mov.setActivoFijo(activo); // Activo en UE 10, custodio = 4
         mov.setEstadoMovimiento(5); // Observado en UE 10
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
 
         when(historialMovimientoRepository.findById(85)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
@@ -880,7 +973,7 @@ class BajaExpedientePdfServiceTest {
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(5);
         mov.setDictamenUbm("Se requiere aclaración");
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
 
         when(historialMovimientoRepository.findById(87)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(7)).thenReturn(Optional.of(usuarioNuevoDirector));
@@ -907,7 +1000,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(88);
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(3); // En dictamen UBM
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
         mov.setObservaciones("Reporte inicial de deterioro");
 
         when(historialMovimientoRepository.findById(88)).thenReturn(Optional.of(mov));
@@ -979,7 +1072,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(90);
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(1);
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
 
         when(historialMovimientoRepository.findById(90)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
@@ -1009,7 +1102,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(89);
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(3); // Estado inicial: en dictamen UBM
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
         mov.setObservaciones("Reporte inicial de daño en el activo patrimonial");
 
         when(historialMovimientoRepository.findById(89)).thenReturn(Optional.of(mov));
@@ -1207,6 +1300,7 @@ class BajaExpedientePdfServiceTest {
         movBaja.setTipoMovimiento(6); // Solicitud de Baja
         movBaja.setEstadoMovimiento(3); // Pendiente de resolución UBM
         movBaja.setUsuarioEmisor(4);
+        registrarPdfEnMemoria(movBaja, pdfValidoBytes);
 
         when(historialMovimientoRepository.findById(810)).thenReturn(Optional.of(movBaja));
         when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
@@ -1250,6 +1344,7 @@ class BajaExpedientePdfServiceTest {
         movBaja.setTipoMovimiento(6); // Solicitud de Baja
         movBaja.setEstadoMovimiento(3); // Pendiente de resolución UBM
         movBaja.setUsuarioEmisor(4); // Creado originalmente por el director saliente
+        registrarPdfEnMemoria(movBaja, pdfValidoBytes);
 
         when(historialMovimientoRepository.findById(801)).thenReturn(Optional.of(movBaja));
         when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
@@ -1627,7 +1722,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(150);
         mov.setActivoFijo(activoCompartido);
         mov.setEstadoMovimiento(1);
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
 
         when(historialMovimientoRepository.findById(150)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(99)).thenReturn(Optional.of(usuarioAjeno));
@@ -1686,7 +1781,7 @@ class BajaExpedientePdfServiceTest {
         mov8.setIdMovimiento(8);
         mov8.setActivoFijo(activo74);
         mov8.setEstadoMovimiento(1);
-        mov8.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov8, pdfValidoBytes);
 
         Usuario dirCustodio = new Usuario();
         dirCustodio.setIdUsuario(13);
@@ -1758,7 +1853,7 @@ class BajaExpedientePdfServiceTest {
         mov.setEstadoMovimiento(3);
         mov.setAmbienteOrigen(ambCompartido);
         mov.setAmbienteDestino(ambCompartido);
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
 
         when(historialMovimientoRepository.findBajasYReportesDano()).thenReturn(java.util.List.of(mov));
         when(usuarioRepository.findById(13)).thenReturn(Optional.of(dirCustodio));
@@ -1801,8 +1896,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(160);
         mov.setActivoFijo(activoComp);
         mov.setEstadoMovimiento(1);
-        mov.setExpedientePdf(pdfValidoBytes);
-        mov.setExpedienteNombreArchivo("expediente_inicial.pdf");
+        registrarPdfEnMemoria(mov, pdfValidoBytes, "expediente_inicial.pdf");
         mov.setAmbienteOrigen(ambCompartido);
 
         when(historialMovimientoRepository.findById(160)).thenReturn(Optional.of(mov));
@@ -1847,7 +1941,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(161);
         mov.setActivoFijo(activoAjeno);
         mov.setEstadoMovimiento(1);
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
 
         when(historialMovimientoRepository.findById(161)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
@@ -1878,8 +1972,7 @@ class BajaExpedientePdfServiceTest {
         mov.setIdMovimiento(162);
         mov.setActivoFijo(activo); // activo.usuarioCustodio = 4
         mov.setEstadoMovimiento(1);
-        mov.setExpedientePdf(pdfValidoBytes);
-        mov.setExpedienteNombreArchivo("expediente_relevo.pdf");
+        registrarPdfEnMemoria(mov, pdfValidoBytes, "expediente_relevo.pdf");
 
         when(historialMovimientoRepository.findById(162)).thenReturn(Optional.of(mov));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
@@ -1934,7 +2027,7 @@ class BajaExpedientePdfServiceTest {
         mov.setActivoFijo(activoCompartido);
         mov.setAmbienteOrigen(ambCompartido);
         mov.setEstadoMovimiento(1); // Pendiente VoBo
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
 
         // Director 4 (Turno Mañana / U.E. Responsable) que NO es el custodio del activo
         Usuario directorResponsableNoCustodio = new Usuario();
@@ -1990,7 +2083,7 @@ class BajaExpedientePdfServiceTest {
         mov.setActivoFijo(activoBaja);
         mov.setAmbienteOrigen(ambiente);
         mov.setEstadoMovimiento(5); // Estado 5: Observado por UBM
-        mov.setExpedientePdf(pdfValidoBytes);
+        registrarPdfEnMemoria(mov, pdfValidoBytes);
 
         Usuario usuarioDme = new Usuario();
         usuarioDme.setIdUsuario(3);

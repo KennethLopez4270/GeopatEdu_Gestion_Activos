@@ -115,11 +115,7 @@ class BajaActivoControllerTest {
     void testDescargarExpedientePdfExitoso() throws Exception {
         byte[] pdfBytes = "%PDF-1.4 Contenido Descargado".getBytes(StandardCharsets.UTF_8);
 
-        HistorialMovimiento mov = new HistorialMovimiento();
-        mov.setIdMovimiento(10);
-        mov.setExpedienteNombreArchivo("resolucion_tecnica.pdf");
-
-        when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
+        when(movimientoTrazabilidadService.obtenerNombreExpedientePdf(eq(10))).thenReturn("resolucion_tecnica.pdf");
         when(movimientoTrazabilidadService.descargarExpedientePdf(eq(10), eq(4))).thenReturn(pdfBytes);
 
         mockMvc.perform(get("/api/trazabilidad/bajas/10/expediente-pdf")

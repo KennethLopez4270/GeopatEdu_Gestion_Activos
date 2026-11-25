@@ -409,11 +409,6 @@ INSERT INTO historial_movimientos (id_movimiento, id_activo, tipo_movimiento, es
 (5, 11, 6, 4, 4, NULL, 1, 5, 5, CURRENT_TIMESTAMP - INTERVAL '15 days', CURRENT_TIMESTAMP - INTERVAL '12 days', 'danos-0002-aaaa-bbbb-cccccccccccc', 'Estante metálico con corrosión profunda y colapso de bandejas.', true, NULL, 'DICTAMEN UBM FAVORABLE: Bien no apto para uso escolar.', 'RES-UBM-BAJA-2026-001'),
 (6, 2, 2, 4, 7, 7, 7, 1, 2, CURRENT_TIMESTAMP - INTERVAL '10 days', CURRENT_TIMESTAMP - INTERVAL '10 days', 'traslado-0001-bbbb-cccc-dddddddddddd', 'Reasignación de silla ergonómica para refuerzo pedagógico en Aula 101.', false, NULL, NULL, NULL);
 
--- Tabla: evidencias_digitales
-INSERT INTO evidencias_digitales (id_evidencia, id_movimiento, archivo_fotografia, codigo_verificacion_uuid, fecha_subida) VALUES
-(1, 4, decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), 'a1b2c3d4-e5f6-4789-a012-3456789abcde', CURRENT_TIMESTAMP - INTERVAL '3 days'),
-(2, 5, decode('255044462d312e340a25c3a4c3bcc3b6c39f0a', 'hex'), 'e5f6a1b2-c3d4-4789-b012-789abcdef012', CURRENT_TIMESTAMP - INTERVAL '15 days');
-
 -- Tabla: relevos_custodia (1 expediente oficial de relevo abierto / Doble Jurisdicción)
 INSERT INTO relevos_custodia (id_relevo, id_ue, id_director_saliente, id_director_entrante, estado_relevo, tipo_alcance, fecha_inicio_proceso, fecha_limite_estimada) VALUES
 (1, 1, 4, 7, 'PENDIENTE_FIRMA', 3, CURRENT_TIMESTAMP - INTERVAL '3 days', CURRENT_TIMESTAMP + INTERVAL '12 days');
@@ -462,7 +457,6 @@ SELECT setval(pg_get_serial_sequence('registro_historico_activo', 'id_historico_
 SELECT setval(pg_get_serial_sequence('codigos_antiguos_activo', 'id_codigo_antiguo'), COALESCE((SELECT MAX(id_codigo_antiguo) FROM codigos_antiguos_activo), 1), true);
 SELECT setval(pg_get_serial_sequence('activo_historico', 'id_activo_historico'), COALESCE((SELECT MAX(id_activo_historico) FROM activo_historico), 1), true);
 SELECT setval(pg_get_serial_sequence('historial_movimientos', 'id_movimiento'), COALESCE((SELECT MAX(id_movimiento) FROM historial_movimientos), 1), true);
-SELECT setval(pg_get_serial_sequence('evidencias_digitales', 'id_evidencia'), COALESCE((SELECT MAX(id_evidencia) FROM evidencias_digitales), 1), true);
 SELECT setval(pg_get_serial_sequence('relevos_custodia', 'id_relevo'), COALESCE((SELECT MAX(id_relevo) FROM relevos_custodia), 1), true);
 SELECT setval(pg_get_serial_sequence('declaraciones_juradas', 'id_declaracion'), COALESCE((SELECT MAX(id_declaracion) FROM declaraciones_juradas), 1), true);
 SELECT setval(pg_get_serial_sequence('detalle_declaracion_activos', 'id_detalle_declaracion'), COALESCE((SELECT MAX(id_detalle_declaracion) FROM detalle_declaracion_activos), 1), true);

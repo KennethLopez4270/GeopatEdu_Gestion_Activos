@@ -281,19 +281,7 @@ public class DatabaseSeeder implements CommandLineRunner {
             jdbcTemplate
                     .execute("ALTER TABLE IF EXISTS solicitudes_dotacion ADD COLUMN IF NOT EXISTS id_ue integer NULL");
 
-            // Asegurar columnas de trazabilidad de expediente PDF en historial_movimientos
-            jdbcTemplate.execute(
-                    "ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_pdf bytea NULL");
-            jdbcTemplate.execute(
-                    "ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_nombre_archivo varchar(255) NULL");
-            jdbcTemplate.execute(
-                    "ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_tamano_bytes bigint NULL");
-            jdbcTemplate.execute(
-                    "ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_hash_sha256 varchar(64) NULL");
-            jdbcTemplate.execute(
-                    "ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_fecha_subida timestamp NULL");
-            jdbcTemplate.execute(
-                    "ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS expediente_usuario_subida integer NULL");
+            // Asegurar columnas de trazabilidad UBM y transferencias en historial_movimientos
             jdbcTemplate.execute(
                     "ALTER TABLE IF EXISTS historial_movimientos ADD COLUMN IF NOT EXISTS fecha_observacion_ubm timestamp NULL");
             jdbcTemplate.execute(
@@ -362,6 +350,58 @@ public class DatabaseSeeder implements CommandLineRunner {
                         "CREATE INDEX IF NOT EXISTS idx_doc_adj_solicitud_inc ON documentos_adjuntos_tramite (id_solicitud_inc, marca_baja)");
             } catch (Exception ignored) {
                 // Ignorar si el esquema aún está en inicialización previa a tablas base
+            }
+
+            // Normalización 27 -> 26 tablas: eliminar tabla legada evidencias_digitales
+            // y migrar/eliminar las 6 columnas redundantes expediente_* en historial_movimientos
+            try {
+                jdbcTemplate.execute("DROP TABLE IF EXISTS evidencias_digitales CASCADE");
+                Integer existeColumnaExpedientePdf = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM information_schema.columns "
+                                + "WHERE table_schema = 'public' AND table_name = 'historial_movimientos' AND column_name = 'expediente_pdf'",
+                        Integer.class);
+                if (existeColumnaExpedientePdf != null && existeColumnaExpedientePdf > 0) {
+                    jdbcTemplate.execute("""
+                                INSERT INTO documentos_adjuntos_tramite (
+                                    id_movimiento, id_solicitud_inc, tipo_documento, descripcion,
+                                    nombre_archivo, content_type, tamano_bytes, hash_sha256,
+                                    archivo_bytes, usuario_subida, fecha_subida, marca_baja
+                                )
+                                SELECT
+                                    hm.id_movimiento,
+                                    NULL,
+                                    'EXPEDIENTE_PRINCIPAL',
+                                    'Expediente PDF migrado desde historial_movimientos',
+                                    COALESCE(NULLIF(TRIM(hm.expediente_nombre_archivo), ''), 'expediente_baja_' || hm.id_movimiento || '.pdf'),
+                                    'application/pdf',
+                                    COALESCE(hm.expediente_tamano_bytes, octet_length(hm.expediente_pdf)::bigint),
+                                    COALESCE(NULLIF(TRIM(hm.expediente_hash_sha256), ''), encode(sha256(hm.expediente_pdf), 'hex')),
+                                    hm.expediente_pdf,
+                                    hm.expediente_usuario_subida,
+                                    COALESCE(hm.expediente_fecha_subida, hm.fecha_hora_movimiento, CURRENT_TIMESTAMP),
+                                    false
+                                FROM historial_movimientos hm
+                                WHERE hm.expediente_pdf IS NOT NULL
+                                  AND NOT EXISTS (
+                                      SELECT 1 FROM documentos_adjuntos_tramite d
+                                      WHERE d.id_movimiento = hm.id_movimiento
+                                        AND d.marca_baja = false
+                                        AND lower(d.content_type) = 'application/pdf'
+                                  )
+                            """);
+                    jdbcTemplate.execute("""
+                                ALTER TABLE historial_movimientos
+                                    DROP COLUMN IF EXISTS expediente_pdf,
+                                    DROP COLUMN IF EXISTS expediente_nombre_archivo,
+                                    DROP COLUMN IF EXISTS expediente_tamano_bytes,
+                                    DROP COLUMN IF EXISTS expediente_hash_sha256,
+                                    DROP COLUMN IF EXISTS expediente_fecha_subida,
+                                    DROP COLUMN IF EXISTS expediente_usuario_subida
+                            """);
+                    log.info("Normalización completada: columnas expediente_* migradas y eliminadas de historial_movimientos.");
+                }
+            } catch (Exception e) {
+                log.warn("Aviso al normalizar evidencias_digitales y columnas expediente_*: {}", e.getMessage());
             }
 
             // Tabla historial_asignacion_directores
@@ -1669,7 +1709,8 @@ public class DatabaseSeeder implements CommandLineRunner {
                     "codigos_antiguos_activo:id_codigo_antiguo",
                     "activo_historico:id_activo_historico",
                     "historial_movimientos:id_movimiento",
-                    "evidencias_digitales:id_evidencia",
+                    "transferencias_custodia:id_transferencia",
+                    "documentos_adjuntos_tramite:id_adjunto",
                     "relevos_custodia:id_relevo",
                     "historial_asignacion_directores:id_historial_asignacion",
                     "declaraciones_juradas:id_declaracion",

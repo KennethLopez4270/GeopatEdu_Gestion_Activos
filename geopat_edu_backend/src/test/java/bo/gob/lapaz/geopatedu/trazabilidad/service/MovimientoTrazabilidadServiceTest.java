@@ -23,10 +23,9 @@ import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionMovimientoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.SolicitudBajaCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TrasladoAmbienteCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TraspasoCustodiaCreateDTO;
-import bo.gob.lapaz.geopatedu.trazabilidad.entity.EvidenciaDigital;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
-import bo.gob.lapaz.geopatedu.trazabilidad.repository.EvidenciaDigitalRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.DocumentoAdjuntoTramiteRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,7 +52,7 @@ class MovimientoTrazabilidadServiceTest {
         private HistorialMovimientoRepository historialMovimientoRepository;
 
         @Mock
-        private EvidenciaDigitalRepository evidenciaDigitalRepository;
+        private DocumentoAdjuntoTramiteRepository documentoAdjuntoTramiteRepository;
 
         @Mock
         private ActivoFijoRepository activoFijoRepository;
@@ -104,14 +103,14 @@ class MovimientoTrazabilidadServiceTest {
                 activo.setIdActivo(10);
                 activo.setCodigoPatrimonial("PAT-001");
                 activo.setAmbiente(amb);
-                activo.setEstadoFisico(1);
+                activo.setEstadoFisico(701);
 
                 InspeccionGpsCreateDTO dto = InspeccionGpsCreateDTO.builder()
                                 .idActivo(10)
                                 .usuarioInspector(2)
                                 .latitud(-16.500)
                                 .longitud(-68.132)
-                                .nuevoEstadoFisico(2)
+                                .nuevoEstadoFisico(702)
                                 .observaciones("Verificado")
                                 .build();
 
@@ -132,7 +131,7 @@ class MovimientoTrazabilidadServiceTest {
 
                 assertNotNull(res);
                 assertEquals(100, res.getIdMovimiento());
-                assertEquals(2, activo.getEstadoFisico());
+                assertEquals(702, activo.getEstadoFisico());
                 verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
         }
 
@@ -154,7 +153,7 @@ class MovimientoTrazabilidadServiceTest {
                                 .usuarioInspector(2)
                                 .latitud(-16.600)
                                 .longitud(-68.132)
-                                .nuevoEstadoFisico(2)
+                                .nuevoEstadoFisico(702)
                                 .build();
 
                 ValidacionGpsResponseDTO gpsResp = ValidacionGpsResponseDTO.builder()
@@ -358,7 +357,6 @@ class MovimientoTrazabilidadServiceTest {
                 assertEquals(4, activo.getEstadoFisico()); // Daño grave / irreparable
                 assertEquals(false, activo.getEsOperativo()); // Inoperativo de inmediato
                 assertEquals(3, activo.getEstadoLegal()); // Congelado por baja
-                verify(evidenciaDigitalRepository).save(any(EvidenciaDigital.class));
                 verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
         }
 
@@ -621,10 +619,10 @@ class MovimientoTrazabilidadServiceTest {
                                 .estadoRelevo("EN_VALIDACION_UBM")
                                 .build();
 
-        Usuario operadorUbm = new Usuario();
-        operadorUbm.setIdUsuario(2);
-        operadorUbm.setRol(1); // UBM Rol 1
-        when(usuarioRepository.findById(2)).thenReturn(Optional.of(operadorUbm));
+                Usuario operadorUbm = new Usuario();
+                operadorUbm.setIdUsuario(2);
+                operadorUbm.setRol(1); // UBM Rol 1
+                when(usuarioRepository.findById(2)).thenReturn(Optional.of(operadorUbm));
 
                 when(historialMovimientoRepository.findById(1)).thenReturn(Optional.of(mov));
                 when(historialMovimientoRepository
@@ -665,27 +663,28 @@ class MovimientoTrazabilidadServiceTest {
                 verify(relevoCustodiaRepository).save(rel);
         }
 
-    @Test
-    void testResolverRelevoPorUbm_RolNoUbm_LanzaSecurityException() {
-        Usuario operadorDme = new Usuario();
-        operadorDme.setIdUsuario(3);
-        operadorDme.setRol(3); // DME Rol 3 intenta resolver relevo
-        when(usuarioRepository.findById(3)).thenReturn(Optional.of(operadorDme));
+        @Test
+        void testResolverRelevoPorUbm_RolNoUbm_LanzaSecurityException() {
+                Usuario operadorDme = new Usuario();
+                operadorDme.setIdUsuario(3);
+                operadorDme.setRol(3); // DME Rol 3 intenta resolver relevo
+                when(usuarioRepository.findById(3)).thenReturn(Optional.of(operadorDme));
 
-        bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO.builder()
-                .idUsuarioUbm(3)
-                .aprobado(true)
-                .nroResolucion("RES-DME-2026-001")
-                .observaciones("Intento no autorizado de resolución por DME")
-                .build();
+                bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO
+                                .builder()
+                                .idUsuarioUbm(3)
+                                .aprobado(true)
+                                .nroResolucion("RES-DME-2026-001")
+                                .observaciones("Intento no autorizado de resolución por DME")
+                                .build();
 
-        assertThrows(SecurityException.class, () -> movimientoTrazabilidadService.resolverRelevoUbm(1, dto));
-    }
+                assertThrows(SecurityException.class, () -> movimientoTrazabilidadService.resolverRelevoUbm(1, dto));
+        }
 
-    @Test
-    void testSolicitarTrasladoAmbiente_DirectorSalienteBloqueado() {
-        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue1 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
-        ue1.setIdUe(1);
+        @Test
+        void testSolicitarTrasladoAmbiente_DirectorSalienteBloqueado() {
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue1 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue1.setIdUe(1);
 
                 Ambiente aulaDestino = new Ambiente();
                 aulaDestino.setIdAmbiente(20);

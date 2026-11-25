@@ -19,7 +19,7 @@ import bo.gob.lapaz.geopatedu.trazabilidad.dto.ReporteDanoCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.VistoBuenoDirectorDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.DeclaracionJuradaRepository;
-import bo.gob.lapaz.geopatedu.trazabilidad.repository.EvidenciaDigitalRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.DocumentoAdjuntoTramiteRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +49,7 @@ class ReporteDanosCustodiaServiceTest {
     private HistorialMovimientoRepository historialMovimientoRepository;
 
     @Mock
-    private EvidenciaDigitalRepository evidenciaDigitalRepository;
+    private DocumentoAdjuntoTramiteRepository documentoAdjuntoTramiteRepository;
 
     @Mock
     private ActivoFijoRepository activoFijoRepository;

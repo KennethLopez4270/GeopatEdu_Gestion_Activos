@@ -5,8 +5,8 @@
 --
 -- Archivo: 01_schema_bd_geopat_edu.sql
 -- Base de Datos: bd_geopat_edu (PostgreSQL 15+ / PostGIS)
--- Descripción: Creación limpia y ordenada de las 22 tablas con llaves primarias
---              SERIAL, columnas normativas actualizadas y llaves foráneas.
+-- Descripción: Creación limpia y ordenada de las 26 tablas con llaves primarias
+--              SERIAL/BIGSERIAL, columnas normativas actualizadas y llaves foráneas.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -338,12 +338,6 @@ CREATE TABLE IF NOT EXISTS historial_movimientos (
     documento_respaldo_sellado bytea NULL,
     evidencia_foto text NULL,
     dictamen_ubm text NULL,
-    expediente_pdf bytea NULL,
-    expediente_nombre_archivo varchar(255) NULL,
-    expediente_tamano_bytes bigint NULL,
-    expediente_hash_sha256 varchar(64) NULL,
-    expediente_fecha_subida timestamp NULL,
-    expediente_usuario_subida int NULL,
     tipo_baja int NULL,
     fecha_observacion_ubm timestamp NULL,
     id_transferencia int NULL,
@@ -403,17 +397,7 @@ CREATE TABLE IF NOT EXISTS documentos_adjuntos_tramite (
     CONSTRAINT fk_doc_adj_usuario_subida FOREIGN KEY (usuario_subida) REFERENCES usuarios(id_usuario)
 );
 
--- 20. Tabla: evidencias_digitales (Fotografías y respaldos adjuntos a movimientos)
-CREATE TABLE IF NOT EXISTS evidencias_digitales (
-    id_evidencia SERIAL NOT NULL,
-    id_movimiento int NOT NULL,
-    archivo_fotografia bytea NOT NULL,
-    codigo_verificacion_uuid varchar(36) NOT NULL,
-    fecha_subida timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT evidencias_digitales_pk PRIMARY KEY (id_evidencia)
-);
-
--- 21. Tabla: relevos_custodia (Expedientes de Relevo y Transferencia Directiva en 3 Etapas)
+-- 20. Tabla: relevos_custodia (Expedientes de Relevo y Transferencia Directiva en 3 Etapas)
 CREATE TABLE IF NOT EXISTS relevos_custodia (
     id_relevo SERIAL NOT NULL,
     id_ue int NOT NULL,
@@ -592,10 +576,6 @@ ALTER TABLE historial_movimientos
     ADD CONSTRAINT fk_historial_movimientos_ambiente_destino
     FOREIGN KEY (id_ambiente_destino) REFERENCES ambientes (id_ambiente);
 
-ALTER TABLE evidencias_digitales
-    ADD CONSTRAINT fk_evidencias_digitales_movimiento
-    FOREIGN KEY (id_movimiento) REFERENCES historial_movimientos (id_movimiento);
-
 ALTER TABLE declaraciones_juradas
     ADD CONSTRAINT fk_declaraciones_juradas_infraestructura
     FOREIGN KEY (id_sie_infraestructura) REFERENCES sie_infraestructura (id_sie_infraestructura);
@@ -644,10 +624,6 @@ ALTER TABLE historial_asignacion_directores
 ALTER TABLE historial_asignacion_directores
     ADD CONSTRAINT fk_historial_asig_ubm
     FOREIGN KEY (id_usuario_ubm) REFERENCES usuarios (id_usuario);
-
-ALTER TABLE historial_movimientos
-    ADD CONSTRAINT fk_movimiento_expediente_usuario
-    FOREIGN KEY (expediente_usuario_subida) REFERENCES usuarios (id_usuario);
 
 
 -- Tabla: verificaciones_perimetrales (Inspección Perimetral GPS y Control de Discrepancias)
