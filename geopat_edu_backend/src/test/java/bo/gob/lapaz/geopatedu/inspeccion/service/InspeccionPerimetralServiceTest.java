@@ -6,6 +6,7 @@ import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.SieInfraestructuraRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.inspeccion.dto.DiscrepanciasUbicacionResponseDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.EscaneoLibreRequestDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.EscaneoLibreResponseDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.RegistrarInspeccionAmbienteRequestDTO;
@@ -480,9 +481,18 @@ class InspeccionPerimetralServiceTest {
                 1);
 
         assertTrue(Boolean.TRUE.equals(res.getAlertaUbicacionEnviada()));
+        assertTrue(Boolean.TRUE.equals(res.getAlertaUbmEnviada()));
         assertNotNull(res.getDestinatarioAlerta());
         assertTrue(res.getLugarHallazgoResumen().contains("Edificio Escolar Bolívar"));
         assertTrue(res.getLugarHallazgoResumen().contains("Aula 3ro B"));
+
+        ArgumentCaptor<VerificacionPerimetral> verifCaptor = ArgumentCaptor.forClass(VerificacionPerimetral.class);
+        verify(verificacionRepository, times(1)).save(verifCaptor.capture());
+        VerificacionPerimetral verifGuardada = verifCaptor.getValue();
+        assertEquals(Boolean.FALSE, verifGuardada.getPerteneceUe());
+        assertEquals(InspeccionPerimetralServiceImpl.TIPO_DISC_OTRA_UE_EDIFICIO, verifGuardada.getTipoDiscrepancia());
+        assertNotNull(verifGuardada.getLugarHallazgo());
+        assertTrue(verifGuardada.getLugarHallazgo().contains("Edificio Escolar Bolívar"));
 
         ArgumentCaptor<NotificacionCreateDTO> captor = ArgumentCaptor.forClass(NotificacionCreateDTO.class);
         verify(notificacionService, times(2)).crearNotificacion(captor.capture());
@@ -628,5 +638,117 @@ class InspeccionPerimetralServiceTest {
         assertFalse(Boolean.TRUE.equals(res.getAlertaUbicacionEnviada()));
         verify(verificacionRepository, times(1)).save(any(VerificacionPerimetral.class));
         verify(activoFijoRepository, never()).save(any());
+    }
+
+    @Test
+    void testListarDiscrepanciasUbicacion_Rol1UbmVeGlobalYRol4SoloSuUe() {
+        ue1.setUsuarioDirectorTitularActual(directorTitularUe1.getIdUsuario());
+
+        SieInfraestructura predio2 = new SieInfraestructura();
+        predio2.setIdSieInfraestructura(2);
+        predio2.setNombreEdificio("Edificio Escolar Bolívar");
+
+        SieInfraestructura predio3 = new SieInfraestructura();
+        predio3.setIdSieInfraestructura(3);
+        predio3.setNombreEdificio("Edificio Escolar Ayacucho");
+
+        Usuario directorUe2 = new Usuario();
+        directorUe2.setIdUsuario(14);
+        directorUe2.setNombres("Carlos");
+        directorUe2.setApellidos("Quispe");
+        directorUe2.setRol(4);
+        directorUe2.setMarcaBaja(false);
+
+        UnidadEducativa ue2 = new UnidadEducativa();
+        ue2.setIdUe(20);
+        ue2.setNombreColegio("U.E. Bolívar Tarde");
+        ue2.setSieInfraestructura(predio2);
+        ue2.setUsuarioDirectorTitularActual(14);
+        directorUe2.setUnidadEducativa(ue2);
+
+        Ambiente aulaBolivar = new Ambiente();
+        aulaBolivar.setIdAmbiente(201);
+        aulaBolivar.setNombreAmbiente("Aula 3ro B");
+        aulaBolivar.setSieInfraestructura(predio2);
+        aulaBolivar.setUnidadEducativa(ue2);
+
+        Ambiente aulaAyacucho = new Ambiente();
+        aulaAyacucho.setIdAmbiente(301);
+        aulaAyacucho.setNombreAmbiente("Laboratorio Física");
+        aulaAyacucho.setSieInfraestructura(predio3);
+
+        CatalogoBien cat2 = new CatalogoBien();
+        cat2.setNombreBien("Proyector Multimedia");
+        ActivoFijo activoUe2 = new ActivoFijo();
+        activoUe2.setIdActivo(202);
+        activoUe2.setCodigoPatrimonial("100000000000202");
+        activoUe2.setCatalogoBien(cat2);
+        activoUe2.setAmbiente(aulaBolivar);
+        activoUe2.setUsuarioCustodio(14);
+
+        VerificacionPerimetral disc1 = VerificacionPerimetral.builder()
+                .idVerificacion(801)
+                .activo(activoAula101A)
+                .sieInfraestructura(predio2)
+                .ambienteEscaneado(aulaBolivar)
+                .ambienteRegistrado(aula101)
+                .usuarioVerificador(adminUbm)
+                .modoEscaneo("AMBIENTE")
+                .latitud(-16.5057)
+                .longitud(-68.1290)
+                .distanciaPerimetroM(410.0)
+                .dentroPerimetro(false)
+                .coincideAmbiente(false)
+                .perteneceUe(false)
+                .tipoDiscrepancia(InspeccionPerimetralServiceImpl.TIPO_DISC_OTRA_UE_EDIFICIO)
+                .lugarHallazgo("Hallado en Edificio SIE \"Edificio Escolar Bolívar\", ambiente \"Aula 3ro B\"")
+                .fechaVerificacion(LocalDateTime.now())
+                .build();
+
+        VerificacionPerimetral disc2 = VerificacionPerimetral.builder()
+                .idVerificacion(802)
+                .activo(activoUe2)
+                .sieInfraestructura(predio3)
+                .ambienteEscaneado(aulaAyacucho)
+                .ambienteRegistrado(aulaBolivar)
+                .usuarioVerificador(adminUbm)
+                .modoEscaneo("LIBRE")
+                .latitud(-16.5120)
+                .longitud(-68.1350)
+                .distanciaPerimetroM(820.5)
+                .dentroPerimetro(false)
+                .coincideAmbiente(false)
+                .perteneceUe(false)
+                .tipoDiscrepancia(InspeccionPerimetralServiceImpl.TIPO_DISC_FUERA_PERIMETRO)
+                .lugarHallazgo("Hallado en Edificio SIE \"Edificio Escolar Ayacucho\" (GPS -16.512000, -68.135000)")
+                .fechaVerificacion(LocalDateTime.now().minusMinutes(5))
+                .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(usuarioRepository.findById(directorTitularUe1.getIdUsuario())).thenReturn(Optional.of(directorTitularUe1));
+        when(usuarioRepository.findById(14)).thenReturn(Optional.of(directorUe2));
+        when(verificacionRepository.findByPerteneceUeFalseOrderByFechaVerificacionDesc())
+                .thenReturn(List.of(disc1, disc2));
+
+        // 1. Rol 1 (ADMIN_UBM) recibe vista global de TODAS las U.E.
+        DiscrepanciasUbicacionResponseDTO resUbm = service.listarDiscrepanciasUbicacion(null, null, null, null, 1);
+        assertTrue(resUbm.isEsVistaGlobal());
+        assertEquals(2L, resUbm.getTotalDiscrepancias());
+        assertEquals(1L, resUbm.getPorOtraUe());
+        assertEquals(1L, resUbm.getPorFueraPerimetro());
+        assertEquals(2, resUbm.getDiscrepancias().size());
+        assertEquals(ue1.getNombreColegio(), resUbm.getDiscrepancias().get(0).getNombreUePropietaria());
+        assertEquals("U.E. Bolívar Tarde", resUbm.getDiscrepancias().get(1).getNombreUePropietaria());
+        assertTrue(resUbm.getDiscrepancias().get(0).getLugarHallazgo().contains("Edificio Escolar Bolívar"));
+        assertTrue(resUbm.getDiscrepancias().get(1).getNombreDirectorCustodio().contains("Carlos"));
+
+        // 2. Rol 4 (Director UE 1) recibe únicamente las discrepancias vinculadas a su propia U.E.
+        DiscrepanciasUbicacionResponseDTO resDir = service.listarDiscrepanciasUbicacion(
+                null, null, null, null, directorTitularUe1.getIdUsuario());
+        assertFalse(resDir.isEsVistaGlobal());
+        assertEquals(1L, resDir.getTotalDiscrepancias());
+        assertEquals(1, resDir.getDiscrepancias().size());
+        assertEquals("100000000000017", resDir.getDiscrepancias().get(0).getCodigoPatrimonial());
+        assertEquals(ue1.getNombreColegio(), resDir.getDiscrepancias().get(0).getNombreUePropietaria());
     }
 }

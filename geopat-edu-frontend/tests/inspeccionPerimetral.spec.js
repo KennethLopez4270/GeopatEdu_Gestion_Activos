@@ -15,6 +15,7 @@ const mockEscaneoLibre = vi.fn()
 const mockObtenerPadronAmbiente = vi.fn()
 const mockRegistrarInspeccionAmbiente = vi.fn()
 const mockObtenerResumenUe = vi.fn()
+const mockListarDiscrepancias = vi.fn()
 const mockListarEdificios = vi.fn()
 const mockListarTodasUnidades = vi.fn()
 const mockListarAmbientesPorEdificio = vi.fn()
@@ -28,6 +29,7 @@ vi.mock('@/services/inspeccionPerimetralService', () => ({
     obtenerPadronAmbiente: (...args) => mockObtenerPadronAmbiente(...args),
     registrarInspeccionAmbiente: (...args) => mockRegistrarInspeccionAmbiente(...args),
     obtenerResumenUe: (...args) => mockObtenerResumenUe(...args),
+    listarDiscrepancias: (...args) => mockListarDiscrepancias(...args),
     descargarConstanciaPdf: vi.fn()
   }
 }))
@@ -278,7 +280,9 @@ describe('inspeccionPerimetral.spec.js - Escaneo por Ambiente, Estado GPS y Ruta
         dentroPerimetro: false,
         distanciaMetros: 310.5
       },
+      perteneceUe: false,
       alertaUbicacionEnviada: true,
+      alertaUbmEnviada: true,
       destinatarioAlerta: 'Víctor Morales — U.E. Copacabana',
       lugarHallazgoResumen: 'Hallado en Edificio SIE "Edificio Bolívar"'
     })
@@ -301,9 +305,119 @@ describe('inspeccionPerimetral.spec.js - Escaneo por Ambiente, Estado GPS y Ruta
       await flushPromises()
 
       const alertaBox = wrapper.get('[data-testid="alerta-ubicacion-libre"]')
+      expect(alertaBox.text()).toContain('Activo fuera de su U.E.')
       expect(alertaBox.text()).toContain('Alerta enviada al Director Custodio')
+      expect(alertaBox.text()).toContain('control global UBM')
       expect(alertaBox.text()).toContain('Víctor Morales — U.E. Copacabana')
       expect(alertaBox.text()).toContain('Edificio Bolívar')
+    } finally {
+      Object.defineProperty(navigator, 'geolocation', { configurable: true, value: originalGeo })
+    }
+  })
+
+  it('para Rol 1 (UBM) muestra en Pestaña 3 el Registro Global de Activos Fuera de su U.E. con filtros y registros de múltiples colegios', async () => {
+    vi.clearAllMocks()
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = { idUsuario: 1, rol: 1 }
+
+    mockListarEdificios.mockResolvedValue([
+      { idSieInfraestructura: 1, nombreEdificio: 'Módulo Copacabana', codigoSieInfraestructura: '80730001' },
+      { idSieInfraestructura: 2, nombreEdificio: 'Edificio Bolívar', codigoSieInfraestructura: '80730002' }
+    ])
+    mockListarTodasUnidades.mockResolvedValue([
+      { idUe: 1, nombreColegio: 'U.E. Copacabana' },
+      { idUe: 2, nombreColegio: 'U.E. Bolívar Tarde' }
+    ])
+    mockListarAmbientesPorEdificio.mockResolvedValue([])
+    mockObtenerResumenUe.mockResolvedValue({
+      idUe: 1,
+      nombreColegio: 'U.E. Copacabana',
+      totalActivosVigentes: 10,
+      totalActivosVerificados: 8,
+      porcentajeCobertura: 80,
+      desgloseAmbientes: [],
+      historialReciente: []
+    })
+    mockListarDiscrepancias.mockResolvedValue({
+      totalDiscrepancias: 2,
+      porOtraUe: 1,
+      porAmbienteAjeno: 0,
+      porFueraPerimetro: 1,
+      esVistaGlobal: true,
+      discrepancias: [
+        {
+          idVerificacion: 801,
+          fechaVerificacion: '2026-11-24T15:30:00',
+          codigoPatrimonial: '100000000000017',
+          nombreBien: 'Pupitre Escolar',
+          idUePropietaria: 1,
+          nombreUePropietaria: 'U.E. Copacabana',
+          nombreDirectorCustodio: 'Víctor Morales',
+          idEdificioHallazgo: 2,
+          nombreEdificioHallazgo: 'Edificio Bolívar',
+          nombreAmbienteHallazgo: 'Aula 3ro B',
+          perteneceUe: false,
+          tipoDiscrepancia: 'OTRA_UE_EDIFICIO',
+          lugarHallazgo: 'Hallado en Edificio SIE "Edificio Bolívar", ambiente "Aula 3ro B"',
+          distanciaMetros: 410.0,
+          dentroPerimetro: false,
+          nombreInspector: 'Admin UBM'
+        },
+        {
+          idVerificacion: 802,
+          fechaVerificacion: '2026-11-24T15:25:00',
+          codigoPatrimonial: '100000000000202',
+          nombreBien: 'Proyector Multimedia',
+          idUePropietaria: 2,
+          nombreUePropietaria: 'U.E. Bolívar Tarde',
+          nombreDirectorCustodio: 'Carlos Quispe',
+          idEdificioHallazgo: 3,
+          nombreEdificioHallazgo: 'Edificio Ayacucho',
+          nombreAmbienteHallazgo: 'Escaneo Libre',
+          perteneceUe: false,
+          tipoDiscrepancia: 'FUERA_PERIMETRO_GPS',
+          lugarHallazgo: 'Hallado en Edificio SIE "Edificio Ayacucho" (GPS -16.512000, -68.135000)',
+          distanciaMetros: 820.5,
+          dentroPerimetro: false,
+          nombreInspector: 'Inspector Uno'
+        }
+      ]
+    })
+
+    const originalGeo = navigator.geolocation
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition: vi.fn() }
+    })
+
+    try {
+      const wrapper = mount(InspeccionPerimetralView, {
+        global: { stubs: { BarcodeCameraScannerModal: true } }
+      })
+      await flushPromises()
+
+      // Cambiar a Pestaña 3 (Historial y Resumen)
+      await wrapper.get('[data-testid="tab-historial-resumen"]').trigger('click')
+      await flushPromises()
+
+      // Cambiar a vista global de discrepancias
+      await wrapper.get('[data-testid="tab-discrepancias-globales"]').trigger('click')
+      await flushPromises()
+
+      expect(mockListarDiscrepancias).toHaveBeenCalled()
+      const panel = wrapper.get('[data-testid="panel-discrepancias-globales"]')
+      expect(panel.exists()).toBe(true)
+      expect(wrapper.find('[data-testid="filtro-ue-discrepancias"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="filtro-tipo-discrepancia"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="filtro-busqueda-discrepancias"]').exists()).toBe(true)
+
+      const tabla = wrapper.get('[data-testid="tabla-discrepancias-globales"]')
+      expect(tabla.text()).toContain('100000000000017')
+      expect(tabla.text()).toContain('U.E. Copacabana')
+      expect(tabla.text()).toContain('Víctor Morales')
+      expect(tabla.text()).toContain('100000000000202')
+      expect(tabla.text()).toContain('U.E. Bolívar Tarde')
+      expect(tabla.text()).toContain('Carlos Quispe')
     } finally {
       Object.defineProperty(navigator, 'geolocation', { configurable: true, value: originalGeo })
     }
