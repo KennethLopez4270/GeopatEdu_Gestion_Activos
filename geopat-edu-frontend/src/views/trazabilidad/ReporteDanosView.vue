@@ -616,7 +616,7 @@
               class="hover:bg-slate-50/80 transition-colors"
             >
               <td class="p-3.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                {{ formatearFecha(rep.fechaSolicitud || rep.fechaMovimiento) }}
+                {{ formatearFecha(rep.fechaHoraMovimiento || rep.fechaSolicitud || rep.fechaMovimiento) }}
               </td>
               <td class="p-3.5">
                 <span class="font-mono font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200 text-[11px]">
@@ -744,7 +744,7 @@
             </div>
             <div>
               <span class="text-slate-500 block">Fecha de Registro:</span>
-              <span class="font-mono text-slate-800">{{ formatearFecha(reporteSeleccionado?.fechaSolicitud || reporteSeleccionado?.fechaMovimiento) }}</span>
+              <span class="font-mono text-slate-800">{{ formatearFecha(reporteSeleccionado?.fechaHoraMovimiento || reporteSeleccionado?.fechaSolicitud || reporteSeleccionado?.fechaMovimiento) }}</span>
             </div>
             <div>
               <span class="text-slate-500 block">Reportado Por:</span>
