@@ -610,7 +610,7 @@ const opcionesTablas = [
   { value: 'ambientes', label: 'ambientes (Aulas y Espacios Pedagógicos)', badge: 'Infraestructura' },
   { value: 'usuarios', label: 'usuarios (Personal y Seguridad)', badge: 'Seguridad' },
   { value: 'sie_infraestructura', label: 'sie_infraestructura (Predios Escolares)', badge: 'Predios' },
-  { value: 'evidencias_digitales', label: 'evidencias_digitales (Fotografías de Respaldo)', badge: 'Evidencias' }
+  { value: 'documentos_adjuntos_tramite', label: 'documentos_adjuntos_tramite (Documentos y Evidencias Adjuntas)', badge: 'Adjuntos' }
 ]
 
 // Opciones de Acciones para SearchableSelect

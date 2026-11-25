@@ -867,8 +867,11 @@ const tieneExpedientePdfValido = computed(() => {
 function onAdjuntosVistoBuenoActualizados(payload) {
   const tienePdf = !!payload?.tienePdf
   adjuntosExpedienteTienenPdf.value = tienePdf
-  if (tienePdf && expedienteSeleccionado.value) {
-    expedienteSeleccionado.value.tieneExpedientePdf = true
+  if (expedienteSeleccionado.value) {
+    expedienteSeleccionado.value.tieneExpedientePdf = tienePdf
+    if (typeof payload?.total === 'number') {
+      expedienteSeleccionado.value.cantidadAdjuntos = payload.total
+    }
   }
   cargarDatos()
 }
