@@ -60,6 +60,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -90,12 +91,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
     private final UsuarioRepository usuarioRepository;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
     private final ConceptoRepository conceptoRepository;
-
-    @Autowired(required = false)
-    private NotificacionService notificacionService;
-
-    @Autowired(required = false)
-    private NotificacionRepository notificacionRepository;
+    private final NotificacionService notificacionService;
+    private final NotificacionRepository notificacionRepository;
 
     @Autowired(required = false)
     private DataSource dataSource;
@@ -1133,7 +1130,7 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                 sb.append(", Ambiente \"").append(ambienteInspeccion.getNombreAmbiente()).append("\"");
             }
             if (fueraDePerimetro && lat != null && lon != null) {
-                sb.append(String.format(" (GPS: %.6f, %.6f)", lat, lon));
+                sb.append(String.format(Locale.US, " (GPS: %.6f, %.6f)", lat, lon));
             }
             return sb.toString();
         }
@@ -1148,17 +1145,17 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                 if (!uesTexto.isEmpty()) {
                     sb.append(" (U.E.: ").append(uesTexto).append(")");
                 }
-                sb.append(String.format(" (GPS: %.6f, %.6f)", lat, lon));
+                sb.append(String.format(Locale.US, " (GPS: %.6f, %.6f)", lat, lon));
                 return sb.toString();
             }
         }
 
         String distTexto = gps != null && gps.getDistanciaMetros() != null
-                ? String.format("%.1f", gps.getDistanciaMetros())
+                ? String.format(Locale.US, "%.1f", gps.getDistanciaMetros())
                 : "N/D";
         sb.append("Hallado fuera del perímetro de su U.E. oficial a ").append(distTexto).append(" m");
         if (lat != null && lon != null) {
-            sb.append(String.format(" (GPS: %.6f, %.6f)", lat, lon));
+            sb.append(String.format(Locale.US, " (GPS: %.6f, %.6f)", lat, lon));
         }
         return sb.toString();
     }

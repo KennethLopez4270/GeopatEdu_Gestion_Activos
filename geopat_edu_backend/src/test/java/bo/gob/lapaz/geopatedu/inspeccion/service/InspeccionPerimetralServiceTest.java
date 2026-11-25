@@ -18,7 +18,10 @@ import bo.gob.lapaz.geopatedu.inspeccion.repository.VerificacionPerimetralReposi
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.repository.ConceptoRepository;
+import bo.gob.lapaz.geopatedu.parametros.repository.NotificacionRepository;
+import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
@@ -26,6 +29,7 @@ import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -66,6 +70,12 @@ class InspeccionPerimetralServiceTest {
 
     @Mock
     private ConceptoRepository conceptoRepository;
+
+    @Mock
+    private NotificacionService notificacionService;
+
+    @Mock
+    private NotificacionRepository notificacionRepository;
 
     @InjectMocks
     private InspeccionPerimetralServiceImpl service;
@@ -425,5 +435,191 @@ class InspeccionPerimetralServiceTest {
         verify(verificacionRepository, times(2)).save(any(VerificacionPerimetral.class));
         verify(activoFijoRepository, never()).save(any());
         verify(activoFijoRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void testAlertaUbicacion_ActivoDeUeAEscaneadoEnEdificioUeB_NotificaDirectorCustodioSinModificarActivo() {
+        service.setPostGisDisponibleForTest(false);
+        ue1.setUsuarioDirectorTitularActual(directorTitularUe1.getIdUsuario());
+
+        SieInfraestructura predio2 = new SieInfraestructura();
+        predio2.setIdSieInfraestructura(2);
+        predio2.setNombreEdificio("Edificio Escolar Bolívar");
+        predio2.setAreaPoligonoGps("POLYGON((-68.1300 -16.5050, -68.1280 -16.5050, -68.1280 -16.5065, -68.1300 -16.5065, -68.1300 -16.5050))");
+
+        UnidadEducativa ue2 = new UnidadEducativa();
+        ue2.setIdUe(20);
+        ue2.setNombreColegio("U.E. Bolívar Tarde");
+        ue2.setSieInfraestructura(predio2);
+
+        Ambiente aulaBolivar = new Ambiente();
+        aulaBolivar.setIdAmbiente(201);
+        aulaBolivar.setNombreAmbiente("Aula 3ro B");
+        aulaBolivar.setTipoUso(1);
+        aulaBolivar.setSieInfraestructura(predio2);
+        aulaBolivar.setUnidadEducativa(ue2);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(usuarioRepository.findById(directorTitularUe1.getIdUsuario())).thenReturn(Optional.of(directorTitularUe1));
+        when(ambienteRepository.findById(201)).thenReturn(Optional.of(aulaBolivar));
+        when(activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(201)).thenReturn(Collections.emptyList());
+        when(activoFijoRepository.findByCodigoPatrimonialAndMarcaBajaFalse("100000000000017"))
+                .thenReturn(Optional.of(activoAula101A));
+        when(verificacionRepository.save(any(VerificacionPerimetral.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(notificacionRepository.existsByUsuarioDestinoAndTituloAlertaAndMensajeAlertaContainingAndFechaEmisionAfter(
+                any(), any(), any(), any())).thenReturn(false);
+
+        ResultadoInspeccionAmbienteDTO res = service.registrarInspeccionAmbiente(
+                201,
+                RegistrarInspeccionAmbienteRequestDTO.builder()
+                        .latitud(-16.5057)
+                        .longitud(-68.1290)
+                        .precisionGpsM(6.0)
+                        .codigosEscaneados(List.of("100000000000017"))
+                        .build(),
+                1);
+
+        assertTrue(Boolean.TRUE.equals(res.getAlertaUbicacionEnviada()));
+        assertNotNull(res.getDestinatarioAlerta());
+        assertTrue(res.getLugarHallazgoResumen().contains("Edificio Escolar Bolívar"));
+        assertTrue(res.getLugarHallazgoResumen().contains("Aula 3ro B"));
+
+        ArgumentCaptor<NotificacionCreateDTO> captor = ArgumentCaptor.forClass(NotificacionCreateDTO.class);
+        verify(notificacionService).crearNotificacion(captor.capture());
+        assertEquals(directorTitularUe1.getIdUsuario(), captor.getValue().getUsuarioDestino());
+        assertEquals(InspeccionPerimetralServiceImpl.TITULO_ALERTA_UBICACION, captor.getValue().getTituloAlerta());
+        assertTrue(captor.getValue().getMensajeAlerta().contains("100000000000017"));
+        assertTrue(captor.getValue().getMensajeAlerta().contains("Edificio Escolar Bolívar"));
+        assertTrue(captor.getValue().getMensajeAlerta().contains("U.E. Bolívar Tarde"));
+
+        // Regla crítica: CERO escrituras en activos_fijos
+        verify(activoFijoRepository, never()).save(any());
+        verify(activoFijoRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void testAlertaUbicacion_FueraDePerimetroGpsEnOtroEdificioSie_IdentificaOtroEdificioYCoordenadas() {
+        service.setPostGisDisponibleForTest(false);
+        ue1.setUsuarioDirectorTitularActual(directorTitularUe1.getIdUsuario());
+
+        SieInfraestructura predio2 = new SieInfraestructura();
+        predio2.setIdSieInfraestructura(2);
+        predio2.setNombreEdificio("Edificio Escolar Ayacucho");
+        predio2.setMarcaBaja(false);
+        predio2.setAreaPoligonoGps("POLYGON((-68.1300 -16.5050, -68.1280 -16.5050, -68.1280 -16.5065, -68.1300 -16.5065, -68.1300 -16.5050))");
+
+        UnidadEducativa ue2 = new UnidadEducativa();
+        ue2.setIdUe(21);
+        ue2.setNombreColegio("U.E. Ayacucho Mañana");
+        ue2.setSieInfraestructura(predio2);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(usuarioRepository.findById(directorTitularUe1.getIdUsuario())).thenReturn(Optional.of(directorTitularUe1));
+        when(activoFijoRepository.findByCodigoPatrimonial("100000000000017")).thenReturn(Optional.of(activoAula101A));
+        when(verificacionRepository.findFirstByActivo_IdActivoOrderByFechaVerificacionDesc(101)).thenReturn(Optional.empty());
+        when(verificacionRepository.save(any(VerificacionPerimetral.class))).thenAnswer(inv -> {
+            VerificacionPerimetral v = inv.getArgument(0);
+            v.setIdVerificacion(955);
+            return v;
+        });
+        when(sieInfraestructuraRepository.findAll()).thenReturn(List.of(predio1, predio2));
+        when(unidadEducativaRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(2))
+                .thenReturn(List.of(ue2));
+        when(notificacionRepository.existsByUsuarioDestinoAndTituloAlertaAndMensajeAlertaContainingAndFechaEmisionAfter(
+                any(), any(), any(), any())).thenReturn(false);
+
+        // Coordenadas caen dentro de predio2 (muy lejos de predio1)
+        EscaneoLibreResponseDTO res = service.escaneoLibre(
+                EscaneoLibreRequestDTO.builder()
+                        .codigoPatrimonial("100000000000017")
+                        .latitud(-16.5057)
+                        .longitud(-68.1290)
+                        .precisionGpsM(5.0)
+                        .registrarVerificacion(true)
+                        .build(),
+                1);
+
+        assertTrue(Boolean.TRUE.equals(res.getAlertaUbicacionEnviada()));
+        assertTrue(res.getLugarHallazgoResumen().contains("Edificio Escolar Ayacucho"));
+        assertTrue(res.getLugarHallazgoResumen().contains("U.E. Ayacucho Mañana"));
+        assertTrue(res.getLugarHallazgoResumen().contains("-16.505700"));
+
+        ArgumentCaptor<NotificacionCreateDTO> captor = ArgumentCaptor.forClass(NotificacionCreateDTO.class);
+        verify(notificacionService).crearNotificacion(captor.capture());
+        assertTrue(captor.getValue().getMensajeAlerta().contains("Edificio Escolar Ayacucho"));
+        assertTrue(captor.getValue().getMensajeAlerta().contains("-16.505700"));
+        verify(activoFijoRepository, never()).save(any());
+    }
+
+    @Test
+    void testAlertaUbicacion_AmbienteCompartidoDeSuPropioPredioDentroPerimetro_NoEnviaNotificacion() {
+        service.setPostGisDisponibleForTest(false);
+        ue1.setUsuarioDirectorTitularActual(directorTitularUe1.getIdUsuario());
+
+        Ambiente labCompartido = new Ambiente();
+        labCompartido.setIdAmbiente(15);
+        labCompartido.setNombreAmbiente("Laboratorio Compartido");
+        labCompartido.setTipoUso(2);
+        labCompartido.setSieInfraestructura(predio1);
+        labCompartido.setUnidadEducativa(null); // Ambiente compartido
+
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorTitularUe1));
+        when(ambienteRepository.findById(15)).thenReturn(Optional.of(labCompartido));
+        when(activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(15)).thenReturn(Collections.emptyList());
+        when(activoFijoRepository.findByCodigoPatrimonialAndMarcaBajaFalse("100000000000017"))
+                .thenReturn(Optional.of(activoAula101A));
+        when(verificacionRepository.save(any(VerificacionPerimetral.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ResultadoInspeccionAmbienteDTO res = service.registrarInspeccionAmbiente(
+                15,
+                RegistrarInspeccionAmbienteRequestDTO.builder()
+                        .latitud(-16.4957)
+                        .longitud(-68.1190)
+                        .precisionGpsM(5.0)
+                        .codigosEscaneados(List.of("100000000000017"))
+                        .build(),
+                7);
+
+        assertFalse(Boolean.TRUE.equals(res.getAlertaUbicacionEnviada()));
+        assertNull(res.getDestinatarioAlerta());
+        verify(notificacionService, never()).crearNotificacion(any());
+        verify(verificacionRepository, times(1)).save(any(VerificacionPerimetral.class));
+    }
+
+    @Test
+    void testAlertaUbicacion_FalloEnNotificacionSecundaria_NoInterrumpePersistenciaDeVerificacion() {
+        service.setPostGisDisponibleForTest(false);
+        ue1.setUsuarioDirectorTitularActual(directorTitularUe1.getIdUsuario());
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(usuarioRepository.findById(directorTitularUe1.getIdUsuario())).thenReturn(Optional.of(directorTitularUe1));
+        when(activoFijoRepository.findByCodigoPatrimonial("100000000000017")).thenReturn(Optional.of(activoAula101A));
+        when(verificacionRepository.findFirstByActivo_IdActivoOrderByFechaVerificacionDesc(101)).thenReturn(Optional.empty());
+        when(verificacionRepository.save(any(VerificacionPerimetral.class))).thenAnswer(inv -> {
+            VerificacionPerimetral v = inv.getArgument(0);
+            v.setIdVerificacion(960);
+            return v;
+        });
+        when(sieInfraestructuraRepository.findAll()).thenReturn(List.of(predio1));
+        when(notificacionRepository.existsByUsuarioDestinoAndTituloAlertaAndMensajeAlertaContainingAndFechaEmisionAfter(
+                any(), any(), any(), any())).thenReturn(false);
+        doThrow(new RuntimeException("Fallo simulado en notificación"))
+                .when(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+
+        EscaneoLibreResponseDTO res = service.escaneoLibre(
+                EscaneoLibreRequestDTO.builder()
+                        .codigoPatrimonial("100000000000017")
+                        .latitud(-16.5200)
+                        .longitud(-68.1500)
+                        .precisionGpsM(10.0)
+                        .registrarVerificacion(true)
+                        .build(),
+                1);
+
+        assertTrue(res.getVerificacionRegistrada());
+        assertEquals(960, res.getIdVerificacionRegistrada());
+        assertFalse(Boolean.TRUE.equals(res.getAlertaUbicacionEnviada()));
+        verify(verificacionRepository, times(1)).save(any(VerificacionPerimetral.class));
+        verify(activoFijoRepository, never()).save(any());
     }
 }

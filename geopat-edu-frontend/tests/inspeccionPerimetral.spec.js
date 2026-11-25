@@ -246,4 +246,66 @@ describe('inspeccionPerimetral.spec.js - Escaneo por Ambiente, Estado GPS y Ruta
       Object.defineProperty(navigator, 'geolocation', { configurable: true, value: originalGeo })
     }
   })
+
+  it('muestra aviso confirmando alerta enviada al Director Custodio cuando el escaneo detecta bien fuera de su U.E.', async () => {
+    vi.clearAllMocks()
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = { idUsuario: 1, rol: 1 }
+
+    mockListarEdificios.mockResolvedValue([
+      { idSieInfraestructura: 2, nombreEdificio: 'Edificio Bolívar', codigoSieInfraestructura: '80730002' }
+    ])
+    mockListarTodasUnidades.mockResolvedValue([{ idUe: 1, nombreColegio: 'U.E. Copacabana' }])
+    mockListarAmbientesPorEdificio.mockResolvedValue([])
+    mockEscaneoLibre.mockResolvedValue({
+      idActivo: 101,
+      codigoPatrimonial: '100000000000017',
+      nombreBien: 'Pupitre Escolar',
+      categoria: 1,
+      nombreCategoria: 'Mobiliario Escolar y de Oficina',
+      nombreEstadoFisico: 'Bueno',
+      nombreEstadoLegal: 'Vigente',
+      esOperativo: true,
+      marcaBaja: false,
+      nombreAmbiente: 'Aula 101',
+      nombrePredio: 'Módulo Copacabana',
+      nombreUe: 'U.E. Copacabana',
+      nombreCustodio: 'Víctor Morales',
+      verificacionRegistrada: true,
+      idVerificacionRegistrada: 901,
+      resultadoGps: {
+        poligonoDisponible: true,
+        dentroPerimetro: false,
+        distanciaMetros: 310.5
+      },
+      alertaUbicacionEnviada: true,
+      destinatarioAlerta: 'Víctor Morales — U.E. Copacabana',
+      lugarHallazgoResumen: 'Hallado en Edificio SIE "Edificio Bolívar"'
+    })
+
+    const originalGeo = navigator.geolocation
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition: vi.fn() }
+    })
+
+    try {
+      const wrapper = mount(InspeccionPerimetralView, {
+        global: { stubs: { BarcodeCameraScannerModal: true } }
+      })
+      await flushPromises()
+
+      const inputLibre = wrapper.find('input[placeholder*="Escanee o digite"]')
+      await inputLibre.setValue('100000000000017')
+      await wrapper.find('form').trigger('submit.prevent')
+      await flushPromises()
+
+      const alertaBox = wrapper.get('[data-testid="alerta-ubicacion-libre"]')
+      expect(alertaBox.text()).toContain('Alerta enviada al Director Custodio')
+      expect(alertaBox.text()).toContain('Víctor Morales — U.E. Copacabana')
+      expect(alertaBox.text()).toContain('Edificio Bolívar')
+    } finally {
+      Object.defineProperty(navigator, 'geolocation', { configurable: true, value: originalGeo })
+    }
+  })
 })
