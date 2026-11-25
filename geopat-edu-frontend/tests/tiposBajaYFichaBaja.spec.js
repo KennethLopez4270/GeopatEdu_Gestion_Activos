@@ -295,7 +295,7 @@ describe('ReporteDanosView.vue - Tipo/Motivo de Baja siempre visible y Ficha de 
     trazabilidadService.reportarDano.mockResolvedValue({ idMovimiento: 501 })
   })
 
-  it('muestra siempre el selector de Tipo/Motivo (opcional en Malo/Regular, obligatorio en Irreparable) y la Ficha de Confirmación del Activo', async () => {
+  it('muestra siempre el selector de Tipo/Motivo como obligatorio (sin texto Grupo 17) y la Ficha de Confirmación del Activo', async () => {
     const authStore = useAuthStore()
     authStore.token = 'jwt-director'
     authStore.usuario = { idUsuario: 4, rol: 4, idUe: 10, nombreColegio: 'U.E. Copacabana' }
@@ -311,10 +311,12 @@ describe('ReporteDanosView.vue - Tipo/Motivo de Baja siempre visible y Ficha de 
     })
     await flushPromises()
 
-    // 1. Al cargar (estado por defecto Malo = 3): aviso de selección y selector YA visible como opcional
+    // 1. Al cargar: aviso de selección y selector YA visible como obligatorio y sin "Grupo 17"
     expect(wrapper.find('[data-testid="aviso-seleccionar-activo-reporte"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="select-tipo-baja-reporte"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="badge-estado-tipo-baja-reporte"]').text()).toContain('Opcional')
+    expect(wrapper.find('[data-testid="badge-estado-tipo-baja-reporte"]').text()).toContain('Obligatorio')
+    expect(wrapper.find('[data-testid="bloque-tipo-baja-reporte"]').text()).not.toContain('Grupo 17')
+    expect(wrapper.find('[data-testid="bloque-tipo-baja-reporte"]').text()).not.toContain('Opcional')
 
     // 2. Seleccionar activo: aparece Ficha de Confirmación completa
     wrapper.vm.idActivoSeleccionado = 77
@@ -328,36 +330,33 @@ describe('ReporteDanosView.vue - Tipo/Motivo de Baja siempre visible y Ficha de 
     expect(ficha.text()).toContain('U.E. Copacabana')
     expect(ficha.text()).toContain('Lic. Víctor Morales')
 
-    // 3. Cambiar a Irreparable (4) sin tipoBaja: obligatorio y bloquea envío
-    wrapper.vm.nuevoEstadoFisico = 4
-    wrapper.vm.descripcionDano = 'Lámpara quemada y placa madre fundida sin repuesto.'
+    // 3. Sin elegir tipoBaja, el formulario queda bloqueado en cualquier severidad
+    wrapper.vm.nuevoEstadoFisico = 3
+    wrapper.vm.descripcionDano = 'Ventilador con ruido fuerte y sobrecalentamiento.'
     wrapper.vm.evidenciaFotoBase64 = 'data:image/png;base64,iVBORw0KGgo='
     await flushPromises()
-
-    expect(wrapper.find('[data-testid="badge-estado-tipo-baja-reporte"]').text()).toContain('Obligatorio')
     expect(wrapper.vm.formularioValido).toBeFalsy()
 
-    // 4. Elegir tipoBaja = 5 en Irreparable (4): habilita envío y remite tipoBaja en payload
-    wrapper.vm.tipoBajaReporte = 5
+    // 4. Al elegir tipoBaja = 1 en Malo (3): habilita envío y remite tipoBaja
+    wrapper.vm.tipoBajaReporte = 1
     await flushPromises()
     expect(wrapper.vm.formularioValido).toBeTruthy()
-
     await wrapper.vm.enviarReporteDano()
     await flushPromises()
 
     expect(trazabilidadService.reportarDano).toHaveBeenCalledWith(
       expect.objectContaining({
         idActivo: 77,
-        nuevoEstadoFisico: 4,
-        tipoBaja: 5
+        nuevoEstadoFisico: 3,
+        tipoBaja: 1
       })
     )
 
-    // 5. En estado Malo (3) el selector es opcional y si se elige envía tipoBaja
+    // 5. En Irreparable (4) con tipoBaja = 5: habilita envío y remite tipoBaja
     wrapper.vm.idActivoSeleccionado = 77
-    wrapper.vm.nuevoEstadoFisico = 3
-    wrapper.vm.tipoBajaReporte = 1
-    wrapper.vm.descripcionDano = 'Ventilador con ruido fuerte y sobrecalentamiento.'
+    wrapper.vm.nuevoEstadoFisico = 4
+    wrapper.vm.tipoBajaReporte = 5
+    wrapper.vm.descripcionDano = 'Lámpara quemada y placa madre fundida sin repuesto.'
     wrapper.vm.evidenciaFotoBase64 = 'data:image/png;base64,iVBORw0KGgo='
     await flushPromises()
 
@@ -368,8 +367,8 @@ describe('ReporteDanosView.vue - Tipo/Motivo de Baja siempre visible y Ficha de 
     expect(trazabilidadService.reportarDano).toHaveBeenLastCalledWith(
       expect.objectContaining({
         idActivo: 77,
-        nuevoEstadoFisico: 3,
-        tipoBaja: 1
+        nuevoEstadoFisico: 4,
+        tipoBaja: 5
       })
     )
   })

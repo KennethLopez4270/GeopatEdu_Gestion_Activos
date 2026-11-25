@@ -486,7 +486,7 @@
             <div class="space-y-4 flex flex-col justify-between">
               <div class="space-y-4">
                 <div>
-                  <label class="gp-label text-slate-700">Tipo / Motivo Oficial de Baja (Grupo 17) *</label>
+                  <label class="gp-label text-slate-700">Tipo / Motivo Oficial de Baja *</label>
                   <select
                     v-model.number="tipoBajaSeleccionado"
                     data-testid="select-tipo-baja-ubm"

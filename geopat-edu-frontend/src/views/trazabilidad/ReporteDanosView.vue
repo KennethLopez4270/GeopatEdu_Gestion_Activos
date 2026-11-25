@@ -268,55 +268,37 @@
             </div>
           </div>
 
-          <!-- Selector de Tipo / Motivo de Baja o Deterioro (Grupo 17) — Siempre visible -->
+          <!-- Selector de Tipo / Motivo de Baja o Deterioro — Siempre visible y obligatorio -->
           <div
             data-testid="bloque-tipo-baja-reporte"
-            class="p-3.5 rounded-xl border space-y-1.5 transition-all"
-            :class="nuevoEstadoFisico === 4 ? 'bg-rose-50/70 border-rose-300' : 'bg-slate-50 border-slate-200'"
+            class="p-3.5 rounded-xl border border-rose-300 bg-rose-50/70 space-y-1.5 transition-all"
           >
             <div class="flex items-center justify-between flex-wrap gap-2">
-              <label
-                class="font-bold text-xs block"
-                :class="nuevoEstadoFisico === 4 ? 'text-rose-800' : 'text-slate-700'"
-              >
-                3b. Tipo / Motivo de Baja o Deterioro (Grupo 17)
-                <span v-if="nuevoEstadoFisico === 4" class="text-rose-600">*</span>
+              <label class="font-bold text-xs text-rose-800 block">
+                3b. Tipo / Motivo de Baja o Deterioro <span class="text-rose-600">*</span>
               </label>
               <span
                 data-testid="badge-estado-tipo-baja-reporte"
-                class="text-[10px] font-bold px-2 py-0.5 rounded-full border"
-                :class="nuevoEstadoFisico === 4
-                  ? 'bg-rose-100 text-rose-800 border-rose-300'
-                  : 'bg-slate-100 text-slate-600 border-slate-300'"
+                class="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-rose-100 text-rose-800 border-rose-300"
               >
-                {{ nuevoEstadoFisico === 4
-                  ? 'Obligatorio — Motivo oficial para trámite de baja patrimonial'
-                  : 'Opcional — Clasificación del motivo de deterioro' }}
+                Obligatorio — Motivo oficial del expediente
               </span>
             </div>
             <select
               v-model="tipoBajaReporte"
               data-testid="select-tipo-baja-reporte"
-              :required="nuevoEstadoFisico === 4"
-              class="gp-select text-xs w-full bg-white font-semibold text-slate-800"
-              :class="nuevoEstadoFisico === 4 ? 'border-rose-300' : 'border-slate-300'"
+              required
+              class="gp-select text-xs w-full bg-white border-rose-300 font-semibold text-slate-800"
             >
-              <option :value="null">
-                {{ nuevoEstadoFisico === 4
-                  ? 'Seleccione el motivo oficial de baja...'
-                  : '— Sin clasificar (opcional si no tramita baja) —' }}
+              <option :value="null" disabled>
+                Seleccione el motivo oficial de baja o deterioro...
               </option>
               <option v-for="tb in tiposBajaLista" :key="tb.codigo" :value="Number(tb.codigo)">
                 {{ tb.codigo }} — {{ tb.descripcion }}
               </option>
             </select>
-            <p
-              class="text-[11px]"
-              :class="nuevoEstadoFisico === 4 ? 'text-rose-700 font-medium' : 'text-slate-500'"
-            >
-              {{ nuevoEstadoFisico === 4
-                ? 'Obligatorio para estado Irreparable: este motivo quedará registrado en el expediente de baja patrimonial para evaluación del Director y dictamen de la UBM.'
-                : 'Opcional para estado Regular o Malo: puede clasificar el origen del deterioro para trazabilidad histórica.' }}
+            <p class="text-[11px] text-rose-700 font-medium">
+              Este motivo quedará registrado en el expediente del activo para evaluación del Director y dictamen de la UBM.
             </p>
           </div>
 
@@ -982,9 +964,7 @@ const listaColegiosCompartidosTexto = computed(() => {
 
 // Validación del formulario
 const formularioValido = computed(() => {
-  const tipoBajaValido = nuevoEstadoFisico.value === 4
-    ? (tipoBajaReporte.value !== null && tipoBajaReporte.value !== '')
-    : true
+  const tipoBajaValido = tipoBajaReporte.value !== null && tipoBajaReporte.value !== ''
   return (
     idActivoSeleccionado.value &&
     nuevoEstadoFisico.value &&

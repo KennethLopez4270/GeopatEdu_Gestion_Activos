@@ -442,7 +442,7 @@
 
           <!-- Selector de Tipo / Motivo Oficial de Baja (Grupo 17) -->
           <div>
-            <label class="gp-label text-slate-700 font-bold">Tipo / Motivo Oficial de Baja (Grupo 17) *</label>
+            <label class="gp-label text-slate-700 font-bold">Tipo / Motivo Oficial de Baja *</label>
             <select
               v-model.number="tipoBajaVistoBueno"
               data-testid="select-tipo-baja-vobo"

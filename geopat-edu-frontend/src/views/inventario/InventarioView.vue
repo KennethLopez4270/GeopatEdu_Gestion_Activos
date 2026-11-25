@@ -852,7 +852,7 @@
           <div>
             <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
               <AlertOctagon class="w-4 h-4 text-rose-600" />
-              <span>Tipos de Baja Patrimonial (Grupo 17)</span>
+              <span>Tipos de Baja Patrimonial</span>
             </h3>
             <p class="text-xs text-slate-500 mt-1">
               Motivos oficiales disponibles al registrar, evaluar o dictaminar la baja de bienes patrimoniales en inventario y bandeja de bajas.
@@ -942,7 +942,7 @@
               <h3 class="font-bold text-slate-900 text-base">
                 {{ editandoTipoBaja ? 'Editar Tipo de Baja Patrimonial' : 'Nuevo Tipo de Baja Patrimonial' }}
               </h3>
-              <p class="text-xs text-slate-500">Catálogo oficial de motivos de baja (conceptos grupo 17)</p>
+              <p class="text-xs text-slate-500">Catálogo oficial de motivos de baja patrimonial</p>
             </div>
             <button type="button" @click="cerrarModalTipoBaja" class="text-slate-400 hover:text-slate-600">
               <XCircle class="w-5 h-5" />
