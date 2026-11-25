@@ -382,6 +382,27 @@ CREATE TABLE IF NOT EXISTS transferencias_custodia (
     CONSTRAINT fk_trf_usuario_subio_acta FOREIGN KEY (id_usuario_subio_acta) REFERENCES usuarios(id_usuario)
 );
 
+-- 19c. Tabla: documentos_adjuntos_tramite (Múltiples archivos adjuntos 1:N para Bajas e Incorporaciones)
+CREATE TABLE IF NOT EXISTS documentos_adjuntos_tramite (
+    id_adjunto BIGSERIAL NOT NULL,
+    id_movimiento int NULL,
+    id_solicitud_inc int NULL,
+    tipo_documento varchar(80) NOT NULL,
+    descripcion varchar(255) NULL,
+    nombre_archivo varchar(255) NOT NULL,
+    content_type varchar(100) NOT NULL,
+    tamano_bytes bigint NOT NULL,
+    hash_sha256 varchar(64) NOT NULL,
+    archivo_bytes bytea NOT NULL,
+    usuario_subida int NULL,
+    fecha_subida timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    marca_baja boolean NOT NULL DEFAULT false,
+    CONSTRAINT documentos_adjuntos_tramite_pk PRIMARY KEY (id_adjunto),
+    CONSTRAINT fk_doc_adj_movimiento FOREIGN KEY (id_movimiento) REFERENCES historial_movimientos(id_movimiento),
+    CONSTRAINT fk_doc_adj_solicitud_inc FOREIGN KEY (id_solicitud_inc) REFERENCES solicitudes_incorporacion(id_solicitud_inc),
+    CONSTRAINT fk_doc_adj_usuario_subida FOREIGN KEY (usuario_subida) REFERENCES usuarios(id_usuario)
+);
+
 -- 20. Tabla: evidencias_digitales (Fotografías y respaldos adjuntos a movimientos)
 CREATE TABLE IF NOT EXISTS evidencias_digitales (
     id_evidencia SERIAL NOT NULL,

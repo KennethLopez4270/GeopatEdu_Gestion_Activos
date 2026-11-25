@@ -1,22 +1,26 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.controller;
 
 import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.DocumentoAdjuntoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.HistorialMovimientoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ReporteDanoCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionBajaUbmDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.VistoBuenoDirectorDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.service.DocumentoAdjuntoService;
 import bo.gob.lapaz.geopatedu.trazabilidad.service.MovimientoTrazabilidadService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -42,6 +46,9 @@ public class BajaActivoController {
     private final MovimientoTrazabilidadService movimientoTrazabilidadService;
     private final HistorialMovimientoRepository historialMovimientoRepository;
     private final JwtService jwtService;
+
+    @Autowired(required = false)
+    private DocumentoAdjuntoService documentoAdjuntoService;
 
     @GetMapping("/bajas")
     @Operation(summary = "Listar trámites de daño y bajas patrimoniales", description = "Retorna todos los expedientes de reporte de daño y baja con evidencia fotográfica y estado de flujo")
@@ -205,6 +212,66 @@ public class BajaActivoController {
                 idMovimiento, dto.isAprobado(), dto.getRechazoDefinitivo(), dto.getAccion());
         HistorialMovimientoDTO resultado = movimientoTrazabilidadService.resolverBajaUbm(idMovimiento, dto);
         return ResponseEntity.ok(resultado);
+    }
+
+    // =========================================================================
+    // MÚLTIPLES DOCUMENTOS ADJUNTOS (1:N) PARA BAJAS / REPORTE DE DAÑOS
+    // =========================================================================
+
+    @GetMapping("/bajas/{idMovimiento}/adjuntos")
+    @Operation(summary = "Listar múltiples documentos adjuntos de un trámite de baja (incluye respaldo legado si aplica)")
+    public ResponseEntity<List<DocumentoAdjuntoDTO>> listarAdjuntosBaja(
+            @PathVariable Integer idMovimiento,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuario(idUsuario, authHeader);
+        return ResponseEntity.ok(documentoAdjuntoService.listarAdjuntosBaja(idMovimiento, idOperador));
+    }
+
+    @PostMapping(value = "/bajas/{idMovimiento}/adjuntos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Subir archivo adjunto respaldatorio (PDF/JPEG/PNG/WebP, máx 15MB, hasta 10 por trámite)")
+    public ResponseEntity<DocumentoAdjuntoDTO> subirAdjuntoBaja(
+            @PathVariable Integer idMovimiento,
+            @RequestPart("archivo") MultipartFile archivo,
+            @RequestParam(value = "tipoDocumento", defaultValue = "OTRO_RESPALDO") String tipoDocumento,
+            @RequestParam(value = "descripcion", required = false) String descripcion,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
+        if (archivo == null || archivo.isEmpty() || archivo.getSize() == 0) {
+            throw new IllegalArgumentException("El archivo adjunto está vacío (0 bytes).");
+        }
+        Integer idOperador = resolverIdUsuario(idUsuario, authHeader);
+        DocumentoAdjuntoDTO creado = documentoAdjuntoService.subirAdjuntoBaja(
+                idMovimiento, archivo.getBytes(), archivo.getOriginalFilename(), tipoDocumento, descripcion, idOperador);
+        return ResponseEntity.status(HttpStatus.CREATED).body(creado);
+    }
+
+    @GetMapping("/bajas/{idMovimiento}/adjuntos/{idAdjunto}/descargar")
+    @Operation(summary = "Descargar o visualizar un archivo adjunto específico de un trámite de baja")
+    public ResponseEntity<byte[]> descargarAdjuntoBaja(
+            @PathVariable Integer idMovimiento,
+            @PathVariable Long idAdjunto,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuario(idUsuario, authHeader);
+        DocumentoAdjuntoService.DescargaAdjuntoResult res =
+                documentoAdjuntoService.descargarAdjuntoBaja(idMovimiento, idAdjunto, idOperador);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(res.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + res.nombreArchivo() + "\"")
+                .body(res.bytes());
+    }
+
+    @DeleteMapping("/bajas/{idMovimiento}/adjuntos/{idAdjunto}")
+    @Operation(summary = "Eliminar lógicamente un archivo adjunto de un trámite de baja abierto")
+    public ResponseEntity<Void> eliminarAdjuntoBaja(
+            @PathVariable Integer idMovimiento,
+            @PathVariable Long idAdjunto,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuario(idUsuario, authHeader);
+        documentoAdjuntoService.eliminarAdjuntoBaja(idMovimiento, idAdjunto, idOperador);
+        return ResponseEntity.noContent().build();
     }
 
     private Integer resolverIdUsuario(Integer idUsuario, String authHeader) {

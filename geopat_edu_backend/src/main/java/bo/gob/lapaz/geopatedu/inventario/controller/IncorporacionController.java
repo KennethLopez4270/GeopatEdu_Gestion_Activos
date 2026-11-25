@@ -4,21 +4,33 @@ import bo.gob.lapaz.geopatedu.inventario.dto.EvaluacionIncorporacionDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudIncorporacionCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudIncorporacionDTO;
 import bo.gob.lapaz.geopatedu.inventario.service.IncorporacionService;
+import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.DocumentoAdjuntoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.service.DocumentoAdjuntoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.util.List;
 
 @Slf4j
@@ -29,6 +41,12 @@ import java.util.List;
 public class IncorporacionController {
 
     private final IncorporacionService incorporacionService;
+
+    @Autowired(required = false)
+    private DocumentoAdjuntoService documentoAdjuntoService;
+
+    @Autowired(required = false)
+    private JwtService jwtService;
 
     @PostMapping
     @Operation(summary = "Crear solicitud de incorporación por donación", description = "Registra un nuevo trámite de incorporación con acta notariada y lote de bienes con evidencia fotográfica (HU-05)")
@@ -94,6 +112,82 @@ public class IncorporacionController {
             @PathVariable Integer idUe) {
         log.info("REST: Solicitud para listar incorporaciones de UE ID: {}", idUe);
         return ResponseEntity.ok(incorporacionService.listarPorUnidadEducativa(idUe));
+    }
+
+    // =========================================================================
+    // MÚLTIPLES DOCUMENTOS ADJUNTOS (1:N) PARA DONACIONES E INCORPORACIONES
+    // =========================================================================
+
+    @GetMapping("/{idSolicitudInc}/adjuntos")
+    @Operation(summary = "Listar múltiples documentos adjuntos de una solicitud de incorporación (incluye acta legada si aplica)")
+    public ResponseEntity<List<DocumentoAdjuntoDTO>> listarAdjuntos(
+            @PathVariable Integer idSolicitudInc,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuario(idUsuario, authHeader);
+        return ResponseEntity.ok(documentoAdjuntoService.listarAdjuntosIncorporacion(idSolicitudInc, idOperador));
+    }
+
+    @PostMapping(value = "/{idSolicitudInc}/adjuntos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Subir archivo adjunto respaldatorio (PDF/JPEG/PNG/WebP, máx 15MB, hasta 10 por solicitud)")
+    public ResponseEntity<DocumentoAdjuntoDTO> subirAdjunto(
+            @PathVariable Integer idSolicitudInc,
+            @RequestPart("archivo") MultipartFile archivo,
+            @RequestParam(value = "tipoDocumento", defaultValue = "OTRO_RESPALDO") String tipoDocumento,
+            @RequestParam(value = "descripcion", required = false) String descripcion,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
+        if (archivo == null || archivo.isEmpty() || archivo.getSize() == 0) {
+            throw new IllegalArgumentException("El archivo adjunto está vacío (0 bytes).");
+        }
+        Integer idOperador = resolverIdUsuario(idUsuario, authHeader);
+        DocumentoAdjuntoDTO creado = documentoAdjuntoService.subirAdjuntoIncorporacion(
+                idSolicitudInc, archivo.getBytes(), archivo.getOriginalFilename(), tipoDocumento, descripcion, idOperador);
+        return ResponseEntity.status(HttpStatus.CREATED).body(creado);
+    }
+
+    @GetMapping("/{idSolicitudInc}/adjuntos/{idAdjunto}/descargar")
+    @Operation(summary = "Descargar o visualizar un archivo adjunto específico de una solicitud de incorporación")
+    public ResponseEntity<byte[]> descargarAdjunto(
+            @PathVariable Integer idSolicitudInc,
+            @PathVariable Long idAdjunto,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuario(idUsuario, authHeader);
+        DocumentoAdjuntoService.DescargaAdjuntoResult res =
+                documentoAdjuntoService.descargarAdjuntoIncorporacion(idSolicitudInc, idAdjunto, idOperador);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(res.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + res.nombreArchivo() + "\"")
+                .body(res.bytes());
+    }
+
+    @DeleteMapping("/{idSolicitudInc}/adjuntos/{idAdjunto}")
+    @Operation(summary = "Eliminar lógicamente un archivo adjunto de una solicitud de incorporación abierta")
+    public ResponseEntity<Void> eliminarAdjunto(
+            @PathVariable Integer idSolicitudInc,
+            @PathVariable Long idAdjunto,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuario(idUsuario, authHeader);
+        documentoAdjuntoService.eliminarAdjuntoIncorporacion(idSolicitudInc, idAdjunto, idOperador);
+        return ResponseEntity.noContent().build();
+    }
+
+    private Integer resolverIdUsuario(Integer idUsuario, String authHeader) {
+        if (idUsuario != null) return idUsuario;
+        if (jwtService != null && authHeader != null && authHeader.startsWith("Bearer ")) {
+            try {
+                String token = authHeader.substring(7);
+                var claims = jwtService.extraerClaims(token);
+                Object idObj = claims.get("idUsuario");
+                if (idObj instanceof Number num) return num.intValue();
+                if (idObj != null) return Integer.parseInt(idObj.toString());
+            } catch (Exception e) {
+                log.warn("No se pudo extraer idUsuario del token JWT: {}", e.getMessage());
+            }
+        }
+        return null;
     }
 }
 

@@ -337,6 +337,33 @@ public class DatabaseSeeder implements CommandLineRunner {
                 // Ignorar si el esquema aún está en inicialización previa a tablas base
             }
 
+            // Tabla documentos_adjuntos_tramite (Múltiples adjuntos 1:N en Bajas e Incorporaciones)
+            try {
+                jdbcTemplate.execute("""
+                            CREATE TABLE IF NOT EXISTS documentos_adjuntos_tramite (
+                                id_adjunto BIGSERIAL PRIMARY KEY,
+                                id_movimiento INTEGER NULL REFERENCES historial_movimientos(id_movimiento),
+                                id_solicitud_inc INTEGER NULL REFERENCES solicitudes_incorporacion(id_solicitud_inc),
+                                tipo_documento VARCHAR(80) NOT NULL,
+                                descripcion VARCHAR(255) NULL,
+                                nombre_archivo VARCHAR(255) NOT NULL,
+                                content_type VARCHAR(100) NOT NULL,
+                                tamano_bytes BIGINT NOT NULL,
+                                hash_sha256 VARCHAR(64) NOT NULL,
+                                archivo_bytes BYTEA NOT NULL,
+                                usuario_subida INTEGER NULL REFERENCES usuarios(id_usuario),
+                                fecha_subida TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                                marca_baja BOOLEAN NOT NULL DEFAULT FALSE
+                            )
+                        """);
+                jdbcTemplate.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_doc_adj_movimiento ON documentos_adjuntos_tramite (id_movimiento, marca_baja)");
+                jdbcTemplate.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_doc_adj_solicitud_inc ON documentos_adjuntos_tramite (id_solicitud_inc, marca_baja)");
+            } catch (Exception ignored) {
+                // Ignorar si el esquema aún está en inicialización previa a tablas base
+            }
+
             // Tabla historial_asignacion_directores
             jdbcTemplate.execute("""
                         CREATE TABLE IF NOT EXISTS historial_asignacion_directores (
