@@ -6,6 +6,7 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDemostracionDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioUpdateDTO;
 
 import java.util.List;
 
@@ -16,6 +17,8 @@ public interface UsuarioService {
     AuthResponseDTO autenticar(LoginRequestDTO dto, String ipCliente);
 
     UsuarioDTO registrarUsuario(UsuarioCreateDTO dto);
+
+    UsuarioDTO actualizarUsuario(Integer idUsuario, UsuarioUpdateDTO dto);
 
     List<UsuarioDTO> listarUsuariosActivos();
 

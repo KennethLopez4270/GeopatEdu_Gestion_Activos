@@ -42,4 +42,10 @@ public class UsuarioDTO {
 
     @Schema(description = "Indica si el usuario es director saliente en un proceso de Relevo de Custodia en curso", example = "false")
     private Boolean esSalienteEnRelevo;
+
+    @Schema(description = "Indica si el usuario es director entrante en un proceso de Relevo de Custodia en curso", example = "false")
+    private Boolean esEntranteEnRelevo;
+
+    @Schema(description = "Indica si el usuario mantiene activos fijos vigentes bajo su custodia nominal", example = "false")
+    private Boolean tieneActivosEnCustodia;
 }

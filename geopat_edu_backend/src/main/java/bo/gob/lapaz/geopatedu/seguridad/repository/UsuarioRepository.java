@@ -16,11 +16,15 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
 
     boolean existsByCarnetIdentidad(String carnetIdentidad);
 
+    boolean existsByCarnetIdentidadAndIdUsuarioNot(String carnetIdentidad, Integer idUsuario);
+
     List<Usuario> findByMarcaBajaFalseOrderByApellidosAsc();
 
     List<Usuario> findByUnidadEducativa_IdUeAndMarcaBajaFalse(Integer idUe);
 
     boolean existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(Integer rol, Integer idUe);
+
+    boolean existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalseAndIdUsuarioNot(Integer rol, Integer idUe, Integer idUsuario);
 
     List<Usuario> findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(Integer rol, Integer idUe);
 

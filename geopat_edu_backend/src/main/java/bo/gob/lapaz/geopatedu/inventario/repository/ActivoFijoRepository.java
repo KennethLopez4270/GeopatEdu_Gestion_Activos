@@ -30,6 +30,8 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
 
     List<ActivoFijo> findByUsuarioCustodioAndMarcaBajaFalse(Integer usuarioCustodio);
 
+    boolean existsByUsuarioCustodioAndMarcaBajaFalse(Integer usuarioCustodio);
+
     long countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEstadoFisicoNotAndMarcaBajaFalse(Integer idSieInfraestructura, Integer estadoFisicoIrreparable);
 
     long countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalse(Integer idSieInfraestructura);
