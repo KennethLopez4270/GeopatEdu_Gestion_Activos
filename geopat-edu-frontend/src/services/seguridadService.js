@@ -42,6 +42,25 @@ export const seguridadService = {
   },
 
   /**
+   * Lista el Personal de Apoyo (Roles 5 y 6, vinculados y libres) para el apartado exclusivo UBM
+   * @param {object} params { idUsuarioSolicitante }
+   */
+  async listarPersonalApoyo(params = {}) {
+    const response = await api.get('/seguridad/usuarios/personal-apoyo', { params })
+    return response.data
+  },
+
+  /**
+   * Actualiza datos, cargo {5,6} y asignación/traslado/desvinculación de U.E. de Personal de Apoyo (UBM)
+   * @param {number} idUsuario ID del funcionario (Rol 5 o 6)
+   * @param {object} dto { carnetIdentidad, nombres, apellidos, password, rol, idUe, usuarioModificacion }
+   */
+  async actualizarPersonalApoyo(idUsuario, dto) {
+    const response = await api.put(`/seguridad/usuarios/personal-apoyo/${idUsuario}`, dto)
+    return response.data
+  },
+
+  /**
    * Ejecuta la baja lógica o reactivación de un usuario
    * @param {number} idUsuario ID del usuario
    * @param {boolean} marcaBaja Indicador de estado (true: dar de baja, false: reactivar)

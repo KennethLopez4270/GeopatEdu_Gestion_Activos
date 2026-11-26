@@ -137,16 +137,29 @@
                 </span>
               </td>
               <td class="text-right">
-                <button
-                  type="button"
-                  :data-testid="`btn-desvincular-${p.idUsuario}`"
-                  @click="desvincular(p)"
-                  :disabled="procesandoId === p.idUsuario"
-                  class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-rose-700 hover:bg-rose-50 hover:border-rose-200"
-                >
-                  <UserMinus class="w-3.5 h-3.5" />
-                  <span>Desvincular</span>
-                </button>
+                <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                  <button
+                    v-if="!esModoSaliente"
+                    type="button"
+                    :data-testid="`btn-editar-personal-${p.idUsuario}`"
+                    @click="abrirModalEditar(p)"
+                    :disabled="procesandoId === p.idUsuario"
+                    class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs"
+                  >
+                    <Pencil class="w-3.5 h-3.5" />
+                    <span>Editar</span>
+                  </button>
+                  <button
+                    type="button"
+                    :data-testid="`btn-desvincular-${p.idUsuario}`"
+                    @click="desvincular(p)"
+                    :disabled="procesandoId === p.idUsuario || esModoSaliente"
+                    class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-rose-700 hover:bg-rose-50 hover:border-rose-200"
+                  >
+                    <UserMinus class="w-3.5 h-3.5" />
+                    <span>Desvincular</span>
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -410,11 +423,154 @@
         </form>
       </div>
     </div>
+
+    <!-- MODAL: EDITAR PERSONAL DE APOYO VINCULADO (SIN CAMBIO DE U.E.) -->
+    <div
+      v-if="mostrarModalEditar"
+      data-testid="modal-editar-personal"
+      class="gp-modal-backdrop"
+      @click.self="cerrarModalEditar"
+    >
+      <div class="gp-modal max-w-lg">
+        <div class="gp-modal-header">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 flex items-center justify-center">
+              <Pencil class="w-4 h-4" />
+            </div>
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Editar Personal de Apoyo</h3>
+              <p class="text-xs text-slate-500">
+                {{ resumen.nombreColegio || 'Unidad Educativa titular' }} &bull; sin cambio de establecimiento
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            @click="cerrarModalEditar"
+            class="text-slate-400 hover:text-slate-600 text-lg font-bold leading-none"
+            aria-label="Cerrar modal de edición"
+          >
+            &times;
+          </button>
+        </div>
+
+        <form @submit.prevent="guardarEdicionPersonal" class="space-y-4">
+          <div class="gp-modal-body space-y-3.5">
+            <div
+              v-if="errorModalEditar"
+              data-testid="modal-editar-error"
+              class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2"
+            >
+              <AlertCircle class="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{{ errorModalEditar }}</span>
+            </div>
+
+            <div>
+              <label class="gp-label">Carnet de Identidad (CI) *</label>
+              <input
+                v-model.trim="formEdicion.carnetIdentidad"
+                data-testid="input-edit-ci"
+                type="text"
+                required
+                maxlength="50"
+                class="gp-input font-mono text-xs"
+              />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="gp-label">Nombres *</label>
+                <input
+                  v-model.trim="formEdicion.nombres"
+                  data-testid="input-edit-nombres"
+                  type="text"
+                  required
+                  maxlength="100"
+                  class="gp-input text-xs"
+                />
+              </div>
+              <div>
+                <label class="gp-label">Apellidos *</label>
+                <input
+                  v-model.trim="formEdicion.apellidos"
+                  data-testid="input-edit-apellidos"
+                  type="text"
+                  required
+                  maxlength="100"
+                  class="gp-input text-xs"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label class="gp-label">Cargo / Rol Escolar *</label>
+              <select
+                v-model.number="formEdicion.rol"
+                data-testid="select-edit-rol"
+                required
+                class="gp-select text-xs font-semibold"
+              >
+                <option :value="5">Rol 5 — Secretaría de Unidad Educativa</option>
+                <option :value="6">Rol 6 — Conserje de Unidad Educativa</option>
+              </select>
+              <p class="text-[11px] text-slate-500 mt-1">
+                Solo puede cambiar entre Secretaría (Rol 5) y Conserje (Rol 6) si el cupo destino está libre en su U.E.
+              </p>
+            </div>
+
+            <div>
+              <label class="gp-label">Nueva Contraseña (Opcional)</label>
+              <div class="relative">
+                <input
+                  v-model="formEdicion.password"
+                  data-testid="input-edit-password"
+                  :type="mostrarPasswordEdicion ? 'text' : 'password'"
+                  placeholder="Dejar en blanco para mantener la contraseña actual"
+                  class="gp-input pr-10 text-xs"
+                />
+                <button
+                  type="button"
+                  @click="mostrarPasswordEdicion = !mostrarPasswordEdicion"
+                  class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
+                >
+                  <EyeOff v-if="mostrarPasswordEdicion" class="w-4 h-4" />
+                  <Eye v-else class="w-4 h-4" />
+                </button>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-1">
+                Deje este campo vacío para conservar la contraseña actual (mínimo 6 caracteres si desea cambiarla).
+              </p>
+            </div>
+          </div>
+
+          <div class="gp-modal-footer">
+            <button
+              type="button"
+              @click="cerrarModalEditar"
+              :disabled="guardandoEdicion"
+              class="gp-btn gp-btn-secondary text-xs"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              data-testid="btn-submit-editar"
+              :disabled="guardandoEdicion"
+              class="gp-btn gp-btn-primary text-xs"
+            >
+              <Pencil class="w-3.5 h-3.5" />
+              <span>{{ guardandoEdicion ? 'Guardando...' : 'Guardar Cambios' }}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
+import { useAuthStore } from '@/store/authStore'
 import personalService from '@/services/personalService'
 import BasePagination from '@/components/common/BasePagination.vue'
 import { usePagination } from '@/composables/usePagination'
@@ -425,6 +581,7 @@ import {
   UserCheck,
   UserPlus,
   UserMinus,
+  Pencil,
   ShieldCheck,
   RefreshCw,
   Search,
@@ -432,6 +589,9 @@ import {
   Eye,
   EyeOff
 } from 'lucide-vue-next'
+
+const authStore = useAuthStore()
+const esModoSaliente = computed(() => Boolean(authStore.isModoSaliente || authStore.modoContexto === 'SALIENTE'))
 
 const cargando = ref(false)
 const procesandoId = ref(null)
@@ -445,6 +605,20 @@ const guardandoRegistro = ref(false)
 const errorModalRegistrar = ref(null)
 const mostrarPasswordRegistro = ref(false)
 const formRegistro = reactive({
+  carnetIdentidad: '',
+  nombres: '',
+  apellidos: '',
+  rol: 5,
+  password: ''
+})
+
+// Estado del modal de edición de personal vinculado
+const mostrarModalEditar = ref(false)
+const personalEditando = ref(null)
+const guardandoEdicion = ref(false)
+const errorModalEditar = ref(null)
+const mostrarPasswordEdicion = ref(false)
+const formEdicion = reactive({
   carnetIdentidad: '',
   nombres: '',
   apellidos: '',
@@ -614,6 +788,72 @@ async function guardarNuevoPersonal() {
     errorModalRegistrar.value = extraerError(err, 'No se pudo registrar al nuevo funcionario.')
   } finally {
     guardandoRegistro.value = false
+  }
+}
+
+function abrirModalEditar(persona) {
+  if (!persona || esModoSaliente.value) return
+  personalEditando.value = persona
+  errorModalEditar.value = null
+  mostrarPasswordEdicion.value = false
+  formEdicion.carnetIdentidad = persona.carnetIdentidad || ''
+  formEdicion.nombres = persona.nombres || ''
+  formEdicion.apellidos = persona.apellidos || ''
+  formEdicion.rol = Number(persona.rol) === 6 ? 6 : 5
+  formEdicion.password = ''
+  mostrarModalEditar.value = true
+}
+
+function cerrarModalEditar() {
+  if (guardandoEdicion.value) return
+  mostrarModalEditar.value = false
+  personalEditando.value = null
+  errorModalEditar.value = null
+}
+
+async function guardarEdicionPersonal() {
+  if (!personalEditando.value || esModoSaliente.value) return
+  errorModalEditar.value = null
+
+  const ci = (formEdicion.carnetIdentidad || '').trim()
+  const nombres = (formEdicion.nombres || '').trim()
+  const apellidos = (formEdicion.apellidos || '').trim()
+
+  if (!ci || !nombres || !apellidos) {
+    errorModalEditar.value = 'Debe completar carnet de identidad, nombres y apellidos.'
+    return
+  }
+
+  const passwordIngresada = formEdicion.password && formEdicion.password.trim() !== ''
+    ? formEdicion.password
+    : null
+  if (passwordIngresada && (passwordIngresada.length < 6 || passwordIngresada.length > 100)) {
+    errorModalEditar.value = 'La nueva contraseña debe tener entre 6 y 100 caracteres.'
+    return
+  }
+
+  if (![5, 6].includes(Number(formEdicion.rol))) {
+    errorModalEditar.value = 'Solo se permite Secretaría (Rol 5) o Conserje (Rol 6).'
+    return
+  }
+
+  guardandoEdicion.value = true
+  try {
+    await personalService.actualizarPersonal(personalEditando.value.idUsuario, {
+      carnetIdentidad: ci,
+      nombres,
+      apellidos,
+      rol: Number(formEdicion.rol),
+      password: passwordIngresada
+    })
+    mostrarModalEditar.value = false
+    personalEditando.value = null
+    toast('Datos del personal actualizados correctamente.', 'success')
+    await cargarMiPersonal()
+  } catch (err) {
+    errorModalEditar.value = extraerError(err, 'No se pudo actualizar al funcionario.')
+  } finally {
+    guardandoEdicion.value = false
   }
 }
 

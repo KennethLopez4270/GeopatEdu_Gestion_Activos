@@ -16,6 +16,11 @@ export const personalService = {
     return response.data
   },
 
+  async actualizarPersonal(idUsuario, dto) {
+    const response = await api.put(`/usuarios/mi-personal/${idUsuario}`, dto)
+    return response.data
+  },
+
   async vincularPersonal(idUsuario) {
     const response = await api.post(`/usuarios/mi-personal/vincular/${idUsuario}`)
     return response.data

@@ -20,17 +20,17 @@
       <div class="flex items-center gap-2.5">
         <button
           type="button"
-          @click="cargarDatos"
-          :disabled="cargando"
+          @click="recargarVistaActiva"
+          :disabled="cargando || cargandoApoyo"
           class="gp-btn gp-btn-secondary"
           title="Recargar listado"
         >
-          <RefreshCw :size="15" :class="{ 'animate-spin': cargando }" />
+          <RefreshCw :size="15" :class="{ 'animate-spin': cargando || cargandoApoyo }" />
           <span>Actualizar</span>
         </button>
 
         <button
-          v-if="puedeCrearDirecto"
+          v-if="puedeCrearDirecto && tabActiva === 'principal'"
           type="button"
           @click="abrirModalNuevoUsuario()"
           class="gp-btn gp-btn-primary"
@@ -41,6 +41,48 @@
       </div>
     </div>
 
+    <!-- PESTAÑAS EXCLUSIVAS PARA ADMIN UBM (ROL 1) -->
+    <div v-if="authStore.isAdmin" class="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
+      <button
+        type="button"
+        data-testid="tab-admin-directores"
+        @click="tabActiva = 'principal'"
+        class="px-4 py-2 rounded-xl text-xs font-bold transition-all inline-flex items-center gap-2 border"
+        :class="tabActiva === 'principal'
+          ? 'bg-sky-700 text-white border-sky-700 shadow-xs'
+          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+      >
+        <ShieldCheck :size="14" />
+        <span>Administradores y Directores</span>
+        <span
+          class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+          :class="tabActiva === 'principal' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'"
+        >
+          {{ usuariosFiltrados.length }}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        data-testid="tab-personal-apoyo"
+        @click="seleccionarTabApoyo"
+        class="px-4 py-2 rounded-xl text-xs font-bold transition-all inline-flex items-center gap-2 border"
+        :class="tabActiva === 'apoyo'
+          ? 'bg-indigo-700 text-white border-indigo-700 shadow-xs'
+          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
+      >
+        <Users :size="14" />
+        <span>Personal de Apoyo (Secretaría / Conserje)</span>
+        <span
+          class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+          :class="tabActiva === 'apoyo' ? 'bg-white/20 text-white' : 'bg-indigo-50 text-indigo-700'"
+        >
+          {{ personalApoyo.length }}
+        </span>
+      </button>
+    </div>
+
+    <template v-if="tabActiva === 'principal'">
     <!-- BARRA DE BÚSQUEDA Y FILTROS RÁPIDOS -->
     <div class="gp-card p-4 space-y-3">
       <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
@@ -195,6 +237,307 @@
         @update:current-page="irAPaginaUsuarios"
         @update:page-size="cambiarTamanoUsuarios"
       />
+    </div>
+    </template>
+
+    <!-- APARTADO DEDICADO: PERSONAL DE APOYO U.E. (EXCLUSIVO ADMIN UBM ROL 1) -->
+    <div v-if="authStore.isAdmin && tabActiva === 'apoyo'" data-testid="panel-personal-apoyo" class="space-y-4">
+      <!-- Barra de búsqueda y filtros de Personal de Apoyo -->
+      <div class="gp-card p-4 space-y-3">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div class="md:col-span-4">
+            <label class="gp-label">Buscar Personal de Apoyo</label>
+            <div class="relative">
+              <input
+                v-model.trim="busquedaApoyo"
+                data-testid="input-busqueda-apoyo"
+                type="text"
+                placeholder="Buscar por CI, nombres, apellidos o colegio..."
+                class="gp-input pl-9"
+              />
+              <Search :size="15" class="text-slate-400 absolute left-3 top-3" />
+            </div>
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="gp-label">Cargo</label>
+            <select v-model.number="filtroCargoApoyo" data-testid="select-cargo-apoyo" class="gp-select">
+              <option :value="0">Todos (5 y 6)</option>
+              <option :value="5">Secretaría (Rol 5)</option>
+              <option :value="6">Conserje (Rol 6)</option>
+            </select>
+          </div>
+
+          <div class="md:col-span-4">
+            <label class="gp-label">Unidad Educativa</label>
+            <SearchableSelect
+              v-model="filtroUeApoyo"
+              :options="opcionesFiltroUeApoyo"
+              clear-value="TODAS"
+              data-testid="filtro-ue-apoyo"
+              placeholder="Todas las U.E."
+              search-placeholder="Buscar colegio, SIE o Sin U.E..."
+            />
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="gp-label">Estado</label>
+            <select v-model="filtroEstadoApoyo" data-testid="select-estado-apoyo" class="gp-select">
+              <option value="todos">Todos</option>
+              <option value="activos">Activos</option>
+              <option value="bajas">Inactivos / Baja</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabla de Personal de Apoyo -->
+      <div class="gp-card p-0 overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <h3 class="font-bold text-slate-800 text-sm">Personal de Apoyo Escolar (Secretarías y Conserjes)</h3>
+            <p class="text-xs text-slate-500">
+              {{ personalApoyoFiltrado.length }} funcionario(s) encontrados &bull; incluye personal vinculado y libre sin U.E.
+            </p>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="gp-table" data-testid="tabla-personal-apoyo">
+            <thead>
+              <tr>
+                <th>Carnet de Identidad</th>
+                <th>Nombres y Apellidos</th>
+                <th>Cargo</th>
+                <th>Unidad Educativa Actual</th>
+                <th>Estado</th>
+                <th class="text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-if="cargandoApoyo">
+                <td colspan="6" class="text-center py-8 text-slate-400">
+                  <Loader2 :size="24" class="animate-spin mx-auto text-indigo-500 mb-2" />
+                  <span>Cargando personal de apoyo...</span>
+                </td>
+              </tr>
+
+              <tr v-else-if="personalApoyoFiltrado.length === 0">
+                <td colspan="6" class="text-center py-8 text-slate-400">
+                  <Users :size="28" class="mx-auto text-slate-300 mb-2" />
+                  <p class="font-semibold text-slate-600">No se encontró personal de apoyo</p>
+                  <p class="text-xs text-slate-400 mt-0.5">Pruebe ajustando los filtros de búsqueda o U.E.</p>
+                </td>
+              </tr>
+
+              <tr v-for="p in personalApoyoPaginado" :key="p.idUsuario">
+                <td class="font-mono font-bold text-slate-800">{{ p.carnetIdentidad }}</td>
+                <td class="font-semibold text-slate-800">{{ p.nombres }} {{ p.apellidos }}</td>
+                <td>
+                  <span class="gp-badge" :class="claseBadgeRol(p.rol)">
+                    {{ formatearRol(p.rol) }}
+                  </span>
+                </td>
+                <td>
+                  <div v-if="p.idUe" class="flex flex-col gap-0.5">
+                    <span class="text-xs font-semibold text-slate-800">{{ p.nombreColegio }}</span>
+                    <span v-if="p.codigoSieAcademico" class="text-[11px] font-mono text-slate-500">
+                      SIE: {{ p.codigoSieAcademico }}
+                    </span>
+                  </div>
+                  <span v-else class="gp-badge gp-badge-warning text-[11px]">
+                    Sin U.E. (Libre)
+                  </span>
+                </td>
+                <td>
+                  <span v-if="!p.marcaBaja" class="gp-badge gp-badge-success flex items-center gap-1 w-fit">
+                    <CheckCircle2 :size="12" /> Activo
+                  </span>
+                  <span v-else class="gp-badge gp-badge-neutral flex items-center gap-1 w-fit">
+                    <XCircle :size="12" /> Inactivo / Baja
+                  </span>
+                </td>
+                <td class="text-right">
+                  <button
+                    v-if="!p.marcaBaja"
+                    type="button"
+                    :data-testid="`btn-editar-apoyo-${p.idUsuario}`"
+                    @click="abrirModalEditarApoyo(p)"
+                    class="gp-btn gp-btn-secondary text-xs py-1 px-2.5 inline-flex items-center gap-1"
+                  >
+                    <Pencil :size="13" />
+                    <span>Editar</span>
+                  </button>
+                  <span v-else class="text-xs text-slate-400 font-mono">
+                    Inactivo
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <BasePagination
+          :current-page="paginaApoyo"
+          :total-pages="totalPaginasApoyo"
+          :total-items="totalApoyoPaginado"
+          :page-size="tamanoPaginaApoyo"
+          item-label="funcionarios de apoyo"
+          @update:current-page="irAPaginaApoyo"
+          @update:page-size="cambiarTamanoApoyo"
+        />
+      </div>
+    </div>
+
+    <!-- MODAL ESPECÍFICO DE EDICIÓN DE PERSONAL DE APOYO (UBM ROL 1) -->
+    <div v-if="mostrarModalApoyo" class="gp-modal-backdrop" @click.self="cerrarModalApoyo">
+      <div class="gp-modal max-w-lg" data-testid="modal-editar-apoyo">
+        <div class="gp-modal-header">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center">
+              <Pencil :size="17" />
+            </div>
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-800">Editar Personal de Apoyo U.E.</h3>
+              <p class="text-xs text-slate-500">Corrección de datos, cargo y asignación o traslado de Unidad Educativa</p>
+            </div>
+          </div>
+          <button type="button" @click="cerrarModalApoyo" class="text-slate-400 hover:text-slate-600 text-lg font-bold">
+            &times;
+          </button>
+        </div>
+
+        <form @submit.prevent="guardarEdicionApoyo" class="space-y-4">
+          <div class="gp-modal-body space-y-3.5">
+            <div v-if="errorModalApoyo" data-testid="error-modal-apoyo" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
+              <AlertCircle :size="15" class="shrink-0 mt-0.5" />
+              <span>{{ errorModalApoyo }}</span>
+            </div>
+
+            <div>
+              <label class="gp-label">Carnet de Identidad (CI) *</label>
+              <input
+                v-model.trim="formApoyo.carnetIdentidad"
+                data-testid="input-apoyo-ci"
+                type="text"
+                required
+                maxlength="50"
+                class="gp-input font-mono"
+              />
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="gp-label">Nombres *</label>
+                <input
+                  v-model.trim="formApoyo.nombres"
+                  data-testid="input-apoyo-nombres"
+                  type="text"
+                  required
+                  maxlength="100"
+                  class="gp-input"
+                />
+              </div>
+              <div>
+                <label class="gp-label">Apellidos *</label>
+                <input
+                  v-model.trim="formApoyo.apellidos"
+                  data-testid="input-apoyo-apellidos"
+                  type="text"
+                  required
+                  maxlength="100"
+                  class="gp-input"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label class="gp-label">Nueva Contraseña (Opcional)</label>
+              <div class="relative">
+                <input
+                  v-model="formApoyo.password"
+                  data-testid="input-apoyo-password"
+                  :type="mostrarPasswordApoyo ? 'text' : 'password'"
+                  placeholder="Dejar en blanco para mantener la contraseña actual"
+                  class="gp-input pr-10"
+                />
+                <button
+                  type="button"
+                  @click="mostrarPasswordApoyo = !mostrarPasswordApoyo"
+                  class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
+                >
+                  <EyeOff v-if="mostrarPasswordApoyo" :size="16" />
+                  <Eye v-else :size="16" />
+                </button>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-1">
+                Deje este campo vacío para conservar la contraseña actual (mínimo 6 caracteres si desea cambiarla).
+              </p>
+            </div>
+
+            <div>
+              <label class="gp-label">Cargo de Apoyo Escolar *</label>
+              <select
+                v-model.number="formApoyo.rol"
+                data-testid="select-apoyo-rol"
+                required
+                class="gp-select font-semibold"
+              >
+                <option :value="5">Rol 5 &bull; Secretaría de Unidad Educativa</option>
+                <option :value="6">Rol 6 &bull; Conserje de Unidad Educativa</option>
+              </select>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200/80 space-y-2">
+              <label class="gp-label text-indigo-950 font-bold mb-0">Unidad Educativa Asignada (Limpiar para desvincular)</label>
+              <SearchableSelect
+                v-model="formApoyo.idUe"
+                :options="opcionesUnidadesSelect"
+                :allow-clear="true"
+                :clear-value="null"
+                data-testid="select-apoyo-ue"
+                placeholder="Sin U.E. — Personal Libre"
+                search-placeholder="Buscar por nombre de colegio o código SIE..."
+                empty-message="No se encontró ninguna unidad educativa"
+              />
+              <p class="text-[11px] text-indigo-800/80">
+                Use el botón limpiar (X) para dejar al funcionario libre sin Unidad Educativa, o seleccione otro establecimiento para trasladarlo (validando cupo disponible).
+              </p>
+            </div>
+
+            <div
+              v-if="mensajeTrasladoApoyo"
+              data-testid="aviso-traslado-apoyo"
+              class="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs leading-relaxed flex items-start gap-2.5"
+            >
+              <AlertCircle :size="18" class="text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p class="font-bold text-amber-950">Aviso de Cambio de Asignación</p>
+                <p class="mt-0.5">{{ mensajeTrasladoApoyo }}</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="gp-modal-footer">
+            <button
+              type="button"
+              @click="cerrarModalApoyo"
+              :disabled="guardandoApoyo"
+              class="gp-btn gp-btn-secondary"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              data-testid="btn-guardar-apoyo"
+              :disabled="guardandoApoyo"
+              class="gp-btn gp-btn-primary"
+            >
+              <Loader2 v-if="guardandoApoyo" :size="15" class="animate-spin" />
+              <span>{{ guardandoApoyo ? 'Guardando...' : 'Guardar Cambios' }}</span>
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
 
     <!-- MODAL DE REGISTRO / EDICIÓN DE FUNCIONARIO INSTITUCIONAL -->
@@ -505,13 +848,35 @@ import {
 const authStore = useAuthStore()
 
 // Estado
+const tabActiva = ref('principal') // 'principal' | 'apoyo' (solo Rol 1)
 const cargando = ref(false)
+const cargandoApoyo = ref(false)
 const guardando = ref(false)
 const usuarios = ref([])
+const personalApoyo = ref([])
 const listaUnidades = ref([])
 const busqueda = ref('')
 const filtroRol = ref(0)
 const filtroEstado = ref('todos')
+
+// Filtros y modal dedicado de Personal de Apoyo (UBM)
+const busquedaApoyo = ref('')
+const filtroCargoApoyo = ref(0)
+const filtroUeApoyo = ref('TODAS')
+const filtroEstadoApoyo = ref('todos')
+const mostrarModalApoyo = ref(false)
+const apoyoEditando = ref(null)
+const guardandoApoyo = ref(false)
+const errorModalApoyo = ref(null)
+const mostrarPasswordApoyo = ref(false)
+const formApoyo = reactive({
+  carnetIdentidad: '',
+  nombres: '',
+  apellidos: '',
+  password: '',
+  rol: 5,
+  idUe: null
+})
 
 // Modal
 const mostrarModal = ref(false)
@@ -703,6 +1068,84 @@ const usuariosFiltrados = computed(() => {
   return res
 })
 
+const opcionesFiltroUeApoyo = computed(() => [
+  { value: 'TODAS', label: 'Todas las U.E.' },
+  { value: 'SIN_UE', label: 'Sin U.E. — Personal Libre', badge: 'Libres' },
+  ...listaUnidades.value.map(ue => ({
+    value: String(ue.idUe),
+    label: ue.nombreColegio,
+    sublabel: `SIE: ${ue.codigoSieAcademico || 'N/A'}`,
+    badge: ue.codigoSieAcademico ? `SIE ${ue.codigoSieAcademico}` : undefined
+  }))
+])
+
+const personalApoyoFiltrado = computed(() => {
+  let res = [...personalApoyo.value]
+
+  if (filtroCargoApoyo.value > 0) {
+    res = res.filter(p => Number(p.rol) === Number(filtroCargoApoyo.value))
+  }
+
+  if (filtroUeApoyo.value === 'SIN_UE') {
+    res = res.filter(p => p.idUe == null)
+  } else if (filtroUeApoyo.value && filtroUeApoyo.value !== 'TODAS') {
+    res = res.filter(p => String(p.idUe) === String(filtroUeApoyo.value))
+  }
+
+  if (filtroEstadoApoyo.value === 'activos') {
+    res = res.filter(p => !p.marcaBaja)
+  } else if (filtroEstadoApoyo.value === 'bajas') {
+    res = res.filter(p => p.marcaBaja)
+  }
+
+  if (busquedaApoyo.value) {
+    const q = busquedaApoyo.value.toLowerCase()
+    res = res.filter(p =>
+      (p.carnetIdentidad && p.carnetIdentidad.toLowerCase().includes(q)) ||
+      (p.nombres && p.nombres.toLowerCase().includes(q)) ||
+      (p.apellidos && p.apellidos.toLowerCase().includes(q)) ||
+      (p.nombreColegio && p.nombreColegio.toLowerCase().includes(q)) ||
+      (p.codigoSieAcademico && p.codigoSieAcademico.toLowerCase().includes(q))
+    )
+  }
+
+  return res
+})
+
+const {
+  currentPage: paginaApoyo,
+  pageSize: tamanoPaginaApoyo,
+  totalItems: totalApoyoPaginado,
+  totalPages: totalPaginasApoyo,
+  paginatedItems: personalApoyoPaginado,
+  goToPage: irAPaginaApoyo,
+  setPageSize: cambiarTamanoApoyo
+} = usePagination(personalApoyoFiltrado, { initialPageSize: 20 })
+
+const nombreUeDestinoApoyo = computed(() => {
+  if (!formApoyo.idUe) return null
+  const ue = listaUnidades.value.find(u => Number(u.idUe) === Number(formApoyo.idUe))
+  return ue ? ue.nombreColegio : `U.E. #${formApoyo.idUe}`
+})
+
+const mensajeTrasladoApoyo = computed(() => {
+  if (!mostrarModalApoyo.value || !apoyoEditando.value) return null
+  const ueOrigenId = apoyoEditando.value.idUe ?? null
+  const ueDestinoId = formApoyo.idUe ?? null
+  const nombreOrigen = apoyoEditando.value.nombreColegio || `U.E. #${ueOrigenId}`
+
+  if (ueOrigenId != null && ueDestinoId != null && Number(ueOrigenId) !== Number(ueDestinoId)) {
+    return `Actualmente asignado a ${nombreOrigen}; al guardar se trasladará a ${nombreUeDestinoApoyo.value}.`
+  }
+  if (ueOrigenId != null && ueDestinoId == null) {
+    return `Actualmente asignado a ${nombreOrigen}; al guardar quedará libre sin U.E. asignada.`
+  }
+  if (ueOrigenId == null && ueDestinoId != null) {
+    return `Actualmente sin U.E. asignada; al guardar se vinculará a ${nombreUeDestinoApoyo.value}.`
+  }
+  return null
+})
+
 const {
   currentPage: paginaUsuarios,
   pageSize: tamanoPaginaUsuarios,
@@ -780,10 +1223,112 @@ async function cargarDatos() {
     ])
     usuarios.value = dataUsers || []
     listaUnidades.value = dataUes || []
+    if (authStore.isAdmin && typeof seguridadService.listarPersonalApoyo === 'function') {
+      await cargarPersonalApoyo()
+    }
   } catch (err) {
     console.error('Error al cargar datos de usuarios:', err)
   } finally {
     cargando.value = false
+  }
+}
+
+async function cargarPersonalApoyo() {
+  if (!authStore.isAdmin || typeof seguridadService.listarPersonalApoyo !== 'function') return
+  cargandoApoyo.value = true
+  try {
+    const data = await seguridadService.listarPersonalApoyo({
+      idUsuarioSolicitante: authStore.usuario?.idUsuario
+    })
+    personalApoyo.value = Array.isArray(data) ? data : []
+  } catch (err) {
+    console.error('Error al cargar personal de apoyo:', err)
+  } finally {
+    cargandoApoyo.value = false
+  }
+}
+
+async function seleccionarTabApoyo() {
+  tabActiva.value = 'apoyo'
+  if (personalApoyo.value.length === 0) {
+    await cargarPersonalApoyo()
+  }
+}
+
+async function recargarVistaActiva() {
+  if (tabActiva.value === 'apoyo' && authStore.isAdmin) {
+    await cargarPersonalApoyo()
+  } else {
+    await cargarDatos()
+  }
+}
+
+function abrirModalEditarApoyo(persona) {
+  if (!persona || persona.marcaBaja) return
+  apoyoEditando.value = persona
+  errorModalApoyo.value = null
+  mostrarPasswordApoyo.value = false
+  formApoyo.carnetIdentidad = persona.carnetIdentidad || ''
+  formApoyo.nombres = persona.nombres || ''
+  formApoyo.apellidos = persona.apellidos || ''
+  formApoyo.password = ''
+  formApoyo.rol = Number(persona.rol) === 6 ? 6 : 5
+  formApoyo.idUe = persona.idUe ?? null
+  mostrarModalApoyo.value = true
+}
+
+function cerrarModalApoyo() {
+  if (guardandoApoyo.value) return
+  mostrarModalApoyo.value = false
+  apoyoEditando.value = null
+  errorModalApoyo.value = null
+}
+
+async function guardarEdicionApoyo() {
+  if (!apoyoEditando.value) return
+  errorModalApoyo.value = null
+
+  const ci = (formApoyo.carnetIdentidad || '').trim()
+  const nombres = (formApoyo.nombres || '').trim()
+  const apellidos = (formApoyo.apellidos || '').trim()
+
+  if (!ci || !nombres || !apellidos) {
+    errorModalApoyo.value = 'Carnet de identidad, nombres y apellidos son obligatorios.'
+    return
+  }
+
+  const passwordIngresada = formApoyo.password && formApoyo.password.trim() !== ''
+    ? formApoyo.password
+    : null
+  if (passwordIngresada && (passwordIngresada.length < 6 || passwordIngresada.length > 100)) {
+    errorModalApoyo.value = 'La nueva contraseña debe tener entre 6 y 100 caracteres.'
+    return
+  }
+
+  if (![5, 6].includes(Number(formApoyo.rol))) {
+    errorModalApoyo.value = 'El cargo debe ser Secretaría (Rol 5) o Conserje (Rol 6).'
+    return
+  }
+
+  guardandoApoyo.value = true
+  try {
+    await seguridadService.actualizarPersonalApoyo(apoyoEditando.value.idUsuario, {
+      carnetIdentidad: ci,
+      nombres,
+      apellidos,
+      password: passwordIngresada,
+      rol: Number(formApoyo.rol),
+      idUe: formApoyo.idUe ?? null,
+      usuarioModificacion: authStore.usuario?.idUsuario || 1
+    })
+    mostrarModalApoyo.value = false
+    apoyoEditando.value = null
+    toast('Personal de apoyo actualizado correctamente.', 'success')
+    await cargarPersonalApoyo()
+  } catch (err) {
+    errorModalApoyo.value = err.response?.data?.mensaje || err.message || 'No se pudo actualizar al funcionario de apoyo.'
+  } finally {
+    guardandoApoyo.value = false
   }
 }
 
