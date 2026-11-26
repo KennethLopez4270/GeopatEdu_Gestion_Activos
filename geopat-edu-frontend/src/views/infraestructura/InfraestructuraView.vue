@@ -255,6 +255,7 @@
                     </button>
 
                     <button
+                      v-if="!esDme"
                       @click="abrirValidadorGps(ed)"
                       class="gp-btn gp-btn-secondary py-1 px-2 text-xs text-emerald-700"
                       title="Probar Geocerca GPS con PostGIS"
@@ -1393,7 +1394,8 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 // 1. Control de Permisos
-const canEditInfraestructura = computed(() => authStore.userRole === 3)
+const esDme = computed(() => authStore.userRole === 3 || authStore.usuario?.rol === 3)
+const canEditInfraestructura = computed(() => esDme.value)
 const esAdminUbm = computed(() => authStore.userRole === 1 || authStore.usuario?.rol === 1)
 
 // 2. Control de Pestaña Activa con sincronización ?tab=
