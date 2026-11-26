@@ -32,6 +32,16 @@ export const seguridadService = {
   },
 
   /**
+   * Actualiza los datos de un usuario activo (contraseña opcional)
+   * @param {number} idUsuario ID del usuario a editar
+   * @param {object} dto { carnetIdentidad, nombres, apellidos, password, rol, idUe, usuarioModificacion }
+   */
+  async actualizarUsuario(idUsuario, dto) {
+    const response = await api.put(`/seguridad/usuarios/${idUsuario}`, dto)
+    return response.data
+  },
+
+  /**
    * Ejecuta la baja lógica o reactivación de un usuario
    * @param {number} idUsuario ID del usuario
    * @param {boolean} marcaBaja Indicador de estado (true: dar de baja, false: reactivar)

@@ -153,16 +153,34 @@
                 </span>
               </td>
               <td class="text-right">
-                <button
-                  v-if="puedeGestionarEstado(u)"
-                  type="button"
-                  @click="toggleEstadoUsuario(u)"
-                  class="gp-btn text-xs py-1 px-2.5"
-                  :class="u.marcaBaja ? 'gp-btn-primary' : 'gp-btn-danger'"
-                >
-                  {{ u.marcaBaja ? 'Reactivar' : 'Baja Lógica' }}
-                </button>
-                <span v-else class="text-xs text-slate-400 font-mono">Solo lectura</span>
+                <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                  <button
+                    v-if="puedeEditarUsuario(u)"
+                    type="button"
+                    :data-testid="`btn-editar-usuario-${u.idUsuario}`"
+                    @click="abrirModalEditarUsuario(u)"
+                    class="gp-btn gp-btn-secondary text-xs py-1 px-2.5 inline-flex items-center gap-1"
+                    title="Editar datos del funcionario"
+                  >
+                    <Pencil :size="13" />
+                    <span>Editar</span>
+                  </button>
+                  <button
+                    v-if="puedeGestionarEstado(u)"
+                    type="button"
+                    @click="toggleEstadoUsuario(u)"
+                    class="gp-btn text-xs py-1 px-2.5"
+                    :class="u.marcaBaja ? 'gp-btn-primary' : 'gp-btn-danger'"
+                  >
+                    {{ u.marcaBaja ? 'Reactivar' : 'Baja Lógica' }}
+                  </button>
+                  <span
+                    v-if="!puedeEditarUsuario(u) && !puedeGestionarEstado(u)"
+                    class="text-xs text-slate-400 font-mono"
+                  >
+                    Solo lectura
+                  </span>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -179,17 +197,24 @@
       />
     </div>
 
-    <!-- MODAL DE REGISTRO DE FUNCIONARIO INSTITUCIONAL -->
+    <!-- MODAL DE REGISTRO / EDICIÓN DE FUNCIONARIO INSTITUCIONAL -->
     <div v-if="mostrarModal" class="gp-modal-backdrop" @click.self="cerrarModal">
-      <div class="gp-modal max-w-lg">
+      <div class="gp-modal max-w-lg" data-testid="modal-usuario">
         <div class="gp-modal-header">
           <div class="flex items-center gap-2.5">
             <div class="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
-              <UserPlus :size="18" />
+              <Pencil v-if="modoEdicion" :size="17" />
+              <UserPlus v-else :size="18" />
             </div>
             <div>
-              <h3 class="text-sm font-extrabold text-slate-800">Dar de Alta a Nuevo Funcionario</h3>
-              <p class="text-xs text-slate-500">Validación de cupo y asignación estricta de rol</p>
+              <h3 class="text-sm font-extrabold text-slate-800">
+                {{ modoEdicion ? 'Editar Funcionario' : 'Dar de Alta a Nuevo Funcionario' }}
+              </h3>
+              <p class="text-xs text-slate-500">
+                {{ modoEdicion
+                  ? 'Actualice los datos personales, contraseña opcional o asignación permitida'
+                  : 'Validación de cupo y asignación estricta de rol' }}
+              </p>
             </div>
           </div>
           <button type="button" @click="cerrarModal" class="text-slate-400 hover:text-slate-600 text-lg font-bold">
@@ -197,10 +222,10 @@
           </button>
         </div>
 
-        <form @submit.prevent="guardarNuevoUsuario" class="space-y-4">
+        <form @submit.prevent="guardarUsuario" class="space-y-4">
           <div class="gp-modal-body space-y-3.5">
             <!-- Alerta de Error en Modal -->
-            <div v-if="errorModal" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
+            <div v-if="errorModal" data-testid="error-modal-usuario" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
               <AlertCircle :size="15" class="shrink-0 mt-0.5" />
               <span>{{ errorModal }}</span>
             </div>
@@ -210,6 +235,7 @@
               <label class="gp-label">Carnet de Identidad (CI) *</label>
               <input
                 v-model.trim="formUsuario.carnetIdentidad"
+                data-testid="input-ci-usuario"
                 type="text"
                 required
                 placeholder="Ej. 7000007"
@@ -222,6 +248,7 @@
                 <label class="gp-label">Nombres *</label>
                 <input
                   v-model.trim="formUsuario.nombres"
+                  data-testid="input-nombres-usuario"
                   type="text"
                   required
                   placeholder="Ej. Sonia"
@@ -232,6 +259,7 @@
                 <label class="gp-label">Apellidos *</label>
                 <input
                   v-model.trim="formUsuario.apellidos"
+                  data-testid="input-apellidos-usuario"
                   type="text"
                   required
                   placeholder="Ej. Quispe Condori"
@@ -242,13 +270,18 @@
 
             <!-- Contraseña -->
             <div>
-              <label class="gp-label">Contraseña Institucional *</label>
+              <label class="gp-label">
+                {{ modoEdicion ? 'Nueva Contraseña (Opcional)' : 'Contraseña Institucional *' }}
+              </label>
               <div class="relative">
                 <input
                   v-model="formUsuario.password"
+                  data-testid="input-password-usuario"
                   :type="mostrarPasswordModal ? 'text' : 'password'"
-                  required
-                  placeholder="Mínimo 6 caracteres (ej. 123456)"
+                  :required="!modoEdicion"
+                  :placeholder="modoEdicion
+                    ? 'Dejar en blanco para mantener la contraseña actual'
+                    : 'Mínimo 6 caracteres (ej. 123456)'"
                   class="gp-input pr-10"
                 />
                 <button
@@ -260,6 +293,9 @@
                   <Eye v-else :size="16" />
                 </button>
               </div>
+              <p v-if="modoEdicion" class="text-[11px] text-slate-500 mt-1">
+                Deje este campo vacío para conservar la contraseña actual (mínimo 6 caracteres si desea cambiarla).
+              </p>
             </div>
 
             <!-- Rol Asignado -->
@@ -267,39 +303,66 @@
               <label class="gp-label">Rol Institucional *</label>
               <select
                 v-model.number="formUsuario.rol"
-                :disabled="rolFijoModal"
+                data-testid="select-rol-usuario"
+                :disabled="bloqueoRolModal"
                 required
                 class="gp-select font-semibold"
               >
-                <!-- Opciones según el usuario autenticado -->
-                <template v-if="authStore.isAdmin">
-                  <option :value="1">Rol 1 &bull; Administrador UBM (Nivel Central)</option>
-                  <option :value="4">Rol 4 &bull; Director de Unidad Educativa (Custodio Titular)</option>
-                </template>
-                <template v-else-if="authStore.isDme">
-                  <option :value="3">Rol 3 &bull; Dirección Municipal de Educación (DME)</option>
-                </template>
+                <option
+                  v-for="opt in opcionesRolModal"
+                  :key="opt.value"
+                  :value="opt.value"
+                >
+                  {{ opt.label }}
+                </option>
               </select>
+              <p
+                v-if="esAutoEdicion"
+                data-testid="aviso-autoedicion-rol"
+                class="text-[11px] text-amber-700 mt-1 font-medium"
+              >
+                No puede modificar su propio rol institucional.
+              </p>
             </div>
 
-            <!-- Selector de Unidad Educativa (si es Rol 4) con SearchableSelect -->
+            <!-- Aviso de bloqueo por integridad patrimonial en modo edición -->
+            <div
+              v-if="motivoBloqueoIntegridad"
+              data-testid="aviso-bloqueo-integridad"
+              class="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs leading-relaxed flex items-start gap-2.5"
+            >
+              <AlertCircle :size="18" class="text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <p class="font-bold text-amber-950">Rol y Unidad Educativa protegidos por integridad patrimonial</p>
+                <p class="mt-0.5">{{ motivoBloqueoIntegridad }}</p>
+              </div>
+            </div>
+
+            <!-- Selector de Unidad Educativa (si es Rol 4, 5 o 6) con SearchableSelect -->
             <div v-if="requiereUe" class="p-3.5 rounded-xl bg-purple-50/70 border border-purple-200/80 space-y-2">
-              <label class="gp-label text-purple-900 font-bold mb-0">Unidad Educativa Asignada *</label>
+              <label class="gp-label text-purple-900 font-bold mb-0">
+                Unidad Educativa Asignada {{ ueOpcionalEnEdicion ? '(Opcional)' : '*' }}
+              </label>
               <SearchableSelect
                 v-model="formUsuario.idUe"
                 :options="opcionesUnidadesSelect"
+                :disabled="bloqueoUeModal"
+                :allow-clear="ueOpcionalEnEdicion"
+                data-testid="select-ue-usuario"
                 placeholder="Seleccione o busque una Unidad Educativa..."
                 search-placeholder="Buscar por nombre de colegio o código SIE..."
                 empty-message="No se encontró ninguna unidad educativa"
               />
               <p class="text-[11px] text-purple-700/80">
-                Seleccione el colegio oficial para este funcionario.
+                {{ ueOpcionalEnEdicion
+                  ? 'Este director aún no tiene Unidad Educativa asignada; puede dejarlo disponible en catálogo o asignarle una U.E. acéfala.'
+                  : 'Seleccione el colegio oficial para este funcionario.' }}
               </p>
             </div>
 
             <!-- Advertencia si la U.E. ya cuenta con un director titular actual -->
             <div
-              v-if="formUsuario.rol === 4 && directorTitularExistente"
+              v-if="formUsuario.rol === 4 && directorTitularExistente && !bloqueoUeModal"
               data-testid="aviso-cambio-director"
               class="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs leading-relaxed flex items-start gap-2.5"
             >
@@ -309,10 +372,15 @@
                 <p class="mt-0.5">
                   Esta Unidad Educativa actualmente tiene como director titular a:
                   <strong class="font-semibold text-amber-950">{{ directorTitularExistente }}</strong>.
-                  Al registrar este usuario se cambiará de director de
-                  <strong class="font-semibold text-amber-950">{{ directorTitularExistente }}</strong>
-                  a
-                  <strong class="font-semibold text-amber-950">{{ nombreNuevoDirector || 'este nuevo usuario' }}</strong>.
+                  <template v-if="!modoEdicion">
+                    Al registrar este usuario se cambiará de director de
+                    <strong class="font-semibold text-amber-950">{{ directorTitularExistente }}</strong>
+                    a
+                    <strong class="font-semibold text-amber-950">{{ nombreNuevoDirector || 'este nuevo usuario' }}</strong>.
+                  </template>
+                  <template v-else>
+                    Desde edición solo se pueden asignar Unidades Educativas acéfalas; utilice Reasignación de Directores para relevar al titular actual.
+                  </template>
                 </p>
               </div>
             </div>
@@ -328,11 +396,16 @@
             </button>
             <button
               type="submit"
+              data-testid="btn-guardar-usuario"
               :disabled="guardando"
               class="gp-btn gp-btn-primary"
             >
               <Loader2 v-if="guardando" :size="15" class="animate-spin" />
-              <span>{{ guardando ? 'Guardando...' : 'Registrar Funcionario' }}</span>
+              <span>
+                {{ guardando
+                  ? 'Guardando...'
+                  : (modoEdicion ? 'Guardar Cambios' : 'Registrar Funcionario') }}
+              </span>
             </button>
           </div>
         </form>
@@ -407,13 +480,14 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useAuthStore } from '@/store/authStore'
 import { seguridadService } from '@/services/seguridadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
-import { notifyError, confirmar } from '@/utils/notify'
+import { notifyError, confirmar, toast } from '@/utils/notify'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import BasePagination from '@/components/common/BasePagination.vue'
 import { usePagination } from '@/composables/usePagination'
 import {
   Users,
   UserPlus,
+  Pencil,
   ShieldCheck,
   School,
   ClipboardList,
@@ -441,6 +515,8 @@ const filtroEstado = ref('todos')
 
 // Modal
 const mostrarModal = ref(false)
+const modoEdicion = ref(false)
+const usuarioEditando = ref(null)
 const mostrarPasswordModal = ref(false)
 const errorModal = ref(null)
 const rolFijoModal = ref(false)
@@ -470,6 +546,60 @@ const requiereUe = computed(() => {
   return [4, 5, 6].includes(formUsuario.rol)
 })
 
+const esAutoEdicion = computed(() => {
+  return modoEdicion.value && Boolean(usuarioEditando.value?.idUsuario) && usuarioEditando.value.idUsuario === authStore.usuario?.idUsuario
+})
+
+const motivoBloqueoIntegridad = computed(() => {
+  if (!modoEdicion.value || usuarioEditando.value?.rol !== 4) return null
+  if (usuarioEditando.value.esTitularActual) {
+    return 'Este funcionario es Director Titular activo de su Unidad Educativa. Para cambiar su rol o trasladarlo de establecimiento, utilice Reasignación de Directores o Relevo de Custodia.'
+  }
+  if (usuarioEditando.value.tieneActivosEnCustodia) {
+    return 'Este Director mantiene activos fijos bajo su custodia vigente. Para cambiar su rol o Unidad Educativa, ejecute primero un Relevo de Custodia.'
+  }
+  if (usuarioEditando.value.esSalienteEnRelevo || usuarioEditando.value.esEntranteEnRelevo) {
+    return 'Este Director participa actualmente en un proceso de Relevo de Custodia abierto. Resuelva el relevo antes de modificar su rol o Unidad Educativa.'
+  }
+  return null
+})
+
+const bloqueoRolModal = computed(() => {
+  return rolFijoModal.value || esAutoEdicion.value || Boolean(motivoBloqueoIntegridad.value)
+})
+
+const bloqueoUeModal = computed(() => {
+  if (motivoBloqueoIntegridad.value) return true
+  if (esAutoEdicion.value && [4, 5, 6].includes(formUsuario.rol)) return true
+  if (modoEdicion.value && authStore.isDirector) return true
+  return false
+})
+
+const ueOpcionalEnEdicion = computed(() => {
+  return modoEdicion.value && usuarioEditando.value?.rol === 4 && usuarioEditando.value?.idUe == null
+})
+
+const opcionesRolModal = computed(() => {
+  const opciones = []
+  if (authStore.isAdmin) {
+    opciones.push(
+      { value: 1, label: 'Rol 1 • Administrador UBM (Nivel Central)' },
+      { value: 4, label: 'Rol 4 • Director de Unidad Educativa (Custodio Titular)' }
+    )
+  } else if (authStore.isDme) {
+    opciones.push({ value: 3, label: 'Rol 3 • Dirección Municipal de Educación (DME)' })
+  } else if (authStore.isDirector) {
+    opciones.push(
+      { value: 5, label: 'Rol 5 • Secretaría de Unidad Educativa' },
+      { value: 6, label: 'Rol 6 • Conserje de Unidad Educativa' }
+    )
+  }
+  if (modoEdicion.value && formUsuario.rol && !opciones.some(o => o.value === formUsuario.rol)) {
+    opciones.push({ value: formUsuario.rol, label: `Rol ${formUsuario.rol} • ${formatearRol(formUsuario.rol)}` })
+  }
+  return opciones
+})
+
 const unidadSeleccionada = computed(() => {
   if (!formUsuario.idUe) return null
   return listaUnidades.value.find(u => u.idUe === formUsuario.idUe) || null
@@ -477,6 +607,10 @@ const unidadSeleccionada = computed(() => {
 
 const directorTitularExistente = computed(() => {
   if (formUsuario.rol !== 4 || !unidadSeleccionada.value) return null
+  if (modoEdicion.value && usuarioEditando.value?.idUsuario
+      && unidadSeleccionada.value.usuarioDirectorTitularActual === usuarioEditando.value.idUsuario) {
+    return null
+  }
   return unidadSeleccionada.value.nombreDirectorTitularActual || null
 })
 
@@ -579,6 +713,23 @@ const {
   setPageSize: cambiarTamanoUsuarios
 } = usePagination(usuariosFiltrados, { initialPageSize: 20 })
 
+function puedeEditarUsuario(u) {
+  if (!u || u.marcaBaja) return false
+  if (u.idUsuario && authStore.usuario?.idUsuario === u.idUsuario) {
+    return true
+  }
+  if (authStore.isAdmin) {
+    return u.rol === 1 || u.rol === 4
+  }
+  if (authStore.isDme) {
+    return u.rol === 3
+  }
+  if (authStore.isDirector) {
+    return (u.rol === 5 || u.rol === 6) && u.idUe === authStore.usuario?.idUe
+  }
+  return false
+}
+
 function puedeGestionarEstado(u) {
   if (authStore.isAdmin) {
     return u.rol === 1 || u.rol === 4
@@ -637,6 +788,8 @@ async function cargarDatos() {
 }
 
 function abrirModalNuevoUsuario(rolPredeterminado = null) {
+  modoEdicion.value = false
+  usuarioEditando.value = null
   errorModal.value = null
   mostrarPasswordModal.value = false
   formUsuario.carnetIdentidad = ''
@@ -657,9 +810,103 @@ function abrirModalNuevoUsuario(rolPredeterminado = null) {
   mostrarModal.value = true
 }
 
+function abrirModalEditarUsuario(u) {
+  if (!puedeEditarUsuario(u)) return
+  modoEdicion.value = true
+  usuarioEditando.value = u
+  errorModal.value = null
+  mostrarPasswordModal.value = false
+  formUsuario.carnetIdentidad = u.carnetIdentidad || ''
+  formUsuario.nombres = u.nombres || ''
+  formUsuario.apellidos = u.apellidos || ''
+  formUsuario.password = ''
+  formUsuario.rol = u.rol
+  formUsuario.idUe = u.idUe ?? null
+  rolFijoModal.value = authStore.isDme
+  mostrarModal.value = true
+}
+
 function cerrarModal() {
   mostrarModal.value = false
+  modoEdicion.value = false
+  usuarioEditando.value = null
   errorModal.value = null
+}
+
+async function guardarUsuario() {
+  if (modoEdicion.value) {
+    await guardarEdicionUsuario()
+  } else {
+    await guardarNuevoUsuario()
+  }
+}
+
+async function guardarEdicionUsuario() {
+  if (!usuarioEditando.value) return
+  errorModal.value = null
+
+  const ciLimpio = (formUsuario.carnetIdentidad || '').trim()
+  const nombresLimpio = (formUsuario.nombres || '').trim()
+  const apellidosLimpio = (formUsuario.apellidos || '').trim()
+
+  if (!ciLimpio || !nombresLimpio || !apellidosLimpio) {
+    errorModal.value = 'Carnet de identidad, nombres y apellidos son obligatorios.'
+    return
+  }
+
+  const passwordIngresada = formUsuario.password && formUsuario.password.trim() !== ''
+    ? formUsuario.password
+    : null
+
+  if (passwordIngresada && (passwordIngresada.length < 6 || passwordIngresada.length > 100)) {
+    errorModal.value = 'La nueva contraseña debe tener entre 6 y 100 caracteres.'
+    return
+  }
+
+  if ([5, 6].includes(formUsuario.rol) && !formUsuario.idUe) {
+    errorModal.value = 'Debe seleccionar una Unidad Educativa para este rol.'
+    return
+  }
+
+  if (formUsuario.rol === 4 && !formUsuario.idUe && !ueOpcionalEnEdicion.value && usuarioEditando.value.rol !== 4) {
+    errorModal.value = 'Debe seleccionar una Unidad Educativa acéfala para asignar el rol de Director.'
+    return
+  }
+
+  guardando.value = true
+  try {
+    const payload = {
+      carnetIdentidad: ciLimpio,
+      nombres: nombresLimpio,
+      apellidos: apellidosLimpio,
+      password: passwordIngresada,
+      rol: formUsuario.rol,
+      idUe: requiereUe.value ? (formUsuario.idUe || null) : null,
+      usuarioModificacion: authStore.usuario?.idUsuario || 1
+    }
+
+    const actualizado = await seguridadService.actualizarUsuario(usuarioEditando.value.idUsuario, payload)
+
+    if (esAutoEdicion.value && authStore.usuario) {
+      authStore.usuario.carnetIdentidad = actualizado?.carnetIdentidad || ciLimpio
+      authStore.usuario.nombres = actualizado?.nombres || nombresLimpio
+      authStore.usuario.apellidos = actualizado?.apellidos || apellidosLimpio
+    }
+
+    cerrarModal()
+    toast('Datos del funcionario actualizados correctamente.', 'success')
+    await cargarDatos()
+  } catch (err) {
+    if (err.response && err.response.data && err.response.data.mensaje) {
+      errorModal.value = err.response.data.mensaje
+    } else if (err.message) {
+      errorModal.value = err.message
+    } else {
+      errorModal.value = 'Ocurrió un error al actualizar el funcionario.'
+    }
+  } finally {
+    guardando.value = false
+  }
 }
 
 async function guardarNuevoUsuario() {
@@ -689,9 +936,9 @@ async function guardarNuevoUsuario() {
 
   try {
     const payload = {
-      carnetIdentidad: formUsuario.carnetIdentidad,
-      nombres: formUsuario.nombres,
-      apellidos: formUsuario.apellidos,
+      carnetIdentidad: (formUsuario.carnetIdentidad || '').trim(),
+      nombres: (formUsuario.nombres || '').trim(),
+      apellidos: (formUsuario.apellidos || '').trim(),
       password: formUsuario.password,
       rol: formUsuario.rol,
       idUe: requiereUe.value ? formUsuario.idUe : null,
@@ -701,6 +948,7 @@ async function guardarNuevoUsuario() {
 
     await seguridadService.registrarUsuario(payload)
     cerrarModal()
+    toast('Funcionario registrado correctamente.', 'success')
     await cargarDatos()
   } catch (err) {
     if (err.response && err.response.data && err.response.data.mensaje) {
