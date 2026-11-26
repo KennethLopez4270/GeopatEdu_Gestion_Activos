@@ -158,7 +158,7 @@
               Archivo seleccionado: <span class="font-mono text-sky-700">{{ archivoSeleccionado.name }}</span>
             </p>
             <p class="text-[11px] text-slate-500">
-              {{ (archivoSeleccionado.size / 1024).toFixed(1) }} KB &bull; Haga clic para cambiar o use el botón inferior para validar.
+              {{ (archivoSeleccionado.size / 1024).toFixed(1) }} KB &bull; Haga clic para cambiar o cargue la plantilla en la tabla editable.
             </p>
           </div>
           <div v-else class="space-y-1">
@@ -166,7 +166,7 @@
               Haga clic aquí o arrastre su archivo <span class="font-bold text-sky-700">.csv</span> o <span class="font-bold text-emerald-700">.xlsx</span>
             </p>
             <p class="text-[11px] text-slate-400">
-              El sistema verificará la existencia de las UEs, directores y consistencia de cambios cruzados.
+              Las asignaciones válidas se precargarán automáticamente en la tabla editable para su revisión o ajuste manual.
             </p>
           </div>
         </div>
@@ -174,7 +174,7 @@
         <div v-if="archivoSeleccionado" class="flex items-center justify-end gap-2 pt-2">
           <button
             type="button"
-            @click="archivoSeleccionado = null"
+            @click="limpiarArchivoSeleccionado"
             class="gp-btn gp-btn-secondary text-xs py-2 px-3 font-semibold"
           >
             Limpiar Archivo
@@ -186,9 +186,124 @@
             class="gp-btn gp-btn-primary text-xs py-2 px-4 font-bold flex items-center gap-2"
           >
             <RefreshCw v-if="validandoArchivo" class="w-3.5 h-3.5 animate-spin" />
-            <SearchCheck v-else class="w-3.5 h-3.5" />
-            <span>Validar Archivo y Ver Vista Previa</span>
+            <Upload v-else class="w-3.5 h-3.5" />
+            <span>Cargar Plantilla en Tabla</span>
           </button>
+        </div>
+      </div>
+
+      <!-- Panel de Resumen No Bloqueante de Carga de Plantilla -->
+      <div
+        v-if="resumenPlantilla"
+        class="bg-white border border-sky-200 rounded-2xl p-5 shadow-sm space-y-4"
+      >
+        <div class="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-slate-200">
+          <div>
+            <h3 class="text-sm font-black text-slate-900 flex items-center gap-2">
+              <FileSpreadsheet class="w-4 h-4 text-sky-600" />
+              <span>Resumen de Plantilla Cargada en Tabla</span>
+              <span v-if="resumenPlantilla.nombreArchivo" class="text-[11px] font-mono font-semibold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
+                {{ resumenPlantilla.nombreArchivo }}
+              </span>
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Puede corregir conflictos, agregar o quitar directores libremente en la tabla inferior antes de validar y confirmar la ejecución.
+            </p>
+          </div>
+          <button
+            type="button"
+            @click="resumenPlantilla = null"
+            class="text-xs text-slate-500 hover:text-slate-800 font-semibold underline"
+          >
+            Ocultar resumen
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-800">Cargadas en Tabla</p>
+            <p class="text-xl font-black text-emerald-700 mt-0.5">{{ resumenPlantilla.totalCargadasEnTabla }}</p>
+            <p class="text-[11px] text-emerald-700/80 mt-0.5">
+              {{ resumenPlantilla.totalValidasCargadas }} válidas
+              <span v-if="resumenPlantilla.totalConflictosCargados > 0"> &bull; {{ resumenPlantilla.totalConflictosCargados }} con conflicto editable</span>
+              <span v-if="resumenPlantilla.totalSinCambioCargadas > 0"> &bull; {{ resumenPlantilla.totalSinCambioCargadas }} sin cambio</span>
+            </p>
+          </div>
+
+          <div
+            class="rounded-xl p-3.5 border"
+            :class="resumenPlantilla.totalNoRecuperables > 0 ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'"
+          >
+            <p class="text-[11px] font-bold uppercase tracking-wider" :class="resumenPlantilla.totalNoRecuperables > 0 ? 'text-amber-900' : 'text-slate-600'">
+              Filas No Recuperables
+            </p>
+            <p class="text-xl font-black mt-0.5" :class="resumenPlantilla.totalNoRecuperables > 0 ? 'text-amber-800' : 'text-slate-700'">
+              {{ resumenPlantilla.totalNoRecuperables }}
+            </p>
+            <p class="text-[11px] text-slate-600 mt-0.5">
+              No bloquean la carga; revise el detalle abajo o corrija manualmente en la tabla.
+            </p>
+          </div>
+
+          <div class="bg-sky-50 border border-sky-200 rounded-xl p-3.5">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-sky-900">U.E. No Mencionadas</p>
+            <p class="text-xl font-black text-sky-700 mt-0.5">{{ resumenPlantilla.totalUesNoMencionadas }}</p>
+            <p class="text-[11px] text-sky-800/80 mt-0.5">
+              Ignoradas sin error; conservan su director actual y siguen editables en tabla.
+            </p>
+          </div>
+        </div>
+
+        <!-- Detalle de filas no recuperables -->
+        <div v-if="resumenPlantilla.filasNoRecuperables.length > 0" class="border border-amber-200 rounded-xl overflow-hidden bg-amber-50/40">
+          <div class="px-3.5 py-2 bg-amber-100/70 border-b border-amber-200 flex items-center justify-between">
+            <span class="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+              <AlertTriangle class="w-3.5 h-3.5 text-amber-700" />
+              <span>Detalle de filas no recuperables de la plantilla ({{ resumenPlantilla.filasNoRecuperables.length }})</span>
+            </span>
+          </div>
+          <div class="overflow-x-auto max-h-48 overflow-y-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-amber-50 text-amber-900 uppercase text-[10px] font-bold border-b border-amber-200">
+                <tr>
+                  <th class="px-3 py-2 w-16">Fila</th>
+                  <th class="px-3 py-2">Código SIE</th>
+                  <th class="px-3 py-2">CI Propuesto</th>
+                  <th class="px-3 py-2">Motivo</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-amber-200/70 text-slate-800">
+                <tr v-for="(nr, idx) in resumenPlantilla.filasNoRecuperables" :key="idx">
+                  <td class="px-3 py-2 font-mono font-bold text-amber-900">
+                    {{ nr.numeroFila ? '#' + nr.numeroFila : '—' }}
+                  </td>
+                  <td class="px-3 py-2 font-mono">{{ nr.codigoSie || '(vacío)' }}</td>
+                  <td class="px-3 py-2 font-mono">{{ nr.ciDirectorNuevo || '(vacío)' }}</td>
+                  <td class="px-3 py-2 text-amber-950 font-medium">{{ nr.mensaje }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Desplegable opcional de U.E. no mencionadas -->
+        <div v-if="resumenPlantilla.uesNoMencionadas.length > 0" class="text-xs">
+          <button
+            type="button"
+            @click="mostrarUesNoMencionadas = !mostrarUesNoMencionadas"
+            class="text-sky-700 hover:text-sky-900 font-bold underline"
+          >
+            {{ mostrarUesNoMencionadas ? 'Ocultar' : 'Ver' }} las {{ resumenPlantilla.uesNoMencionadas.length }} U.E. no mencionadas en la plantilla
+          </button>
+          <div v-if="mostrarUesNoMencionadas" class="mt-2 p-3 rounded-xl bg-slate-50 border border-slate-200 max-h-36 overflow-y-auto flex flex-wrap gap-1.5">
+            <span
+              v-for="(nombreUe, idx) in resumenPlantilla.uesNoMencionadas"
+              :key="idx"
+              class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] text-slate-700"
+            >
+              {{ nombreUe }}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -200,36 +315,60 @@
             <span>Unidades Educativas del Municipio ({{ unidadesFiltradas.length }} colegios)</span>
           </h3>
 
-          <!-- Toolbar de Selección Múltiple -->
-          <div v-if="seleccionadosUe.size > 0" class="flex items-center gap-2 flex-wrap bg-sky-50 p-2 rounded-xl border border-sky-200">
-            <span class="text-xs font-black text-sky-900 px-2">
-              {{ seleccionadosUe.size }} colegios seleccionados
-            </span>
+          <div class="flex items-center gap-2 flex-wrap">
+            <!-- Toolbar de Selección -->
+            <div v-if="seleccionadosUe.size > 0" class="flex items-center gap-2 flex-wrap bg-sky-50 p-2 rounded-xl border border-sky-200">
+              <span class="text-xs font-black text-sky-900 px-2">
+                {{ seleccionadosUe.size }} {{ seleccionadosUe.size === 1 ? 'colegio seleccionado' : 'colegios seleccionados' }}
+              </span>
 
-            <div class="w-48 sm:w-64">
-              <SearchableSelect
-                v-model="directorMasivoSeleccionado"
-                :options="opcionesDirectores"
-                placeholder="Asignar Director a Selección..."
-                class="text-xs"
-              />
+              <template v-if="seleccionadosUe.size === 1">
+                <div class="w-48 sm:w-64">
+                  <SearchableSelect
+                    v-model="directorMasivoSeleccionado"
+                    :options="opcionesDirectores"
+                    placeholder="Asignar Director a esta U.E..."
+                    class="text-xs"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  @click="aplicarDirectorASeleccionUnica"
+                  :disabled="!directorMasivoSeleccionado"
+                  class="gp-btn gp-btn-primary text-xs py-1.5 px-3 font-bold"
+                >
+                  Asignar
+                </button>
+              </template>
+              <span v-else class="text-[11px] text-sky-800 px-1">
+                Para evitar duplicados de titularidad, asigne cada director en su fila o limpie propuestas seleccionadas.
+              </span>
+
+              <button
+                type="button"
+                @click="limpiarPropuestasSeleccionadas"
+                class="gp-btn gp-btn-secondary text-xs py-1.5 px-3 font-bold"
+              >
+                Limpiar Propuestas
+              </button>
+
+              <button
+                type="button"
+                @click="seleccionadosUe.clear()"
+                class="text-xs text-slate-500 hover:text-slate-800 underline px-1"
+              >
+                Deseleccionar
+              </button>
             </div>
 
             <button
+              v-if="Object.keys(asignacionesManuales).length > 0"
               type="button"
-              @click="aplicarDirectorMasivoASeleccionados"
-              :disabled="!directorMasivoSeleccionado"
-              class="gp-btn gp-btn-primary text-xs py-1.5 px-3 font-bold"
+              @click="limpiarTodasLasPropuestas"
+              class="gp-btn gp-btn-secondary text-xs py-1.5 px-3 font-semibold"
             >
-              Asignar
-            </button>
-
-            <button
-              type="button"
-              @click="seleccionadosUe.clear()"
-              class="text-xs text-slate-500 hover:text-slate-800 underline px-1"
-            >
-              Deseleccionar
+              Limpiar Todo
             </button>
           </div>
         </div>
@@ -296,8 +435,8 @@
               <tr
                 v-for="ue in unidadesPaginadas"
                 :key="ue.idUe"
-                class="hover:bg-slate-50 transition-colors"
-                :class="{ 'bg-sky-50/40': seleccionadosUe.has(ue.idUe) }"
+                class="transition-colors"
+                :class="obtenerClaseFilaTablaEnVivo(ue.idUe)"
               >
                 <td class="p-3 text-center">
                   <input
@@ -330,26 +469,53 @@
                 </td>
                 <td class="p-3">
                   <SearchableSelect
-                    v-model="asignacionesManuales[ue.idUe]"
+                    :model-value="asignacionesManuales[ue.idUe] ?? null"
+                    @update:model-value="actualizarAsignacionFila(ue.idUe, $event)"
                     :options="opcionesDirectores"
                     placeholder="Seleccionar nuevo director..."
                     class="text-xs"
                   />
+                  <!-- Alerta / Estado en vivo por fila -->
+                  <div v-if="estadoFila(ue.idUe)?.tieneConflicto" class="mt-1.5 flex items-start gap-1.5 text-[11px] font-bold text-rose-700 bg-rose-100/80 border border-rose-300 rounded-lg px-2 py-1">
+                    <AlertTriangle class="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{{ estadoFila(ue.idUe).mensaje }}</span>
+                  </div>
+                  <div v-else-if="estadoFila(ue.idUe)?.estado === 'SIN_CAMBIO'" class="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-300 rounded-lg px-2 py-1">
+                    <AlertCircle class="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>Ya es el titular actual (sin cambio)</span>
+                  </div>
+                  <div v-else-if="estadoFila(ue.idUe)?.esCambioCruzado" class="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-2 py-0.5">
+                    <CheckCircle2 class="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                    <span>{{ estadoFila(ue.idUe).mensaje }}</span>
+                  </div>
+                  <div v-else-if="estadoFila(ue.idUe)?.estado === 'VALIDO'" class="mt-1.5 flex items-center gap-1 text-[10px] font-semibold text-emerald-700">
+                    <CheckCircle2 class="w-3 h-3 text-emerald-600 shrink-0" />
+                    <span>Cambio efectivo listo</span>
+                  </div>
                 </td>
                 <td class="p-3 text-center whitespace-nowrap">
-                  <span
-                    v-if="ue.totalActivosCustodioActual > 0"
-                    class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300"
-                    :title="ue.totalActivosCustodioActual + ' activos a custodia del director actual'"
-                  >
-                    {{ ue.totalActivosCustodioActual }} activos
-                  </span>
-                  <span
-                    v-else
-                    class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500"
-                  >
-                    Sin activos
-                  </span>
+                  <div class="flex flex-col items-center gap-1">
+                    <span
+                      v-if="ue.totalActivosCustodioActual > 0"
+                      class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300"
+                      :title="ue.totalActivosCustodioActual + ' activos a custodia del director actual; al rotar se abrirá/actualizará el relevo de custodia'"
+                    >
+                      {{ ue.totalActivosCustodioActual }} activos
+                    </span>
+                    <span
+                      v-else
+                      class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500"
+                    >
+                      Sin activos
+                    </span>
+                    <span
+                      v-if="ue.tieneRelevoAbierto"
+                      class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-sky-50 text-sky-800 border border-sky-200"
+                      title="Relevo de custodia en curso; no bloquea el cambio de director"
+                    >
+                      Relevo #{{ ue.idRelevoAbierto }}
+                    </span>
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -365,10 +531,24 @@
           @update:page-size="cambiarTamanoUnidades"
         />
 
-        <div class="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-slate-200">
-          <p class="text-xs text-slate-500">
-            Total asignaciones modificadas en tabla: <strong class="text-slate-900">{{ totalModificacionesManuales }}</strong>
-          </p>
+        <div class="flex items-center justify-between flex-wrap gap-3 pt-2 border-t border-slate-200">
+          <div class="flex items-center gap-2 flex-wrap text-xs text-slate-600">
+            <span>
+              Cambios efectivos en tabla: <strong class="text-slate-900">{{ totalModificacionesManuales }}</strong>
+            </span>
+            <span
+              v-if="estadoTablaEnVivo.totalSinCambioEnVivo > 0"
+              class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300"
+            >
+              {{ estadoTablaEnVivo.totalSinCambioEnVivo }} sin cambio (no cuentan)
+            </span>
+            <span
+              v-if="estadoTablaEnVivo.totalFilasConConflicto > 0"
+              class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300"
+            >
+              {{ estadoTablaEnVivo.totalFilasConConflicto }} filas con duplicidad / conflicto
+            </span>
+          </div>
 
           <button
             type="button"
@@ -436,16 +616,20 @@
           </div>
         </div>
 
-        <!-- Banner de Error si hay filas bloqueantes -->
+        <!-- Banner de Error si hay filas bloqueantes o sin cambios efectivos -->
         <div
           v-if="!vistaPreviaData.esValidoParaEjecutar"
           class="p-4 rounded-2xl bg-rose-50 border border-rose-300 flex items-start gap-3 text-xs text-rose-900"
         >
           <XCircle class="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
           <div>
-            <strong class="font-bold text-sm block">El lote contiene inconsistencias y no puede ejecutarse:</strong>
+            <strong class="font-bold text-sm block">
+              {{ vistaPreviaData.totalErrores > 0 ? 'El lote contiene inconsistencias o duplicados y no puede ejecutarse:' : 'No existen cambios efectivos de titularidad para ejecutar:' }}
+            </strong>
             <p class="mt-0.5">
-              Corrija las filas marcadas en rojo (Unidad Educativa inexistente, Director no registrado o colisión de titularidades fuera del lote).
+              {{ vistaPreviaData.totalErrores > 0
+                ? 'Vuelva a la tabla editable para corregir las filas marcadas en rojo (duplicados de director, titular de otra U.E. no liberada o datos faltantes).'
+                : 'Todas las filas corresponden al titular actual (sin cambio). Modifique al menos una Unidad Educativa en la tabla.' }}
             </p>
           </div>
         </div>
@@ -459,13 +643,8 @@
           <div>
             <strong class="font-bold text-sm block">Lote validado satisfactoriamente:</strong>
             <p class="mt-0.5">
-              <span v-if="vistaPreviaData.totalValidos > 0">
-                Se ejecutarán {{ vistaPreviaData.totalValidos }} reasignaciones en una sola transacción atómica segura.
-                <span v-if="vistaPreviaData.totalSinCambio > 0"> ({{ vistaPreviaData.totalSinCambio }} directores ratificados sin cambios).</span>
-              </span>
-              <span v-else>
-                Se procesarán {{ vistaPreviaData.totalSinCambio }} directores ratificados sin cambios ni relevos necesarios.
-              </span>
+              Se ejecutarán {{ vistaPreviaData.totalValidos }} reasignaciones efectivas en una sola transacción atómica segura (con apertura/actualización automática de Relevos de Custodia para las U.E. con activos pendientes).
+              <span v-if="vistaPreviaData.totalSinCambio > 0"> ({{ vistaPreviaData.totalSinCambio }} filas sin cambio ignoradas).</span>
             </p>
           </div>
         </div>
@@ -548,6 +727,18 @@
                     <span :class="{ 'text-rose-700 font-bold': f.estadoValidacion === 'ERROR' }">
                       {{ f.mensaje || (f.estadoValidacion === 'VALIDO' ? 'Listo para reasignar' : '') }}
                     </span>
+                    <div
+                      v-if="Array.isArray(f.colegiosConflicto) && f.colegiosConflicto.length > 0"
+                      class="mt-1 flex flex-wrap gap-1"
+                    >
+                      <span
+                        v-for="(col, cIdx) in f.colegiosConflicto"
+                        :key="cIdx"
+                        class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300"
+                      >
+                        Conflicto: {{ col }}
+                      </span>
+                    </div>
                   </td>
                 </tr>
               </tbody>
@@ -562,7 +753,7 @@
             @click="pestanaActiva = 'lote'"
             class="gp-btn gp-btn-secondary text-xs py-2.5 px-4 font-bold"
           >
-            Volver a Editar
+            Volver a Editar en Tabla
           </button>
 
           <button
@@ -573,7 +764,7 @@
           >
             <RefreshCw v-if="ejecutando" class="w-4 h-4 animate-spin" />
             <CheckCircle2 v-else class="w-4 h-4" />
-            <span>Confirmar y Ejecutar Reasignaciones ({{ vistaPreviaData.totalValidos > 0 ? vistaPreviaData.totalValidos : vistaPreviaData.totalSinCambio + ' ratificados' }})</span>
+            <span>Confirmar y Ejecutar Reasignaciones ({{ vistaPreviaData.totalValidos }})</span>
           </button>
         </div>
       </div>
@@ -692,7 +883,8 @@ import {
   SearchCheck,
   CheckCircle2,
   XCircle,
-  AlertCircle
+  AlertCircle,
+  AlertTriangle
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
@@ -700,6 +892,11 @@ import BasePagination from '@/components/common/BasePagination.vue'
 import { usePagination } from '@/composables/usePagination'
 import reasignacionService from '@/services/reasignacionService'
 import { notifyExito, notifyError, notifyAdvertencia } from '@/utils/notify'
+import {
+  evaluarEstadoTablaEnVivo,
+  construirFilasParaValidacion,
+  precargarTablaDesdePlantilla
+} from '@/utils/reasignacionDirectoresHelper'
 
 const authStore = useAuthStore()
 
@@ -715,9 +912,11 @@ const unidades = ref([])
 const directores = ref([])
 const historial = ref([])
 
-// Archivo
+// Archivo y resumen de plantilla no bloqueante
 const inputArchivoRef = ref(null)
 const archivoSeleccionado = ref(null)
+const resumenPlantilla = ref(null)
+const mostrarUesNoMencionadas = ref(false)
 
 // Selección interactiva
 const filtroBusqueda = ref('')
@@ -728,7 +927,7 @@ const asignacionesManuales = ref({})
 
 // Vista Previa
 const vistaPreviaData = ref(null)
-const origenCargaActual = ref('MASIVA_ARCHIVO')
+const origenCargaActual = ref('INTERFAZ_INDIVIDUAL')
 
 onMounted(async () => {
   await cargarDatos()
@@ -828,21 +1027,76 @@ function toggleSeleccionarTodas() {
   }
 }
 
-function aplicarDirectorMasivoASeleccionados() {
-  if (!directorMasivoSeleccionado.value) return
-  seleccionadosUe.value.forEach(idUe => {
-    asignacionesManuales.value[idUe] = directorMasivoSeleccionado.value
-  })
+function actualizarAsignacionFila(idUe, nuevoCi) {
+  const copia = { ...asignacionesManuales.value }
+  if (nuevoCi === null || nuevoCi === undefined || String(nuevoCi).trim() === '') {
+    delete copia[idUe]
+  } else {
+    copia[idUe] = String(nuevoCi).trim()
+  }
+  asignacionesManuales.value = copia
+}
+
+function aplicarDirectorASeleccionUnica() {
+  if (!directorMasivoSeleccionado.value || seleccionadosUe.value.size !== 1) return
+  const [unicoIdUe] = Array.from(seleccionadosUe.value)
+  actualizarAsignacionFila(unicoIdUe, directorMasivoSeleccionado.value)
   directorMasivoSeleccionado.value = null
 }
 
+function limpiarPropuestasSeleccionadas() {
+  if (seleccionadosUe.value.size === 0) return
+  const copia = { ...asignacionesManuales.value }
+  seleccionadosUe.value.forEach(idUe => {
+    delete copia[idUe]
+  })
+  asignacionesManuales.value = copia
+  seleccionadosUe.value.clear()
+}
+
+function limpiarTodasLasPropuestas() {
+  asignacionesManuales.value = {}
+  seleccionadosUe.value.clear()
+  vistaPreviaData.value = null
+  resumenPlantilla.value = null
+  origenCargaActual.value = 'INTERFAZ_INDIVIDUAL'
+}
+
+// Evaluación en vivo de duplicados, titularidad consolidada y filas sin cambio
+const estadoTablaEnVivo = computed(() => {
+  return evaluarEstadoTablaEnVivo(unidades.value, asignacionesManuales.value)
+})
+
+function estadoFila(idUe) {
+  return estadoTablaEnVivo.value.porUe[idUe] || null
+}
+
+function obtenerClaseFilaTablaEnVivo(idUe) {
+  const st = estadoFila(idUe)
+  if (st?.tieneConflicto) {
+    return 'bg-rose-50/60 hover:bg-rose-50 border-l-4 border-l-rose-500'
+  }
+  if (st?.estado === 'SIN_CAMBIO') {
+    return 'bg-amber-50/40 hover:bg-amber-50/70 border-l-4 border-l-amber-400'
+  }
+  if (st?.estado === 'VALIDO') {
+    return 'bg-emerald-50/30 hover:bg-emerald-50/60 border-l-4 border-l-emerald-500'
+  }
+  return seleccionadosUe.value.has(idUe) ? 'bg-sky-50/40 hover:bg-slate-50' : 'hover:bg-slate-50'
+}
+
 const totalModificacionesManuales = computed(() => {
-  return Object.keys(asignacionesManuales.value).length
+  return estadoTablaEnVivo.value.totalCambiosEfectivos
 })
 
 // Acciones de Archivo
 function activarInputArchivo() {
   if (inputArchivoRef.value) inputArchivoRef.value.click()
+}
+
+function limpiarArchivoSeleccionado() {
+  archivoSeleccionado.value = null
+  if (inputArchivoRef.value) inputArchivoRef.value.value = ''
 }
 
 function alSeleccionarArchivo(e) {
@@ -876,30 +1130,39 @@ async function procesarArchivoSubido() {
   validandoArchivo.value = true
   try {
     const res = await reasignacionService.validarArchivo(archivoSeleccionado.value)
-    vistaPreviaData.value = res
+    const { asignacionesCargadas, resumenPlantilla: resumen } = precargarTablaDesdePlantilla(
+      res,
+      unidades.value,
+      archivoSeleccionado.value.name
+    )
+
+    asignacionesManuales.value = { ...asignacionesCargadas }
+    resumenPlantilla.value = resumen
+    mostrarUesNoMencionadas.value = false
+    vistaPreviaData.value = null
     origenCargaActual.value = 'MASIVA_ARCHIVO'
-    pestanaActiva.value = 'previa'
+    pestanaActiva.value = 'lote'
+
+    if (resumen.totalCargadasEnTabla > 0) {
+      await notifyExito(
+        `Plantilla cargada en tabla: ${resumen.totalCargadasEnTabla} asignación(es) precargada(s)`
+        + (resumen.totalNoRecuperables > 0 ? `, ${resumen.totalNoRecuperables} fila(s) no recuperable(s).` : '.')
+      )
+    } else {
+      await notifyAdvertencia('La plantilla no contenía filas válidas para precargar en la tabla. Revise el resumen.')
+    }
   } catch (err) {
-    await notifyError('Error al validar archivo: ' + (err.response?.data?.mensaje || err.message))
+    await notifyError('Error al cargar plantilla: ' + (err.response?.data?.mensaje || err.message))
   } finally {
     validandoArchivo.value = false
   }
 }
 
 async function validarAsignacionesManuales() {
-  const filas = []
-  for (const [idUeStr, ciDirector] of Object.entries(asignacionesManuales.value)) {
-    const ue = unidades.value.find(u => u.idUe === Number(idUeStr))
-    if (ue && ciDirector) {
-      filas.push({
-        codigoSie: ue.codigoSieAcademico,
-        ciDirectorNuevo: ciDirector
-      })
-    }
-  }
+  const filas = construirFilasParaValidacion(unidades.value, asignacionesManuales.value)
 
   if (filas.length === 0) {
-    await notifyAdvertencia('No ha asignado ningún director nuevo en la tabla.')
+    await notifyAdvertencia('No existen cambios efectivos de director en la tabla (las filas con el titular actual no cuentan como cambio).')
     return
   }
 
@@ -907,7 +1170,7 @@ async function validarAsignacionesManuales() {
   try {
     const res = await reasignacionService.validarLote(filas)
     vistaPreviaData.value = res
-    origenCargaActual.value = 'INTERFAZ_INDIVIDUAL'
+    origenCargaActual.value = resumenPlantilla.value ? 'MASIVA_ARCHIVO' : 'INTERFAZ_INDIVIDUAL'
     pestanaActiva.value = 'previa'
   } catch (err) {
     await notifyError('Error al validar lote: ' + (err.response?.data?.mensaje || err.message))
@@ -932,10 +1195,13 @@ async function ejecutarReasignacionFinal() {
     await notifyExito(res.mensaje || 'Reasignación ejecutada exitosamente.')
 
     // Limpiar estado y refrescar
-    archivoSeleccionado.value = null
+    limpiarArchivoSeleccionado()
     asignacionesManuales.value = {}
     seleccionadosUe.value.clear()
     vistaPreviaData.value = null
+    resumenPlantilla.value = null
+    mostrarUesNoMencionadas.value = false
+    origenCargaActual.value = 'INTERFAZ_INDIVIDUAL'
 
     await cargarDatos()
     pestanaActiva.value = 'historial'
