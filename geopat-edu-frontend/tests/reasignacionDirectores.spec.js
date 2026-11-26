@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import router from '@/router/index.js'
 import { useAuthStore } from '@/store/authStore'
@@ -7,6 +8,35 @@ import {
   esModoSalienteFila,
   evaluarPermisosOperacionActivo
 } from '@/utils/filtrosInventario'
+import {
+  limpiarAsignacionesVacias,
+  evaluarEstadoTablaEnVivo,
+  construirFilasParaValidacion,
+  precargarTablaDesdePlantilla
+} from '@/utils/reasignacionDirectoresHelper'
+import ReasignacionDirectoresView from '@/views/ubm/ReasignacionDirectoresView.vue'
+
+const mocksService = vi.hoisted(() => ({
+  obtenerUnidades: vi.fn(),
+  obtenerDirectoresDisponibles: vi.fn(),
+  obtenerHistorial: vi.fn(),
+  validarArchivo: vi.fn(),
+  validarLote: vi.fn(),
+  ejecutarReasignacion: vi.fn(),
+  descargarPlantillaCsv: vi.fn(),
+  descargarPlantillaXlsx: vi.fn()
+}))
+
+vi.mock('@/services/reasignacionService', () => ({
+  default: mocksService,
+  reasignacionService: mocksService
+}))
+
+vi.mock('@/utils/notify', () => ({
+  notifyExito: vi.fn(),
+  notifyError: vi.fn(),
+  notifyAdvertencia: vi.fn()
+}))
 
 const TOKEN_FUTURO = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMiLCJleHAiOjIwMDAwMDAwMDB9.mockSignature'
 
@@ -64,7 +94,7 @@ describe('reasignacionDirectores.spec.js - Reasignación Masiva de Directores y 
       const validos = filas.filter(f => f.estadoSemaforo === 'VALIDO').length
       const sinCambio = filas.filter(f => f.estadoSemaforo === 'SIN_CAMBIO').length
       const errores = filas.filter(f => f.estadoSemaforo === 'ERROR').length
-      const esValidoParaEjecutar = errores === 0 && (validos > 0 || sinCambio > 0)
+      const esValidoParaEjecutar = errores === 0 && validos > 0
       return { validos, sinCambio, errores, esValidoParaEjecutar }
     }
 
@@ -127,7 +157,7 @@ describe('reasignacionDirectores.spec.js - Reasignación Masiva de Directores y 
       expect(resumen.esValidoParaEjecutar).toBe(true)
     })
 
-    it('permite ejecución cuando todos son ratificaciones (SIN_CAMBIO) sin errores bloqueantes', () => {
+    it('NO permite ejecución cuando solo existen filas SIN_CAMBIO sin modificaciones efectivas', () => {
       const filas = [
         {
           codigoSie: '80730091',
@@ -140,7 +170,7 @@ describe('reasignacionDirectores.spec.js - Reasignación Masiva de Directores y 
       expect(resumen.validos).toBe(0)
       expect(resumen.sinCambio).toBe(1)
       expect(resumen.errores).toBe(0)
-      expect(resumen.esValidoParaEjecutar).toBe(true)
+      expect(resumen.esValidoParaEjecutar).toBe(false)
     })
   })
 
@@ -208,6 +238,241 @@ describe('reasignacionDirectores.spec.js - Reasignación Masiva de Directores y 
         ueSalienteEnRelevo: null
       }
       expect(evaluarVisibilidadConmutador(directorUser, contextoUnico)).toBe(false)
+    })
+  })
+
+  // 4. Evaluación en vivo de tabla, duplicados, rotaciones cruzadas y precarga no bloqueante
+  describe('reasignacionDirectoresHelper - Evaluación en vivo y Precarga de Plantilla', () => {
+    const unidadesBase = [
+      { idUe: 1, codigoSieAcademico: '80730091', nombreColegio: 'U.E. Copacabana', ciDirectorActual: '4000004', totalActivosCustodioActual: 8 },
+      { idUe: 2, codigoSieAcademico: '80730092', nombreColegio: 'U.E. Simón Bolívar', ciDirectorActual: '7000007', totalActivosCustodioActual: 5 },
+      { idUe: 3, codigoSieAcademico: '80730093', nombreColegio: 'U.E. Murillo', ciDirectorActual: '9000009', totalActivosCustodioActual: 0 }
+    ]
+
+    it('detecta duplicado en 2+ U.E. del lote marcando TODAS las filas implicadas con el colegio en conflicto', () => {
+      const res = evaluarEstadoTablaEnVivo(unidadesBase, { 1: '1111111', 2: '1111111' })
+
+      expect(res.totalFilasConConflicto).toBe(2)
+      expect(res.porUe[1].estado).toBe('DUPLICADO')
+      expect(res.porUe[2].estado).toBe('DUPLICADO')
+      expect(res.porUe[1].colegiosConflicto[0]).toContain('U.E. Simón Bolívar (SIE: 80730092)')
+      expect(res.porUe[2].colegiosConflicto[0]).toContain('U.E. Copacabana (SIE: 80730091)')
+    })
+
+    it('detecta director titular de otra U.E. no liberada marcando ambas filas implicadas', () => {
+      const res = evaluarEstadoTablaEnVivo(unidadesBase, { 1: '7000007' })
+
+      expect(res.porUe[1].estado).toBe('TITULAR_OCUPADO')
+      expect(res.porUe[1].tieneConflicto).toBe(true)
+      expect(res.porUe[1].colegiosConflicto[0]).toContain('80730092')
+      expect(res.porUe[2].estado).toBe('CONFLICTO_TITULAR_ACTUAL')
+      expect(res.porUe[2].tieneConflicto).toBe(true)
+      expect(res.porUe[2].colegiosConflicto[0]).toContain('80730091')
+    })
+
+    it('soporta rotación cruzada de 3 colegios sin falsos conflictos', () => {
+      const res = evaluarEstadoTablaEnVivo(unidadesBase, {
+        1: '7000007',
+        2: '9000009',
+        3: '4000004'
+      })
+
+      expect(res.totalFilasConConflicto).toBe(0)
+      expect(res.totalValidosEnVivo).toBe(3)
+      expect(res.totalCambiosEfectivos).toBe(3)
+      expect(res.porUe[1].esCambioCruzado).toBe(true)
+      expect(res.porUe[2].esCambioCruzado).toBe(true)
+      expect(res.porUe[3].esCambioCruzado).toBe(true)
+    })
+
+    it('advierte "Ya es el titular actual (sin cambio)", lo excluye de cambios efectivos y limpia nulos', () => {
+      const limpias = limpiarAsignacionesVacias({ 1: '4000004', 2: null, 3: '   ' })
+      expect(limpias).toEqual({ 1: '4000004' })
+
+      const estado = evaluarEstadoTablaEnVivo(unidadesBase, { 1: '4000004', 2: null })
+      expect(estado.porUe[1].estado).toBe('SIN_CAMBIO')
+      expect(estado.porUe[1].mensaje).toBe('Ya es el titular actual (sin cambio)')
+      expect(estado.totalCambiosEfectivos).toBe(0)
+      expect(estado.totalSinCambioEnVivo).toBe(1)
+
+      const filasPayload = construirFilasParaValidacion(unidadesBase, { 1: '4000004', 2: null })
+      expect(filasPayload).toEqual([])
+    })
+
+    it('precarga asignaciones válidas desde plantilla en tabla y separa filas no recuperables y U.E. no mencionadas', () => {
+      const respuestaApi = {
+        totalFilas: 2,
+        totalValidos: 1,
+        totalSinCambio: 0,
+        totalErrores: 1,
+        esValidoParaEjecutar: false,
+        totalNoRecuperables: 1,
+        filasNoRecuperables: [
+          {
+            numeroFila: 3,
+            codigoSie: '99999999',
+            ciDirectorNuevo: '7000007',
+            estadoValidacion: 'ERROR',
+            mensaje: 'Unidad Educativa no encontrada con código SIE: 99999999'
+          }
+        ],
+        totalUesNoMencionadas: 2,
+        uesNoMencionadas: [
+          'U.E. Simón Bolívar (SIE: 80730092)',
+          'U.E. Murillo (SIE: 80730093)'
+        ],
+        filas: [
+          {
+            numeroFila: 2,
+            idUe: 1,
+            codigoSie: '80730091',
+            idDirectorNuevo: 7,
+            ciDirectorNuevo: '7000007',
+            estadoValidacion: 'VALIDO'
+          },
+          {
+            numeroFila: 3,
+            idUe: null,
+            codigoSie: '99999999',
+            idDirectorNuevo: null,
+            ciDirectorNuevo: '7000007',
+            estadoValidacion: 'ERROR',
+            mensaje: 'Unidad Educativa no encontrada con código SIE: 99999999'
+          }
+        ]
+      }
+
+      const { asignacionesCargadas, resumenPlantilla } = precargarTablaDesdePlantilla(
+        respuestaApi,
+        unidadesBase,
+        'rotacion.xlsx'
+      )
+
+      expect(asignacionesCargadas).toEqual({ 1: '7000007' })
+      expect(resumenPlantilla.totalCargadasEnTabla).toBe(1)
+      expect(resumenPlantilla.totalNoRecuperables).toBe(1)
+      expect(resumenPlantilla.filasNoRecuperables[0].numeroFila).toBe(3)
+      expect(resumenPlantilla.totalUesNoMencionadas).toBe(2)
+    })
+  })
+
+  // 5. Pruebas de componente ReasignacionDirectoresView.vue
+  describe('ReasignacionDirectoresView.vue - Carga de Plantilla en Tabla y Control de Duplicados', () => {
+    const unidadesMock = [
+      {
+        idUe: 1,
+        codigoSieAcademico: '80730091',
+        nombreColegio: 'U.E. Copacabana',
+        turno: 1,
+        nombreEdificio: 'Edificio Copacabana',
+        idDirectorActual: 4,
+        nombreDirectorActual: 'Víctor Hugo Morales',
+        ciDirectorActual: '4000004',
+        totalActivosCustodioActual: 10,
+        tieneRelevoAbierto: false
+      },
+      {
+        idUe: 2,
+        codigoSieAcademico: '80730092',
+        nombreColegio: 'U.E. Simón Bolívar',
+        turno: 1,
+        nombreEdificio: 'Edificio Bolívar',
+        idDirectorActual: 7,
+        nombreDirectorActual: 'Carlos Condori',
+        ciDirectorActual: '7000007',
+        totalActivosCustodioActual: 4,
+        tieneRelevoAbierto: true,
+        idRelevoAbierto: 15
+      }
+    ]
+
+    const directoresMock = [
+      { idUsuario: 4, carnetIdentidad: '4000004', nombres: 'Víctor Hugo', apellidos: 'Morales', rol: 4 },
+      { idUsuario: 7, carnetIdentidad: '7000007', nombres: 'Carlos', apellidos: 'Condori', rol: 4 },
+      { idUsuario: 9, carnetIdentidad: '9000009', nombres: 'Elena', apellidos: 'Mamani', rol: 4 }
+    ]
+
+    beforeEach(() => {
+      vi.clearAllMocks()
+      mocksService.obtenerUnidades.mockResolvedValue(unidadesMock)
+      mocksService.obtenerDirectoresDisponibles.mockResolvedValue(directoresMock)
+      mocksService.obtenerHistorial.mockResolvedValue([])
+    })
+
+    it('al subir plantilla muestra botón "Cargar Plantilla en Tabla", precarga tabla sin saltar a vista previa y muestra resumen no bloqueante', async () => {
+      mocksService.validarArchivo.mockResolvedValue({
+        totalFilas: 2,
+        totalValidos: 1,
+        totalSinCambio: 0,
+        totalErrores: 1,
+        esValidoParaEjecutar: false,
+        totalNoRecuperables: 1,
+        filasNoRecuperables: [
+          {
+            numeroFila: 3,
+            codigoSie: '99999999',
+            ciDirectorNuevo: '9000009',
+            estadoValidacion: 'ERROR',
+            mensaje: 'Unidad Educativa no encontrada con código SIE: 99999999'
+          }
+        ],
+        totalUesNoMencionadas: 1,
+        uesNoMencionadas: ['U.E. Simón Bolívar (SIE: 80730092)'],
+        filas: [
+          {
+            numeroFila: 2,
+            idUe: 1,
+            codigoSie: '80730091',
+            idDirectorNuevo: 9,
+            ciDirectorNuevo: '9000009',
+            estadoValidacion: 'VALIDO'
+          },
+          {
+            numeroFila: 3,
+            idUe: null,
+            codigoSie: '99999999',
+            idDirectorNuevo: null,
+            ciDirectorNuevo: '9000009',
+            estadoValidacion: 'ERROR',
+            mensaje: 'Unidad Educativa no encontrada con código SIE: 99999999'
+          }
+        ]
+      })
+
+      const wrapper = mount(ReasignacionDirectoresView)
+      await flushPromises()
+
+      const file = new File(['codigo_sie,ci_director_nuevo\n80730091,9000009\n'], 'rotacion.csv', { type: 'text/csv' })
+      const fileInput = wrapper.find('input[type="file"]')
+      Object.defineProperty(fileInput.element, 'files', { value: [file] })
+      await fileInput.trigger('change')
+
+      const btnCargar = wrapper.findAll('button').find(b => b.text().includes('Cargar Plantilla en Tabla'))
+      expect(btnCargar).toBeTruthy()
+      await btnCargar.trigger('click')
+      await flushPromises()
+
+      // Permanece en Pestaña 1 y renderiza el resumen no bloqueante con filas no recuperables y U.E. omitidas
+      expect(wrapper.text()).toContain('Resumen de Plantilla Cargada en Tabla')
+      expect(wrapper.text()).toContain('Unidad Educativa no encontrada con código SIE: 99999999')
+      expect(wrapper.text()).toContain('#3')
+      expect(wrapper.text()).toContain('Cambios efectivos en tabla: 1')
+      expect(wrapper.text()).toContain('Validar Cambios de Tabla y Ver Vista Previa')
+    })
+
+    it('al seleccionar 2+ colegios no muestra selector para asignar un mismo director a múltiples colegios', async () => {
+      const wrapper = mount(ReasignacionDirectoresView)
+      await flushPromises()
+
+      const checkboxes = wrapper.findAll('tbody input[type="checkbox"]')
+      expect(checkboxes.length).toBe(2)
+
+      await checkboxes[0].trigger('change')
+      await checkboxes[1].trigger('change')
+
+      expect(wrapper.text()).toContain('2 colegios seleccionados')
+      expect(wrapper.text()).toContain('Limpiar Propuestas')
+      expect(wrapper.text()).not.toContain('Asignar Director a esta U.E...')
     })
   })
 })

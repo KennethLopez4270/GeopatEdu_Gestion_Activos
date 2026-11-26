@@ -15,15 +15,22 @@ import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -416,5 +423,198 @@ class ReasignacionDirectoresServiceTest {
                 .build();
 
         assertThrows(SecurityException.class, () -> reasignacionService.ejecutarReasignacion(dto, 3));
+    }
+
+    @Test
+    void testValidarMasivo_RotacionCruzadaDeTresColegios_PermitidoEnEstadoFinal() {
+        Usuario dirC = new Usuario();
+        dirC.setIdUsuario(9);
+        dirC.setRol(4);
+        dirC.setCarnetIdentidad("9000009");
+        dirC.setNombres("Elena");
+        dirC.setApellidos("Mamani");
+
+        UnidadEducativa ue3 = new UnidadEducativa();
+        ue3.setIdUe(3);
+        ue3.setCodigoSieAcademico("80730093");
+        ue3.setNombreColegio("U.E. Pedro Domingo Murillo");
+        ue3.setUsuarioDirectorTitularActual(9);
+
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2, ue3));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
+        when(usuarioRepository.findById(9)).thenReturn(Optional.of(dirC));
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("9000009")).thenReturn(Optional.of(dirC));
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("4000004")).thenReturn(Optional.of(dirA));
+        when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(5L);
+        when(activoFijoRepository.contarActivosCustodioEnUe(7, 2)).thenReturn(3L);
+        when(activoFijoRepository.contarActivosCustodioEnUe(9, 3)).thenReturn(2L);
+
+        List<ReasignacionFilaDTO> filas = List.of(
+                ReasignacionFilaDTO.builder().codigoSie("80730091").ciDirectorNuevo("7000007").build(),
+                ReasignacionFilaDTO.builder().codigoSie("80730092").ciDirectorNuevo("9000009").build(),
+                ReasignacionFilaDTO.builder().codigoSie("80730093").ciDirectorNuevo("4000004").build()
+        );
+
+        ValidacionReasignacionResponseDTO resp = reasignacionService.validarMasivo(filas);
+
+        assertTrue(resp.isEsValidoParaEjecutar());
+        assertEquals(3, resp.getTotalValidos());
+        assertEquals(0, resp.getTotalErrores());
+        assertTrue(resp.getFilas().stream().allMatch(ReasignacionFilaDTO::isEsCambioCruzado));
+        verify(unidadEducativaRepository, never()).findByUsuarioDirectorTitularActualAndMarcaBajaFalse(any());
+    }
+
+    @Test
+    void testValidarMasivo_MismoDirectorDuplicadoEnDosColegios_MarcaAmbasFilasConColegioConflicto() {
+        Usuario dirLibre = new Usuario();
+        dirLibre.setIdUsuario(11);
+        dirLibre.setRol(4);
+        dirLibre.setCarnetIdentidad("1111111");
+        dirLibre.setNombres("Marco");
+        dirLibre.setApellidos("Torrez");
+
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("1111111")).thenReturn(Optional.of(dirLibre));
+        when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(0L);
+        when(activoFijoRepository.contarActivosCustodioEnUe(7, 2)).thenReturn(0L);
+
+        List<ReasignacionFilaDTO> filas = List.of(
+                ReasignacionFilaDTO.builder().codigoSie("80730091").ciDirectorNuevo("1111111").build(),
+                ReasignacionFilaDTO.builder().codigoSie("80730092").ciDirectorNuevo("1111111").build()
+        );
+
+        ValidacionReasignacionResponseDTO resp = reasignacionService.validarMasivo(filas);
+
+        assertFalse(resp.isEsValidoParaEjecutar());
+        assertEquals(0, resp.getTotalValidos());
+        assertEquals(2, resp.getTotalErrores());
+
+        ReasignacionFilaDTO f1 = resp.getFilas().get(0);
+        ReasignacionFilaDTO f2 = resp.getFilas().get(1);
+        assertEquals("ERROR", f1.getEstadoValidacion());
+        assertEquals("ERROR", f2.getEstadoValidacion());
+        assertTrue(f1.isDuplicadoEnLote());
+        assertTrue(f2.isDuplicadoEnLote());
+        assertTrue(f1.getColegiosConflicto().stream().anyMatch(c -> c.contains("80730092")));
+        assertTrue(f2.getColegiosConflicto().stream().anyMatch(c -> c.contains("80730091")));
+    }
+
+    @Test
+    void testParsearArchivoCsv_ConFilasValidasNoRecuperablesYUesNoMencionadas_SeparaResumenNoBloqueante() {
+        ue2.setUsuarioDirectorTitularActual(null);
+        UnidadEducativa ue3 = new UnidadEducativa();
+        ue3.setIdUe(3);
+        ue3.setCodigoSieAcademico("80730093");
+        ue3.setNombreColegio("U.E. Bolívar Nocturno");
+
+        String csv = "\uFEFFcodigo_sie,ci_director_nuevo\n"
+                + "80730091,7000007\n"
+                + "fila_sin_coma\n"
+                + "99999999,7000007\n"
+                + "80730092,\n";
+
+        MockMultipartFile file = new MockMultipartFile(
+                "archivo", "rotacion_2026.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8));
+
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2, ue3));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
+        when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(3L);
+
+        ValidacionReasignacionResponseDTO res = reasignacionService.parsearYValidarArchivo(file);
+
+        assertEquals(4, res.getTotalFilas());
+        assertEquals(1, res.getTotalValidos());
+        assertEquals(3, res.getTotalNoRecuperables());
+        assertEquals(3, res.getFilasNoRecuperables().size());
+        assertEquals(3, res.getFilasNoRecuperables().get(0).getNumeroFila());
+        assertEquals(4, res.getFilasNoRecuperables().get(1).getNumeroFila());
+        assertEquals(5, res.getFilasNoRecuperables().get(2).getNumeroFila());
+        assertEquals(2, res.getTotalUesNoMencionadas());
+        assertTrue(res.getUesNoMencionadas().stream().anyMatch(u -> u.contains("80730093")));
+    }
+
+    @Test
+    void testParsearArchivoXlsx_SinCabeceraYConFilaIncompleta_ReportaNumeroFilaYMotivo() throws Exception {
+        ue2.setUsuarioDirectorTitularActual(null);
+        byte[] xlsxBytes;
+        try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = wb.createSheet("Datos");
+            Row r0 = sheet.createRow(0);
+            r0.createCell(0).setCellValue("80730091");
+            r0.createCell(1).setCellValue("7000007");
+            Row r1 = sheet.createRow(1);
+            r1.createCell(0).setCellValue("80730092");
+            r1.createCell(1).setCellValue("");
+            wb.write(out);
+            xlsxBytes = out.toByteArray();
+        }
+
+        MockMultipartFile file = new MockMultipartFile(
+                "archivo", "rotacion.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                xlsxBytes);
+
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
+        when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(0L);
+
+        ValidacionReasignacionResponseDTO res = reasignacionService.parsearYValidarArchivo(file);
+
+        assertEquals(2, res.getTotalFilas());
+        assertEquals(1, res.getTotalValidos());
+        assertEquals(1, res.getTotalNoRecuperables());
+        assertEquals(1, res.getFilas().get(0).getNumeroFila());
+        assertEquals(2, res.getFilasNoRecuperables().get(0).getNumeroFila());
+        assertTrue(res.getFilasNoRecuperables().get(0).getMensaje().contains("cédula de identidad"));
+    }
+
+    @Test
+    void testEjecutarReasignacion_ConRelevoPendienteAbiertoMismoSaliente_ActualizaSinDuplicar() {
+        ue2.setUsuarioDirectorTitularActual(null);
+        RelevoCustodia relevoAbierto = RelevoCustodia.builder()
+                .idRelevo(55)
+                .unidadEducativa(ue1)
+                .directorSaliente(dirA)
+                .directorEntrante(dirA)
+                .estadoRelevo("PENDIENTE_FIRMA")
+                .tipoAlcance(1)
+                .fechaInicioProceso(LocalDateTime.now().minusDays(5))
+                .fechaLimiteEstimada(LocalDateTime.now().plusDays(85))
+                .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
+        when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(6L);
+        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue1));
+        when(relevoCustodiaRepository.findFirstByDirectorSaliente_IdUsuarioAndUnidadEducativa_IdUeAndEstadoRelevoIn(
+                4, 1, List.of("PENDIENTE_FIRMA"))).thenReturn(Optional.of(relevoAbierto));
+        when(relevoCustodiaRepository.save(any(RelevoCustodia.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        EjecutarReasignacionRequestDTO dto = EjecutarReasignacionRequestDTO.builder()
+                .filas(List.of(ReasignacionFilaDTO.builder().codigoSie("80730091").ciDirectorNuevo("7000007").build()))
+                .gestion(2026)
+                .tipoAsignacion("INTERFAZ_INDIVIDUAL")
+                .build();
+
+        EjecutarReasignacionResponseDTO res = reasignacionService.ejecutarReasignacion(dto, 1);
+
+        assertEquals(1, res.getTotalReasignados());
+        assertEquals(1, res.getTotalRelevosCreados());
+
+        ArgumentCaptor<RelevoCustodia> captor = ArgumentCaptor.forClass(RelevoCustodia.class);
+        verify(relevoCustodiaRepository).save(captor.capture());
+        RelevoCustodia guardado = captor.getValue();
+        assertEquals(55, guardado.getIdRelevo());
+        assertEquals(7, guardado.getDirectorEntrante().getIdUsuario());
+        assertTrue(guardado.getFechaLimiteEstimada().isAfter(LocalDateTime.now().plusDays(88)));
     }
 }
