@@ -1009,17 +1009,15 @@
                 </div>
               </div>
 
-              <select
+              <SearchableSelect
                 v-else
                 v-model="formAprobacion.idAmbienteDestino"
-                class="gp-select"
-                required
-              >
-                <option :value="null" disabled>Seleccionar aula de destino...</option>
-                <option v-for="amb in ambientesValidosDespacho" :key="amb.idAmbiente" :value="amb.idAmbiente">
-                  {{ amb.nombreAmbiente }} {{ amb.etiquetaTipo }}
-                </option>
-              </select>
+                :options="opcionesAmbientesDespacho"
+                placeholder="Seleccionar aula de destino..."
+                search-placeholder="Buscar ambiente o aula..."
+                :allow-clear="false"
+                empty-message="No se encontraron ambientes"
+              />
             </div>
 
             <div>
@@ -1645,6 +1643,13 @@ const opcionesEdificios = computed(() => {
     value: e.idSieInfraestructura,
     label: e.nombreEdificio,
     badge: e.codigoSieInfraestructura || 'Predio'
+  }))
+})
+
+const opcionesAmbientesDespacho = computed(() => {
+  return (ambientesValidosDespacho.value || []).map(amb => ({
+    value: amb.idAmbiente,
+    label: `${amb.nombreAmbiente} ${amb.etiquetaTipo || ''}`.trim()
   }))
 })
 

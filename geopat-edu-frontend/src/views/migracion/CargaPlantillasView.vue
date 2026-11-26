@@ -333,31 +333,33 @@
                 </td>
 
                 <!-- Ambiente / Aula Asignada -->
-                <td>
-                  <select
-                    v-model="item.idAmbiente"
-                    class="w-full min-w-[220px] px-3 py-2 text-xs text-slate-900 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
-                    :class="{ '!border-rose-400 bg-rose-50/30': !item.idAmbiente }"
-                  >
-                    <option :value="null" disabled>Seleccionar ambiente...</option>
-                    <option v-for="a in ambientes" :key="a.idAmbiente" :value="a.idAmbiente">
-                      {{ a.nombreAmbiente }} ({{ a.tipoUso === 2 ? 'Compartido' : 'Exclusivo' }})
-                    </option>
-                  </select>
+                <td class="min-w-[220px]">
+                  <div :class="{ 'rounded-xl ring-1 ring-rose-400': !item.idAmbiente }">
+                    <SearchableSelect
+                      v-model="item.idAmbiente"
+                      :options="opcionesAmbientesStaging"
+                      placeholder="Seleccionar ambiente..."
+                      search-placeholder="Buscar ambiente..."
+                      :allow-clear="false"
+                      :teleport-to-body="true"
+                      class="text-xs"
+                    />
+                  </div>
                 </td>
 
                 <!-- Clasificador GAMLP -->
-                <td>
-                  <select
-                    v-model="item.idCatalogo"
-                    class="w-full min-w-[260px] px-3 py-2 text-xs text-slate-900 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
-                    :class="{ '!border-rose-400 bg-rose-50/30': !item.idCatalogo }"
-                  >
-                    <option :value="null" disabled>Seleccionar clasificador...</option>
-                    <option v-for="c in catalogo" :key="c.idCatalogo" :value="c.idCatalogo">
-                      {{ c.nombreBien }} ({{ c.codigoClasificador }})
-                    </option>
-                  </select>
+                <td class="min-w-[260px]">
+                  <div :class="{ 'rounded-xl ring-1 ring-rose-400': !item.idCatalogo }">
+                    <SearchableSelect
+                      v-model="item.idCatalogo"
+                      :options="opcionesCatalogoStaging"
+                      placeholder="Seleccionar clasificador..."
+                      search-placeholder="Buscar bien o código clasificador..."
+                      :allow-clear="false"
+                      :teleport-to-body="true"
+                      class="text-xs"
+                    />
+                  </div>
                 </td>
 
                 <!-- Tipo Código Antiguo -->
@@ -883,6 +885,7 @@ import { ref, computed, onMounted } from 'vue'
 import * as XLSX from 'xlsx'
 import { useAuthStore } from '@/store/authStore'
 import BasePagination from '@/components/common/BasePagination.vue'
+import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { usePagination } from '@/composables/usePagination'
 import migracionService from '@/services/migracionService'
 import inventarioService from '@/services/inventarioService'
@@ -931,6 +934,20 @@ const lotes = ref([])
 const catalogo = ref([])
 const ambientes = ref([])
 const archivoExcel = ref(null)
+
+const opcionesAmbientesStaging = computed(() =>
+  (ambientes.value || []).map(a => ({
+    value: a.idAmbiente,
+    label: `${a.nombreAmbiente} (${a.tipoUso === 2 ? 'Compartido' : 'Exclusivo'})`
+  }))
+)
+
+const opcionesCatalogoStaging = computed(() =>
+  (catalogo.value || []).map(c => ({
+    value: c.idCatalogo,
+    label: `${c.nombreBien} (${c.codigoClasificador})`
+  }))
+)
 
 // Modales
 const mostrarModalDetalle = ref(false)

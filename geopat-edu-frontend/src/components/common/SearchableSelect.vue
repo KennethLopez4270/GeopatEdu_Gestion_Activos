@@ -24,7 +24,7 @@
 
       <div class="flex items-center gap-1.5 shrink-0 text-slate-400">
         <button
-          v-if="selectedOption && !disabled && allowClear"
+          v-if="selectedOption && !disabled && allowClear && !esValorLimpio"
           type="button"
           @click.stop="clearSelection"
           class="p-0.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
@@ -40,66 +40,75 @@
       </div>
     </div>
 
-    <!-- Menú Desplegable Flotante -->
-    <div
-      v-if="isOpen && !disabled"
-      class="absolute z-50 left-0 right-0 mt-1.5 bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden text-slate-800 animate-in fade-in zoom-in-95 duration-100"
-    >
-      <!-- Input de Búsqueda Rápida en Tiempo Real -->
-      <div class="p-2 border-b border-slate-100 bg-slate-50/70">
-        <div class="relative">
-          <input
-            ref="searchInputRef"
-            v-model.trim="searchQuery"
-            type="text"
-            :placeholder="searchPlaceholder"
-            class="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-500 focus:border-sky-500"
-            @keydown.esc="closeDropdown"
-          />
-          <Search :size="14" class="text-slate-400 absolute left-2.5 top-2" />
-        </div>
-      </div>
-
-      <!-- Lista Scrollable de Opciones -->
-      <div class="max-h-56 overflow-y-auto p-1.5 space-y-1">
-        <button
-          v-for="opt in filteredOptions"
-          :key="String(opt.value)"
-          type="button"
-          @click="selectOption(opt)"
-          class="w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex items-center justify-between gap-2"
-          :class="(opt.value === modelValue || (modelValue != null && String(opt.value) === String(modelValue)))
-            ? 'bg-sky-50 text-sky-900 font-bold border border-sky-200/60'
-            : 'hover:bg-slate-50 text-slate-700'"
-        >
-          <div class="truncate flex-1">
-            <div class="flex items-center gap-1.5">
-              <span class="truncate">{{ opt.label }}</span>
-              <span v-if="opt.badge" class="gp-badge gp-badge-info text-[9px] py-0 px-1.5">
-                {{ opt.badge }}
-              </span>
-            </div>
-            <p v-if="opt.sublabel" class="text-[11px] text-slate-400 font-normal truncate mt-0.5">
-              {{ opt.sublabel }}
-            </p>
+    <!-- Menú Desplegable Flotante (inline por defecto; Teleport opcional para tablas con overflow) -->
+    <Teleport to="body" :disabled="!teleportToBody">
+      <div
+        v-if="isOpen && !disabled"
+        ref="dropdownRef"
+        :style="teleportToBody ? floatingStyle : undefined"
+        :class="teleportToBody
+          ? 'fixed z-[9999] bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden text-slate-800'
+          : 'absolute z-50 left-0 right-0 mt-1.5 bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden text-slate-800 animate-in fade-in zoom-in-95 duration-100'"
+      >
+        <!-- Input de Búsqueda Rápida en Tiempo Real -->
+        <div class="p-2 border-b border-slate-100 bg-slate-50/70">
+          <div class="relative">
+            <input
+              ref="searchInputRef"
+              v-model.trim="searchQuery"
+              type="text"
+              :placeholder="searchPlaceholder"
+              class="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-sky-500 focus:border-sky-500"
+              @keydown.esc="closeDropdown"
+            />
+            <Search :size="14" class="text-slate-400 absolute left-2.5 top-2" />
           </div>
+        </div>
 
-          <Check v-if="opt.value === modelValue || (modelValue != null && String(opt.value) === String(modelValue))" :size="14" class="text-sky-600 shrink-0" />
-        </button>
+        <!-- Lista Scrollable de Opciones -->
+        <div class="max-h-56 overflow-y-auto p-1.5 space-y-1">
+          <button
+            v-for="opt in filteredOptions"
+            :key="String(opt.value)"
+            type="button"
+            :disabled="Boolean(opt.disabled)"
+            @click="selectOption(opt)"
+            class="w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex items-center justify-between gap-2"
+            :class="opt.disabled
+              ? 'opacity-45 cursor-not-allowed text-slate-400'
+              : ((opt.value === modelValue || (modelValue != null && String(opt.value) === String(modelValue)))
+                ? 'bg-sky-50 text-sky-900 font-bold border border-sky-200/60'
+                : 'hover:bg-slate-50 text-slate-700')"
+          >
+            <div class="truncate flex-1">
+              <div class="flex items-center gap-1.5">
+                <span class="truncate">{{ opt.label }}</span>
+                <span v-if="opt.badge" class="gp-badge gp-badge-info text-[9px] py-0 px-1.5">
+                  {{ opt.badge }}
+                </span>
+              </div>
+              <p v-if="opt.sublabel" class="text-[11px] text-slate-400 font-normal truncate mt-0.5">
+                {{ opt.sublabel }}
+              </p>
+            </div>
 
-        <!-- Mensaje de Sin Resultados -->
-        <div
-          v-if="filteredOptions.length === 0"
-          class="py-6 px-3 text-center text-slate-400 text-xs"
-        >
-          <slot name="empty" :query="searchQuery" :close="closeDropdown">
-            <Search :size="20" class="mx-auto mb-1.5 text-slate-300 opacity-60" />
-            <p class="font-medium">{{ emptyMessage }}</p>
-            <p class="text-[11px] text-slate-400 mt-0.5">Intente con otro término o código SIE</p>
-          </slot>
+            <Check v-if="opt.value === modelValue || (modelValue != null && String(opt.value) === String(modelValue))" :size="14" class="text-sky-600 shrink-0" />
+          </button>
+
+          <!-- Mensaje de Sin Resultados -->
+          <div
+            v-if="filteredOptions.length === 0"
+            class="py-6 px-3 text-center text-slate-400 text-xs"
+          >
+            <slot name="empty" :query="searchQuery" :close="closeDropdown">
+              <Search :size="20" class="mx-auto mb-1.5 text-slate-300 opacity-60" />
+              <p class="font-medium">{{ emptyMessage }}</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Intente con otro término o código SIE</p>
+            </slot>
+          </div>
         </div>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
 
@@ -132,6 +141,14 @@ const props = defineProps({
     type: Boolean,
     default: true
   },
+  clearValue: {
+    type: [String, Number, null],
+    default: null
+  },
+  teleportToBody: {
+    type: Boolean,
+    default: false
+  },
   emptyMessage: {
     type: String,
     default: 'No se encontraron resultados'
@@ -141,9 +158,18 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'change'])
 
 const containerRef = ref(null)
+const dropdownRef = ref(null)
 const searchInputRef = ref(null)
 const isOpen = ref(false)
 const searchQuery = ref('')
+const floatingStyle = ref({})
+
+const esValorLimpio = computed(() => {
+  if (props.clearValue === null || props.clearValue === undefined) {
+    return props.modelValue === null || props.modelValue === undefined || props.modelValue === ''
+  }
+  return props.modelValue === props.clearValue || String(props.modelValue) === String(props.clearValue)
+})
 
 const selectedOption = computed(() => {
   if (props.modelValue === null || props.modelValue === undefined || props.modelValue === '') return null
@@ -161,6 +187,18 @@ const filteredOptions = computed(() => {
   })
 })
 
+function actualizarPosicionFlotante() {
+  if (!props.teleportToBody || !containerRef.value) return
+  const rect = containerRef.value.getBoundingClientRect()
+  const width = Math.max(rect.width, 240)
+  const left = Math.min(rect.left, Math.max(8, window.innerWidth - width - 8))
+  floatingStyle.value = {
+    top: `${rect.bottom + 4}px`,
+    left: `${left}px`,
+    width: `${width}px`
+  }
+}
+
 function toggleDropdown() {
   if (props.disabled) return
   if (isOpen.value) {
@@ -173,7 +211,11 @@ function toggleDropdown() {
 function openDropdown() {
   isOpen.value = true
   searchQuery.value = ''
+  if (props.teleportToBody) {
+    actualizarPosicionFlotante()
+  }
   nextTick(() => {
+    if (props.teleportToBody) actualizarPosicionFlotante()
     searchInputRef.value?.focus()
   })
 }
@@ -184,28 +226,41 @@ function closeDropdown() {
 }
 
 function selectOption(opt) {
+  if (opt?.disabled) return
   emit('update:modelValue', opt.value)
   emit('change', opt)
   closeDropdown()
 }
 
 function clearSelection() {
-  emit('update:modelValue', null)
+  emit('update:modelValue', props.clearValue)
   emit('change', null)
 }
 
 function handleClickOutside(event) {
-  if (containerRef.value && !containerRef.value.contains(event.target)) {
+  const dentroContenedor = containerRef.value && containerRef.value.contains(event.target)
+  const dentroDropdown = dropdownRef.value && dropdownRef.value.contains(event.target)
+  if (!dentroContenedor && !dentroDropdown) {
     closeDropdown()
+  }
+}
+
+function handleViewportChange() {
+  if (isOpen.value && props.teleportToBody) {
+    actualizarPosicionFlotante()
   }
 }
 
 onMounted(() => {
   document.addEventListener('click', handleClickOutside)
+  window.addEventListener('resize', handleViewportChange)
+  window.addEventListener('scroll', handleViewportChange, true)
 })
 
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside)
+  window.removeEventListener('resize', handleViewportChange)
+  window.removeEventListener('scroll', handleViewportChange, true)
 })
 </script>
 

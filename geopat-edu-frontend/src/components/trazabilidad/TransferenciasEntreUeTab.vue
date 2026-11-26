@@ -308,17 +308,15 @@
           <!-- 1. U.E. de Origen -->
           <div class="space-y-2">
             <label class="block font-bold text-slate-800">1. Unidad Educativa de Origen *</label>
-            <select
-              v-model.number="form.idUeOrigen"
+            <SearchableSelect
+              v-model="form.idUeOrigen"
+              :options="opcionesUeOrigen"
+              placeholder="— Seleccione Unidad Educativa de Origen —"
+              search-placeholder="Buscar unidad educativa o código SIE..."
+              :allow-clear="false"
               data-testid="select-ue-origen"
-              @change="onCambioUeOrigen(false)"
-              class="gp-select text-xs w-full"
-            >
-              <option :value="null">— Seleccione Unidad Educativa de Origen —</option>
-              <option v-for="ue in unidadesEducativas" :key="ue.idUe" :value="ue.idUe">
-                {{ ue.nombreColegio }}
-              </option>
-            </select>
+              @change="() => onCambioUeOrigen(false)"
+            />
             <div v-if="ueOrigenSeleccionada" class="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
               Director Custodio Origen:
               <strong class="text-slate-900">
@@ -404,29 +402,27 @@
                 />
               </div>
 
-              <select
+              <SearchableSelect
                 v-model="filtroAmbienteModal"
+                :options="opcionesFiltroAmbienteModal"
+                placeholder="Todos los ambientes"
+                search-placeholder="Buscar ambiente..."
+                clear-value="TODOS"
+                :disabled="!form.idUeOrigen"
                 data-testid="filtro-ambiente-modal"
-                :disabled="!form.idUeOrigen"
-                class="gp-select text-xs w-full"
-              >
-                <option value="TODOS">Todos los ambientes</option>
-                <option v-for="amb in ambientesUnicosOrigen" :key="amb" :value="amb">
-                  {{ amb }}
-                </option>
-              </select>
+                class="text-xs"
+              />
 
-              <select
+              <SearchableSelect
                 v-model="filtroCategoriaModal"
-                data-testid="filtro-categoria-modal"
+                :options="opcionesFiltroCategoriaModal"
+                placeholder="Todas las categorías"
+                search-placeholder="Buscar categoría..."
+                clear-value="TODAS"
                 :disabled="!form.idUeOrigen"
-                class="gp-select text-xs w-full"
-              >
-                <option value="TODAS">Todas las categorías</option>
-                <option v-for="cat in categoriasUnicasOrigen" :key="cat" :value="cat">
-                  {{ cat }}
-                </option>
-              </select>
+                data-testid="filtro-categoria-modal"
+                class="text-xs"
+              />
 
               <select
                 v-model="filtroEstadoFisicoModal"
@@ -560,22 +556,15 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div class="space-y-2">
               <label class="block font-bold text-slate-800">3. Unidad Educativa de Destino *</label>
-              <select
-                v-model.number="form.idUeDestino"
+              <SearchableSelect
+                v-model="form.idUeDestino"
+                :options="opcionesUeDestino"
+                placeholder="— Seleccione Unidad Educativa de Destino —"
+                search-placeholder="Buscar unidad educativa o código SIE..."
+                :allow-clear="false"
                 data-testid="select-ue-destino"
-                @change="onCambioUeDestino"
-                class="gp-select text-xs w-full"
-              >
-                <option :value="null">— Seleccione Unidad Educativa de Destino —</option>
-                <option
-                  v-for="ue in unidadesEducativas"
-                  :key="ue.idUe"
-                  :value="ue.idUe"
-                  :disabled="ue.idUe === form.idUeOrigen"
-                >
-                  {{ ue.nombreColegio }}
-                </option>
-              </select>
+                @change="() => onCambioUeDestino()"
+              />
 
               <div
                 v-if="ueDestinoSeleccionada"
@@ -595,17 +584,15 @@
 
             <div class="space-y-2">
               <label class="block font-bold text-slate-800">4. Ambiente Destino *</label>
-              <select
-                v-model.number="form.idAmbienteDestino"
-                data-testid="select-ambiente-destino"
-                class="gp-select text-xs w-full"
+              <SearchableSelect
+                v-model="form.idAmbienteDestino"
+                :options="opcionesAmbientesDestino"
+                placeholder="— Seleccione Ambiente Destino —"
+                search-placeholder="Buscar ambiente destino..."
+                :allow-clear="false"
                 :disabled="!form.idUeDestino || cargandoAmbientesDestino"
-              >
-                <option :value="null">— Seleccione Ambiente Destino —</option>
-                <option v-for="amb in ambientesDestino" :key="amb.idAmbiente" :value="amb.idAmbiente">
-                  {{ amb.nombreAmbiente }}
-                </option>
-              </select>
+                data-testid="select-ambiente-destino"
+              />
             </div>
           </div>
 
@@ -728,6 +715,7 @@ import {
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/store/authStore'
 import BasePagination from '@/components/common/BasePagination.vue'
+import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
 import { usePagination } from '@/composables/usePagination'
 import transferenciaCustodiaService from '@/services/transferenciaCustodiaService'
@@ -770,6 +758,40 @@ const activosOrigen = ref([])
 const cargandoActivosOrigen = ref(false)
 const ambientesDestino = ref([])
 const cargandoAmbientesDestino = ref(false)
+
+const opcionesUeOrigen = computed(() =>
+  (unidadesEducativas.value || []).map(ue => ({
+    value: ue.idUe,
+    label: ue.nombreColegio,
+    sublabel: ue.codigoSieAcademico ? `SIE: ${ue.codigoSieAcademico}` : undefined
+  }))
+)
+
+const opcionesUeDestino = computed(() =>
+  (unidadesEducativas.value || []).map(ue => ({
+    value: ue.idUe,
+    label: ue.nombreColegio,
+    sublabel: ue.codigoSieAcademico ? `SIE: ${ue.codigoSieAcademico}` : undefined,
+    disabled: ue.idUe === form.value.idUeOrigen
+  }))
+)
+
+const opcionesAmbientesDestino = computed(() =>
+  (ambientesDestino.value || []).map(amb => ({
+    value: amb.idAmbiente,
+    label: amb.nombreAmbiente
+  }))
+)
+
+const opcionesFiltroAmbienteModal = computed(() => [
+  { value: 'TODOS', label: 'Todos los ambientes' },
+  ...(ambientesUnicosOrigen.value || []).map(amb => ({ value: amb, label: amb }))
+])
+
+const opcionesFiltroCategoriaModal = computed(() => [
+  { value: 'TODAS', label: 'Todas las categorías' },
+  ...(categoriasUnicasOrigen.value || []).map(cat => ({ value: cat, label: cat }))
+])
 
 // Escaneo rápido y filtros combinados del modal
 const inputEscaneoRef = ref(null)

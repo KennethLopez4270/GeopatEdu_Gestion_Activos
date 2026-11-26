@@ -70,6 +70,18 @@ vi.mock('@/utils/notify', () => ({
 
 import RelevoCustodiaView from '@/views/trazabilidad/RelevoCustodiaView.vue'
 
+async function seleccionarEnSearchable(wrapper, testId, textoOpcion) {
+  const cont = wrapper.get(`[data-testid="${testId}"]`)
+  await cont.find('.cursor-pointer').trigger('click')
+  await flushPromises()
+  const btn = cont.findAll('button').find(b => b.text().includes(textoOpcion))
+  if (!btn) {
+    throw new Error(`Opción "${textoOpcion}" no encontrada en SearchableSelect[data-testid="${testId}"]`)
+  }
+  await btn.trigger('click')
+  await flushPromises()
+}
+
 describe('transferenciaCustodia.spec.js - Pestaña Transferencias entre U.E. en RelevoCustodiaView', () => {
   let authStore
 
@@ -119,10 +131,7 @@ describe('transferenciaCustodia.spec.js - Pestaña Transferencias entre U.E. en 
     expect(wrapper.find('[data-testid="footer-modal-nueva-transferencia"]').exists()).toBe(true)
 
     // Seleccionar U.E. origen y verificar nombre real del director + filtrado de activos elegibles
-    const selectOrigen = wrapper.get('[data-testid="select-ue-origen"]')
-    await selectOrigen.setValue('10')
-    await selectOrigen.trigger('change')
-    await flushPromises()
+    await seleccionarEnSearchable(wrapper, 'select-ue-origen', 'U.E. Copacabana')
 
     expect(modal.text()).toContain('Víctor Morales')
     expect(modal.text()).not.toContain('Titular #')
@@ -160,10 +169,7 @@ describe('transferenciaCustodia.spec.js - Pestaña Transferencias entre U.E. en 
     await wrapper.get('[data-testid="btn-nueva-transferencia"]').trigger('click')
     await flushPromises()
 
-    const selectOrigen = wrapper.get('[data-testid="select-ue-origen"]')
-    await selectOrigen.setValue('10')
-    await selectOrigen.trigger('change')
-    await flushPromises()
+    await seleccionarEnSearchable(wrapper, 'select-ue-origen', 'U.E. Copacabana')
 
     // 1. Escaneo válido con Enter
     const inputEscaneo = wrapper.get('[data-testid="input-escaneo-transferencia"]')
@@ -214,14 +220,11 @@ describe('transferenciaCustodia.spec.js - Pestaña Transferencias entre U.E. en 
     await wrapper.get('[data-testid="btn-nueva-transferencia"]').trigger('click')
     await flushPromises()
 
-    const selectOrigen = wrapper.get('[data-testid="select-ue-origen"]')
-    await selectOrigen.setValue('10')
-    await selectOrigen.trigger('change')
-    await flushPromises()
+    await seleccionarEnSearchable(wrapper, 'select-ue-origen', 'U.E. Copacabana')
 
     // Filtrar por Ambiente = Aula 1ro A + Categoría = Mobiliario Escolar + Estado = Bueno (1) -> solo 1 visible
-    await wrapper.get('[data-testid="filtro-ambiente-modal"]').setValue('Aula 1ro A')
-    await wrapper.get('[data-testid="filtro-categoria-modal"]').setValue('Mobiliario Escolar')
+    await seleccionarEnSearchable(wrapper, 'filtro-ambiente-modal', 'Aula 1ro A')
+    await seleccionarEnSearchable(wrapper, 'filtro-categoria-modal', 'Mobiliario Escolar')
     await wrapper.get('[data-testid="filtro-estado-modal"]').setValue('1')
     await flushPromises()
 

@@ -417,15 +417,15 @@
             <label class="text-[11px] font-bold uppercase tracking-wider text-slate-600 block mb-1">
               Filtro por Edificio / Predio
             </label>
-            <select
+            <SearchableSelect
               v-model="filtroEdificio"
-              class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
-            >
-              <option value="">Todos los Edificios</option>
-              <option v-for="ed in listaEdificiosUnicos" :key="ed" :value="ed">
-                {{ ed }}
-              </option>
-            </select>
+              :options="opcionesEdificiosFiltro"
+              placeholder="Todos los Edificios"
+              search-placeholder="Buscar edificio o predio..."
+              clear-value=""
+              data-testid="filtro-edificio-reasignacion"
+              class="text-xs"
+            />
           </div>
         </div>
 
@@ -1061,6 +1061,11 @@ const listaEdificiosUnicos = computed(() => {
   })
   return Array.from(setEd).sort()
 })
+
+const opcionesEdificiosFiltro = computed(() => [
+  { value: '', label: 'Todos los Edificios' },
+  ...listaEdificiosUnicos.value.map(ed => ({ value: ed, label: ed }))
+])
 
 // Unidades filtradas
 const unidadesFiltradas = computed(() => {

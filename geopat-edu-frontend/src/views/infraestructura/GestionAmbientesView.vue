@@ -416,38 +416,26 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
             <div>
               <label class="gp-label">Subalcaldía Municipal</label>
-              <select
-                v-model.number="filtroSubalcaldia"
-                @change="onSubalcaldiaChange"
-                class="gp-select"
-              >
-                <option :value="0">Todas las Subalcaldías (La Paz)</option>
-                <option
-                  v-for="sub in subalcaldias"
-                  :key="sub.idSubalcaldia"
-                  :value="sub.idSubalcaldia"
-                >
-                  {{ sub.nombreSubalcaldia }}
-                </option>
-              </select>
+              <SearchableSelect
+                v-model="filtroSubalcaldia"
+                :options="opcionesSubalcaldias"
+                placeholder="Todas las Subalcaldías (La Paz)"
+                search-placeholder="Buscar subalcaldía..."
+                :clear-value="0"
+                @change="() => onSubalcaldiaChange()"
+              />
             </div>
 
             <div>
               <label class="gp-label">Distrito Municipal</label>
-              <select
-                v-model.number="filtroDistrito"
-                class="gp-select"
+              <SearchableSelect
+                v-model="filtroDistrito"
+                :options="opcionesDistritosFiltro"
+                placeholder="Todos los Distritos"
+                search-placeholder="Buscar distrito..."
+                :clear-value="0"
                 :disabled="distritos.length === 0"
-              >
-                <option :value="0">Todos los Distritos</option>
-                <option
-                  v-for="dist in distritos"
-                  :key="dist.idDistrito"
-                  :value="dist.idDistrito"
-                >
-                  Distrito {{ dist.numeroDistrito }} ({{ dist.nombreSubalcaldia || 'GAMLP' }})
-                </option>
-              </select>
+              />
             </div>
 
             <div>
@@ -572,19 +560,14 @@
           </div>
 
           <div class="w-full md:w-80">
-            <select
-              v-model.number="idEdificioSeleccionado"
-              @change="cargarDetallesEdificioCentral"
-              class="gp-select font-semibold"
-            >
-              <option
-                v-for="ed in edificios"
-                :key="ed.idSieInfraestructura"
-                :value="ed.idSieInfraestructura"
-              >
-                {{ ed.nombreEdificio }} (SIE: {{ ed.codigoSieInfraestructura }})
-              </option>
-            </select>
+            <SearchableSelect
+              v-model="idEdificioSeleccionado"
+              :options="opcionesEdificios"
+              placeholder="Seleccione edificio escolar..."
+              search-placeholder="Buscar edificio o código SIE..."
+              :allow-clear="false"
+              @change="() => cargarDetallesEdificioCentral()"
+            />
           </div>
         </div>
 
@@ -686,19 +669,14 @@
           </div>
 
           <div class="w-full md:w-80">
-            <select
-              v-model.number="idEdificioSeleccionado"
-              @change="cargarDetallesEdificioCentral"
-              class="gp-select font-semibold"
-            >
-              <option
-                v-for="ed in edificios"
-                :key="ed.idSieInfraestructura"
-                :value="ed.idSieInfraestructura"
-              >
-                {{ ed.nombreEdificio }} (SIE: {{ ed.codigoSieInfraestructura }})
-              </option>
-            </select>
+            <SearchableSelect
+              v-model="idEdificioSeleccionado"
+              :options="opcionesEdificios"
+              placeholder="Seleccione edificio escolar..."
+              search-placeholder="Buscar edificio o código SIE..."
+              :allow-clear="false"
+              @change="() => cargarDetallesEdificioCentral()"
+            />
           </div>
         </div>
 
@@ -710,13 +688,16 @@
             </div>
             
             <div class="flex items-center gap-3">
-              <select v-model="filtroUeAmbienteCentral" class="gp-select py-1.5 text-xs w-72">
-                <option :value="null">Todos los ambientes del predio</option>
-                <option value="compartidos">Solo Ambientes Compartidos (Todo el Predio)</option>
-                <option v-for="ue in unidadesCentral" :key="ue.idUe" :value="ue.idUe">
-                  Exclusivo: {{ ue.nombreColegio }} (Turno {{ formatearTurno(ue.turno) }})
-                </option>
-              </select>
+              <div class="w-72">
+                <SearchableSelect
+                  v-model="filtroUeAmbienteCentral"
+                  :options="opcionesFiltroUeAmbienteCentral"
+                  placeholder="Todos los ambientes del predio"
+                  search-placeholder="Buscar unidad educativa..."
+                  :clear-value="null"
+                  class="text-xs"
+                />
+              </div>
               <span class="text-xs text-slate-500 font-medium whitespace-nowrap">
                 {{ ambientesCentralFiltrados.length }} de {{ ambientesCentral.length }} ambiente(s)
               </span>
@@ -872,20 +853,13 @@
 
             <div>
               <label class="gp-label">Distrito Municipal *</label>
-              <select
-                v-model.number="formEdificio.idDistrito"
-                required
-                class="gp-select"
-              >
-                <option :value="null" disabled>Seleccione un distrito municipal</option>
-                <option
-                  v-for="dist in distritosTodos"
-                  :key="dist.idDistrito"
-                  :value="dist.idDistrito"
-                >
-                  Distrito {{ dist.numeroDistrito }} &bull; {{ dist.nombreSubalcaldia }}
-                </option>
-              </select>
+              <SearchableSelect
+                v-model="formEdificio.idDistrito"
+                :options="opcionesDistritosTodos"
+                placeholder="Seleccione un distrito municipal"
+                search-placeholder="Buscar distrito o subalcaldía..."
+                :allow-clear="false"
+              />
             </div>
 
             <div>
@@ -1075,19 +1049,13 @@
           <div class="gp-modal-body">
             <div>
               <label class="gp-label">Edificio Escolar (Predio Físico) *</label>
-              <select
-                v-model.number="formUnidad.idSieInfraestructura"
-                required
-                class="gp-select font-semibold"
-              >
-                <option
-                  v-for="ed in edificios"
-                  :key="ed.idSieInfraestructura"
-                  :value="ed.idSieInfraestructura"
-                >
-                  {{ ed.nombreEdificio }} (SIE: {{ ed.codigoSieInfraestructura }})
-                </option>
-              </select>
+              <SearchableSelect
+                v-model="formUnidad.idSieInfraestructura"
+                :options="opcionesEdificios"
+                placeholder="Seleccione edificio escolar..."
+                search-placeholder="Buscar edificio o código SIE..."
+                :allow-clear="false"
+              />
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1195,21 +1163,15 @@
             <!-- Si es Director, muestra el edificio fijo; si es central, permite seleccionar -->
             <div v-if="!authStore.isDirector">
               <label class="gp-label">Edificio Escolar *</label>
-              <select
-                v-model.number="formAmbiente.idSieInfraestructura"
-                @change="onEdificioAmbienteModalChange"
+              <SearchableSelect
+                v-model="formAmbiente.idSieInfraestructura"
+                :options="opcionesEdificios"
+                placeholder="Seleccione edificio escolar..."
+                search-placeholder="Buscar edificio o código SIE..."
+                :allow-clear="false"
                 :disabled="modoEdicionAmbiente"
-                required
-                class="gp-select font-semibold disabled:bg-slate-100 disabled:text-slate-500"
-              >
-                <option
-                  v-for="ed in edificios"
-                  :key="ed.idSieInfraestructura"
-                  :value="ed.idSieInfraestructura"
-                >
-                  {{ ed.nombreEdificio }} (SIE: {{ ed.codigoSieInfraestructura }})
-                </option>
-              </select>
+                @change="() => onEdificioAmbienteModalChange()"
+              />
             </div>
             <div v-else class="p-3 bg-slate-50 rounded-lg border border-slate-200">
               <span class="text-xs text-slate-500 font-semibold block">Edificio Asignado</span>
@@ -1260,16 +1222,13 @@
               </div>
               <div v-else>
                 <label class="gp-label text-sky-900">Unidad Educativa Asignada *</label>
-                <select v-model.number="formAmbiente.idUe" required class="gp-select bg-white">
-                  <option :value="null" disabled>Seleccione la unidad educativa propietaria</option>
-                  <option
-                    v-for="ue in (unidadesModalAmbiente.length > 0 ? unidadesModalAmbiente : unidadesCentral)"
-                    :key="ue.idUe"
-                    :value="ue.idUe"
-                  >
-                    {{ ue.nombreColegio }} (Turno {{ formatearTurno(ue.turno) }})
-                  </option>
-                </select>
+                <SearchableSelect
+                  v-model="formAmbiente.idUe"
+                  :options="opcionesUnidadesModalAmbiente"
+                  placeholder="Seleccione la unidad educativa propietaria"
+                  search-placeholder="Buscar unidad educativa o SIE..."
+                  :allow-clear="false"
+                />
                 <p class="text-[11px] text-sky-800 mt-1">
                   Espacio reservado exclusivamente para la administración o dependencia de esta unidad educativa.
                 </p>
@@ -1347,6 +1306,7 @@ import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
 import BasePagination from '@/components/common/BasePagination.vue'
+import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { usePagination } from '@/composables/usePagination'
 import infraestructuraService from '@/services/infraestructuraService'
 import { confirmar, notifyExito, notifyError } from '@/utils/notify'
@@ -1423,6 +1383,55 @@ const idEdificioSeleccionado = ref(1)
 const unidadesCentral = ref([])
 const ambientesCentral = ref([])
 const filtroUeAmbienteCentral = ref(null)
+
+const opcionesSubalcaldias = computed(() => [
+  { value: 0, label: 'Todas las Subalcaldías (La Paz)' },
+  ...(subalcaldias.value || []).map(sub => ({
+    value: sub.idSubalcaldia,
+    label: sub.nombreSubalcaldia
+  }))
+])
+
+const opcionesDistritosFiltro = computed(() => [
+  { value: 0, label: 'Todos los Distritos' },
+  ...(distritos.value || []).map(dist => ({
+    value: dist.idDistrito,
+    label: `Distrito ${dist.numeroDistrito} (${dist.nombreSubalcaldia || 'GAMLP'})`
+  }))
+])
+
+const opcionesDistritosTodos = computed(() =>
+  (distritosTodos.value || []).map(dist => ({
+    value: dist.idDistrito,
+    label: `Distrito ${dist.numeroDistrito} • ${dist.nombreSubalcaldia || 'GAMLP'}`
+  }))
+)
+
+const opcionesEdificios = computed(() =>
+  (edificios.value || []).map(ed => ({
+    value: ed.idSieInfraestructura,
+    label: `${ed.nombreEdificio} (SIE: ${ed.codigoSieInfraestructura})`
+  }))
+)
+
+const opcionesFiltroUeAmbienteCentral = computed(() => [
+  { value: null, label: 'Todos los ambientes del predio' },
+  { value: 'compartidos', label: 'Solo Ambientes Compartidos (Todo el Predio)' },
+  ...(unidadesCentral.value || []).map(ue => ({
+    value: ue.idUe,
+    label: `Exclusivo: ${ue.nombreColegio} (Turno ${formatearTurno(ue.turno)})`,
+    sublabel: ue.codigoSieAcademico ? `SIE: ${ue.codigoSieAcademico}` : undefined
+  }))
+])
+
+const opcionesUnidadesModalAmbiente = computed(() => {
+  const fuente = unidadesModalAmbiente.value.length > 0 ? unidadesModalAmbiente.value : unidadesCentral.value
+  return (fuente || []).map(ue => ({
+    value: ue.idUe,
+    label: `${ue.nombreColegio} (Turno ${formatearTurno(ue.turno)})`,
+    sublabel: ue.codigoSieAcademico ? `SIE: ${ue.codigoSieAcademico}` : undefined
+  }))
+})
 
 // Para Director / Personal Escolar
 const miEdificio = ref(null)
@@ -2053,6 +2062,10 @@ function abrirModalNuevoEdificio() {
 }
 
 async function guardarNuevoEdificio() {
+  if (!formEdificio.idDistrito) {
+    errorModalEdificio.value = 'Debe seleccionar un Distrito Municipal.'
+    return
+  }
   guardandoEdificio.value = true
   errorModalEdificio.value = null
   try {
@@ -2101,6 +2114,10 @@ function abrirModalNuevaUnidad() {
 }
 
 async function guardarNuevaUnidad() {
+  if (!formUnidad.idSieInfraestructura) {
+    errorModalUnidad.value = 'Debe seleccionar un Edificio Escolar.'
+    return
+  }
   guardandoUnidad.value = true
   errorModalUnidad.value = null
   try {
@@ -2212,6 +2229,14 @@ async function abrirModalEditarAmbiente(amb) {
 }
 
 async function guardarNuevoAmbiente() {
+  if (!formAmbiente.idSieInfraestructura) {
+    errorModalAmbiente.value = 'Debe seleccionar un Edificio Escolar.'
+    return
+  }
+  if (formAmbiente.tipoUso === 1 && !isDirectorOrStaff.value && !formAmbiente.idUe) {
+    errorModalAmbiente.value = 'Debe seleccionar la Unidad Educativa asignada para un ambiente de uso exclusivo.'
+    return
+  }
   guardandoAmbiente.value = true
   errorModalAmbiente.value = null
   try {

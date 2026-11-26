@@ -229,9 +229,12 @@ describe('inspeccionPerimetral.spec.js - Escaneo por Ambiente, Estado GPS y Ruta
       await wrapper.get('[data-testid="tab-escaneo-ambiente"]').trigger('click')
       await flushPromises()
 
-      const selectAmb = wrapper.findAll('select')[0]
-      await selectAmb.setValue('2')
-      await selectAmb.trigger('change')
+      const selectAmb = wrapper.get('[data-testid="select-ambiente-inspeccion"]')
+      await selectAmb.find('.cursor-pointer').trigger('click')
+      await flushPromises()
+      const opcionAula = selectAmb.findAll('button').find(b => b.text().includes('Aula 101'))
+      expect(opcionAula).toBeTruthy()
+      await opcionAula.trigger('click')
       await flushPromises()
 
       // Escanear código no listado en el aula para disparar escaneoLibre (que responde HTTP 500)

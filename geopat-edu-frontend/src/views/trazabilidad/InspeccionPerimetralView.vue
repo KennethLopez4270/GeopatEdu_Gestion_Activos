@@ -78,16 +78,18 @@
         </div>
 
         <div class="flex items-center gap-2 flex-wrap">
-          <select
-            v-if="esRolGlobal && edificios.length > 0"
-            v-model.number="idEdificioSeleccionado"
-            @change="onCambioEdificio"
-            class="gp-select text-xs w-64"
-          >
-            <option v-for="ed in edificios" :key="ed.idSieInfraestructura" :value="ed.idSieInfraestructura">
-              {{ ed.nombreEdificio }} ({{ ed.codigoSieInfraestructura }})
-            </option>
-          </select>
+          <div v-if="esRolGlobal && edificios.length > 0" class="w-64">
+            <SearchableSelect
+              v-model="idEdificioSeleccionado"
+              :options="opcionesEdificios"
+              placeholder="Seleccione edificio escolar..."
+              search-placeholder="Buscar edificio o código SIE..."
+              :allow-clear="false"
+              data-testid="select-edificio-inspeccion-header"
+              class="text-xs"
+              @change="() => onCambioEdificio()"
+            />
+          </div>
 
           <button
             type="button"
@@ -312,20 +314,29 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div v-if="esRolGlobal">
             <label class="gp-label">Edificio Escolar SIE</label>
-            <select v-model.number="idEdificioSeleccionado" @change="onCambioEdificio" class="gp-select text-xs">
-              <option v-for="ed in edificios" :key="ed.idSieInfraestructura" :value="ed.idSieInfraestructura">
-                {{ ed.nombreEdificio }} ({{ ed.codigoSieInfraestructura }})
-              </option>
-            </select>
+            <SearchableSelect
+              v-model="idEdificioSeleccionado"
+              :options="opcionesEdificios"
+              placeholder="Seleccione edificio escolar..."
+              search-placeholder="Buscar edificio o código SIE..."
+              :allow-clear="false"
+              data-testid="select-edificio-inspeccion"
+              class="text-xs"
+              @change="() => onCambioEdificio()"
+            />
           </div>
           <div>
             <label class="gp-label">Ambiente / Aula a Inspeccionar</label>
-            <select v-model.number="idAmbienteSeleccionado" @change="cargarPadronAmbiente" class="gp-select text-xs">
-              <option :value="null">-- Seleccione un ambiente --</option>
-              <option v-for="amb in ambientesDisponibles" :key="amb.idAmbiente" :value="amb.idAmbiente">
-                {{ amb.nombreAmbiente }} ({{ amb.tipoUso === 2 ? 'Compartido' : 'Exclusivo' }})
-              </option>
-            </select>
+            <SearchableSelect
+              v-model="idAmbienteSeleccionado"
+              :options="opcionesAmbientesInspeccion"
+              placeholder="-- Seleccione un ambiente --"
+              search-placeholder="Buscar ambiente o aula..."
+              :allow-clear="false"
+              data-testid="select-ambiente-inspeccion"
+              class="text-xs"
+              @change="() => cargarPadronAmbiente()"
+            />
           </div>
         </div>
 
@@ -608,17 +619,16 @@
         <div class="gp-card grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
           <div>
             <label class="gp-label text-xs">U.E. Propietaria</label>
-            <select
+            <SearchableSelect
               v-model="filtroUeDiscrepancia"
+              :options="opcionesUeFiltroDiscrepancias"
+              placeholder="Todas las U.E."
+              search-placeholder="Buscar unidad educativa o SIE..."
+              :clear-value="null"
               data-testid="filtro-ue-discrepancias"
-              @change="cargarDiscrepanciasGlobales"
-              class="gp-select text-xs"
-            >
-              <option :value="null">Todas las U.E.</option>
-              <option v-for="ue in todasUnidades" :key="ue.idUe" :value="ue.idUe">
-                {{ ue.nombreColegio }}
-              </option>
-            </select>
+              class="text-xs"
+              @change="() => cargarDiscrepanciasGlobales()"
+            />
           </div>
 
           <div>
@@ -748,16 +758,18 @@
           </p>
         </div>
         <div class="flex items-center gap-2">
-          <select
-            v-if="esRolGlobal && todasUnidades.length > 0"
-            v-model.number="idUeResumenSeleccionada"
-            @change="cargarResumenUe"
-            class="gp-select text-xs w-64"
-          >
-            <option v-for="ue in todasUnidades" :key="ue.idUe" :value="ue.idUe">
-              {{ ue.nombreColegio }}
-            </option>
-          </select>
+          <div v-if="esRolGlobal && todasUnidades.length > 0" class="w-64">
+            <SearchableSelect
+              v-model="idUeResumenSeleccionada"
+              :options="opcionesUnidadesInspeccion"
+              placeholder="Seleccione Unidad Educativa..."
+              search-placeholder="Buscar unidad educativa o SIE..."
+              :allow-clear="false"
+              data-testid="select-ue-resumen-inspeccion"
+              class="text-xs"
+              @change="() => cargarResumenUe()"
+            />
+          </div>
           <button
             type="button"
             @click="cargarResumenUe"
@@ -956,6 +968,7 @@ import inspeccionPerimetralService from '@/services/inspeccionPerimetralService'
 import infraestructuraService from '@/services/infraestructuraService'
 import BarcodeCameraScannerModal from '@/components/common/BarcodeCameraScannerModal.vue'
 import BasePagination from '@/components/common/BasePagination.vue'
+import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { usePagination } from '@/composables/usePagination'
 import { parsearWktAPuntos, COORDENADAS_DEFECTO_LA_PAZ } from '@/utils/wktPoligono'
 import { obtenerClaseBadgeCategoria } from '@/utils/categoriasBienes'
@@ -1023,6 +1036,33 @@ const todasUnidades = ref([])
 const ambientesDisponibles = ref([])
 const idEdificioSeleccionado = ref(null)
 const idAmbienteSeleccionado = ref(null)
+
+const opcionesEdificios = computed(() =>
+  (edificios.value || []).map(ed => ({
+    value: ed.idSieInfraestructura,
+    label: `${ed.nombreEdificio} (${ed.codigoSieInfraestructura})`
+  }))
+)
+
+const opcionesAmbientesInspeccion = computed(() =>
+  (ambientesDisponibles.value || []).map(amb => ({
+    value: amb.idAmbiente,
+    label: `${amb.nombreAmbiente} (${amb.tipoUso === 2 ? 'Compartido' : 'Exclusivo'})`
+  }))
+)
+
+const opcionesUnidadesInspeccion = computed(() =>
+  (todasUnidades.value || []).map(ue => ({
+    value: ue.idUe,
+    label: ue.nombreColegio,
+    sublabel: ue.codigoSieAcademico ? `SIE: ${ue.codigoSieAcademico}` : undefined
+  }))
+)
+
+const opcionesUeFiltroDiscrepancias = computed(() => [
+  { value: null, label: 'Todas las U.E.' },
+  ...opcionesUnidadesInspeccion.value
+])
 const idUeResumenSeleccionada = ref(null)
 
 // Pestaña 1: Escaneo Libre
