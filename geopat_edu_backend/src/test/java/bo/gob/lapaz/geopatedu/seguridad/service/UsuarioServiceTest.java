@@ -10,6 +10,7 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDemostracionDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioUpdateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
@@ -635,6 +636,329 @@ class UsuarioServiceTest {
         verify(passwordEncoder).encode("123456");
         verify(unidadEducativaRepository, never()).save(any());
         verify(relevoCustodiaRepository, never()).save(any());
+    }
+
+    @Test
+    void testActualizarUsuario_DatosPersonalesSinPassword_ConservaHashYRegistraBitacora() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+
+        Usuario director = new Usuario();
+        director.setIdUsuario(20);
+        director.setCarnetIdentidad("4000020");
+        director.setNombres("Carlos");
+        director.setApellidos("Mendoza");
+        director.setRol(4);
+        director.setContrasenaHash("$2a$10$hashOriginalIntacto");
+        director.setUnidadEducativa(unidadEducativa);
+        director.setMarcaBaja(false);
+
+        UsuarioUpdateDTO dto = UsuarioUpdateDTO.builder()
+                .carnetIdentidad("  4000020LP  ")
+                .nombres("  Carlos Alberto ")
+                .apellidos(" Mendoza Quispe ")
+                .password("")
+                .rol(4)
+                .idUe(100)
+                .usuarioModificacion(1)
+                .build();
+
+        when(usuarioRepository.findById(20)).thenReturn(Optional.of(director));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("4000020LP", 20)).thenReturn(false);
+        when(unidadEducativaRepository.findById(100)).thenReturn(Optional.of(unidadEducativa));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UsuarioDTO res = usuarioService.actualizarUsuario(20, dto);
+
+        assertEquals("4000020LP", res.getCarnetIdentidad());
+        assertEquals("Carlos Alberto", res.getNombres());
+        assertEquals("Mendoza Quispe", res.getApellidos());
+        assertEquals("$2a$10$hashOriginalIntacto", director.getContrasenaHash());
+        assertEquals(1, director.getUsuarioModificacion());
+        assertNotNull(director.getFechaModificacion());
+        verify(passwordEncoder, never()).encode(any());
+
+        ArgumentCaptor<BitacoraCreateDTO> bitacoraCaptor = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService).registrarEvento(bitacoraCaptor.capture());
+        assertEquals(1, bitacoraCaptor.getValue().getIdUsuario());
+        assertEquals("EDICION_USUARIO_20", bitacoraCaptor.getValue().getAccionRealizada());
+    }
+
+    @Test
+    void testActualizarUsuario_ConPasswordOpcional_CifraConBCrypt() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+
+        Usuario objetivo = new Usuario();
+        objetivo.setIdUsuario(21);
+        objetivo.setCarnetIdentidad("5000021");
+        objetivo.setNombres("Elena");
+        objetivo.setApellidos("Vargas");
+        objetivo.setRol(1);
+        objetivo.setContrasenaHash("$2a$10$viejo");
+        objetivo.setMarcaBaja(false);
+
+        UsuarioUpdateDTO dto = UsuarioUpdateDTO.builder()
+                .carnetIdentidad("5000021")
+                .nombres("Elena")
+                .apellidos("Vargas")
+                .password("NuevaClave2026")
+                .rol(1)
+                .usuarioModificacion(1)
+                .build();
+
+        when(usuarioRepository.findById(21)).thenReturn(Optional.of(objetivo));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("5000021", 21)).thenReturn(false);
+        when(passwordEncoder.encode("NuevaClave2026")).thenReturn("$2a$10$nuevoHash");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UsuarioDTO res = usuarioService.actualizarUsuario(21, dto);
+
+        assertEquals("$2a$10$nuevoHash", objetivo.getContrasenaHash());
+        assertFalse(res.getTieneActivosEnCustodia());
+        assertFalse(res.getEsEntranteEnRelevo());
+        verify(passwordEncoder).encode("NuevaClave2026");
+        verify(activoFijoRepository, never()).existsByUsuarioCustodioAndMarcaBajaFalse(any());
+    }
+
+    @Test
+    void testActualizarUsuario_CiDuplicadoEnOtroUsuario_Rechaza() {
+        Usuario objetivo = new Usuario();
+        objetivo.setIdUsuario(22);
+        objetivo.setCarnetIdentidad("6000022");
+        objetivo.setRol(1);
+        objetivo.setMarcaBaja(false);
+
+        UsuarioUpdateDTO dto = UsuarioUpdateDTO.builder()
+                .carnetIdentidad("1234567")
+                .nombres("Pedro")
+                .apellidos("López")
+                .rol(1)
+                .usuarioModificacion(1)
+                .build();
+
+        when(usuarioRepository.findById(22)).thenReturn(Optional.of(objetivo));
+        when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("1234567", 22)).thenReturn(true);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> usuarioService.actualizarUsuario(22, dto));
+        assertTrue(ex.getMessage().contains("carnet de identidad"));
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void testActualizarUsuario_InactivoONoExiste_Rechaza() {
+        UsuarioUpdateDTO dto = UsuarioUpdateDTO.builder()
+                .carnetIdentidad("7000001")
+                .nombres("Luis")
+                .apellidos("Ramos")
+                .rol(1)
+                .usuarioModificacion(1)
+                .build();
+
+        when(usuarioRepository.findById(999)).thenReturn(Optional.empty());
+        assertThrows(EntityNotFoundException.class, () -> usuarioService.actualizarUsuario(999, dto));
+
+        Usuario inactivo = new Usuario();
+        inactivo.setIdUsuario(23);
+        inactivo.setMarcaBaja(true);
+        when(usuarioRepository.findById(23)).thenReturn(Optional.of(inactivo));
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> usuarioService.actualizarUsuario(23, dto));
+        assertTrue(ex.getMessage().contains("inactivo"));
+    }
+
+    @Test
+    void testActualizarUsuario_BloqueaCambioRolOUeEnDirectorTitular() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+
+        Usuario director = new Usuario();
+        director.setIdUsuario(24);
+        director.setCarnetIdentidad("4000024");
+        director.setNombres("Víctor");
+        director.setApellidos("Morales");
+        director.setRol(4);
+        director.setUnidadEducativa(unidadEducativa);
+        director.setMarcaBaja(false);
+
+        UsuarioUpdateDTO dto = UsuarioUpdateDTO.builder()
+                .carnetIdentidad("4000024")
+                .nombres("Víctor")
+                .apellidos("Morales")
+                .rol(1)
+                .idUe(null)
+                .usuarioModificacion(1)
+                .build();
+
+        when(usuarioRepository.findById(24)).thenReturn(Optional.of(director));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("4000024", 24)).thenReturn(false);
+        when(unidadEducativaRepository.existsByUsuarioDirectorTitularActualAndMarcaBajaFalse(24)).thenReturn(true);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> usuarioService.actualizarUsuario(24, dto));
+        assertTrue(ex.getMessage().contains("Director Titular"));
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void testActualizarUsuario_BloqueaCambioUeEnDirectorConActivosEnCustodia() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+
+        Usuario director = new Usuario();
+        director.setIdUsuario(25);
+        director.setCarnetIdentidad("4000025");
+        director.setNombres("Raúl");
+        director.setApellidos("Nina");
+        director.setRol(4);
+        director.setUnidadEducativa(unidadEducativa);
+        director.setMarcaBaja(false);
+
+        UsuarioUpdateDTO dto = UsuarioUpdateDTO.builder()
+                .carnetIdentidad("4000025")
+                .nombres("Raúl")
+                .apellidos("Nina")
+                .rol(4)
+                .idUe(200)
+                .usuarioModificacion(1)
+                .build();
+
+        when(usuarioRepository.findById(25)).thenReturn(Optional.of(director));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("4000025", 25)).thenReturn(false);
+        when(unidadEducativaRepository.existsByUsuarioDirectorTitularActualAndMarcaBajaFalse(25)).thenReturn(false);
+        when(activoFijoRepository.existsByUsuarioCustodioAndMarcaBajaFalse(25)).thenReturn(true);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> usuarioService.actualizarUsuario(25, dto));
+        assertTrue(ex.getMessage().contains("activos bajo su custodia"));
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void testActualizarUsuario_BloqueaCambioRolEnDirectorConRelevoAbierto() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+
+        Usuario director = new Usuario();
+        director.setIdUsuario(26);
+        director.setCarnetIdentidad("4000026");
+        director.setNombres("Ramiro");
+        director.setApellidos("Quispe");
+        director.setRol(4);
+        director.setUnidadEducativa(unidadEducativa);
+        director.setMarcaBaja(false);
+
+        UsuarioUpdateDTO dto = UsuarioUpdateDTO.builder()
+                .carnetIdentidad("4000026")
+                .nombres("Ramiro")
+                .apellidos("Quispe")
+                .rol(1)
+                .usuarioModificacion(1)
+                .build();
+
+        when(usuarioRepository.findById(26)).thenReturn(Optional.of(director));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("4000026", 26)).thenReturn(false);
+        when(unidadEducativaRepository.existsByUsuarioDirectorTitularActualAndMarcaBajaFalse(26)).thenReturn(false);
+        when(activoFijoRepository.existsByUsuarioCustodioAndMarcaBajaFalse(26)).thenReturn(false);
+        when(relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                eq(26), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))).thenReturn(true);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> usuarioService.actualizarUsuario(26, dto));
+        assertTrue(ex.getMessage().contains("Relevo de Custodia abierto"));
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void testActualizarUsuario_BloqueaAutoCambioDeRolPeroPermiteEditarDatosPropios() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setCarnetIdentidad("1000001");
+        admin.setNombres("Gonzalo");
+        admin.setApellidos("Alarcón");
+        admin.setRol(1);
+        admin.setContrasenaHash("$2a$10$hashAdmin");
+        admin.setMarcaBaja(false);
+
+        UsuarioUpdateDTO dtoCambioRol = UsuarioUpdateDTO.builder()
+                .carnetIdentidad("1000001")
+                .nombres("Gonzalo")
+                .apellidos("Alarcón")
+                .rol(4)
+                .idUe(100)
+                .usuarioModificacion(1)
+                .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("1000001", 1)).thenReturn(false);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> usuarioService.actualizarUsuario(1, dtoCambioRol));
+        assertTrue(ex.getMessage().contains("propio rol"));
+
+        UsuarioUpdateDTO dtoMismoRol = UsuarioUpdateDTO.builder()
+                .carnetIdentidad("1000001")
+                .nombres("Gonzalo Edmundo")
+                .apellidos("Alarcón")
+                .password(null)
+                .rol(1)
+                .usuarioModificacion(1)
+                .build();
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UsuarioDTO res = usuarioService.actualizarUsuario(1, dtoMismoRol);
+        assertEquals("Gonzalo Edmundo", res.getNombres());
+        assertEquals(1, res.getRol());
+    }
+
+    @Test
+    void testActualizarUsuario_DirectorSinUePuedeMantenerNull() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+
+        Usuario directorLibre = new Usuario();
+        directorLibre.setIdUsuario(27);
+        directorLibre.setCarnetIdentidad("8000027");
+        directorLibre.setNombres("Sonia");
+        directorLibre.setApellidos("Mamani");
+        directorLibre.setRol(4);
+        directorLibre.setUnidadEducativa(null);
+        directorLibre.setContrasenaHash("$2a$10$hash");
+        directorLibre.setMarcaBaja(false);
+
+        UsuarioUpdateDTO dto = UsuarioUpdateDTO.builder()
+                .carnetIdentidad("8000027")
+                .nombres("Sonia Beatriz")
+                .apellidos("Mamani")
+                .password(null)
+                .rol(4)
+                .idUe(null)
+                .usuarioModificacion(1)
+                .build();
+
+        when(usuarioRepository.findById(27)).thenReturn(Optional.of(directorLibre));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("8000027", 27)).thenReturn(false);
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UsuarioDTO res = usuarioService.actualizarUsuario(27, dto);
+
+        assertEquals("Sonia Beatriz", res.getNombres());
+        org.junit.jupiter.api.Assertions.assertNull(res.getIdUe());
+        assertEquals(4, res.getRol());
     }
 }
 

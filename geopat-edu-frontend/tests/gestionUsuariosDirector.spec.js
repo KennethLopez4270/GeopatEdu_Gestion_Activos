@@ -12,6 +12,7 @@ vi.mock('@/services/seguridadService', () => ({
   seguridadService: {
     listarUsuarios: vi.fn(),
     registrarUsuario: vi.fn(),
+    actualizarUsuario: vi.fn(),
     cambiarEstadoUsuario: vi.fn()
   }
 }))
@@ -247,5 +248,161 @@ describe('GestionUsuariosView - Titularidad y Advertencia de Cambio de Director'
         confirmarCambioDirector: true
       })
     )
+  })
+
+  it('abre el modal en modo edición con datos precargados, contraseña opcional y oculta Editar para usuarios inactivos', async () => {
+    seguridadService.listarUsuarios.mockResolvedValue([
+      ...mockUsuarios,
+      {
+        idUsuario: 9,
+        carnetIdentidad: '4000009',
+        nombres: 'Director',
+        apellidos: 'Inactivo',
+        rol: 4,
+        idUe: null,
+        nombreColegio: null,
+        marcaBaja: true,
+        esTitularActual: false,
+        esSalienteEnRelevo: false,
+        esEntranteEnRelevo: false,
+        tieneActivosEnCustodia: false
+      }
+    ])
+
+    const wrapper = mount(GestionUsuariosView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { SearchableSelect: true }
+      }
+    })
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid="btn-editar-usuario-4"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="btn-editar-usuario-9"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="btn-editar-usuario-4"]').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.get('[data-testid="input-ci-usuario"]').element.value).toBe('4000004')
+    expect(wrapper.get('[data-testid="input-nombres-usuario"]').element.value).toBe('Víctor Hugo')
+    expect(wrapper.get('[data-testid="input-apellidos-usuario"]').element.value).toBe('Morales Mamani')
+    expect(wrapper.get('[data-testid="input-password-usuario"]').element.value).toBe('')
+    expect(wrapper.get('[data-testid="input-password-usuario"]').attributes('required')).toBeUndefined()
+    expect(wrapper.get('[data-testid="select-rol-usuario"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="aviso-bloqueo-integridad"]').exists()).toBe(true)
+  })
+
+  it('envía actualización sin contraseña nueva (password: null) y recarga la tabla', async () => {
+    seguridadService.actualizarUsuario.mockResolvedValue({
+      idUsuario: 4,
+      carnetIdentidad: '4000004',
+      nombres: 'Víctor Hugo Editado',
+      apellidos: 'Morales Mamani',
+      rol: 4,
+      idUe: 1
+    })
+
+    const wrapper = mount(GestionUsuariosView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { SearchableSelect: true }
+      }
+    })
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await wrapper.vm.$nextTick()
+
+    await wrapper.get('[data-testid="btn-editar-usuario-4"]').trigger('click')
+    await wrapper.get('[data-testid="input-nombres-usuario"]').setValue('  Víctor Hugo Editado  ')
+    await wrapper.find('form').trigger('submit')
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 30))
+
+    expect(seguridadService.actualizarUsuario).toHaveBeenCalledWith(
+      4,
+      expect.objectContaining({
+        carnetIdentidad: '4000004',
+        nombres: 'Víctor Hugo Editado',
+        apellidos: 'Morales Mamani',
+        password: null,
+        rol: 4,
+        idUe: 1,
+        usuarioModificacion: 1
+      })
+    )
+    expect(wrapper.find('[data-testid="modal-usuario"]').exists()).toBe(false)
+    expect(seguridadService.listarUsuarios).toHaveBeenCalledTimes(2)
+  })
+
+  it('permite auto-edición del administrador con rol bloqueado y envía nueva contraseña opcional', async () => {
+    seguridadService.actualizarUsuario.mockResolvedValue({
+      idUsuario: 1,
+      carnetIdentidad: '1000001',
+      nombres: 'Gonzalo Actualizado',
+      apellidos: 'Alarcón',
+      rol: 1
+    })
+
+    const wrapper = mount(GestionUsuariosView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { SearchableSelect: true }
+      }
+    })
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await wrapper.vm.$nextTick()
+
+    await wrapper.get('[data-testid="btn-editar-usuario-1"]').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.get('[data-testid="select-rol-usuario"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="aviso-autoedicion-rol"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="input-nombres-usuario"]').setValue('Gonzalo Actualizado')
+    await wrapper.get('[data-testid="input-password-usuario"]').setValue('ClaveSegura2026')
+    await wrapper.find('form').trigger('submit')
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 30))
+
+    expect(seguridadService.actualizarUsuario).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        nombres: 'Gonzalo Actualizado',
+        password: 'ClaveSegura2026',
+        rol: 1,
+        idUe: null,
+        usuarioModificacion: 1
+      })
+    )
+  })
+
+  it('muestra error en el modal cuando el backend rechaza la edición (ej. CI duplicado)', async () => {
+    seguridadService.actualizarUsuario.mockRejectedValue({
+      response: { data: { mensaje: 'Ya existe otro usuario registrado con el carnet de identidad: 1000001' } }
+    })
+
+    const wrapper = mount(GestionUsuariosView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { SearchableSelect: true }
+      }
+    })
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await wrapper.vm.$nextTick()
+
+    await wrapper.get('[data-testid="btn-editar-usuario-4"]').trigger('click')
+    await wrapper.get('[data-testid="input-ci-usuario"]').setValue('1000001')
+    await wrapper.find('form').trigger('submit')
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 30))
+
+    const err = wrapper.find('[data-testid="error-modal-usuario"]')
+    expect(err.exists()).toBe(true)
+    expect(err.text()).toContain('Ya existe otro usuario registrado con el carnet de identidad: 1000001')
+    expect(wrapper.find('[data-testid="modal-usuario"]').exists()).toBe(true)
   })
 })
