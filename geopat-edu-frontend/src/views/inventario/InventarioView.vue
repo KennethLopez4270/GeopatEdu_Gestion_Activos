@@ -1941,7 +1941,7 @@
             <div v-else class="relative pl-6 space-y-4 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
               <div
                 v-for="(mov, idx) in historialActivo"
-                :key="mov.idHistorial || idx"
+                :key="mov.idMovimiento || mov.idHistorial || idx"
                 class="relative group"
               >
                 <!-- Punto en la línea de tiempo -->
@@ -1951,35 +1951,55 @@
                 <div class="p-3 rounded-lg bg-slate-50 border border-slate-100 hover:border-slate-200 transition-colors text-xs space-y-1.5">
                   <div class="flex items-center justify-between flex-wrap gap-1">
                     <span class="font-bold text-slate-800" :class="{ 'text-amber-700 font-black': mov.tipoMovimiento === 3 }">
-                      {{ mov.tipoMovimiento === 3 ? 'Relevo de Custodia Directiva' : obtenerTextoTipoMovimiento(mov.tipoMovimiento) }}
+                      {{ mov.nombreTipoMovimiento || obtenerTextoTipoMovimiento(mov.tipoMovimiento) }}
                     </span>
-                    <span class="text-[11px] text-slate-400 font-mono">{{ formatearFechaHora(mov.fechaMovimiento) }}</span>
+                    <span class="text-[11px] text-slate-400 font-mono">{{ formatearFechaHora(mov.fechaHoraMovimiento || mov.fechaMovimiento) }}</span>
                   </div>
 
-                  <p v-if="mov.observacion" class="text-slate-600 italic bg-white p-2 rounded border border-slate-100">
-                    "{{ mov.observacion }}"
+                  <p v-if="mov.observaciones || mov.observacion" class="text-slate-600 italic bg-white p-2 rounded border border-slate-100">
+                    "{{ mov.observaciones || mov.observacion }}"
                   </p>
 
+                  <div v-if="mov.nroResolucionRespaldo" class="flex items-center gap-1.5 text-[11px]">
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-mono font-semibold">
+                      Respaldo: {{ mov.nroResolucionRespaldo }}
+                    </span>
+                  </div>
+
                   <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-500 pt-1 border-t border-slate-100">
-                    <div v-if="mov.ambienteOrigenDesc || mov.ambienteDestinoDesc">
-                      <span class="text-slate-400 block">Traslado:</span>
-                      <span class="font-medium text-slate-700">{{ mov.ambienteOrigenDesc || 'Origen' }} &rarr; {{ mov.ambienteDestinoDesc || 'Destino' }}</span>
+                    <div v-if="mov.nombreAmbienteOrigen || mov.nombreAmbienteDestino || mov.ambienteOrigenDesc || mov.ambienteDestinoDesc">
+                      <span class="text-slate-400 block">
+                        {{ (mov.nombreAmbienteOrigen || mov.ambienteOrigenDesc) ? 'Traslado:' : 'Ambiente asignado:' }}
+                      </span>
+                      <span class="font-medium text-slate-700">
+                        <template v-if="mov.nombreAmbienteOrigen || mov.ambienteOrigenDesc">
+                          {{ mov.nombreAmbienteOrigen || mov.ambienteOrigenDesc }} &rarr; {{ mov.nombreAmbienteDestino || mov.ambienteDestinoDesc || 'Destino' }}
+                        </template>
+                        <template v-else>
+                          {{ mov.nombreAmbienteDestino || mov.ambienteDestinoDesc }}
+                        </template>
+                      </span>
                     </div>
                     <div v-if="mov.custodioAnterior || mov.custodioNuevo || mov.nombreUsuarioEmisor || mov.nombreUsuarioReceptor">
                       <span class="text-slate-400 block">Custodia / Directores:</span>
                       <span class="font-medium text-slate-700">
-                        {{ mov.nombreUsuarioEmisor || mov.custodioAnterior || 'Director Emisor' }} &rarr; {{ mov.nombreUsuarioReceptor || mov.custodioNuevo || 'Director Receptor' }}
+                        <template v-if="mov.nombreUsuarioReceptor || mov.custodioNuevo">
+                          {{ mov.nombreUsuarioEmisor || mov.custodioAnterior || 'Emisor' }} &rarr; {{ mov.nombreUsuarioReceptor || mov.custodioNuevo }}
+                        </template>
+                        <template v-else>
+                          {{ mov.nombreUsuarioEmisor || mov.custodioAnterior }}
+                        </template>
                       </span>
                     </div>
-                    <div v-if="mov.estadoFisicoNuevo">
+                    <div v-if="(mov.estadoFisico ?? mov.estadoFisicoNuevo) != null">
                       <span class="text-slate-400 block">Estado Físico:</span>
-                      <span class="gp-badge" :class="obtenerBadgeEstadoFisico(mov.estadoFisicoNuevo)">
-                        {{ obtenerTextoEstadoFisico(mov.estadoFisicoNuevo) }}
+                      <span class="gp-badge" :class="obtenerBadgeEstadoFisico(mov.estadoFisico ?? mov.estadoFisicoNuevo)">
+                        {{ obtenerTextoEstadoFisico(mov.estadoFisico ?? mov.estadoFisicoNuevo) }}
                       </span>
                     </div>
                     <div>
                       <span class="text-slate-400 block">Registrado por:</span>
-                      <span class="font-medium text-slate-700">{{ mov.nombreUsuario || 'Funcionario Oficial' }}</span>
+                      <span class="font-medium text-slate-700">{{ mov.nombreUsuarioAutorizador || mov.nombreUsuarioEmisor || mov.nombreUsuario || 'Funcionario Oficial' }}</span>
                     </div>
                   </div>
 
@@ -3833,11 +3853,15 @@ function obtenerColorTextoEstado(estado) {
 
 function obtenerTextoTipoMovimiento(tipo) {
   switch (tipo) {
-    case 1: return 'Alta Inicial de Inventario'
-    case 2: return 'Inspección Física In Situ'
-    case 3: return 'Traslado entre Aulas'
-    case 4: return 'Traspaso de Custodio'
-    case 5: return 'Dictamen de Baja Técnica'
+    case 1: return 'Asignación Inicial'
+    case 2: return 'Traslado de Ambiente Interno'
+    case 3: return 'Relevo de Custodia Directiva'
+    case 4: return 'Traspaso Interinstitucional'
+    case 5: return 'Reasignación Masiva UBM'
+    case 6: return 'Solicitud de Baja Definitiva'
+    case 7: return 'Mantenimiento / Reparación Técnica'
+    case 8: return 'Inspección Física In Situ'
+    case 9: return 'Transferencia de Custodia entre U.E.'
     default: return 'Movimiento Patrimonial'
   }
 }
