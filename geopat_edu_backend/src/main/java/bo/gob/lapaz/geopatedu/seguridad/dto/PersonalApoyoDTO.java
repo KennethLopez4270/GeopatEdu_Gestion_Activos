@@ -22,4 +22,6 @@ public class PersonalApoyoDTO {
     private String nombreRol;
     private Integer idUe;
     private String nombreColegio;
+    private String codigoSieAcademico;
+    private Boolean marcaBaja;
 }

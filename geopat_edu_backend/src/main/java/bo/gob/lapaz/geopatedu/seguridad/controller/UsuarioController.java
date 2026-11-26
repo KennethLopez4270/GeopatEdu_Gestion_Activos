@@ -2,10 +2,13 @@ package bo.gob.lapaz.geopatedu.seguridad.controller;
 
 import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoUpdateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioUpdateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import bo.gob.lapaz.geopatedu.seguridad.service.UsuarioService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -14,6 +17,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +27,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,6 +43,7 @@ import java.util.Map;
 public class UsuarioController {
 
     private final UsuarioService usuarioService;
+    private final ObjectProvider<JwtService> jwtServiceProvider;
 
     @Operation(summary = "Inicio de sesión", description = "Autentica al usuario por carnet y contraseña, generando un token y registrando el evento en bitácora")
     @PostMapping("/login")
@@ -63,12 +70,35 @@ public class UsuarioController {
     @Operation(summary = "Actualizar usuario", description = "Actualiza datos personales, contraseña opcional y asignación de rol/U.E. de un usuario activo validando RBAC e integridad patrimonial")
     @PutMapping("/{idUsuario}")
     public ResponseEntity<UsuarioDTO> actualizar(
-            @Parameter(description = "ID del usuario a actualizar", required = true, example = "2")
-            @PathVariable Integer idUsuario,
+            @Parameter(description = "ID del usuario a actualizar", required = true, example = "2") @PathVariable Integer idUsuario,
             @RequestBody @Valid UsuarioUpdateDTO dto) {
-        log.info("REST: Petición PUT /api/seguridad/usuarios/{} para CI: {}, rol: {}", idUsuario, dto.getCarnetIdentidad(), dto.getRol());
+        log.info("REST: Petición PUT /api/seguridad/usuarios/{} para CI: {}, rol: {}", idUsuario,
+                dto.getCarnetIdentidad(), dto.getRol());
         UsuarioDTO actualizado = usuarioService.actualizarUsuario(idUsuario, dto);
         return ResponseEntity.ok(actualizado);
+    }
+
+    @Operation(summary = "Listar Personal de Apoyo U.E. (Exclusivo Admin UBM)", description = "Retorna todas las Secretarías (Rol 5) y Conserjes (Rol 6), vinculados o libres, sin mezclarlos con el listado principal de Administradores y Directores")
+    @GetMapping("/personal-apoyo")
+    public ResponseEntity<List<PersonalApoyoDTO>> listarPersonalApoyo(
+            @Parameter(description = "ID del operador Admin UBM (respaldo si no se envía Bearer JWT)")
+            @RequestParam(required = false) Integer idUsuarioSolicitante,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuarioDesdeToken(authHeader, idUsuarioSolicitante);
+        log.info("REST: Petición GET /api/seguridad/usuarios/personal-apoyo por operador ID: {}", idOperador);
+        return ResponseEntity.ok(usuarioService.listarPersonalApoyoParaUbm(idOperador));
+    }
+
+    @Operation(summary = "Actualizar Personal de Apoyo U.E. (Exclusivo Admin UBM)", description = "Permite al Administrador UBM editar datos personales, contraseña opcional, cargo {5,6} y asignar/trasladar/desvincular U.E. validando cupos")
+    @PutMapping("/personal-apoyo/{idUsuario}")
+    public ResponseEntity<PersonalApoyoDTO> actualizarPersonalApoyo(
+            @Parameter(description = "ID del funcionario de apoyo (Rol 5 o 6) a editar", required = true, example = "51")
+            @PathVariable Integer idUsuario,
+            @RequestBody @Valid PersonalApoyoUpdateDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuarioDesdeToken(authHeader, dto.getUsuarioModificacion());
+        log.info("REST: Petición PUT /api/seguridad/usuarios/personal-apoyo/{} por operador ID: {}", idUsuario, idOperador);
+        return ResponseEntity.ok(usuarioService.actualizarPersonalApoyoParaUbm(idUsuario, dto, idOperador));
     }
 
     @Operation(summary = "Listar usuarios activos con filtro de jurisdicción", description = "Retorna la lista de usuarios según las competencias del rol solicitante")
@@ -138,5 +168,23 @@ public class UsuarioController {
         log.info("REST: Petición GET /api/seguridad/usuarios/generar-hash");
         String hash = usuarioService.generarHashPassword(password);
         return ResponseEntity.ok(Map.of("password", password, "hash", hash));
+    }
+
+    private Integer resolverIdUsuarioDesdeToken(String authHeader, Integer idFallback) {
+        JwtService jwtService = jwtServiceProvider != null ? jwtServiceProvider.getIfAvailable() : null;
+        if (authHeader != null && authHeader.startsWith("Bearer ") && jwtService != null) {
+            try {
+                var claims = jwtService.extraerClaims(authHeader.substring(7).trim());
+                Object idObj = claims.get("idUsuario");
+                if (idObj instanceof Number num) {
+                    return num.intValue();
+                } else if (idObj != null) {
+                    return Integer.valueOf(idObj.toString());
+                }
+            } catch (Exception ex) {
+                log.debug("No se pudo extraer idUsuario del token en UsuarioController: {}", ex.getMessage());
+            }
+        }
+        return idFallback;
     }
 }

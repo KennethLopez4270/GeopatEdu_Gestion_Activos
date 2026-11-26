@@ -7,6 +7,8 @@ import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoUpdateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
@@ -406,12 +408,14 @@ public class UsuarioServiceImpl implements UsuarioService {
                     }
                 } else {
                     log.warn("Jurisdicción violada: rol {} intentó editar al usuario {}", rolMod, idUsuario);
-                    throw new IllegalArgumentException("Su perfil no cuenta con permisos para editar a otros usuarios.");
+                    throw new IllegalArgumentException(
+                            "Su perfil no cuenta con permisos para editar a otros usuarios.");
                 }
             }
         }
 
-        // Protección de integridad patrimonial para Directores (Rol 4) al intentar cambiar rol o U.E.
+        // Protección de integridad patrimonial para Directores (Rol 4) al intentar
+        // cambiar rol o U.E.
         if (rolActual != null && rolActual == 4 && (cambiaRol || cambiaUe)) {
             boolean esTitular = unidadEducativaRepository != null
                     && unidadEducativaRepository.existsByUsuarioDirectorTitularActualAndMarcaBajaFalse(idUsuario);
@@ -430,9 +434,10 @@ public class UsuarioServiceImpl implements UsuarioService {
             }
 
             List<String> estadosAbiertos = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM");
-            boolean tieneRelevoAbierto = relevoCustodiaRepository != null && (
-                    relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(idUsuario, estadosAbiertos)
-                    || relevoCustodiaRepository.existsByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(idUsuario, estadosAbiertos));
+            boolean tieneRelevoAbierto = relevoCustodiaRepository != null && (relevoCustodiaRepository
+                    .existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(idUsuario, estadosAbiertos)
+                    || relevoCustodiaRepository.existsByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(idUsuario,
+                            estadosAbiertos));
             if (tieneRelevoAbierto) {
                 log.warn("Edición bloqueada: usuario ID {} participa en un relevo de custodia abierto", idUsuario);
                 throw new IllegalStateException(
@@ -448,7 +453,8 @@ public class UsuarioServiceImpl implements UsuarioService {
                     throw new IllegalArgumentException(
                             "El rol 4 requiere asociar una Unidad Educativa acéfala al asignar el perfil de Director.");
                 }
-                // Si ya era Rol 4 (por ejemplo creado sin U.E. en alta rápida), se permite conservar idUe = null
+                // Si ya era Rol 4 (por ejemplo creado sin U.E. en alta rápida), se permite
+                // conservar idUe = null
             } else {
                 ueDestino = unidadEducativaRepository.findById(ueNuevaId)
                         .orElseThrow(() -> {
@@ -521,6 +527,174 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         log.info("Usuario ID {} actualizado exitosamente", idUsuario);
         return mapToDTO(actualizado);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PersonalApoyoDTO> listarPersonalApoyoParaUbm(Integer idUsuarioSolicitante) {
+        validarOperadorAdminUbm(idUsuarioSolicitante);
+        log.info("UBM ID {} consultando listado dedicado de Personal de Apoyo (Roles 5 y 6)", idUsuarioSolicitante);
+        return usuarioRepository.findByRolInOrderByApellidosAsc(List.of(5, 6))
+                .stream()
+                .map(this::mapToPersonalApoyoDTO)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public PersonalApoyoDTO actualizarPersonalApoyoParaUbm(
+            Integer idUsuario, PersonalApoyoUpdateDTO dto, Integer idUsuarioSolicitante) {
+        Integer idOperador = idUsuarioSolicitante != null
+                ? idUsuarioSolicitante
+                : (dto != null ? dto.getUsuarioModificacion() : null);
+        validarOperadorAdminUbm(idOperador);
+
+        if (dto == null) {
+            throw new IllegalArgumentException("Los datos de actualización son obligatorios.");
+        }
+
+        Usuario objetivo = usuarioRepository.findById(idUsuario)
+                .orElseThrow(() -> new EntityNotFoundException("Usuario no encontrado con ID: " + idUsuario));
+
+        if (Boolean.TRUE.equals(objetivo.getMarcaBaja())) {
+            throw new IllegalStateException(
+                    "No se puede editar un funcionario de apoyo inactivo o dado de baja lógica. Reactive primero la cuenta antes de editarla.");
+        }
+
+        Integer rolActual = objetivo.getRol();
+        if (rolActual == null || (rolActual != 5 && rolActual != 6)) {
+            throw new IllegalArgumentException(
+                    "Este apartado es exclusivo para editar Personal de Apoyo (Secretaría Rol 5 o Conserje Rol 6).");
+        }
+
+        String ci = dto.getCarnetIdentidad() != null ? dto.getCarnetIdentidad().trim() : "";
+        String nombres = dto.getNombres() != null ? dto.getNombres().trim() : "";
+        String apellidos = dto.getApellidos() != null ? dto.getApellidos().trim() : "";
+
+        if (ci.isEmpty() || nombres.isEmpty() || apellidos.isEmpty()) {
+            throw new IllegalArgumentException("Carnet de identidad, nombres y apellidos son obligatorios.");
+        }
+
+        Integer rolNuevo = dto.getRol();
+        if (rolNuevo == null || (rolNuevo != 5 && rolNuevo != 6)) {
+            throw new IllegalArgumentException(
+                    "El cargo del personal de apoyo solo puede ser Secretaría (Rol 5) o Conserje (Rol 6).");
+        }
+
+        if (usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot(ci, idUsuario)) {
+            throw new IllegalArgumentException("Ya existe otro usuario registrado con el carnet de identidad: " + ci);
+        }
+
+        boolean actualizarPassword = dto.getPassword() != null && !dto.getPassword().isBlank();
+        if (actualizarPassword) {
+            int len = dto.getPassword().length();
+            if (len < 6 || len > 100) {
+                throw new IllegalArgumentException("La contraseña debe tener entre 6 y 100 caracteres.");
+            }
+        }
+
+        Integer ueAnteriorId = objetivo.getUnidadEducativa() != null ? objetivo.getUnidadEducativa().getIdUe() : null;
+        Integer ueDestinoId = dto.getIdUe();
+        UnidadEducativa ueDestino = null;
+
+        if (ueDestinoId != null) {
+            ueDestino = unidadEducativaRepository.findById(ueDestinoId)
+                    .orElseThrow(() -> new EntityNotFoundException("Unidad Educativa no encontrada con ID: " + ueDestinoId));
+
+            if (Boolean.TRUE.equals(ueDestino.getMarcaBaja())) {
+                throw new IllegalArgumentException(
+                        "La Unidad Educativa seleccionada (" + ueDestino.getNombreColegio() + ") se encuentra inactiva.");
+            }
+
+            var ocupanteOpt = usuarioRepository
+                    .findFirstByRolAndUnidadEducativa_IdUeAndMarcaBajaFalseAndIdUsuarioNot(rolNuevo, ueDestinoId, idUsuario);
+            if (ocupanteOpt.isPresent()) {
+                Usuario ocupante = ocupanteOpt.get();
+                String nombreCargo = rolNuevo == 5 ? "Secretaría (Rol 5)" : "Conserje (Rol 6)";
+                String nombreOcupante = ((ocupante.getNombres() != null ? ocupante.getNombres() : "") + " "
+                        + (ocupante.getApellidos() != null ? ocupante.getApellidos() : "")).trim();
+                throw new IllegalArgumentException(
+                        "La Unidad Educativa " + ueDestino.getNombreColegio() + " ya cuenta con un(a) " + nombreCargo
+                                + " activo(a): " + nombreOcupante + " (CI: " + ocupante.getCarnetIdentidad() + ").");
+            }
+        }
+
+        objetivo.setCarnetIdentidad(ci);
+        objetivo.setNombres(nombres);
+        objetivo.setApellidos(apellidos);
+        if (actualizarPassword) {
+            objetivo.setContrasenaHash(passwordEncoder.encode(dto.getPassword()));
+        }
+        objetivo.setRol(rolNuevo);
+        objetivo.setUnidadEducativa(ueDestino);
+        objetivo.setFechaModificacion(LocalDateTime.now());
+        objetivo.setUsuarioModificacion(idOperador);
+
+        Usuario guardado = usuarioRepository.save(objetivo);
+
+        StringBuilder accion = new StringBuilder("EDICION_PERSONAL_APOYO_").append(idUsuario);
+        if (!Objects.equals(rolActual, rolNuevo)) {
+            accion.append("_CARGO_").append(rolActual).append("_A_").append(rolNuevo);
+        }
+        if (!Objects.equals(ueAnteriorId, ueDestinoId)) {
+            if (ueAnteriorId == null && ueDestinoId != null) {
+                accion.append("_ASIGNACION_UE_").append(ueDestinoId);
+            } else if (ueAnteriorId != null && ueDestinoId == null) {
+                accion.append("_DESVINCULACION_UE_").append(ueAnteriorId);
+            } else {
+                accion.append("_TRASLADO_UE_").append(ueAnteriorId).append("_A_").append(ueDestinoId);
+            }
+        }
+        String accionFinal = accion.length() > 150 ? accion.substring(0, 150) : accion.toString();
+
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(idOperador)
+                .accionRealizada(accionFinal)
+                .ipOrigen("INTERNAL")
+                .build());
+
+        log.info("UBM ID {} actualizó Personal de Apoyo ID {} (rol {} -> {}, ue {} -> {})",
+                idOperador, idUsuario, rolActual, rolNuevo, ueAnteriorId, ueDestinoId);
+        return mapToPersonalApoyoDTO(guardado);
+    }
+
+    private void validarOperadorAdminUbm(Integer idOperador) {
+        if (idOperador == null) {
+            throw new SecurityException(
+                    "Acceso denegado: Se requiere autenticación como Administrador UBM (Rol 1).");
+        }
+        Usuario operador = usuarioRepository.findById(idOperador)
+                .filter(u -> !Boolean.TRUE.equals(u.getMarcaBaja()))
+                .orElseThrow(() -> new SecurityException(
+                        "Acceso denegado: Operador no encontrado o inactivo."));
+        if (operador.getRol() == null || operador.getRol() != 1) {
+            throw new SecurityException(
+                    "Acceso denegado: El apartado de Personal de Apoyo es exclusivo para el Administrador UBM (Rol 1).");
+        }
+    }
+
+    private PersonalApoyoDTO mapToPersonalApoyoDTO(Usuario u) {
+        String nombreCompleto = ((u.getNombres() != null ? u.getNombres() : "") + " "
+                + (u.getApellidos() != null ? u.getApellidos() : "")).trim();
+        String nombreRol = switch (u.getRol() != null ? u.getRol() : 0) {
+            case 5 -> "Secretaría de Unidad Educativa";
+            case 6 -> "Conserje de Unidad Educativa";
+            default -> "Personal";
+        };
+        UnidadEducativa ue = u.getUnidadEducativa();
+        return PersonalApoyoDTO.builder()
+                .idUsuario(u.getIdUsuario())
+                .carnetIdentidad(u.getCarnetIdentidad())
+                .nombres(u.getNombres())
+                .apellidos(u.getApellidos())
+                .nombreCompleto(nombreCompleto)
+                .rol(u.getRol())
+                .nombreRol(nombreRol)
+                .idUe(ue != null ? ue.getIdUe() : null)
+                .nombreColegio(ue != null ? ue.getNombreColegio() : null)
+                .codigoSieAcademico(ue != null ? ue.getCodigoSieAcademico() : null)
+                .marcaBaja(u.getMarcaBaja())
+                .build();
     }
 
     @Override

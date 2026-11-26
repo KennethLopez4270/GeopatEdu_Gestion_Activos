@@ -5,9 +5,12 @@ import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaReposito
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.MiPersonalResumenDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoUpdateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.RegistrarPersonalApoyoDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,11 +28,13 @@ import java.util.UUID;
 public class MiPersonalServiceImpl implements MiPersonalService {
 
     private static final List<Integer> ROLES_APOYO = List.of(5, 6);
+    private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM");
 
     private final UsuarioRepository usuarioRepository;
     private final UnidadEducativaRepository unidadEducativaRepository;
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
     private final PasswordEncoder passwordEncoder;
+    private final RelevoCustodiaRepository relevoCustodiaRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -108,6 +113,101 @@ public class MiPersonalServiceImpl implements MiPersonalService {
         log.info("Director ID {} registró al nuevo funcionario ID {} (CI: {}, Rol {}) en la UE ID {}",
                 idDirectorAutenticado, guardado.getIdUsuario(), guardado.getCarnetIdentidad(),
                 guardado.getRol(), ueTitular.getIdUe());
+
+        return mapToPersonalDTO(guardado);
+    }
+
+    @Override
+    @Transactional
+    public PersonalApoyoDTO actualizarPersonal(
+            Integer idDirectorAutenticado, Integer idUsuarioObjetivo, PersonalApoyoUpdateDTO dto) {
+        UnidadEducativa ueTitular = resolverUeTitularDeDirector(idDirectorAutenticado);
+
+        if (idUsuarioObjetivo == null || dto == null) {
+            throw new IllegalArgumentException("El ID y los datos del funcionario a editar son obligatorios.");
+        }
+
+        Usuario objetivo = usuarioRepository.findById(idUsuarioObjetivo)
+                .orElseThrow(() -> new EntityNotFoundException("Funcionario no encontrado con ID: " + idUsuarioObjetivo));
+
+        if (Boolean.TRUE.equals(objetivo.getMarcaBaja())) {
+            throw new IllegalStateException(
+                    "No se puede editar un funcionario inactivo o dado de baja lógica.");
+        }
+
+        if (objetivo.getRol() == null || !ROLES_APOYO.contains(objetivo.getRol())) {
+            throw new SecurityException(
+                    "Acceso denegado: Solo puede editar personal de apoyo (Secretaría Rol 5 o Conserje Rol 6) de su Unidad Educativa.");
+        }
+
+        if (objetivo.getUnidadEducativa() == null
+                || !Objects.equals(objetivo.getUnidadEducativa().getIdUe(), ueTitular.getIdUe())) {
+            throw new SecurityException(
+                    "Acceso denegado: El funcionario no pertenece a su Unidad Educativa titular.");
+        }
+
+        String ci = dto.getCarnetIdentidad() != null ? dto.getCarnetIdentidad().trim() : "";
+        String nombres = dto.getNombres() != null ? dto.getNombres().trim() : "";
+        String apellidos = dto.getApellidos() != null ? dto.getApellidos().trim() : "";
+
+        if (ci.isBlank() || nombres.isBlank() || apellidos.isBlank()) {
+            throw new IllegalArgumentException("Carnet de identidad, nombres y apellidos son obligatorios.");
+        }
+
+        if (dto.getRol() == null || !ROLES_APOYO.contains(dto.getRol())) {
+            throw new IllegalArgumentException(
+                    "Solo se permite asignar cargo de Secretaría (Rol 5) o Conserje (Rol 6).");
+        }
+
+        if (usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot(ci, idUsuarioObjetivo)) {
+            throw new IllegalArgumentException("Ya existe otro usuario registrado con el carnet de identidad: " + ci);
+        }
+
+        boolean actualizarPassword = dto.getPassword() != null && !dto.getPassword().isBlank();
+        if (actualizarPassword) {
+            int len = dto.getPassword().length();
+            if (len < 6 || len > 100) {
+                throw new IllegalArgumentException("La contraseña debe tener entre 6 y 100 caracteres.");
+            }
+        }
+
+        // Validar cupo máximo del cargo en la U.E. titular excluyendo al propio usuario
+        var ocupanteOpt = usuarioRepository
+                .findFirstByRolAndUnidadEducativa_IdUeAndMarcaBajaFalseAndIdUsuarioNot(
+                        dto.getRol(), ueTitular.getIdUe(), idUsuarioObjetivo);
+        if (ocupanteOpt.isPresent()) {
+            Usuario ocupante = ocupanteOpt.get();
+            String nombreCargo = dto.getRol() == 5 ? "Secretaría (Rol 5)" : "Conserje (Rol 6)";
+            String nombreOcupante = ((ocupante.getNombres() != null ? ocupante.getNombres() : "") + " "
+                    + (ocupante.getApellidos() != null ? ocupante.getApellidos() : "")).trim();
+            throw new IllegalArgumentException(
+                    "La Unidad Educativa ya cuenta con un(a) " + nombreCargo + " activo(a): "
+                            + nombreOcupante + " (CI: " + ocupante.getCarnetIdentidad() + ").");
+        }
+
+        Integer rolAnterior = objetivo.getRol();
+        objetivo.setCarnetIdentidad(ci);
+        objetivo.setNombres(nombres);
+        objetivo.setApellidos(apellidos);
+        if (actualizarPassword) {
+            objetivo.setContrasenaHash(passwordEncoder.encode(dto.getPassword()));
+        }
+        objetivo.setRol(dto.getRol());
+        // La U.E. nunca cambia en edición por Director: se preserva ueTitular
+        objetivo.setUnidadEducativa(ueTitular);
+        objetivo.setUsuarioModificacion(idDirectorAutenticado);
+        objetivo.setFechaModificacion(LocalDateTime.now());
+
+        Usuario guardado = usuarioRepository.save(objetivo);
+
+        String sufijoCargo = !Objects.equals(rolAnterior, dto.getRol())
+                ? "_CARGO_" + rolAnterior + "_A_" + dto.getRol()
+                : "";
+        registrarBitacoraSegura(idDirectorAutenticado,
+                "EDITAR_PERSONAL_APOYO_UE_" + ueTitular.getIdUe() + "_USUARIO_" + guardado.getIdUsuario() + sufijoCargo);
+
+        log.info("Director ID {} editó al funcionario ID {} (Rol {} -> {}) en la UE ID {}",
+                idDirectorAutenticado, guardado.getIdUsuario(), rolAnterior, guardado.getRol(), ueTitular.getIdUe());
 
         return mapToPersonalDTO(guardado);
     }
@@ -208,6 +308,13 @@ public class MiPersonalServiceImpl implements MiPersonalService {
             throw new SecurityException("Acceso denegado: El módulo 'Mi Personal' es exclusivo para Directores de Unidad Educativa (Rol 4).");
         }
 
+        if (relevoCustodiaRepository != null
+                && relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                        idDirector, ESTADOS_RELEVO_ABIERTO)) {
+            throw new SecurityException(
+                    "Acceso denegado: Un Director Saliente con relevo de custodia en curso no puede gestionar el personal de apoyo.");
+        }
+
         return unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(idDirector)
                 .orElseThrow(() -> new SecurityException(
                         "Acceso denegado: Solo un Director Titular en ejercicio con Unidad Educativa vigente puede gestionar su personal de apoyo."));
@@ -232,6 +339,8 @@ public class MiPersonalServiceImpl implements MiPersonalService {
                 .nombreRol(nombreRol)
                 .idUe(ue != null ? ue.getIdUe() : null)
                 .nombreColegio(ue != null ? ue.getNombreColegio() : null)
+                .codigoSieAcademico(ue != null ? ue.getCodigoSieAcademico() : null)
+                .marcaBaja(u.getMarcaBaja())
                 .build();
     }
 

@@ -2,6 +2,7 @@ package bo.gob.lapaz.geopatedu.seguridad.controller;
 
 import bo.gob.lapaz.geopatedu.seguridad.dto.MiPersonalResumenDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoUpdateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.RegistrarPersonalApoyoDTO;
 import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import bo.gob.lapaz.geopatedu.seguridad.service.MiPersonalService;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -55,6 +57,19 @@ public class MiPersonalController {
                 idOperador, dto.getRol());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(miPersonalService.registrarPersonal(idOperador, dto));
+    }
+
+    @PutMapping("/{idUsuario}")
+    @Operation(summary = "Editar personal de apoyo vinculado a la U.E. titular", description = "Permite al Director Titular (Rol 4) editar datos personales, contraseña opcional y cargo {5,6} de su Secretaría o Conserje sin cambiar de U.E.")
+    public ResponseEntity<PersonalApoyoDTO> actualizarPersonal(
+            @Parameter(description = "ID del funcionario de apoyo (Rol 5 o 6) de su U.E.", example = "51")
+            @PathVariable Integer idUsuario,
+            @RequestBody @Valid PersonalApoyoUpdateDTO dto,
+            @RequestParam(required = false) Integer idDirector,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuario(authHeader, idDirector);
+        log.info("REST: PUT /api/usuarios/mi-personal/{} por operador ID: {}", idUsuario, idOperador);
+        return ResponseEntity.ok(miPersonalService.actualizarPersonal(idOperador, idUsuario, dto));
     }
 
     @PostMapping("/vincular/{idUsuario}")

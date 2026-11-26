@@ -8,6 +8,7 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.RegistrarPersonalApoyoDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -42,6 +43,9 @@ class MiPersonalServiceTest {
 
     @Mock
     private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private RelevoCustodiaRepository relevoCustodiaRepository;
 
     @InjectMocks
     private MiPersonalServiceImpl miPersonalService;

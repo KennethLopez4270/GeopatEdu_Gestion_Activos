@@ -2,6 +2,8 @@ package bo.gob.lapaz.geopatedu.seguridad.service;
 
 import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoUpdateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
@@ -19,6 +21,10 @@ public interface UsuarioService {
     UsuarioDTO registrarUsuario(UsuarioCreateDTO dto);
 
     UsuarioDTO actualizarUsuario(Integer idUsuario, UsuarioUpdateDTO dto);
+
+    List<PersonalApoyoDTO> listarPersonalApoyoParaUbm(Integer idUsuarioSolicitante);
+
+    PersonalApoyoDTO actualizarPersonalApoyoParaUbm(Integer idUsuario, PersonalApoyoUpdateDTO dto, Integer idUsuarioSolicitante);
 
     List<UsuarioDTO> listarUsuariosActivos();
 

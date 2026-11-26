@@ -26,7 +26,11 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
 
     boolean existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalseAndIdUsuarioNot(Integer rol, Integer idUe, Integer idUsuario);
 
+    Optional<Usuario> findFirstByRolAndUnidadEducativa_IdUeAndMarcaBajaFalseAndIdUsuarioNot(Integer rol, Integer idUe, Integer idUsuario);
+
     List<Usuario> findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(Integer rol, Integer idUe);
+
+    List<Usuario> findByRolInOrderByApellidosAsc(List<Integer> roles);
 
     List<Usuario> findByRolInAndMarcaBajaFalseOrderByApellidosAsc(List<Integer> roles);
 
