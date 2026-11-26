@@ -24,6 +24,8 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -55,6 +57,7 @@ public class IncorporacionServiceImpl implements IncorporacionService {
     private final UsuarioRepository usuarioRepository;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
     private final ResolutorCustodioService resolutorCustodioService;
+    private final HistorialMovimientoRepository historialMovimientoRepository;
 
     @Override
     @Transactional
@@ -274,7 +277,30 @@ public class IncorporacionServiceImpl implements IncorporacionService {
             }
             nuevoActivo.setEvidenciaFoto(fotoActivo);
 
-            activoFijoRepository.save(nuevoActivo);
+            ActivoFijo activoGuardado = activoFijoRepository.save(nuevoActivo);
+            if (activoGuardado == null) {
+                activoGuardado = nuevoActivo;
+            }
+
+            if (historialMovimientoRepository != null) {
+                LocalDateTime ahoraAsignacion = LocalDateTime.now();
+                String origenDesc = describirOrigenIncorporacion(solicitud.getOrigenIncorporacion());
+                HistorialMovimiento movInicial = new HistorialMovimiento();
+                movInicial.setActivoFijo(activoGuardado);
+                movInicial.setTipoMovimiento(1); // 1 = Asignación Inicial de Custodia
+                movInicial.setEstadoMovimiento(4); // 4 = APROBADO_UBM
+                movInicial.setUsuarioEmisor(solicitud.getUsuarioDirector());
+                movInicial.setUsuarioReceptor(activoGuardado.getUsuarioCustodio());
+                movInicial.setUsuarioAutorizador(dto.getUsuarioEvaluadorUbm());
+                movInicial.setAmbienteDestino(activoGuardado.getAmbiente());
+                movInicial.setFechaHoraMovimiento(ahoraAsignacion);
+                movInicial.setFechaAutorizacion(ahoraAsignacion);
+                movInicial.setCodigoVerificacionUuid(UUID.randomUUID().toString());
+                movInicial.setEstaSellado(true);
+                movInicial.setObservaciones("Asignación inicial por " + origenDesc
+                        + " — Solicitud de Incorporación #" + idSolicitudInc);
+                historialMovimientoRepository.save(movInicial);
+            }
         }
 
         solicitud.setEstadoTramite(2); // 2 = Procesado
@@ -300,6 +326,16 @@ public class IncorporacionServiceImpl implements IncorporacionService {
 
         log.info("Solicitud #{} aprobada y procesada exitosamente", idSolicitudInc);
         return mapToDTO(procesada, detalles);
+    }
+
+    private String describirOrigenIncorporacion(Integer origenIncorporacion) {
+        if (origenIncorporacion == null) return "Incorporación Patrimonial";
+        return switch (origenIncorporacion) {
+            case 1 -> "Compra Directa Institucional";
+            case 2 -> "Donación Institucional / ONG";
+            case 3 -> "Dotación Ministerio / Aporte Padres";
+            default -> "Incorporación Patrimonial";
+        };
     }
 
     @Override

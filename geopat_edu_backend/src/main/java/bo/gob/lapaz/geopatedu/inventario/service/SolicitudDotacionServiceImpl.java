@@ -24,6 +24,8 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.service.GeneradorPdfService;
 import lombok.RequiredArgsConstructor;
@@ -52,6 +54,7 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
     private final RelevoCustodiaRepository relevoCustodiaRepository;
     private final ResolutorCustodioService resolutorCustodioService;
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
+    private final HistorialMovimientoRepository historialMovimientoRepository;
 
     private Integer calcularSaldoDeficit(UnidadEducativa ue) {
         if (ue == null || ue.getSieInfraestructura() == null) {
@@ -648,13 +651,33 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
                             + ": la Unidad Educativa debe tener un Director Titular activo vinculado para recibir los bienes y firmar el acta.");
                 }
 
+                LocalDateTime ahoraConsolidacion = LocalDateTime.now();
                 for (ActivoFijo a : activos) {
                     a.setEstadoLegal(1); // 1 = Consolidado GAMLP / Vigente
                     a.setEsOperativo(true);
                     a.setUsuarioCustodio(custodioReconfirmado);
-                    a.setFechaModificacion(LocalDateTime.now());
+                    a.setFechaModificacion(ahoraConsolidacion);
                     a.setUsuarioModificacion(usuarioUbm);
                     activoFijoRepository.save(a);
+
+                    if (historialMovimientoRepository != null) {
+                        HistorialMovimiento movInicial = new HistorialMovimiento();
+                        movInicial.setActivoFijo(a);
+                        movInicial.setTipoMovimiento(1); // 1 = Asignación Inicial de Custodia
+                        movInicial.setEstadoMovimiento(4); // 4 = APROBADO_UBM
+                        movInicial.setUsuarioEmisor(usuarioUbm);
+                        movInicial.setUsuarioReceptor(a.getUsuarioCustodio());
+                        movInicial.setUsuarioAutorizador(usuarioUbm);
+                        movInicial.setAmbienteDestino(a.getAmbiente() != null ? a.getAmbiente() : ambienteDestino);
+                        movInicial.setFechaHoraMovimiento(ahoraConsolidacion);
+                        movInicial.setFechaAutorizacion(ahoraConsolidacion);
+                        movInicial.setCodigoVerificacionUuid(java.util.UUID.randomUUID().toString());
+                        movInicial.setNroResolucionRespaldo(dotacion.getNumeroActaAsignacion());
+                        movInicial.setEstaSellado(true);
+                        movInicial.setObservaciones("Asignación inicial por Dotación Escolar — Acta " + nroActa
+                                + " (" + colegio + ")");
+                        historialMovimientoRepository.save(movInicial);
+                    }
                 }
 
                 dotacion.setEstadoFlujo(7); // 7 = Concluida / Consolidada por UBM

@@ -71,6 +71,9 @@ class IncorporacionServiceTest {
     @Mock
     private ResolutorCustodioService resolutorCustodioService;
 
+    @Mock
+    private bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository historialMovimientoRepository;
+
     @InjectMocks
     private IncorporacionServiceImpl incorporacionService;
 

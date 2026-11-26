@@ -30,6 +30,9 @@ public class HistorialMovimientoDTO {
     @Schema(description = "Código del tipo de movimiento (Asignación, Traslado, Traspaso, Baja, Inspección, etc.)", example = "2")
     private Integer tipoMovimiento;
 
+    @Schema(description = "Nombre legible del tipo de movimiento", example = "Asignación Inicial")
+    private String nombreTipoMovimiento;
+
     @Schema(description = "Código del estado del movimiento (Pendiente, VoBo, Aprobado, Rechazado)", example = "4")
     private Integer estadoMovimiento;
 

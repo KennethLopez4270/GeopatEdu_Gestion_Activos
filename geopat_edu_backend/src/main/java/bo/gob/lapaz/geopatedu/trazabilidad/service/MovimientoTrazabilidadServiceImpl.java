@@ -1674,6 +1674,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .codigoPatrimonial(act != null ? act.getCodigoPatrimonial() : null)
                 .nombreBien(cat != null ? cat.getNombreBien() : null)
                 .tipoMovimiento(m.getTipoMovimiento())
+                .nombreTipoMovimiento(resolverNombreTipoMovimiento(m.getTipoMovimiento()))
                 .estadoMovimiento(m.getEstadoMovimiento())
                 .estadoTramite(m.getEstadoMovimiento())
                 .usuarioEmisor(m.getUsuarioEmisor())
@@ -1720,6 +1721,22 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .tipoBaja(m.getTipoBaja() != null ? m.getTipoBaja() : (act != null ? act.getTipoBaja() : null))
                 .nombreTipoBaja(resolverNombreTipoBaja(m.getTipoBaja() != null ? m.getTipoBaja() : (act != null ? act.getTipoBaja() : null)))
                 .build();
+    }
+
+    private String resolverNombreTipoMovimiento(Integer tipoMovimiento) {
+        if (tipoMovimiento == null) return "Movimiento Patrimonial";
+        return switch (tipoMovimiento) {
+            case 1 -> "Asignación Inicial";
+            case 2 -> "Traslado de Ambiente Interno";
+            case 3 -> "Relevo de Custodia Directiva";
+            case 4 -> "Traspaso Interinstitucional";
+            case 5 -> "Reasignación Masiva UBM";
+            case 6 -> "Solicitud de Baja Definitiva";
+            case 7 -> "Mantenimiento / Reparación Técnica";
+            case 8 -> "Inspección Física In Situ";
+            case 9 -> "Transferencia de Custodia entre U.E.";
+            default -> "Movimiento Patrimonial";
+        };
     }
 
     private void validarTipoBajaSiPresente(Integer tipoBaja) {
