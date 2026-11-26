@@ -48,4 +48,7 @@ public class UsuarioCreateDTO {
 
     @Schema(description = "Bandera de confirmación explícita requerida cuando la Unidad Educativa ya cuenta con un director titular activo", example = "true")
     private Boolean confirmarCambioDirector;
+
+    @Schema(description = "Bandera opcional para registrar un Director (Rol 4) disponible en catálogo sin Unidad Educativa inicial (usado en reasignación masiva)", example = "false")
+    private Boolean permitirSinUe;
 }

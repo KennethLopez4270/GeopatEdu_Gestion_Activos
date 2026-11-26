@@ -147,39 +147,45 @@ public class UsuarioServiceImpl implements UsuarioService {
             // La fuente de verdad de la cabeza activa es
             // unidades_educativas.usuario_director_titular_actual.
             if (dto.getIdUe() == null) {
-                log.warn("Validación fallida: rol Director (4) sin idUe");
-                throw new IllegalArgumentException("El rol 4 requiere asociar una Unidad Educativa obligatoriamente.");
-            }
-            ue = unidadEducativaRepository.findById(dto.getIdUe())
-                    .orElseThrow(() -> {
-                        log.warn("Unidad Educativa no encontrada con ID: {}", dto.getIdUe());
-                        return new EntityNotFoundException("Unidad Educativa no encontrada con ID: " + dto.getIdUe());
-                    });
-
-            Integer idTitularActual = ue.getUsuarioDirectorTitularActual();
-            if (idTitularActual != null) {
-                directorAnterior = usuarioRepository.findById(idTitularActual).orElse(null);
-                if (directorAnterior != null && !Boolean.TRUE.equals(directorAnterior.getMarcaBaja())) {
-                    if (!Boolean.TRUE.equals(dto.getConfirmarCambioDirector())) {
-                        String nombreAnterior = ((directorAnterior.getNombres() != null ? directorAnterior.getNombres() : "") + " "
-                                + (directorAnterior.getApellidos() != null ? directorAnterior.getApellidos() : "")).trim();
-                        log.warn("Registro de director requiere confirmación: U.E. {} ya tiene titular {}", ue.getNombreColegio(), nombreAnterior);
-                        throw new IllegalArgumentException("La Unidad Educativa " + ue.getNombreColegio()
-                                + " actualmente tiene como director titular activo a: " + nombreAnterior
-                                + ". Debe confirmar explícitamente el cambio de director para continuar.");
-                    }
-
-                    // Si confirmó el cambio: verificar si la UE tiene un relevo de custodia abierto
-                    boolean tieneRelevoAbierto = relevoCustodiaRepository != null &&
-                            relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
-                                    ue.getIdUe(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"));
-                    if (tieneRelevoAbierto) {
-                        log.warn("Cambio de director bloqueado: U.E. {} tiene relevo en curso", ue.getNombreColegio());
-                        throw new IllegalStateException("La Unidad Educativa " + ue.getNombreColegio()
-                                + " tiene un proceso de Relevo de Custodia en curso que debe resolverse antes de cambiar de director.");
-                    }
+                if (Boolean.TRUE.equals(dto.getPermitirSinUe())) {
+                    log.info("Registrando Director (Rol 4) disponible en catálogo sin U.E. inicial (permitirSinUe=true) para CI: {}",
+                            dto.getCarnetIdentidad());
                 } else {
-                    directorAnterior = null;
+                    log.warn("Validación fallida: rol Director (4) sin idUe");
+                    throw new IllegalArgumentException("El rol 4 requiere asociar una Unidad Educativa obligatoriamente.");
+                }
+            } else {
+                ue = unidadEducativaRepository.findById(dto.getIdUe())
+                        .orElseThrow(() -> {
+                            log.warn("Unidad Educativa no encontrada con ID: {}", dto.getIdUe());
+                            return new EntityNotFoundException("Unidad Educativa no encontrada con ID: " + dto.getIdUe());
+                        });
+
+                Integer idTitularActual = ue.getUsuarioDirectorTitularActual();
+                if (idTitularActual != null) {
+                    directorAnterior = usuarioRepository.findById(idTitularActual).orElse(null);
+                    if (directorAnterior != null && !Boolean.TRUE.equals(directorAnterior.getMarcaBaja())) {
+                        if (!Boolean.TRUE.equals(dto.getConfirmarCambioDirector())) {
+                            String nombreAnterior = ((directorAnterior.getNombres() != null ? directorAnterior.getNombres() : "") + " "
+                                    + (directorAnterior.getApellidos() != null ? directorAnterior.getApellidos() : "")).trim();
+                            log.warn("Registro de director requiere confirmación: U.E. {} ya tiene titular {}", ue.getNombreColegio(), nombreAnterior);
+                            throw new IllegalArgumentException("La Unidad Educativa " + ue.getNombreColegio()
+                                    + " actualmente tiene como director titular activo a: " + nombreAnterior
+                                    + ". Debe confirmar explícitamente el cambio de director para continuar.");
+                        }
+
+                        // Si confirmó el cambio: verificar si la UE tiene un relevo de custodia abierto
+                        boolean tieneRelevoAbierto = relevoCustodiaRepository != null &&
+                                relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                                        ue.getIdUe(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"));
+                        if (tieneRelevoAbierto) {
+                            log.warn("Cambio de director bloqueado: U.E. {} tiene relevo en curso", ue.getNombreColegio());
+                            throw new IllegalStateException("La Unidad Educativa " + ue.getNombreColegio()
+                                    + " tiene un proceso de Relevo de Custodia en curso que debe resolverse antes de cambiar de director.");
+                        }
+                    } else {
+                        directorAnterior = null;
+                    }
                 }
             }
         } else if (dto.getRol() != null && (dto.getRol() == 5 || dto.getRol() == 6)) {
@@ -241,7 +247,8 @@ public class UsuarioServiceImpl implements UsuarioService {
                         : 0L;
 
                 if (totalActivos == 0) {
-                    // Reasignación directa sin relevo: actualiza titular y desvincula al director anterior
+                    // Reasignación directa sin relevo: actualiza titular y desvincula al director
+                    // anterior
                     ue.setUsuarioDirectorTitularActual(guardado.getIdUsuario());
                     ue.setFechaModificacion(ahora);
                     ue.setUsuarioModificacion(dto.getUsuarioCreacion());

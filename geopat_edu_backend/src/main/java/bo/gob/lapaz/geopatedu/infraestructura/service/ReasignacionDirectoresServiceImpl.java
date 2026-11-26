@@ -377,7 +377,13 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             }
             if (ueOpt.isEmpty()) {
                 res.setEstadoValidacion("ERROR");
+                res.setMotivoError("UE_NO_ENCONTRADA");
                 res.setMensaje("Unidad Educativa no encontrada con código SIE: " + sie);
+                if (!ci.isBlank()
+                        && usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse(ci).isEmpty()
+                        && !usuarioRepository.existsByCarnetIdentidad(ci)) {
+                    res.setCiNoRegistrado(true);
+                }
                 filasValidadas.add(res);
                 continue;
             }
@@ -408,7 +414,15 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             Optional<Usuario> nuevoDirOpt = usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse(ci);
             if (nuevoDirOpt.isEmpty()) {
                 res.setEstadoValidacion("ERROR");
-                res.setMensaje("Director no registrado; debe registrarse primero en Gestión de Usuarios");
+                if (usuarioRepository.existsByCarnetIdentidad(ci)) {
+                    res.setCiNoRegistrado(false);
+                    res.setMotivoError("DIRECTOR_INACTIVO");
+                    res.setMensaje("El usuario con CI " + ci + " está dado de baja lógica; debe reactivarlo en Gestión de Usuarios.");
+                } else {
+                    res.setCiNoRegistrado(true);
+                    res.setMotivoError("CI_NO_REGISTRADO");
+                    res.setMensaje("Director no registrado; debe registrarse primero en Gestión de Usuarios");
+                }
                 filasValidadas.add(res);
                 continue;
             }
@@ -416,6 +430,8 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             Usuario nuevoDir = nuevoDirOpt.get();
             if (nuevoDir.getRol() == null || nuevoDir.getRol() != 4) {
                 res.setEstadoValidacion("ERROR");
+                res.setCiNoRegistrado(false);
+                res.setMotivoError("ROL_NO_DIRECTOR");
                 res.setMensaje("El usuario (CI: " + ci + ") no tiene asignado el rol normativo de Director de Unidad Educativa (Rol 4).");
                 filasValidadas.add(res);
                 continue;

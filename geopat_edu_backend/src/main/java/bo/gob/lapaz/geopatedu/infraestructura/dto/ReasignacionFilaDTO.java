@@ -79,4 +79,10 @@ public class ReasignacionFilaDTO {
 
     @Schema(description = "Listado de Unidades Educativas con las que existe conflicto de duplicidad o titularidad")
     private List<String> colegiosConflicto;
+
+    @Schema(description = "Indica si el CI del director propuesto no existe en la tabla usuarios y puede darse de alta directamente", example = "false")
+    private boolean ciNoRegistrado;
+
+    @Schema(description = "Código estructurado del motivo de error (CI_NO_REGISTRADO, DIRECTOR_INACTIVO, ROL_NO_DIRECTOR, UE_NO_ENCONTRADA, etc.)", example = "CI_NO_REGISTRADO")
+    private String motivoError;
 }
