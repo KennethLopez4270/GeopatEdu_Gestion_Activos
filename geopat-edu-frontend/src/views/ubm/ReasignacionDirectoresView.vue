@@ -270,6 +270,7 @@
                   <th class="px-3 py-2">Código SIE</th>
                   <th class="px-3 py-2">CI Propuesto</th>
                   <th class="px-3 py-2">Motivo</th>
+                  <th class="px-3 py-2 text-right">Acción</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-amber-200/70 text-slate-800">
@@ -277,9 +278,32 @@
                   <td class="px-3 py-2 font-mono font-bold text-amber-900">
                     {{ nr.numeroFila ? '#' + nr.numeroFila : '—' }}
                   </td>
-                  <td class="px-3 py-2 font-mono">{{ nr.codigoSie || '(vacío)' }}</td>
+                  <td class="px-3 py-2 font-mono">
+                    <div>{{ nr.codigoSie || '(vacío)' }}</div>
+                    <div v-if="nr.nombreColegio" class="text-[10px] font-sans text-slate-600">
+                      {{ nr.nombreColegio }}
+                    </div>
+                  </td>
                   <td class="px-3 py-2 font-mono">{{ nr.ciDirectorNuevo || '(vacío)' }}</td>
-                  <td class="px-3 py-2 text-amber-950 font-medium">{{ nr.mensaje }}</td>
+                  <td class="px-3 py-2 text-amber-950 font-medium">
+                    <span v-if="nr.ciNoRegistrado">
+                      No existe un director registrado con el CI {{ nr.ciDirectorNuevo }} &mdash; ¿Desea crearlo?
+                    </span>
+                    <span v-else>{{ nr.mensaje }}</span>
+                  </td>
+                  <td class="px-3 py-2 text-right whitespace-nowrap">
+                    <button
+                      v-if="nr.ciNoRegistrado"
+                      type="button"
+                      @click="abrirModalCrearDirectorDesdePlantilla(nr)"
+                      class="gp-btn gp-btn-primary text-[11px] py-1 px-2.5 font-bold inline-flex items-center gap-1"
+                      data-testid="btn-crear-director-plantilla"
+                    >
+                      <UserPlus class="w-3.5 h-3.5" />
+                      <span>{{ nr.idUe != null ? '+ Crear director y asignar' : '+ Crear director' }}</span>
+                    </button>
+                    <span v-else class="text-[11px] text-slate-400">&mdash;</span>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -435,7 +459,8 @@
               <tr
                 v-for="ue in unidadesPaginadas"
                 :key="ue.idUe"
-                class="transition-colors"
+                :data-ue-id="ue.idUe"
+                class="transition-all duration-300"
                 :class="obtenerClaseFilaTablaEnVivo(ue.idUe)"
               >
                 <td class="p-3 text-center">
@@ -473,12 +498,48 @@
                     @update:model-value="actualizarAsignacionFila(ue.idUe, $event)"
                     :options="opcionesDirectores"
                     placeholder="Seleccionar nuevo director..."
+                    search-placeholder="Buscar director por nombre o CI..."
                     class="text-xs"
-                  />
+                  >
+                    <template #empty="{ query, close }">
+                      <div class="py-3 px-2 text-center space-y-2">
+                        <p class="text-xs font-medium text-slate-600">
+                          No existe este director{{ query ? ` ("${query}")` : '' }}.
+                        </p>
+                        <button
+                          type="button"
+                          @click.stop="abrirModalCrearDirectorDesdeSelector(ue, query, close)"
+                          class="gp-btn gp-btn-primary text-[11px] py-1.5 px-3 font-bold inline-flex items-center gap-1.5 mx-auto"
+                          data-testid="btn-crear-director-select"
+                        >
+                          <UserPlus class="w-3.5 h-3.5" />
+                          <span>+ No existe este director. ¿Desea crearlo?</span>
+                        </button>
+                      </div>
+                    </template>
+                  </SearchableSelect>
                   <!-- Alerta / Estado en vivo por fila -->
-                  <div v-if="estadoFila(ue.idUe)?.tieneConflicto" class="mt-1.5 flex items-start gap-1.5 text-[11px] font-bold text-rose-700 bg-rose-100/80 border border-rose-300 rounded-lg px-2 py-1">
-                    <AlertTriangle class="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
-                    <span>{{ estadoFila(ue.idUe).mensaje }}</span>
+                  <div v-if="estadoFila(ue.idUe)?.tieneConflicto" class="mt-1.5 space-y-1.5 text-[11px] font-bold text-rose-700 bg-rose-100/80 border border-rose-300 rounded-lg px-2 py-1.5">
+                    <div class="flex items-start gap-1.5">
+                      <AlertTriangle class="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                      <span>{{ estadoFila(ue.idUe).mensaje }}</span>
+                    </div>
+                    <div
+                      v-if="Array.isArray(estadoFila(ue.idUe).colegiosConflictoDetalle) && estadoFila(ue.idUe).colegiosConflictoDetalle.length > 0"
+                      class="flex flex-wrap gap-1.5 pl-5"
+                    >
+                      <button
+                        v-for="det in estadoFila(ue.idUe).colegiosConflictoDetalle"
+                        :key="det.idUe"
+                        type="button"
+                        @click="irAUnidadEducativa(det.idUe)"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-sky-50 text-sky-800 border border-sky-300 text-[10px] font-bold transition-colors"
+                        data-testid="btn-ir-a-ue"
+                      >
+                        <ArrowRight class="w-3 h-3" />
+                        <span>Ir a {{ det.nombreColegio }}</span>
+                      </button>
+                    </div>
                   </div>
                   <div v-else-if="estadoFila(ue.idUe)?.estado === 'SIN_CAMBIO'" class="mt-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-300 rounded-lg px-2 py-1">
                     <AlertCircle class="w-3.5 h-3.5 text-amber-600 shrink-0" />
@@ -863,13 +924,25 @@
         />
       </div>
     </div>
+
+    <!-- Modal de Alta Rápida de Director (Rol 4) -->
+    <ModalRegistroDirectorRapido
+      :visible="modalDirectorVisible"
+      :ci-inicial="modalDirectorCiInicial"
+      :nombres-inicial="modalDirectorNombresInicial"
+      :ue-destino="modalDirectorUeDestino"
+      @close="cerrarModalDirector"
+      @creado="alCrearDirectorRapido"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import {
   Users,
+  UserPlus,
+  ArrowRight,
   Building2,
   Upload,
   UploadCloud,
@@ -887,6 +960,7 @@ import {
   AlertTriangle
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
+import ModalRegistroDirectorRapido from '@/components/usuarios/ModalRegistroDirectorRapido.vue'
 import { useAuthStore } from '@/store/authStore'
 import BasePagination from '@/components/common/BasePagination.vue'
 import { usePagination } from '@/composables/usePagination'
@@ -895,7 +969,9 @@ import { notifyExito, notifyError, notifyAdvertencia } from '@/utils/notify'
 import {
   evaluarEstadoTablaEnVivo,
   construirFilasParaValidacion,
-  precargarTablaDesdePlantilla
+  precargarTablaDesdePlantilla,
+  pareceCarnetIdentidad,
+  resolverFilasNoRecuperablesTrasAlta
 } from '@/utils/reasignacionDirectoresHelper'
 
 const authStore = useAuthStore()
@@ -929,8 +1005,26 @@ const asignacionesManuales = ref({})
 const vistaPreviaData = ref(null)
 const origenCargaActual = ref('INTERFAZ_INDIVIDUAL')
 
+// Modal de Alta Rápida de Director (Rol 4)
+const modalDirectorVisible = ref(false)
+const modalDirectorCiInicial = ref('')
+const modalDirectorNombresInicial = ref('')
+const modalDirectorUeDestino = ref(null)
+const modalDirectorFilaOrigen = ref(null)
+
+// Resaltado temporal al saltar a una U.E. en conflicto
+const ueResaltadaId = ref(null)
+let timerResaltadoUe = null
+
 onMounted(async () => {
   await cargarDatos()
+})
+
+onUnmounted(() => {
+  if (timerResaltadoUe) {
+    clearTimeout(timerResaltadoUe)
+    timerResaltadoUe = null
+  }
 })
 
 async function cargarDatos() {
@@ -1072,17 +1166,132 @@ function estadoFila(idUe) {
 }
 
 function obtenerClaseFilaTablaEnVivo(idUe) {
+  const resaltada = ueResaltadaId.value === idUe
+    ? ' ring-2 ring-inset ring-sky-500 bg-sky-100/80'
+    : ''
   const st = estadoFila(idUe)
   if (st?.tieneConflicto) {
-    return 'bg-rose-50/60 hover:bg-rose-50 border-l-4 border-l-rose-500'
+    return 'bg-rose-50/60 hover:bg-rose-50 border-l-4 border-l-rose-500' + resaltada
   }
   if (st?.estado === 'SIN_CAMBIO') {
-    return 'bg-amber-50/40 hover:bg-amber-50/70 border-l-4 border-l-amber-400'
+    return 'bg-amber-50/40 hover:bg-amber-50/70 border-l-4 border-l-amber-400' + resaltada
   }
   if (st?.estado === 'VALIDO') {
-    return 'bg-emerald-50/30 hover:bg-emerald-50/60 border-l-4 border-l-emerald-500'
+    return 'bg-emerald-50/30 hover:bg-emerald-50/60 border-l-4 border-l-emerald-500' + resaltada
   }
-  return seleccionadosUe.value.has(idUe) ? 'bg-sky-50/40 hover:bg-slate-50' : 'hover:bg-slate-50'
+  return (seleccionadosUe.value.has(idUe) ? 'bg-sky-50/40 hover:bg-slate-50' : 'hover:bg-slate-50') + resaltada
+}
+
+// Alta rápida de director desde filas no recuperables o SearchableSelect
+function abrirModalCrearDirectorDesdePlantilla(filaNoRec) {
+  const ueEncontrada = filaNoRec?.idUe != null
+    ? (unidades.value.find(u => u.idUe === filaNoRec.idUe) || {
+        idUe: filaNoRec.idUe,
+        nombreColegio: filaNoRec.nombreColegio,
+        codigoSieAcademico: filaNoRec.codigoSie
+      })
+    : null
+
+  modalDirectorCiInicial.value = (filaNoRec?.ciDirectorNuevo || '').trim()
+  modalDirectorNombresInicial.value = ''
+  modalDirectorUeDestino.value = ueEncontrada
+  modalDirectorFilaOrigen.value = filaNoRec || null
+  modalDirectorVisible.value = true
+}
+
+function abrirModalCrearDirectorDesdeSelector(ue, query, closeDropdown) {
+  if (typeof closeDropdown === 'function') closeDropdown()
+  const texto = (query || '').trim()
+  const esCi = pareceCarnetIdentidad(texto)
+
+  modalDirectorCiInicial.value = esCi ? texto : ''
+  modalDirectorNombresInicial.value = !esCi ? texto : ''
+  modalDirectorUeDestino.value = ue || null
+  modalDirectorFilaOrigen.value = null
+  modalDirectorVisible.value = true
+}
+
+function cerrarModalDirector() {
+  modalDirectorVisible.value = false
+  modalDirectorCiInicial.value = ''
+  modalDirectorNombresInicial.value = ''
+  modalDirectorUeDestino.value = null
+  modalDirectorFilaOrigen.value = null
+}
+
+async function alCrearDirectorRapido(usuarioCreado) {
+  const ueDestino = modalDirectorUeDestino.value
+  const filaOrigen = modalDirectorFilaOrigen.value
+  cerrarModalDirector()
+
+  try {
+    // Recargar únicamente el catálogo de directores disponibles SIN perder asignacionesManuales
+    const dirsActualizados = await reasignacionService.obtenerDirectoresDisponibles()
+    const lista = Array.isArray(dirsActualizados) ? [...dirsActualizados] : [...directores.value]
+    if (
+      usuarioCreado?.carnetIdentidad &&
+      !lista.some(d => String(d.carnetIdentidad).trim() === String(usuarioCreado.carnetIdentidad).trim())
+    ) {
+      lista.push(usuarioCreado)
+    }
+    directores.value = lista
+  } catch (err) {
+    if (usuarioCreado?.carnetIdentidad) {
+      directores.value = [...directores.value, usuarioCreado]
+    }
+  }
+
+  const ciNuevo = (usuarioCreado?.carnetIdentidad || '').trim()
+  if (ciNuevo && ueDestino?.idUe != null) {
+    // Valor exacto esperado por opcionesDirectores y asignacionesManuales[idUe]: carnetIdentidad
+    actualizarAsignacionFila(ueDestino.idUe, ciNuevo)
+  }
+
+  if (resumenPlantilla.value) {
+    resumenPlantilla.value = resolverFilasNoRecuperablesTrasAlta(resumenPlantilla.value, {
+      filaOrigen,
+      ciCreado: ciNuevo
+    })
+  }
+
+  const nombreCompleto = `${usuarioCreado?.nombres || ''} ${usuarioCreado?.apellidos || ''}`.trim()
+  if (ueDestino?.nombreColegio) {
+    await notifyExito(`Director ${nombreCompleto} (CI: ${ciNuevo}) registrado y asignado a ${ueDestino.nombreColegio} en la tabla.`)
+  } else {
+    await notifyExito(`Director ${nombreCompleto} (CI: ${ciNuevo}) registrado y disponible en el selector.`)
+  }
+}
+
+// Salto rápido a una U.E. en conflicto (limpia filtros si la ocultan, cambia de página, hace scroll y resalta)
+async function irAUnidadEducativa(idUeDestino) {
+  if (idUeDestino == null) return
+
+  const visibleEnFiltro = unidadesFiltradas.value.some(u => u.idUe === idUeDestino)
+  if (!visibleEnFiltro) {
+    filtroBusqueda.value = ''
+    filtroEdificio.value = ''
+    await nextTick()
+  }
+
+  const idx = unidadesFiltradas.value.findIndex(u => u.idUe === idUeDestino)
+  if (idx === -1) return
+
+  const paginaObjetivo = Math.floor(idx / tamanoPaginaUnidades.value) + 1
+  irAPaginaUnidades(paginaObjetivo)
+  await nextTick()
+
+  ueResaltadaId.value = idUeDestino
+  if (timerResaltadoUe) clearTimeout(timerResaltadoUe)
+  timerResaltadoUe = setTimeout(() => {
+    if (ueResaltadaId.value === idUeDestino) {
+      ueResaltadaId.value = null
+    }
+  }, 3500)
+
+  const filaDom = document.querySelector(`tr[data-ue-id="${idUeDestino}"]`)
+  if (filaDom && typeof filaDom.scrollIntoView === 'function') {
+    filaDom.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
 }
 
 const totalModificacionesManuales = computed(() => {

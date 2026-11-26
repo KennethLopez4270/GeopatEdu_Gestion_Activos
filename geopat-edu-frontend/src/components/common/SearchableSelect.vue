@@ -92,9 +92,11 @@
           v-if="filteredOptions.length === 0"
           class="py-6 px-3 text-center text-slate-400 text-xs"
         >
-          <Search :size="20" class="mx-auto mb-1.5 text-slate-300 opacity-60" />
-          <p class="font-medium">{{ emptyMessage }}</p>
-          <p class="text-[11px] text-slate-400 mt-0.5">Intente con otro término o código SIE</p>
+          <slot name="empty" :query="searchQuery" :close="closeDropdown">
+            <Search :size="20" class="mx-auto mb-1.5 text-slate-300 opacity-60" />
+            <p class="font-medium">{{ emptyMessage }}</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Intente con otro término o código SIE</p>
+          </slot>
         </div>
       </div>
     </div>

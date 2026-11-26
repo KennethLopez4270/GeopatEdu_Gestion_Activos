@@ -16,6 +16,28 @@ export function normalizarCi(valor) {
 }
 
 /**
+ * Determina si el texto escrito en el buscador tiene formato probable de Carnet de Identidad
+ * (entre 4 y 20 caracteres alfanuméricos sin espacios con al menos 4 dígitos).
+ * @param {string} texto
+ * @returns {boolean}
+ */
+export function pareceCarnetIdentidad(texto) {
+  const limpio = normalizarCi(texto)
+  if (!limpio || /\s/.test(limpio) || limpio.length < 4 || limpio.length > 20) return false
+  const soloAlfanum = /^[0-9A-Za-z-]+$/.test(limpio)
+  const digitos = (limpio.match(/\d/g) || []).length
+  return soloAlfanum && digitos >= 4
+}
+
+function crearDetalleUe(ue) {
+  return {
+    idUe: ue.idUe,
+    nombreColegio: (ue.nombreColegio || 'Unidad Educativa').trim(),
+    codigoSie: (ue.codigoSieAcademico || ue.codigoSie || 'S/N').toString().trim()
+  }
+}
+
+/**
  * Retorna una copia limpia del mapa de asignaciones eliminando valores nulos o vacíos.
  * @param {Record<string|number, string|null|undefined>} asignaciones
  * @returns {Record<number, string>}
@@ -69,6 +91,7 @@ export function evaluarEstadoTablaEnVivo(unidades = [], asignacionesManuales = {
         tieneConflicto: false,
         esCambioCruzado: false,
         colegiosConflicto: [],
+        colegiosConflictoDetalle: [],
         mensaje: ''
       }
       continue
@@ -84,6 +107,7 @@ export function evaluarEstadoTablaEnVivo(unidades = [], asignacionesManuales = {
         tieneConflicto: false,
         esCambioCruzado: false,
         colegiosConflicto: [],
+        colegiosConflictoDetalle: [],
         mensaje: 'Ya es el titular actual (sin cambio)'
       }
     } else {
@@ -93,6 +117,7 @@ export function evaluarEstadoTablaEnVivo(unidades = [], asignacionesManuales = {
         tieneConflicto: false,
         esCambioCruzado: false,
         colegiosConflicto: [],
+        colegiosConflictoDetalle: [],
         mensaje: 'Cambio efectivo listo para vista previa'
       }
     }
@@ -102,9 +127,9 @@ export function evaluarEstadoTablaEnVivo(unidades = [], asignacionesManuales = {
   for (const [ci, grupoUes] of propuestasPorCi.entries()) {
     if (grupoUes.length >= 2) {
       for (const ue of grupoUes) {
-        const otros = grupoUes
-          .filter(o => o.idUe !== ue.idUe)
-          .map(o => formatearNombreUe(o))
+        const otrasUes = grupoUes.filter(o => o.idUe !== ue.idUe)
+        const otros = otrasUes.map(o => formatearNombreUe(o))
+        const otrosDetalle = otrasUes.map(o => crearDetalleUe(o))
         const estadoActual = porUe[ue.idUe]
         porUe[ue.idUe] = {
           ...estadoActual,
@@ -112,6 +137,7 @@ export function evaluarEstadoTablaEnVivo(unidades = [], asignacionesManuales = {
           tieneConflicto: true,
           esCambioCruzado: false,
           colegiosConflicto: otros,
+          colegiosConflictoDetalle: otrosDetalle,
           mensaje: `Duplicado en el mismo lote (CI: ${ci}) con: ${otros.join(', ')}`
         }
       }
@@ -150,12 +176,14 @@ export function evaluarEstadoTablaEnVivo(unidades = [], asignacionesManuales = {
 
     if (uesFinalesOtras.length > 0) {
       const nombresConflicto = uesFinalesOtras.map(u => formatearNombreUe(u))
+      const detalleConflicto = uesFinalesOtras.map(u => crearDetalleUe(u))
       porUe[ue.idUe] = {
         ...st,
         estado: 'TITULAR_OCUPADO',
         tieneConflicto: true,
         esCambioCruzado: false,
         colegiosConflicto: nombresConflicto,
+        colegiosConflictoDetalle: detalleConflicto,
         mensaje: `Ya es titular de ${nombresConflicto.join(', ')} (no liberada en este lote)`
       }
 
@@ -165,12 +193,17 @@ export function evaluarEstadoTablaEnVivo(unidades = [], asignacionesManuales = {
         if (!stOtra) continue
         const conflictoConEsta = formatearNombreUe(ue)
         const lista = Array.from(new Set([...(stOtra.colegiosConflicto || []), conflictoConEsta]))
+        const detalleExistente = stOtra.colegiosConflictoDetalle || []
+        const detalleActualizado = detalleExistente.some(d => d.idUe === ue.idUe)
+          ? detalleExistente
+          : [...detalleExistente, crearDetalleUe(ue)]
         if (stOtra.estado === 'SIN_SELECCION' || stOtra.estado === 'SIN_CAMBIO' || stOtra.estado === 'CONFLICTO_TITULAR_ACTUAL') {
           porUe[ueOtra.idUe] = {
             ...stOtra,
             estado: 'CONFLICTO_TITULAR_ACTUAL',
             tieneConflicto: true,
             colegiosConflicto: lista,
+            colegiosConflictoDetalle: detalleActualizado,
             mensaje: `Su titular actual fue propuesto en ${lista.join(', ')} (rote esta U.E. o corrija la otra fila)`
           }
         }
@@ -307,3 +340,40 @@ export function precargarTablaDesdePlantilla(respuestaValidacion, unidades = [],
     }
   }
 }
+
+/**
+ * Remueve de `filasNoRecuperables` la fila exacta que originó el alta (por referencia o
+ * `numeroFila + codigoSie`) y cualquier otra fila no recuperable cuyo CI coincida con el
+ * director recién creado, actualizando `totalNoRecuperables`.
+ *
+ * @param {object|null} resumenPlantilla
+ * @param {{ filaOrigen?: object|null, ciCreado: string }} opciones
+ */
+export function resolverFilasNoRecuperablesTrasAlta(resumenPlantilla, { filaOrigen = null, ciCreado = '' } = {}) {
+  if (!resumenPlantilla || !Array.isArray(resumenPlantilla.filasNoRecuperables)) {
+    return resumenPlantilla
+  }
+  const ciNorm = normalizarCi(ciCreado)
+  const restantes = resumenPlantilla.filasNoRecuperables.filter((nr) => {
+    if (filaOrigen && nr === filaOrigen) return false
+    if (
+      filaOrigen &&
+      filaOrigen.numeroFila != null &&
+      nr.numeroFila === filaOrigen.numeroFila &&
+      normalizarCi(nr.codigoSie) === normalizarCi(filaOrigen.codigoSie)
+    ) {
+      return false
+    }
+    if (ciNorm && nr.ciNoRegistrado && normalizarCi(nr.ciDirectorNuevo) === ciNorm) {
+      return false
+    }
+    return true
+  })
+
+  return {
+    ...resumenPlantilla,
+    filasNoRecuperables: restantes,
+    totalNoRecuperables: restantes.length
+  }
+}
+
