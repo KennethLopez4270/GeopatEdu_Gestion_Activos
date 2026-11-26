@@ -477,5 +477,70 @@ class IncorporacionServiceTest {
                 "100000000000099".equals(a.getCodigoPatrimonial())
         ));
     }
+
+    @Test
+    void testEvaluarSolicitudUbmAprobada_RegistraAsignacionInicialEnHistorialMovimientos() {
+        SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
+        solicitud.setIdSolicitudInc(44);
+        solicitud.setUsuarioDirector(10);
+        solicitud.setOrigenIncorporacion(2); // 2 = Donación Institucional / ONG
+        solicitud.setEstadoTramite(1);
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(7);
+        amb.setNombreAmbiente("Laboratorio de Computación");
+
+        DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
+        det.setIdDetalleInc(91);
+        det.setAmbiente(amb);
+        det.setNombreBien("Proyector Multimedia");
+        det.setEstadoFisico(1);
+
+        CatalogoBien catProyector = new CatalogoBien();
+        catProyector.setIdCatalogo(22);
+        catProyector.setCodigoClasificador("48220");
+        catProyector.setNombreBien("Proyector Multimedia");
+
+        when(solicitudIncorporacionRepository.findById(44)).thenReturn(Optional.of(solicitud));
+        when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(44))
+                .thenReturn(List.of(det));
+        when(catalogoBienRepository.findById(22)).thenReturn(Optional.of(catProyector));
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 10)).thenReturn(10);
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> i.getArgument(0));
+
+        CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
+                .idDetalleInc(91)
+                .idCatalogo(22)
+                .codigoPatrimonial("100000000000441")
+                .build();
+
+        EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
+                .usuarioEvaluadorUbm(3)
+                .aprobado(true)
+                .observacion("Donación aprobada e incorporada")
+                .catalogaciones(List.of(catDto))
+                .build();
+
+        incorporacionService.evaluarSolicitudUbm(44, evaluacion);
+
+        org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento> captor =
+                org.mockito.ArgumentCaptor.forClass(bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento.class);
+        verify(historialMovimientoRepository).save(captor.capture());
+
+        bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento mov = captor.getValue();
+        assertEquals(1, mov.getTipoMovimiento());
+        assertEquals(4, mov.getEstadoMovimiento());
+        assertEquals(10, mov.getUsuarioEmisor());
+        assertEquals(10, mov.getUsuarioReceptor());
+        assertEquals(3, mov.getUsuarioAutorizador());
+        assertEquals(amb, mov.getAmbienteDestino());
+        org.junit.jupiter.api.Assertions.assertTrue(Boolean.TRUE.equals(mov.getEstaSellado()));
+        assertNotNull(mov.getFechaHoraMovimiento());
+        assertNotNull(mov.getFechaAutorizacion());
+        assertNotNull(mov.getCodigoVerificacionUuid());
+        org.junit.jupiter.api.Assertions.assertTrue(mov.getObservaciones().contains("Donación"));
+        org.junit.jupiter.api.Assertions.assertTrue(mov.getObservaciones().contains("#44"));
+    }
 }
 

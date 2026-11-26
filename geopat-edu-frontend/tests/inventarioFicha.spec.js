@@ -4,6 +4,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import { useAuthStore } from '@/store/authStore'
 import router from '@/router/index.js'
 import InventarioView from '@/views/inventario/InventarioView.vue'
+import trazabilidadService from '@/services/trazabilidadService'
 
 vi.mock('@/services/inventarioService', () => ({
   default: {
@@ -171,5 +172,52 @@ describe('InventarioView - Ficha Tecnica y Custodio Titular', () => {
     const link = wrapper.findComponent({ name: 'RouterLink' })
     expect(link.exists()).toBe(true)
     expect(link.props('to')).toBe('/movimiento-interno')
+  })
+
+  it('renderiza fechaHoraMovimiento real, usuario registrador, ambiente, observaciones y respaldo en la línea de tiempo sin caer en "-" ni "Funcionario Oficial"', async () => {
+    trazabilidadService.listarHistorialPorActivo.mockResolvedValueOnce([
+      {
+        idMovimiento: 501,
+        tipoMovimiento: 1,
+        nombreTipoMovimiento: 'Asignación Inicial',
+        fechaHoraMovimiento: '2026-11-25T15:30:00',
+        observaciones: 'Asignación inicial por Dotación Escolar — Acta ACTA-DOT-2026-0012',
+        nombreAmbienteOrigen: null,
+        nombreAmbienteDestino: 'Aula 201 - Primaria',
+        nombreUsuarioEmisor: 'Admin UBM Central',
+        nombreUsuarioReceptor: 'Víctor Hugo Morales',
+        nombreUsuarioAutorizador: 'Lic. Jorge Condori UBM',
+        nroResolucionRespaldo: 'ACTA-DOT-2026-0012',
+        estadoFisico: 1
+      }
+    ])
+
+    const wrapper = mount(InventarioView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          SearchableSelect: true,
+          Code128Barcode: true,
+          BarcodeCameraScannerModal: true
+        }
+      }
+    })
+
+    await wrapper.vm.verFichaTecnica({
+      idActivo: 501,
+      codigoPatrimonial: '100000000000501',
+      nombreBien: 'Pupitre Escolar',
+      nombreCustodio: 'Víctor Hugo Morales'
+    })
+    await wrapper.vm.$nextTick()
+
+    const texto = wrapper.text()
+    expect(texto).toContain('Asignación Inicial')
+    expect(texto).toContain('2026')
+    expect(texto).toContain('Asignación inicial por Dotación Escolar — Acta ACTA-DOT-2026-0012')
+    expect(texto).toContain('Aula 201 - Primaria')
+    expect(texto).toContain('Lic. Jorge Condori UBM')
+    expect(texto).toContain('Respaldo: ACTA-DOT-2026-0012')
+    expect(texto).not.toContain('Funcionario Oficial')
   })
 })

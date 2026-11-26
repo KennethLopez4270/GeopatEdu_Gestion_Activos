@@ -1240,5 +1240,84 @@ class SolicitudDotacionServiceTest {
         assertEquals(5, res.getUsuarioDirector());
         verify(activoFijoRepository, times(2)).save(any(ActivoFijo.class));
     }
+
+    @Test
+    void testValidarActaUbmAprobar_RegistraAsignacionInicialEnHistorialMovimientos() {
+        SieInfraestructura sie = new SieInfraestructura();
+        sie.setIdSieInfraestructura(5);
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(15);
+        ue.setNombreColegio("U.E. Copacabana");
+        ue.setSieInfraestructura(sie);
+        ue.setUsuarioDirectorTitularActual(33);
+
+        Usuario dirTitular = crearUsuarioDirector(33, "Carlos", "Mendoza");
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(40);
+        amb.setNombreAmbiente("Aula 201");
+        amb.setTipoUso(1);
+        amb.setSieInfraestructura(sie);
+        amb.setUnidadEducativa(ue);
+
+        SolicitudDotacion sol = new SolicitudDotacion();
+        sol.setIdSolicitudDotacion(74);
+        sol.setUnidadEducativa(ue);
+        sol.setEstadoFlujo(5);
+        sol.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0xLjQK");
+        sol.setIdAmbienteDestino(40);
+        sol.setNumeroActaAsignacion("ACTA-DOT-2026-0074");
+
+        ActivoFijo af1 = new ActivoFijo();
+        af1.setIdActivo(701);
+        af1.setCodigoPatrimonial("100000000000701");
+        af1.setAmbiente(amb);
+        af1.setEstadoLegal(2);
+
+        ActivoFijo af2 = new ActivoFijo();
+        af2.setIdActivo(702);
+        af2.setCodigoPatrimonial("100000000000702");
+        af2.setAmbiente(amb);
+        af2.setEstadoLegal(2);
+
+        when(solicitudDotacionRepository.findById(74)).thenReturn(Optional.of(sol));
+        when(unidadEducativaRepository.findById(15)).thenReturn(Optional.of(ue));
+        when(ambienteRepository.findById(40)).thenReturn(Optional.of(amb));
+        when(usuarioRepository.findById(33)).thenReturn(Optional.of(dirTitular));
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 33)).thenReturn(33);
+        when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(74)).thenReturn(List.of(af1, af2));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+
+        DotacionValidarActaDTO dtoValidar = DotacionValidarActaDTO.builder()
+                .usuarioUbm(1)
+                .decision("APROBAR")
+                .motivo("Consolidado conforme a acta firmada")
+                .build();
+
+        solicitudDotacionService.validarActaUbm(74, dtoValidar);
+
+        org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento> captor =
+                org.mockito.ArgumentCaptor.forClass(bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento.class);
+        verify(historialMovimientoRepository, times(2)).save(captor.capture());
+
+        List<bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento> movimientos = captor.getAllValues();
+        assertEquals(2, movimientos.size());
+        for (bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento mov : movimientos) {
+            assertEquals(1, mov.getTipoMovimiento());
+            assertEquals(4, mov.getEstadoMovimiento());
+            assertEquals(1, mov.getUsuarioEmisor());
+            assertEquals(33, mov.getUsuarioReceptor());
+            assertEquals(1, mov.getUsuarioAutorizador());
+            assertEquals(amb, mov.getAmbienteDestino());
+            assertEquals("ACTA-DOT-2026-0074", mov.getNroResolucionRespaldo());
+            assertTrue(Boolean.TRUE.equals(mov.getEstaSellado()));
+            assertNotNull(mov.getFechaHoraMovimiento());
+            assertNotNull(mov.getFechaAutorizacion());
+            assertNotNull(mov.getCodigoVerificacionUuid());
+            assertTrue(mov.getObservaciones().contains("Dotación Escolar"));
+        }
+    }
 }
 
