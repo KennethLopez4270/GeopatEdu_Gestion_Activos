@@ -597,5 +597,44 @@ class UsuarioServiceTest {
         assertEquals(70, relevoGuardado.getDirectorEntrante().getIdUsuario());
         assertEquals(100, relevoGuardado.getUnidadEducativa().getIdUe());
     }
+
+    @Test
+    void testRegistrarUsuarioDirectorSinUeConPermitirSinUeTrue_CreaDisponibleEnCatalogoSinTocarUeNiRelevo() {
+        Usuario adminUbm = new Usuario();
+        adminUbm.setIdUsuario(1);
+        adminUbm.setRol(1);
+
+        UsuarioCreateDTO dto = UsuarioCreateDTO.builder()
+                .carnetIdentidad("8888888")
+                .nombres("Sonia")
+                .apellidos("Quispe")
+                .password("123456")
+                .rol(4)
+                .idUe(null)
+                .usuarioCreacion(1)
+                .permitirSinUe(true)
+                .build();
+
+        when(usuarioRepository.existsByCarnetIdentidad("8888888")).thenReturn(false);
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(passwordEncoder.encode("123456")).thenReturn("$2a$10$hashSeguro");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
+            Usuario u = inv.getArgument(0);
+            u.setIdUsuario(99);
+            return u;
+        });
+
+        UsuarioDTO result = usuarioService.registrarUsuario(dto);
+
+        assertNotNull(result);
+        assertEquals(99, result.getIdUsuario());
+        assertEquals("8888888", result.getCarnetIdentidad());
+        assertEquals(4, result.getRol());
+        org.junit.jupiter.api.Assertions.assertNull(result.getIdUe());
+        assertFalse(result.getMarcaBaja());
+        verify(passwordEncoder).encode("123456");
+        verify(unidadEducativaRepository, never()).save(any());
+        verify(relevoCustodiaRepository, never()).save(any());
+    }
 }
 

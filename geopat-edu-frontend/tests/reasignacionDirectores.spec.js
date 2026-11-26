@@ -12,7 +12,9 @@ import {
   limpiarAsignacionesVacias,
   evaluarEstadoTablaEnVivo,
   construirFilasParaValidacion,
-  precargarTablaDesdePlantilla
+  precargarTablaDesdePlantilla,
+  pareceCarnetIdentidad,
+  resolverFilasNoRecuperablesTrasAlta
 } from '@/utils/reasignacionDirectoresHelper'
 import ReasignacionDirectoresView from '@/views/ubm/ReasignacionDirectoresView.vue'
 
@@ -27,9 +29,18 @@ const mocksService = vi.hoisted(() => ({
   descargarPlantillaXlsx: vi.fn()
 }))
 
+const mocksSeguridad = vi.hoisted(() => ({
+  registrarUsuario: vi.fn()
+}))
+
 vi.mock('@/services/reasignacionService', () => ({
   default: mocksService,
   reasignacionService: mocksService
+}))
+
+vi.mock('@/services/seguridadService', () => ({
+  default: mocksSeguridad,
+  seguridadService: mocksSeguridad
 }))
 
 vi.mock('@/utils/notify', () => ({
@@ -473,6 +484,239 @@ describe('reasignacionDirectores.spec.js - Reasignación Masiva de Directores y 
       expect(wrapper.text()).toContain('2 colegios seleccionados')
       expect(wrapper.text()).toContain('Limpiar Propuestas')
       expect(wrapper.text()).not.toContain('Asignar Director a esta U.E...')
+    })
+
+    it('detecta CI vs nombre y resuelve filas no recuperables tras alta rápida', () => {
+      expect(pareceCarnetIdentidad('7000007')).toBe(true)
+      expect(pareceCarnetIdentidad('7654321LP')).toBe(true)
+      expect(pareceCarnetIdentidad('Carlos Condori')).toBe(false)
+
+      const filaOrigen = { numeroFila: 2, codigoSie: '80730091', ciDirectorNuevo: '8888888', ciNoRegistrado: true }
+      const resumen = {
+        totalNoRecuperables: 3,
+        filasNoRecuperables: [
+          filaOrigen,
+          { numeroFila: 3, codigoSie: '80730092', ciDirectorNuevo: '8888889', ciNoRegistrado: true },
+          { numeroFila: 4, codigoSie: '99999999', ciDirectorNuevo: '7000007', ciNoRegistrado: false }
+        ]
+      }
+
+      // Incluso si el operador corrigió el CI en el modal (8888888 -> 8888889), remueve la fila origen y la que coincide con el CI creado
+      const actualizado = resolverFilasNoRecuperablesTrasAlta(resumen, { filaOrigen, ciCreado: '8888889' })
+      expect(actualizado.totalNoRecuperables).toBe(1)
+      expect(actualizado.filasNoRecuperables[0].numeroFila).toBe(4)
+    })
+
+    it('alta rápida desde filas no recuperables: precarga CI + Rol 4, permite corregir CI, auto-asigna y conserva resto de la tabla', async () => {
+      mocksService.validarArchivo.mockResolvedValue({
+        totalFilas: 2,
+        totalValidos: 1,
+        totalSinCambio: 0,
+        totalErrores: 1,
+        esValidoParaEjecutar: false,
+        totalNoRecuperables: 1,
+        filasNoRecuperables: [
+          {
+            numeroFila: 3,
+            idUe: 1,
+            codigoSie: '80730091',
+            nombreColegio: 'U.E. Copacabana',
+            ciDirectorNuevo: '8888888',
+            ciNoRegistrado: true,
+            motivoError: 'CI_NO_REGISTRADO',
+            estadoValidacion: 'ERROR',
+            mensaje: 'Director no registrado; debe registrarse primero en Gestión de Usuarios'
+          }
+        ],
+        totalUesNoMencionadas: 0,
+        uesNoMencionadas: [],
+        filas: [
+          {
+            numeroFila: 2,
+            idUe: 2,
+            codigoSie: '80730092',
+            idDirectorNuevo: 9,
+            ciDirectorNuevo: '9000009',
+            estadoValidacion: 'VALIDO'
+          },
+          {
+            numeroFila: 3,
+            idUe: 1,
+            codigoSie: '80730091',
+            nombreColegio: 'U.E. Copacabana',
+            idDirectorNuevo: null,
+            ciDirectorNuevo: '8888888',
+            ciNoRegistrado: true,
+            motivoError: 'CI_NO_REGISTRADO',
+            estadoValidacion: 'ERROR',
+            mensaje: 'Director no registrado; debe registrarse primero en Gestión de Usuarios'
+          }
+        ]
+      })
+
+      const directorNuevo = {
+        idUsuario: 20,
+        carnetIdentidad: '8888889',
+        nombres: 'Sonia',
+        apellidos: 'Quispe',
+        rol: 4,
+        idUe: null,
+        marcaBaja: false
+      }
+      mocksSeguridad.registrarUsuario.mockResolvedValue(directorNuevo)
+      mocksService.obtenerDirectoresDisponibles
+        .mockResolvedValueOnce(directoresMock)
+        .mockResolvedValueOnce([...directoresMock, directorNuevo])
+
+      const wrapper = mount(ReasignacionDirectoresView)
+      await flushPromises()
+
+      const file = new File(['codigo_sie,ci_director_nuevo\n'], 'rotacion.csv', { type: 'text/csv' })
+      const fileInput = wrapper.find('input[type="file"]')
+      Object.defineProperty(fileInput.element, 'files', { value: [file] })
+      await fileInput.trigger('change')
+
+      const btnCargar = wrapper.findAll('button').find(b => b.text().includes('Cargar Plantilla en Tabla'))
+      await btnCargar.trigger('click')
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('No existe un director registrado con el CI 8888888')
+      const btnCrear = wrapper.find('[data-testid="btn-crear-director-plantilla"]')
+      expect(btnCrear.exists()).toBe(true)
+      expect(btnCrear.text()).toContain('+ Crear director y asignar')
+
+      await btnCrear.trigger('click')
+      await flushPromises()
+
+      // Modal abierto con CI precargado y Rol fijado en 4
+      const inputCi = wrapper.find('[data-testid="modal-director-ci"]')
+      const selectRol = wrapper.find('[data-testid="modal-director-rol"]')
+      expect(inputCi.element.value).toBe('8888888')
+      expect(selectRol.element.value).toBe('4')
+      expect(selectRol.attributes('disabled')).toBeDefined()
+
+      // Corregir CI dentro del modal y completar nombres/apellidos
+      await inputCi.setValue('8888889')
+      await wrapper.find('[data-testid="modal-director-nombres"]').setValue('Sonia')
+      await wrapper.find('[data-testid="modal-director-apellidos"]').setValue('Quispe')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(mocksSeguridad.registrarUsuario).toHaveBeenCalledWith(expect.objectContaining({
+        carnetIdentidad: '8888889',
+        nombres: 'Sonia',
+        apellidos: 'Quispe',
+        rol: 4,
+        idUe: null,
+        permitirSinUe: true
+      }))
+
+      // Conserva la fila previa (UE 2 -> 9000009) y suma la nueva asignación automática (UE 1 -> 8888889)
+      expect(wrapper.text()).toContain('Cambios efectivos en tabla: 2')
+      expect(wrapper.text()).toContain('Sonia Quispe (CI: 8888889)')
+      expect(wrapper.find('[data-testid="btn-crear-director-plantilla"]').exists()).toBe(false)
+    })
+
+    it('SearchableSelect ofrece crear director cuando no hay coincidencias, precarga CI buscado y auto-asigna en la fila', async () => {
+      const directorNuevo = {
+        idUsuario: 21,
+        carnetIdentidad: '7777777',
+        nombres: 'Luis',
+        apellidos: 'Vargas',
+        rol: 4,
+        idUe: null,
+        marcaBaja: false
+      }
+      mocksSeguridad.registrarUsuario.mockResolvedValue(directorNuevo)
+      mocksService.obtenerDirectoresDisponibles
+        .mockResolvedValueOnce(directoresMock)
+        .mockResolvedValueOnce([...directoresMock, directorNuevo])
+
+      const wrapper = mount(ReasignacionDirectoresView)
+      await flushPromises()
+
+      // Abrir SearchableSelect de la fila 1 (UE 1) y escribir un CI inexistente
+      const primeraFila = wrapper.find('tr[data-ue-id="1"]')
+      await primeraFila.find('.cursor-pointer').trigger('click')
+      await flushPromises()
+
+      const inputBuscador = primeraFila.find('input[type="text"]')
+      await inputBuscador.setValue('7777777')
+      await flushPromises()
+
+      const btnCrearSelect = primeraFila.find('[data-testid="btn-crear-director-select"]')
+      expect(btnCrearSelect.exists()).toBe(true)
+      expect(btnCrearSelect.text()).toContain('+ No existe este director. ¿Desea crearlo?')
+
+      await btnCrearSelect.trigger('click')
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="modal-director-ci"]').element.value).toBe('7777777')
+      await wrapper.find('[data-testid="modal-director-nombres"]').setValue('Luis')
+      await wrapper.find('[data-testid="modal-director-apellidos"]').setValue('Vargas')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('Cambios efectivos en tabla: 1')
+      expect(wrapper.find('tr[data-ue-id="1"]').text()).toContain('Luis Vargas (CI: 7777777)')
+    })
+
+    it('botón "Ir a [Nombre U.E.]" en alerta de rotación limpia filtros, cambia a la página destino y resalta la fila', async () => {
+      const muchasUes = Array.from({ length: 25 }, (_, i) => ({
+        idUe: i + 1,
+        codigoSieAcademico: String(80730001 + i),
+        nombreColegio: `U.E. Colegio ${i + 1}`,
+        turno: 1,
+        nombreEdificio: `Edificio ${i + 1}`,
+        idDirectorActual: 100 + i,
+        nombreDirectorActual: `Director ${i + 1}`,
+        ciDirectorActual: String(5000001 + i),
+        totalActivosCustodioActual: 2,
+        tieneRelevoAbierto: false
+      }))
+      const muchosDirectores = muchasUes.map(u => ({
+        idUsuario: u.idDirectorActual,
+        carnetIdentidad: u.ciDirectorActual,
+        nombres: 'Director',
+        apellidos: String(u.idUe),
+        rol: 4
+      }))
+
+      mocksService.obtenerUnidades.mockResolvedValue(muchasUes)
+      mocksService.obtenerDirectoresDisponibles.mockResolvedValue(muchosDirectores)
+
+      const wrapper = mount(ReasignacionDirectoresView)
+      await flushPromises()
+
+      // En UE 1 (página 1), seleccionar al titular actual de UE 25 (página 2)
+      const fila1 = wrapper.find('tr[data-ue-id="1"]')
+      await fila1.find('.cursor-pointer').trigger('click')
+      await flushPromises()
+
+      const buscadorSelect = fila1.find('input[type="text"]')
+      await buscadorSelect.setValue('5000025')
+      await flushPromises()
+
+      const opcionDir25 = fila1.findAll('button').find(b => b.text().includes('5000025'))
+      expect(opcionDir25).toBeTruthy()
+      await opcionDir25.trigger('click')
+      await flushPromises()
+
+      // Debe aparecer el botón "Ir a U.E. Colegio 25"
+      const btnIr = fila1.find('[data-testid="btn-ir-a-ue"]')
+      expect(btnIr.exists()).toBe(true)
+      expect(btnIr.text()).toContain('Ir a U.E. Colegio 25')
+
+      // UE 25 aún no está visible en página 1
+      expect(wrapper.find('tr[data-ue-id="25"]').exists()).toBe(false)
+
+      // Al pulsar "Ir a U.E. Colegio 25", cambia a página 2 y resalta la fila 25
+      await btnIr.trigger('click')
+      await flushPromises()
+
+      const fila25 = wrapper.find('tr[data-ue-id="25"]')
+      expect(fila25.exists()).toBe(true)
+      expect(fila25.classes()).toContain('ring-sky-500')
     })
   })
 })
