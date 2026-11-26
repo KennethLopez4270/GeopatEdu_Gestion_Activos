@@ -6,6 +6,8 @@ import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoUpdateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
@@ -959,6 +961,236 @@ class UsuarioServiceTest {
         assertEquals("Sonia Beatriz", res.getNombres());
         org.junit.jupiter.api.Assertions.assertNull(res.getIdUe());
         assertEquals(4, res.getRol());
+    }
+
+    @Test
+    void testListarPersonalApoyoParaUbm_SoloRol1_RetornaVinculadosYLibresYBloqueaOtrosRoles() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+        admin.setMarcaBaja(false);
+
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3);
+        dme.setMarcaBaja(false);
+
+        unidadEducativa.setCodigoSieAcademico("80730100");
+        Usuario secVinculada = new Usuario();
+        secVinculada.setIdUsuario(51);
+        secVinculada.setRol(5);
+        secVinculada.setCarnetIdentidad("510001");
+        secVinculada.setNombres("Ana");
+        secVinculada.setApellidos("Gómez");
+        secVinculada.setUnidadEducativa(unidadEducativa);
+        secVinculada.setMarcaBaja(false);
+
+        Usuario conserjeLibre = new Usuario();
+        conserjeLibre.setIdUsuario(61);
+        conserjeLibre.setRol(6);
+        conserjeLibre.setCarnetIdentidad("610001");
+        conserjeLibre.setNombres("Pedro");
+        conserjeLibre.setApellidos("Choque");
+        conserjeLibre.setUnidadEducativa(null);
+        conserjeLibre.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+        when(usuarioRepository.findByRolInOrderByApellidosAsc(List.of(5, 6)))
+                .thenReturn(List.of(conserjeLibre, secVinculada));
+
+        List<PersonalApoyoDTO> lista = usuarioService.listarPersonalApoyoParaUbm(1);
+        assertEquals(2, lista.size());
+        org.junit.jupiter.api.Assertions.assertNull(lista.get(0).getIdUe());
+        assertEquals(100, lista.get(1).getIdUe());
+        assertEquals("80730100", lista.get(1).getCodigoSieAcademico());
+
+        assertThrows(SecurityException.class, () -> usuarioService.listarPersonalApoyoParaUbm(3));
+        assertThrows(SecurityException.class, () -> usuarioService.listarPersonalApoyoParaUbm(null));
+    }
+
+    @Test
+    void testActualizarPersonalApoyoParaUbm_TrasladoUeAUeBYPasswordOpcional_RegistraAuditoria() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+        admin.setMarcaBaja(false);
+
+        UnidadEducativa ueDestino = new UnidadEducativa();
+        ueDestino.setIdUe(200);
+        ueDestino.setNombreColegio("U.E. Copacabana");
+        ueDestino.setCodigoSieAcademico("80730200");
+        ueDestino.setMarcaBaja(false);
+
+        Usuario secretaria = new Usuario();
+        secretaria.setIdUsuario(51);
+        secretaria.setRol(5);
+        secretaria.setCarnetIdentidad("510001");
+        secretaria.setNombres("Ana");
+        secretaria.setApellidos("Gómez");
+        secretaria.setContrasenaHash("$2a$10$hashOriginal");
+        secretaria.setUnidadEducativa(unidadEducativa);
+        secretaria.setMarcaBaja(false);
+
+        PersonalApoyoUpdateDTO dto = PersonalApoyoUpdateDTO.builder()
+                .carnetIdentidad(" 510001 LP ")
+                .nombres(" Ana María ")
+                .apellidos(" Gómez Flores ")
+                .password("")
+                .rol(5)
+                .idUe(200)
+                .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.findById(51)).thenReturn(Optional.of(secretaria));
+        when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("510001 LP", 51)).thenReturn(false);
+        when(unidadEducativaRepository.findById(200)).thenReturn(Optional.of(ueDestino));
+        when(usuarioRepository.findFirstByRolAndUnidadEducativa_IdUeAndMarcaBajaFalseAndIdUsuarioNot(5, 200, 51))
+                .thenReturn(Optional.empty());
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PersonalApoyoDTO res = usuarioService.actualizarPersonalApoyoParaUbm(51, dto, 1);
+
+        assertEquals("510001 LP", res.getCarnetIdentidad());
+        assertEquals("Ana María", res.getNombres());
+        assertEquals(200, res.getIdUe());
+        assertEquals("80730200", res.getCodigoSieAcademico());
+        assertEquals("$2a$10$hashOriginal", secretaria.getContrasenaHash());
+        verify(passwordEncoder, never()).encode(any());
+
+        ArgumentCaptor<BitacoraCreateDTO> cap = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService).registrarEvento(cap.capture());
+        assertTrue(cap.getValue().getAccionRealizada().contains("TRASLADO_UE_100_A_200"));
+    }
+
+    @Test
+    void testActualizarPersonalApoyoParaUbm_BloqueaCupoOcupadoConNombreYCiDelOcupante() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+        admin.setMarcaBaja(false);
+
+        UnidadEducativa ueDestino = new UnidadEducativa();
+        ueDestino.setIdUe(200);
+        ueDestino.setNombreColegio("U.E. Copacabana");
+        ueDestino.setMarcaBaja(false);
+
+        Usuario secretaria = new Usuario();
+        secretaria.setIdUsuario(51);
+        secretaria.setRol(5);
+        secretaria.setCarnetIdentidad("510001");
+        secretaria.setUnidadEducativa(unidadEducativa);
+        secretaria.setMarcaBaja(false);
+
+        Usuario ocupante = new Usuario();
+        ocupante.setIdUsuario(59);
+        ocupante.setCarnetIdentidad("590099 LP");
+        ocupante.setNombres("Rosa");
+        ocupante.setApellidos("Paredes");
+        ocupante.setRol(5);
+
+        PersonalApoyoUpdateDTO dto = PersonalApoyoUpdateDTO.builder()
+                .carnetIdentidad("510001")
+                .nombres("Ana")
+                .apellidos("Gómez")
+                .rol(5)
+                .idUe(200)
+                .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.findById(51)).thenReturn(Optional.of(secretaria));
+        when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("510001", 51)).thenReturn(false);
+        when(unidadEducativaRepository.findById(200)).thenReturn(Optional.of(ueDestino));
+        when(usuarioRepository.findFirstByRolAndUnidadEducativa_IdUeAndMarcaBajaFalseAndIdUsuarioNot(5, 200, 51))
+                .thenReturn(Optional.of(ocupante));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> usuarioService.actualizarPersonalApoyoParaUbm(51, dto, 1));
+        assertTrue(ex.getMessage().contains("Rosa Paredes"));
+        assertTrue(ex.getMessage().contains("590099 LP"));
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void testActualizarPersonalApoyoParaUbm_DesvincularOEditarLibreConNuevaPasswordBCrypt() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+        admin.setMarcaBaja(false);
+
+        Usuario conserjeLibre = new Usuario();
+        conserjeLibre.setIdUsuario(62);
+        conserjeLibre.setRol(6);
+        conserjeLibre.setCarnetIdentidad("620002");
+        conserjeLibre.setNombres("Luis");
+        conserjeLibre.setApellidos("Quispe");
+        conserjeLibre.setContrasenaHash("$2a$10$viejo");
+        conserjeLibre.setUnidadEducativa(null);
+        conserjeLibre.setMarcaBaja(false);
+
+        PersonalApoyoUpdateDTO dto = PersonalApoyoUpdateDTO.builder()
+                .carnetIdentidad("620002")
+                .nombres("Luis Alberto")
+                .apellidos("Quispe")
+                .password("ClaveNueva99")
+                .rol(5)
+                .idUe(null)
+                .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.findById(62)).thenReturn(Optional.of(conserjeLibre));
+        when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("620002", 62)).thenReturn(false);
+        when(passwordEncoder.encode("ClaveNueva99")).thenReturn("$2a$10$nuevoBCrypt");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PersonalApoyoDTO res = usuarioService.actualizarPersonalApoyoParaUbm(62, dto, 1);
+        assertEquals(5, res.getRol());
+        org.junit.jupiter.api.Assertions.assertNull(res.getIdUe());
+        assertEquals("$2a$10$nuevoBCrypt", conserjeLibre.getContrasenaHash());
+    }
+
+    @Test
+    void testActualizarPersonalApoyoParaUbm_BloqueaPromocionFueraDe5Y6YCuentaInactivaYUeInactiva() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+        admin.setMarcaBaja(false);
+
+        Usuario secretaria = new Usuario();
+        secretaria.setIdUsuario(51);
+        secretaria.setRol(5);
+        secretaria.setCarnetIdentidad("510001");
+        secretaria.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.findById(51)).thenReturn(Optional.of(secretaria));
+
+        // 1) Promoción prohibida a Rol 1 o Rol 4
+        for (int rolProhibido : List.of(1, 3, 4)) {
+            PersonalApoyoUpdateDTO dtoRol = PersonalApoyoUpdateDTO.builder()
+                    .carnetIdentidad("510001").nombres("Ana").apellidos("Gómez").rol(rolProhibido).build();
+            assertThrows(IllegalArgumentException.class,
+                    () -> usuarioService.actualizarPersonalApoyoParaUbm(51, dtoRol, 1));
+        }
+
+        // 2) U.E. destino dada de baja
+        UnidadEducativa ueBaja = new UnidadEducativa();
+        ueBaja.setIdUe(300);
+        ueBaja.setNombreColegio("U.E. Cerrada");
+        ueBaja.setMarcaBaja(true);
+        when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("510001", 51)).thenReturn(false);
+        when(unidadEducativaRepository.findById(300)).thenReturn(Optional.of(ueBaja));
+        PersonalApoyoUpdateDTO dtoUeBaja = PersonalApoyoUpdateDTO.builder()
+                .carnetIdentidad("510001").nombres("Ana").apellidos("Gómez").rol(5).idUe(300).build();
+        assertThrows(IllegalArgumentException.class,
+                () -> usuarioService.actualizarPersonalApoyoParaUbm(51, dtoUeBaja, 1));
+
+        // 3) Funcionario inactivo (marcaBaja = true)
+        secretaria.setMarcaBaja(true);
+        PersonalApoyoUpdateDTO dtoInactivo = PersonalApoyoUpdateDTO.builder()
+                .carnetIdentidad("510001").nombres("Ana").apellidos("Gómez").rol(5).build();
+        assertThrows(IllegalStateException.class,
+                () -> usuarioService.actualizarPersonalApoyoParaUbm(51, dtoInactivo, 1));
     }
 }
 

@@ -3,6 +3,8 @@ package bo.gob.lapaz.geopatedu.seguridad.controller;
 import bo.gob.lapaz.geopatedu.common.config.GlobalExceptionHandler;
 import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoUpdateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.TokenValidacionDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
@@ -264,71 +266,136 @@ class UsuarioControllerTest {
                                 .andExpect(jsonPath("$.hash").value("$2a$10$hashedAdmin"));
         }
 
-    @Test
-    void testActualizar_ExitosoSinPassword_Retorna200() throws Exception {
-        UsuarioUpdateDTO req = UsuarioUpdateDTO.builder()
-                .carnetIdentidad("7654321")
-                .nombres("Carlos Alberto")
-                .apellidos("Ramos")
-                .password("")
-                .rol(4)
-                .idUe(10)
-                .usuarioModificacion(1)
-                .build();
+        @Test
+        void testActualizar_ExitosoSinPassword_Retorna200() throws Exception {
+                UsuarioUpdateDTO req = UsuarioUpdateDTO.builder()
+                                .carnetIdentidad("7654321")
+                                .nombres("Carlos Alberto")
+                                .apellidos("Ramos")
+                                .password("")
+                                .rol(4)
+                                .idUe(10)
+                                .usuarioModificacion(1)
+                                .build();
 
-        UsuarioDTO resp = UsuarioDTO.builder()
-                .idUsuario(2)
-                .carnetIdentidad("7654321")
-                .nombres("Carlos Alberto")
-                .apellidos("Ramos")
-                .rol(4)
+                UsuarioDTO resp = UsuarioDTO.builder()
+                                .idUsuario(2)
+                                .carnetIdentidad("7654321")
+                                .nombres("Carlos Alberto")
+                                .apellidos("Ramos")
+                                .rol(4)
+                                .idUe(10)
+                                .marcaBaja(false)
+                                .build();
+
+                when(usuarioService.actualizarUsuario(eq(2), any(UsuarioUpdateDTO.class))).thenReturn(resp);
+
+                mockMvc.perform(put("/api/seguridad/usuarios/2")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(req)))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.idUsuario").value(2))
+                                .andExpect(jsonPath("$.nombres").value("Carlos Alberto"));
+        }
+
+        @Test
+        void testActualizar_CamposInvalidos_Retorna400() throws Exception {
+                UsuarioUpdateDTO req = UsuarioUpdateDTO.builder()
+                                .carnetIdentidad("")
+                                .nombres("")
+                                .apellidos("")
+                                .rol(null)
+                                .build();
+
+                mockMvc.perform(put("/api/seguridad/usuarios/2")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(req)))
+                                .andExpect(status().isBadRequest())
+                                .andExpect(jsonPath("$.mensaje").isNotEmpty());
+        }
+
+        @Test
+        void testActualizar_NoEncontrado_Retorna404() throws Exception {
+                UsuarioUpdateDTO req = UsuarioUpdateDTO.builder()
+                                .carnetIdentidad("7654321")
+                                .nombres("Carlos")
+                                .apellidos("Ramos")
+                                .rol(1)
+                                .usuarioModificacion(1)
+                                .build();
+
+                when(usuarioService.actualizarUsuario(eq(999), any(UsuarioUpdateDTO.class)))
+                                .thenThrow(new EntityNotFoundException("Usuario no encontrado con ID: 999"));
+
+                mockMvc.perform(put("/api/seguridad/usuarios/999")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(req)))
+                                .andExpect(status().isNotFound())
+                                .andExpect(jsonPath("$.mensaje").value("Usuario no encontrado con ID: 999"));
+        }
+
+    @Test
+    void testListarPersonalApoyo_ExitosoYAccesoDenegado403() throws Exception {
+        PersonalApoyoDTO sec = PersonalApoyoDTO.builder()
+                .idUsuario(51)
+                .carnetIdentidad("510001")
+                .nombres("Ana")
+                .apellidos("Gómez")
+                .rol(5)
                 .idUe(10)
+                .nombreColegio("U.E. Copacabana")
+                .codigoSieAcademico("80730010")
                 .marcaBaja(false)
                 .build();
 
-        when(usuarioService.actualizarUsuario(eq(2), any(UsuarioUpdateDTO.class))).thenReturn(resp);
+        when(usuarioService.listarPersonalApoyoParaUbm(eq(1))).thenReturn(List.of(sec));
 
-        mockMvc.perform(put("/api/seguridad/usuarios/2")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
+        mockMvc.perform(get("/api/seguridad/usuarios/personal-apoyo")
+                        .param("idUsuarioSolicitante", "1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.idUsuario").value(2))
-                .andExpect(jsonPath("$.nombres").value("Carlos Alberto"));
+                .andExpect(jsonPath("$[0].idUsuario").value(51))
+                .andExpect(jsonPath("$[0].codigoSieAcademico").value("80730010"));
+
+        when(usuarioService.listarPersonalApoyoParaUbm(eq(3)))
+                .thenThrow(new SecurityException("Acceso denegado: exclusivo UBM"));
+
+        mockMvc.perform(get("/api/seguridad/usuarios/personal-apoyo")
+                        .param("idUsuarioSolicitante", "3"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.mensaje").value("Acceso denegado: exclusivo UBM"));
     }
 
     @Test
-    void testActualizar_CamposInvalidos_Retorna400() throws Exception {
-        UsuarioUpdateDTO req = UsuarioUpdateDTO.builder()
-                .carnetIdentidad("")
-                .nombres("")
-                .apellidos("")
-                .rol(null)
-                .build();
-
-        mockMvc.perform(put("/api/seguridad/usuarios/2")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.mensaje").isNotEmpty());
-    }
-
-    @Test
-    void testActualizar_NoEncontrado_Retorna404() throws Exception {
-        UsuarioUpdateDTO req = UsuarioUpdateDTO.builder()
-                .carnetIdentidad("7654321")
-                .nombres("Carlos")
-                .apellidos("Ramos")
-                .rol(1)
+    void testActualizarPersonalApoyo_SinPassword_Retorna200() throws Exception {
+        PersonalApoyoUpdateDTO req = PersonalApoyoUpdateDTO.builder()
+                .carnetIdentidad("510001")
+                .nombres("Ana Editada")
+                .apellidos("Gómez")
+                .password("")
+                .rol(5)
+                .idUe(20)
                 .usuarioModificacion(1)
                 .build();
 
-        when(usuarioService.actualizarUsuario(eq(999), any(UsuarioUpdateDTO.class)))
-                .thenThrow(new EntityNotFoundException("Usuario no encontrado con ID: 999"));
+        PersonalApoyoDTO resp = PersonalApoyoDTO.builder()
+                .idUsuario(51)
+                .carnetIdentidad("510001")
+                .nombres("Ana Editada")
+                .apellidos("Gómez")
+                .rol(5)
+                .idUe(20)
+                .nombreColegio("U.E. Bolívar")
+                .marcaBaja(false)
+                .build();
 
-        mockMvc.perform(put("/api/seguridad/usuarios/999")
+        when(usuarioService.actualizarPersonalApoyoParaUbm(eq(51), any(PersonalApoyoUpdateDTO.class), eq(1)))
+                .thenReturn(resp);
+
+        mockMvc.perform(put("/api/seguridad/usuarios/personal-apoyo/51")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.mensaje").value("Usuario no encontrado con ID: 999"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idUsuario").value(51))
+                .andExpect(jsonPath("$.idUe").value(20));
     }
 }

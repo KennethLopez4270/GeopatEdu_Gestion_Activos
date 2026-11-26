@@ -5,6 +5,7 @@ import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaReposito
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.MiPersonalResumenDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoUpdateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.RegistrarPersonalApoyoDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
@@ -340,5 +341,95 @@ class MiPersonalServiceTest {
             when(usuarioRepository.findById(id)).thenReturn(Optional.of(u));
             assertThrows(SecurityException.class, () -> miPersonalService.registrarPersonal(id, dto));
         }
+    }
+
+    @Test
+    void testActualizarPersonal_DirectorTitularEditaDatosYCambiaCargoSinPassword_PreservaUe() {
+        UnidadEducativa ue = crearUe(10, "U.E. Copacabana Mañana", 40);
+        Usuario director = crearUsuario(40, 4, "Víctor", "Morales", "400001 LP", ue);
+        Usuario secretaria = crearUsuario(51, 5, "Ana", "Gómez", "510001 LP", ue);
+        secretaria.setContrasenaHash("$2a$10$hashOriginal");
+
+        PersonalApoyoUpdateDTO dto = PersonalApoyoUpdateDTO.builder()
+                .carnetIdentidad(" 510001 LP ")
+                .nombres(" Ana María ")
+                .apellidos(" Gómez Quispe ")
+                .password(null)
+                .rol(6) // Cambio de cargo 5 -> 6 con cupo libre
+                .idUe(999) // Debe ser ignorado: director no puede cambiar UE
+                .build();
+
+        when(usuarioRepository.findById(40)).thenReturn(Optional.of(director));
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(40))
+                .thenReturn(Optional.of(ue));
+        when(usuarioRepository.findById(51)).thenReturn(Optional.of(secretaria));
+        when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("510001 LP", 51)).thenReturn(false);
+        when(usuarioRepository.findFirstByRolAndUnidadEducativa_IdUeAndMarcaBajaFalseAndIdUsuarioNot(6, 10, 51))
+                .thenReturn(Optional.empty());
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PersonalApoyoDTO res = miPersonalService.actualizarPersonal(40, 51, dto);
+
+        assertEquals("Ana María", res.getNombres());
+        assertEquals(6, res.getRol());
+        assertEquals(10, res.getIdUe()); // Preserva UE titular
+        assertEquals("$2a$10$hashOriginal", secretaria.getContrasenaHash());
+        verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
+    }
+
+    @Test
+    void testActualizarPersonal_BloqueaCupoOcupadoConNombreYCi() {
+        UnidadEducativa ue = crearUe(10, "U.E. Copacabana Mañana", 40);
+        Usuario director = crearUsuario(40, 4, "Víctor", "Morales", "400001 LP", ue);
+        Usuario secretaria = crearUsuario(51, 5, "Ana", "Gómez", "510001 LP", ue);
+        Usuario conserjeActual = crearUsuario(61, 6, "Pedro", "Choque", "610099 LP", ue);
+
+        PersonalApoyoUpdateDTO dto = PersonalApoyoUpdateDTO.builder()
+                .carnetIdentidad("510001 LP")
+                .nombres("Ana")
+                .apellidos("Gómez")
+                .rol(6)
+                .build();
+
+        when(usuarioRepository.findById(40)).thenReturn(Optional.of(director));
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(40))
+                .thenReturn(Optional.of(ue));
+        when(usuarioRepository.findById(51)).thenReturn(Optional.of(secretaria));
+        when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("510001 LP", 51)).thenReturn(false);
+        when(usuarioRepository.findFirstByRolAndUnidadEducativa_IdUeAndMarcaBajaFalseAndIdUsuarioNot(6, 10, 51))
+                .thenReturn(Optional.of(conserjeActual));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> miPersonalService.actualizarPersonal(40, 51, dto));
+        org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("Pedro Choque"));
+        org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("610099 LP"));
+    }
+
+    @Test
+    void testActualizarPersonal_BloqueaOtraUeYRolProhibidoYDirectorSalienteConRelevo() {
+        UnidadEducativa uePropia = crearUe(10, "U.E. Copacabana", 40);
+        UnidadEducativa otraUe = crearUe(20, "U.E. Bolívar", 41);
+        Usuario director = crearUsuario(40, 4, "Víctor", "Morales", "400001 LP", uePropia);
+        Usuario ajeno = crearUsuario(55, 5, "Otro", "Colegio", "550001", otraUe);
+        Usuario propio = crearUsuario(51, 5, "Ana", "Gómez", "510001", uePropia);
+
+        when(usuarioRepository.findById(40)).thenReturn(Optional.of(director));
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(40))
+                .thenReturn(Optional.of(uePropia));
+        when(usuarioRepository.findById(55)).thenReturn(Optional.of(ajeno));
+        when(usuarioRepository.findById(51)).thenReturn(Optional.of(propio));
+
+        PersonalApoyoUpdateDTO dtoValido = PersonalApoyoUpdateDTO.builder()
+                .carnetIdentidad("550001").nombres("Otro").apellidos("Colegio").rol(5).build();
+        assertThrows(SecurityException.class, () -> miPersonalService.actualizarPersonal(40, 55, dtoValido));
+
+        PersonalApoyoUpdateDTO dtoRol4 = PersonalApoyoUpdateDTO.builder()
+                .carnetIdentidad("510001").nombres("Ana").apellidos("Gómez").rol(4).build();
+        assertThrows(IllegalArgumentException.class, () -> miPersonalService.actualizarPersonal(40, 51, dtoRol4));
+
+        // Director saliente con relevo abierto -> SecurityException
+        when(relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                40, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))).thenReturn(true);
+        assertThrows(SecurityException.class, () -> miPersonalService.actualizarPersonal(40, 51, dtoValido));
     }
 }

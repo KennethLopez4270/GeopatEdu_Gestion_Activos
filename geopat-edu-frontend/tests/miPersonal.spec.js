@@ -6,6 +6,7 @@ vi.mock('@/services/personalService', () => ({
   default: {
     obtenerMiPersonal: vi.fn(),
     registrarPersonal: vi.fn(),
+    actualizarPersonal: vi.fn(),
     vincularPersonal: vi.fn(),
     desvincularPersonal: vi.fn()
   }
@@ -79,6 +80,14 @@ describe('MiPersonalView.vue - Gestión de Personal de Apoyo (Exclusivo Director
     })
     personalService.vincularPersonal.mockResolvedValue({ idUsuario: 52, idUe: 10 })
     personalService.desvincularPersonal.mockResolvedValue({ idUsuario: 51, idUe: null })
+    personalService.actualizarPersonal.mockResolvedValue({
+      idUsuario: 51,
+      carnetIdentidad: '510001 LP',
+      nombres: 'Ana Editada',
+      apellidos: 'Gómez',
+      rol: 6,
+      idUe: 10
+    })
     confirmar.mockResolvedValue(true)
   })
 
@@ -215,6 +224,63 @@ describe('MiPersonalView.vue - Gestión de Personal de Apoyo (Exclusivo Director
     expect(wrapper.find('[data-testid="modal-registrar-error"]').text()).toBe(
       'Ya existe un usuario registrado con el carnet de identidad: 7654321'
     )
+  })
+
+  it('abre el modal de edición para personal vinculado, envía password: null si se deja vacío y recarga el listado', async () => {
+    const wrapper = mount(MiPersonalView)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="btn-editar-personal-51"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="modal-editar-personal"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="input-edit-ci"]').element.value).toBe('510001 LP')
+    expect(wrapper.get('[data-testid="input-edit-nombres"]').element.value).toBe('Ana')
+    expect(wrapper.get('[data-testid="input-edit-password"]').element.value).toBe('')
+
+    await wrapper.get('[data-testid="input-edit-nombres"]').setValue('Ana Editada')
+    await wrapper.get('[data-testid="select-edit-rol"]').setValue('6')
+    await wrapper.get('[data-testid="modal-editar-personal"] form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(personalService.actualizarPersonal).toHaveBeenCalledWith(51, {
+      carnetIdentidad: '510001 LP',
+      nombres: 'Ana Editada',
+      apellidos: 'Gómez',
+      rol: 6,
+      password: null
+    })
+    expect(wrapper.find('[data-testid="modal-editar-personal"]').exists()).toBe(false)
+    expect(personalService.obtenerMiPersonal).toHaveBeenCalledTimes(2)
+  })
+
+  it('oculta el botón Editar cuando el Director está en modo SALIENTE y muestra errores del backend en edición', async () => {
+    const authStore = useAuthStore()
+    authStore.usuario = { idUsuario: 40, rol: 4, idUe: 10 }
+    authStore.modoContexto = 'SALIENTE'
+
+    const wrapperSaliente = mount(MiPersonalView)
+    await flushPromises()
+
+    expect(wrapperSaliente.find('[data-testid="btn-editar-personal-51"]').exists()).toBe(false)
+    expect(wrapperSaliente.get('[data-testid="btn-desvincular-51"]').attributes('disabled')).toBeDefined()
+
+    // Volver a modo TITULAR y probar error de cupo ocupado en modal de edición
+    authStore.modoContexto = 'TITULAR'
+    personalService.actualizarPersonal.mockRejectedValueOnce({
+      response: { data: { mensaje: 'La Unidad Educativa ya cuenta con un(a) Conserje (Rol 6) activo(a): Pedro Choque (CI: 610099 LP).' } }
+    })
+
+    const wrapperTitular = mount(MiPersonalView)
+    await flushPromises()
+
+    await wrapperTitular.get('[data-testid="btn-editar-personal-51"]').trigger('click')
+    await wrapperTitular.get('[data-testid="select-edit-rol"]').setValue('6')
+    await wrapperTitular.get('[data-testid="modal-editar-personal"] form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(wrapperTitular.get('[data-testid="modal-editar-error"]').text()).toContain('Pedro Choque (CI: 610099 LP)')
+    expect(wrapperTitular.find('[data-testid="modal-editar-personal"]').exists()).toBe(true)
   })
 })
 

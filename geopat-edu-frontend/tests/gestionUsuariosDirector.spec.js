@@ -13,6 +13,8 @@ vi.mock('@/services/seguridadService', () => ({
     listarUsuarios: vi.fn(),
     registrarUsuario: vi.fn(),
     actualizarUsuario: vi.fn(),
+    listarPersonalApoyo: vi.fn(),
+    actualizarPersonalApoyo: vi.fn(),
     cambiarEstadoUsuario: vi.fn()
   }
 }))
@@ -101,6 +103,7 @@ describe('GestionUsuariosView - Titularidad y Advertencia de Cambio de Director'
 
     vi.clearAllMocks()
     seguridadService.listarUsuarios.mockResolvedValue(mockUsuarios)
+    seguridadService.listarPersonalApoyo.mockResolvedValue([])
     infraestructuraService.listarTodasLasUnidadesEducativas.mockResolvedValue(mockUes)
   })
 
@@ -404,5 +407,163 @@ describe('GestionUsuariosView - Titularidad y Advertencia de Cambio de Director'
     expect(err.exists()).toBe(true)
     expect(err.text()).toContain('Ya existe otro usuario registrado con el carnet de identidad: 1000001')
     expect(wrapper.find('[data-testid="modal-usuario"]').exists()).toBe(true)
+  })
+
+  it('muestra la pestaña Personal de Apoyo exclusivamente para Rol 1 (UBM) y la oculta para DME (Rol 3)', async () => {
+    const wrapperAdmin = mount(GestionUsuariosView, {
+      global: { plugins: [pinia, router], stubs: { SearchableSelect: true } }
+    })
+    await wrapperAdmin.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 40))
+    await wrapperAdmin.vm.$nextTick()
+
+    expect(wrapperAdmin.find('[data-testid="tab-admin-directores"]').exists()).toBe(true)
+    expect(wrapperAdmin.find('[data-testid="tab-personal-apoyo"]').exists()).toBe(true)
+
+    authStore.usuario = { idUsuario: 3, rol: 3, nombres: 'DME', apellidos: 'Central' }
+    const wrapperDme = mount(GestionUsuariosView, {
+      global: { plugins: [pinia, router], stubs: { SearchableSelect: true } }
+    })
+    await wrapperDme.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 40))
+    await wrapperDme.vm.$nextTick()
+
+    expect(wrapperDme.find('[data-testid="tab-personal-apoyo"]').exists()).toBe(false)
+  })
+
+  it('en el apartado Personal de Apoyo filtra vinculados/libres, muestra aviso de traslado y envía password: null', async () => {
+    seguridadService.listarPersonalApoyo.mockResolvedValue([
+      {
+        idUsuario: 51,
+        carnetIdentidad: '510001 LP',
+        nombres: 'Ana',
+        apellidos: 'Gómez',
+        rol: 5,
+        idUe: 1,
+        nombreColegio: 'U.E. Copacabana "C" Secundaria',
+        codigoSieAcademico: '80730091',
+        marcaBaja: false
+      },
+      {
+        idUsuario: 61,
+        carnetIdentidad: '610001 LP',
+        nombres: 'Pedro',
+        apellidos: 'Choque',
+        rol: 6,
+        idUe: null,
+        nombreColegio: null,
+        codigoSieAcademico: null,
+        marcaBaja: false
+      },
+      {
+        idUsuario: 62,
+        carnetIdentidad: '620002 LP',
+        nombres: 'Luis',
+        apellidos: 'Inactivo',
+        rol: 6,
+        idUe: null,
+        nombreColegio: null,
+        codigoSieAcademico: null,
+        marcaBaja: true
+      }
+    ])
+    seguridadService.actualizarPersonalApoyo.mockResolvedValue({ idUsuario: 51, idUe: 2 })
+
+    const wrapper = mount(GestionUsuariosView, {
+      global: { plugins: [pinia, router], stubs: { SearchableSelect: true } }
+    })
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await wrapper.vm.$nextTick()
+
+    await wrapper.get('[data-testid="tab-personal-apoyo"]').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid="panel-personal-apoyo"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="btn-editar-apoyo-51"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="btn-editar-apoyo-62"]').exists()).toBe(false)
+
+    // Filtro SIN_UE muestra solo personal libre
+    wrapper.vm.filtroUeApoyo = 'SIN_UE'
+    await wrapper.vm.$nextTick()
+    const tablaLibre = wrapper.get('[data-testid="tabla-personal-apoyo"]').text()
+    expect(tablaLibre).toContain('Pedro Choque')
+    expect(tablaLibre).not.toContain('Ana Gómez')
+
+    // Volver a TODAS y abrir modal de edición de Ana Gómez (U.E. 1)
+    wrapper.vm.filtroUeApoyo = 'TODAS'
+    await wrapper.vm.$nextTick()
+    await wrapper.get('[data-testid="btn-editar-apoyo-51"]').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid="modal-editar-apoyo"]').exists()).toBe(true)
+    // Simular traslado a U.E. 2 -> muestra aviso claro de traslado
+    wrapper.vm.formApoyo.idUe = 2
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="aviso-traslado-apoyo"]').text()).toContain('se trasladará a U.E. Acefala Sin Director')
+
+    // Simular desvinculación -> aviso claro de libre sin U.E.
+    wrapper.vm.formApoyo.idUe = null
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="aviso-traslado-apoyo"]').text()).toContain('quedará libre sin U.E. asignada')
+
+    // Volver a traslado U.E. 2 y guardar sin nueva contraseña
+    wrapper.vm.formApoyo.idUe = 2
+    await wrapper.get('[data-testid="modal-editar-apoyo"] form').trigger('submit')
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 30))
+
+    expect(seguridadService.actualizarPersonalApoyo).toHaveBeenCalledWith(
+      51,
+      expect.objectContaining({
+        carnetIdentidad: '510001 LP',
+        nombres: 'Ana',
+        apellidos: 'Gómez',
+        password: null,
+        rol: 5,
+        idUe: 2,
+        usuarioModificacion: 1
+      })
+    )
+    expect(wrapper.find('[data-testid="modal-editar-apoyo"]').exists()).toBe(false)
+  })
+
+  it('muestra error de cupo ocupado con nombre/CI en el modal de Personal de Apoyo', async () => {
+    seguridadService.listarPersonalApoyo.mockResolvedValue([
+      {
+        idUsuario: 51,
+        carnetIdentidad: '510001 LP',
+        nombres: 'Ana',
+        apellidos: 'Gómez',
+        rol: 5,
+        idUe: 1,
+        nombreColegio: 'U.E. Copacabana',
+        marcaBaja: false
+      }
+    ])
+    seguridadService.actualizarPersonalApoyo.mockRejectedValue({
+      response: {
+        data: {
+          mensaje: 'La Unidad Educativa U.E. Bolívar ya cuenta con un(a) Secretaría (Rol 5) activo(a): Rosa Paredes (CI: 590099 LP).'
+        }
+      }
+    })
+
+    const wrapper = mount(GestionUsuariosView, {
+      global: { plugins: [pinia, router], stubs: { SearchableSelect: true } }
+    })
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await wrapper.vm.$nextTick()
+
+    await wrapper.get('[data-testid="tab-personal-apoyo"]').trigger('click')
+    await wrapper.get('[data-testid="btn-editar-apoyo-51"]').trigger('click')
+    wrapper.vm.formApoyo.idUe = 2
+    await wrapper.get('[data-testid="modal-editar-apoyo"] form').trigger('submit')
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 30))
+
+    expect(wrapper.get('[data-testid="error-modal-apoyo"]').text()).toContain('Rosa Paredes (CI: 590099 LP)')
+    expect(wrapper.find('[data-testid="modal-editar-apoyo"]').exists()).toBe(true)
   })
 })
