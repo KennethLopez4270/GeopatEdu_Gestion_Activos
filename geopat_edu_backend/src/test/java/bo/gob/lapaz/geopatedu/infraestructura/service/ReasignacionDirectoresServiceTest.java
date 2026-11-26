@@ -118,12 +118,11 @@ class ReasignacionDirectoresServiceTest {
 
     @Test
     void testValidarMasivo_Exitoso() {
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091")).thenReturn(Optional.of(ue1));
+        ue2.setUsuarioDirectorTitularActual(null);
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
         when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
         when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(10L);
-        // dirB es titular en ue2, pero si ue2 está en el lote o no... comprobemos caso donde no es titular en otra
-        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(7)).thenReturn(Optional.empty());
 
         ReasignacionFilaDTO fila = ReasignacionFilaDTO.builder()
                 .codigoSie("80730091")
@@ -143,7 +142,7 @@ class ReasignacionDirectoresServiceTest {
 
     @Test
     void testValidarMasivo_DirectorNoRegistrado_RetornaError() {
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091")).thenReturn(Optional.of(ue1));
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
         when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("9999999")).thenReturn(Optional.empty());
 
@@ -162,19 +161,13 @@ class ReasignacionDirectoresServiceTest {
     @Test
     void testValidarMasivo_CambiosCruzados_EnMismoLote_Permitido() {
         // En este lote: UE1 -> DirB, y UE2 -> DirA (rotación directa cruzada)
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091")).thenReturn(Optional.of(ue1));
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730092")).thenReturn(Optional.of(ue2));
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
         when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
         when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
         when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("4000004")).thenReturn(Optional.of(dirA));
         when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(5L);
         when(activoFijoRepository.contarActivosCustodioEnUe(7, 2)).thenReturn(8L);
-
-        // DirB es titular actual en UE2
-        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(7)).thenReturn(Optional.of(ue2));
-        // DirA es titular actual en UE1
-        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4)).thenReturn(Optional.of(ue1));
 
         List<ReasignacionFilaDTO> filas = List.of(
                 ReasignacionFilaDTO.builder().codigoSie("80730091").ciDirectorNuevo("7000007").build(),
@@ -192,12 +185,11 @@ class ReasignacionDirectoresServiceTest {
 
     @Test
     void testValidarMasivo_DirectorTitularFueraDelLote_Rechazado() {
-        // DirB es titular en UE2, pero el lote solo contiene a UE1 -> DirB (dejando UE2 huérfana / doble titular)
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091")).thenReturn(Optional.of(ue1));
+        // DirB es titular en UE2, pero el lote solo contiene a UE1 -> DirB (dejando UE2 sin liberar)
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
         when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
         when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(5L);
-        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(7)).thenReturn(Optional.of(ue2));
 
         List<ReasignacionFilaDTO> filas = List.of(
                 ReasignacionFilaDTO.builder().codigoSie("80730091").ciDirectorNuevo("7000007").build()
@@ -207,16 +199,16 @@ class ReasignacionDirectoresServiceTest {
 
         assertFalse(resp.isEsValidoParaEjecutar());
         assertEquals(1, resp.getTotalErrores());
-        assertTrue(resp.getFilas().get(0).getMensaje().contains("actualmente es titular de 'U.E. Simón Bolívar'"));
+        assertTrue(resp.getFilas().get(0).getMensaje().contains("ya es titular de U.E. Simón Bolívar (SIE: 80730092)"));
     }
 
     @Test
     void testEjecutarReasignacion_UeSinActivos_SinRelevoAutomatico() {
+        ue2.setUsuarioDirectorTitularActual(null);
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091")).thenReturn(Optional.of(ue1));
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
         when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
-        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(7)).thenReturn(Optional.empty());
         // Saliente NO tiene activos
         when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(0L);
 
@@ -243,16 +235,18 @@ class ReasignacionDirectoresServiceTest {
 
     @Test
     void testEjecutarReasignacion_ConActivos_CreaRelevoAutomatico() {
+        ue2.setUsuarioDirectorTitularActual(null);
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091")).thenReturn(Optional.of(ue1));
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
         when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
-        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(7)).thenReturn(Optional.empty());
         // Saliente TIENE 12 activos
         when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(12L);
 
         when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue1));
         when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
+        when(relevoCustodiaRepository.findFirstByDirectorSaliente_IdUsuarioAndUnidadEducativa_IdUeAndEstadoRelevoIn(
+                4, 1, List.of("PENDIENTE_FIRMA"))).thenReturn(Optional.empty());
 
         RelevoCustodia relCreado = RelevoCustodia.builder()
                 .idRelevo(101)
@@ -282,7 +276,7 @@ class ReasignacionDirectoresServiceTest {
     @Test
     void testEjecutarReasignacion_FalloEnUnaFila_LanzaExcepcion() {
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091")).thenReturn(Optional.of(ue1));
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
         // Director no existe
         when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("9999999")).thenReturn(Optional.empty());
@@ -301,27 +295,28 @@ class ReasignacionDirectoresServiceTest {
 
     @Test
     void testParsearArchivoCsv_Exitoso() {
+        ue2.setUsuarioDirectorTitularActual(null);
         String csvContent = "codigo_sie,ci_director_nuevo\n80730091,7000007\n";
         MockMultipartFile file = new MockMultipartFile(
                 "archivo", "reasignacion.csv", "text/csv", csvContent.getBytes(StandardCharsets.UTF_8));
 
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091")).thenReturn(Optional.of(ue1));
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
         when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
         when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(0L);
-        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(7)).thenReturn(Optional.empty());
 
         ValidacionReasignacionResponseDTO res = reasignacionService.parsearYValidarArchivo(file);
 
         assertNotNull(res);
         assertEquals(1, res.getTotalFilas());
         assertEquals(1, res.getTotalValidos());
+        assertEquals(1, res.getTotalUesNoMencionadas());
     }
 
     @Test
-    void testValidarMasivo_RatificacionMismoDirector_MarcaSinCambioYValido() {
+    void testValidarMasivo_RatificacionMismoDirector_MarcaSinCambioYNoEjecutableSinCambiosEfectivos() {
         // En este caso, el director nuevo es el mismo que el actual (dirA con CI 4000004 en UE1)
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091")).thenReturn(Optional.of(ue1));
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
         when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("4000004")).thenReturn(Optional.of(dirA));
 
@@ -332,7 +327,7 @@ class ReasignacionDirectoresServiceTest {
 
         ValidacionReasignacionResponseDTO resp = reasignacionService.validarMasivo(List.of(fila));
 
-        assertTrue(resp.isEsValidoParaEjecutar());
+        assertFalse(resp.isEsValidoParaEjecutar());
         assertEquals(0, resp.getTotalValidos());
         assertEquals(1, resp.getTotalSinCambio());
         assertEquals(0, resp.getTotalErrores());
@@ -341,13 +336,13 @@ class ReasignacionDirectoresServiceTest {
         assertEquals("SIN_CAMBIO", f.getEstadoValidacion());
         assertFalse(f.isRequiereRelevo());
         assertEquals(0L, f.getTotalActivosCustodioSaliente());
-        assertTrue(f.getMensaje().contains("Director ratificado en la misma Unidad Educativa"));
+        assertTrue(f.getMensaje().contains("Ya es el titular actual (sin cambio)"));
     }
 
     @Test
-    void testEjecutarReasignacion_Ratificacion_NoCreaRelevosNiMueveTitularidad() {
+    void testEjecutarReasignacion_SoloSinCambio_RechazaPorFaltaDeCambiosEfectivos() {
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091")).thenReturn(Optional.of(ue1));
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
         when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("4000004")).thenReturn(Optional.of(dirA));
 
@@ -358,13 +353,10 @@ class ReasignacionDirectoresServiceTest {
                 .observaciones("Ratificación sin cambios")
                 .build();
 
-        EjecutarReasignacionResponseDTO res = reasignacionService.ejecutarReasignacion(dto, 1);
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> reasignacionService.ejecutarReasignacion(dto, 1));
 
-        assertEquals(0, res.getTotalReasignados());
-        assertEquals(0, res.getTotalRelevosCreados());
-        assertEquals(0, res.getTotalSinRelevo());
-        assertTrue(res.getMensaje().contains("directores ratificados exitosamente"));
-
+        assertTrue(ex.getMessage().toLowerCase().contains("no existen cambios efectivos"));
         verify(relevoCustodiaRepository, never()).save(any());
         verify(historialAsignacionDirectorRepository, never()).save(any());
         assertEquals(4, ue1.getUsuarioDirectorTitularActual());
@@ -373,8 +365,7 @@ class ReasignacionDirectoresServiceTest {
     @Test
     void testEjecutarReasignacion_RotacionCruzadaAtomica_Exitoso() {
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091")).thenReturn(Optional.of(ue1));
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730092")).thenReturn(Optional.of(ue2));
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
         when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
         when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
@@ -382,11 +373,12 @@ class ReasignacionDirectoresServiceTest {
         when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(4L);
         when(activoFijoRepository.contarActivosCustodioEnUe(7, 2)).thenReturn(8L);
 
-        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(7)).thenReturn(Optional.of(ue2));
-        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4)).thenReturn(Optional.of(ue1));
-
         when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue1));
         when(unidadEducativaRepository.findById(2)).thenReturn(Optional.of(ue2));
+        when(relevoCustodiaRepository.findFirstByDirectorSaliente_IdUsuarioAndUnidadEducativa_IdUeAndEstadoRelevoIn(
+                4, 1, List.of("PENDIENTE_FIRMA"))).thenReturn(Optional.empty());
+        when(relevoCustodiaRepository.findFirstByDirectorSaliente_IdUsuarioAndUnidadEducativa_IdUeAndEstadoRelevoIn(
+                7, 2, List.of("PENDIENTE_FIRMA"))).thenReturn(Optional.empty());
 
         RelevoCustodia rel1 = RelevoCustodia.builder().idRelevo(101).estadoRelevo("PENDIENTE_FIRMA").build();
         RelevoCustodia rel2 = RelevoCustodia.builder().idRelevo(102).estadoRelevo("PENDIENTE_FIRMA").build();

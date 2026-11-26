@@ -42,11 +42,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -192,31 +194,48 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
         List<ReasignacionFilaDTO> filas = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(archivo.getInputStream(), StandardCharsets.UTF_8))) {
             String linea;
-            boolean primera = true;
+            int numFila = 0;
+            boolean primeraNoVacia = true;
             while ((linea = reader.readLine()) != null) {
+                numFila++;
+                if (numFila == 1 && linea.startsWith("\uFEFF")) {
+                    linea = linea.substring(1);
+                }
                 linea = linea.trim();
                 if (linea.isBlank()) continue;
-                if (primera) {
-                    primera = false;
-                    if (linea.toLowerCase().contains("sie") || linea.toLowerCase().contains("codigo")) {
+
+                String delim = linea.contains(";") ? ";" : ",";
+                String[] partes = linea.split(delim, -1);
+
+                if (primeraNoVacia) {
+                    primeraNoVacia = false;
+                    String c0 = partes.length >= 1 ? limpiarToken(partes[0]) : "";
+                    String c1 = partes.length >= 2 ? limpiarToken(partes[1]) : "";
+                    if (esCabeceraPlantilla(c0, c1)) {
                         continue;
                     }
                 }
 
-                String[] partes = linea.contains(";") ? linea.split(";") : linea.split(",");
-                if (partes.length < 2) continue;
-
-                String sie = partes[0].trim().replace("\"", "");
-                String ci = partes[1].trim().replace("\"", "");
-                if (sie.endsWith(".0")) sie = sie.substring(0, sie.length() - 2);
-                if (ci.endsWith(".0")) ci = ci.substring(0, ci.length() - 2);
-
-                if (!sie.isBlank() && !ci.isBlank()) {
+                if (partes.length < 2) {
                     filas.add(ReasignacionFilaDTO.builder()
-                            .codigoSie(sie)
-                            .ciDirectorNuevo(ci)
+                            .numeroFila(numFila)
+                            .codigoSie(limpiarToken(partes[0]))
+                            .ciDirectorNuevo("")
+                            .estadoValidacion("ERROR")
+                            .mensaje("Formato inválido en fila " + numFila + ": se requieren 2 columnas (codigo_sie, ci_director_nuevo).")
                             .build());
+                    continue;
                 }
+
+                String sie = limpiarToken(partes[0]);
+                String ci = limpiarToken(partes[1]);
+                if (sie.isBlank() && ci.isBlank()) continue;
+
+                filas.add(ReasignacionFilaDTO.builder()
+                        .numeroFila(numFila)
+                        .codigoSie(sie)
+                        .ciDirectorNuevo(ci)
+                        .build());
             }
         }
         return filas;
@@ -227,68 +246,115 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
         DataFormatter formatter = new DataFormatter();
         try (Workbook workbook = WorkbookFactory.create(archivo.getInputStream())) {
             Sheet sheet = workbook.getSheetAt(0);
-            boolean primera = true;
+            boolean primeraNoVacia = true;
             for (Row row : sheet) {
-                if (primera) {
-                    primera = false;
-                    continue;
-                }
-                Cell cSie = row.getCell(0);
-                Cell cCi = row.getCell(1);
-                if (cSie == null || cCi == null) continue;
+                int numFila = row.getRowNum() + 1;
+                String sie = extraerValorCelda(row.getCell(0), formatter);
+                String ci = extraerValorCelda(row.getCell(1), formatter);
 
-                String sie = extraerValorCelda(cSie, formatter);
-                String ci = extraerValorCelda(cCi, formatter);
+                if (sie.isBlank() && ci.isBlank()) continue;
 
-                if (!sie.isBlank() && !ci.isBlank()) {
-                    filas.add(ReasignacionFilaDTO.builder()
-                            .codigoSie(sie)
-                            .ciDirectorNuevo(ci)
-                            .build());
+                if (primeraNoVacia) {
+                    primeraNoVacia = false;
+                    if (esCabeceraPlantilla(sie, ci)) {
+                        continue;
+                    }
                 }
+
+                filas.add(ReasignacionFilaDTO.builder()
+                        .numeroFila(numFila)
+                        .codigoSie(sie)
+                        .ciDirectorNuevo(ci)
+                        .build());
             }
         }
         return filas;
     }
 
-    private String extraerValorCelda(Cell cell, DataFormatter formatter) {
-        if (cell == null) return "";
-        String val = formatter.formatCellValue(cell);
-        if (val == null) return "";
-        val = val.trim().replace("\"", "");
+    private boolean esCabeceraPlantilla(String col0, String col1) {
+        String c0 = col0 != null ? col0.toLowerCase() : "";
+        String c1 = col1 != null ? col1.toLowerCase() : "";
+        boolean col0EsHeader = c0.contains("sie") || c0.contains("codigo") || c0.contains("código") || c0.contains("colegio");
+        boolean col1EsHeader = c1.contains("ci") || c1.contains("director") || c1.contains("carnet") || c1.contains("cedula") || c1.contains("cédula");
+        return col0EsHeader || col1EsHeader;
+    }
+
+    private String limpiarToken(String raw) {
+        if (raw == null) return "";
+        String val = raw.trim().replace("\"", "");
         if (val.endsWith(".0")) {
             val = val.substring(0, val.length() - 2);
         }
         return val;
     }
 
+    private String extraerValorCelda(Cell cell, DataFormatter formatter) {
+        if (cell == null) return "";
+        return limpiarToken(formatter.formatCellValue(cell));
+    }
+
+    private String formatearUe(String nombreColegio, String codigoSie) {
+        String nombre = (nombreColegio != null && !nombreColegio.isBlank()) ? nombreColegio : "Unidad Educativa";
+        String sie = (codigoSie != null && !codigoSie.isBlank()) ? codigoSie : "S/N";
+        return nombre + " (SIE: " + sie + ")";
+    }
+
     @Override
     @Transactional(readOnly = true)
     public ValidacionReasignacionResponseDTO validarMasivo(List<ReasignacionFilaDTO> filasEntrada) {
+        List<UnidadEducativa> todasLasUesActivas = unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc();
+        if (todasLasUesActivas == null) {
+            todasLasUesActivas = Collections.emptyList();
+        }
+
+        Map<String, UnidadEducativa> uePorSie = new HashMap<>();
+        Map<Integer, UnidadEducativa> uePorId = new LinkedHashMap<>();
+        for (UnidadEducativa ue : todasLasUesActivas) {
+            if (ue.getIdUe() != null) {
+                uePorId.put(ue.getIdUe(), ue);
+            }
+            if (ue.getCodigoSieAcademico() != null) {
+                uePorSie.put(ue.getCodigoSieAcademico().trim(), ue);
+            }
+        }
+
         if (filasEntrada == null || filasEntrada.isEmpty()) {
+            List<String> noMencionadasVacio = todasLasUesActivas.stream()
+                    .map(u -> formatearUe(u.getNombreColegio(), u.getCodigoSieAcademico()))
+                    .toList();
             return ValidacionReasignacionResponseDTO.builder()
                     .totalFilas(0)
                     .totalValidos(0)
                     .totalSinCambio(0)
                     .totalErrores(0)
                     .esValidoParaEjecutar(false)
+                    .totalNoRecuperables(0)
+                    .filasNoRecuperables(Collections.emptyList())
+                    .totalUesNoMencionadas(noMencionadasVacio.size())
+                    .uesNoMencionadas(noMencionadasVacio)
                     .filas(Collections.emptyList())
                     .build();
         }
 
         List<ReasignacionFilaDTO> filasValidadas = new ArrayList<>();
 
-        // Paso 1: Mapeo y validaciones individuales
+        // Paso 1: Mapeo y validaciones individuales por fila
         for (ReasignacionFilaDTO f : filasEntrada) {
-            String sie = f.getCodigoSie() != null ? f.getCodigoSie().trim().replace("\"", "") : "";
-            if (sie.endsWith(".0")) sie = sie.substring(0, sie.length() - 2);
-            String ci = f.getCiDirectorNuevo() != null ? f.getCiDirectorNuevo().trim().replace("\"", "") : "";
-            if (ci.endsWith(".0")) ci = ci.substring(0, ci.length() - 2);
+            String sie = limpiarToken(f.getCodigoSie());
+            String ci = limpiarToken(f.getCiDirectorNuevo());
 
             ReasignacionFilaDTO res = ReasignacionFilaDTO.builder()
+                    .numeroFila(f.getNumeroFila())
                     .codigoSie(sie)
                     .ciDirectorNuevo(ci)
                     .build();
+
+            if ("ERROR".equals(f.getEstadoValidacion()) && f.getMensaje() != null && !f.getMensaje().isBlank()) {
+                res.setEstadoValidacion("ERROR");
+                res.setMensaje(f.getMensaje());
+                filasValidadas.add(res);
+                continue;
+            }
 
             if (sie.isBlank()) {
                 res.setEstadoValidacion("ERROR");
@@ -304,8 +370,11 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
                 continue;
             }
 
-            // Buscar UE
-            Optional<UnidadEducativa> ueOpt = unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse(sie);
+            // Buscar UE en el mapa en memoria de UEs activas (evita consultas N+1)
+            Optional<UnidadEducativa> ueOpt = Optional.ofNullable(uePorSie.get(sie));
+            if (ueOpt.isEmpty() && todasLasUesActivas.isEmpty()) {
+                ueOpt = unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse(sie);
+            }
             if (ueOpt.isEmpty()) {
                 res.setEstadoValidacion("ERROR");
                 res.setMensaje("Unidad Educativa no encontrada con código SIE: " + sie);
@@ -314,6 +383,9 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             }
 
             UnidadEducativa ue = ueOpt.get();
+            if (ue.getIdUe() != null) {
+                uePorId.putIfAbsent(ue.getIdUe(), ue);
+            }
             res.setIdUe(ue.getIdUe());
             res.setNombreColegio(ue.getNombreColegio());
             res.setTurno(ue.getTurno());
@@ -352,17 +424,17 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             res.setIdDirectorNuevo(nuevoDir.getIdUsuario());
             res.setNombreDirectorNuevo((nuevoDir.getNombres() + " " + nuevoDir.getApellidos()).trim());
 
-            // Comparar si es el mismo (Ratificación de Director en la misma UE)
+            // Comparar si es el mismo director titular actual (no cuenta como modificación efectiva)
             if (directorActual != null && Objects.equals(directorActual.getIdUsuario(), nuevoDir.getIdUsuario())) {
                 res.setEstadoValidacion("SIN_CAMBIO");
-                res.setMensaje("Director ratificado en la misma Unidad Educativa.");
+                res.setMensaje("Ya es el titular actual (sin cambio)");
                 res.setTotalActivosCustodioSaliente(0);
                 res.setRequiereRelevo(false);
                 filasValidadas.add(res);
                 continue;
             }
 
-            // Calcular activos a custodia del saliente
+            // Calcular activos en custodia del director saliente (NUNCA bloquea: generará relevo automático)
             if (directorActual != null) {
                 long actCount = activoFijoRepository.contarActivosCustodioEnUe(directorActual.getIdUsuario(), ue.getIdUe());
                 res.setTotalActivosCustodioSaliente(actCount);
@@ -376,77 +448,153 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             filasValidadas.add(res);
         }
 
-        // Paso 2: Validaciones de consistencia cruzada en el lote
-        // A. Verificar UEs duplicadas en el lote
-        Set<String> uesVistas = new HashSet<>();
+        // Paso 2A: Verificar UEs duplicadas en el lote (marcar TODAS las filas implicadas)
+        Map<String, List<ReasignacionFilaDTO>> filasPorSie = new LinkedHashMap<>();
         for (ReasignacionFilaDTO f : filasValidadas) {
             if (f.getCodigoSie() != null && !f.getCodigoSie().isBlank()) {
-                if (!uesVistas.add(f.getCodigoSie())) {
-                    f.setEstadoValidacion("ERROR");
-                    f.setMensaje("La Unidad Educativa (SIE: " + f.getCodigoSie() + ") aparece duplicada en el lote.");
-                }
+                filasPorSie.computeIfAbsent(f.getCodigoSie(), k -> new ArrayList<>()).add(f);
             }
         }
-
-        // B. Verificar Directores propuestos duplicados en el lote
-        Map<String, String> dirVisto = new HashMap<>();
-        for (ReasignacionFilaDTO f : filasValidadas) {
-            if (("VALIDO".equals(f.getEstadoValidacion()) || "SIN_CAMBIO".equals(f.getEstadoValidacion())) && f.getCiDirectorNuevo() != null) {
-                if (dirVisto.containsKey(f.getCiDirectorNuevo())) {
-                    f.setEstadoValidacion("ERROR");
-                    f.setMensaje("El director propuesto (CI: " + f.getCiDirectorNuevo() + ") fue asignado a múltiples colegios en el mismo lote.");
-                } else {
-                    dirVisto.put(f.getCiDirectorNuevo(), f.getCodigoSie());
-                }
-            }
-        }
-
-        // C. Verificar si el director propuesto ya es titular en otra UE fuera del lote
-        Set<String> siesEnLoteModificados = new HashSet<>();
-        for (ReasignacionFilaDTO f : filasValidadas) {
-            if ("VALIDO".equals(f.getEstadoValidacion())) {
-                siesEnLoteModificados.add(f.getCodigoSie());
-            }
-        }
-
-        for (ReasignacionFilaDTO f : filasValidadas) {
-            if (!"VALIDO".equals(f.getEstadoValidacion()) || f.getIdDirectorNuevo() == null) continue;
-
-            Optional<UnidadEducativa> ueTitularPreviaOpt = unidadEducativaRepository
-                    .findByUsuarioDirectorTitularActualAndMarcaBajaFalse(f.getIdDirectorNuevo());
-
-            if (ueTitularPreviaOpt.isPresent()) {
-                UnidadEducativa uePrevia = ueTitularPreviaOpt.get();
-                if (!Objects.equals(uePrevia.getIdUe(), f.getIdUe())) {
-                    f.setTitularEnOtraUe(true);
-                    f.setColegioTitularActualNuevoDirector(uePrevia.getNombreColegio() + " (SIE: " + uePrevia.getCodigoSieAcademico() + ")");
-
-                    // Si la UE previa está en el lote para asignarle otro director, es cambio cruzado válido
-                    if (siesEnLoteModificados.contains(uePrevia.getCodigoSieAcademico())) {
-                        f.setEsCambioCruzado(true);
-                    } else {
-                        // Si la UE previa NO está en el lote, viola la titularidad única sin reemplazo
+        Set<ReasignacionFilaDTO> filasSieDuplicado = new HashSet<>();
+        for (Map.Entry<String, List<ReasignacionFilaDTO>> entry : filasPorSie.entrySet()) {
+            List<ReasignacionFilaDTO> grupo = entry.getValue();
+            if (grupo.size() >= 2) {
+                for (ReasignacionFilaDTO f : grupo) {
+                    filasSieDuplicado.add(f);
+                    f.setDuplicadoEnLote(true);
+                    if (!"ERROR".equals(f.getEstadoValidacion())) {
                         f.setEstadoValidacion("ERROR");
-                        f.setMensaje("El director (CI: " + f.getCiDirectorNuevo() + ") actualmente es titular de '"
-                                + uePrevia.getNombreColegio() + "' (SIE: " + uePrevia.getCodigoSieAcademico()
-                                + "), la cual no fue incluida en el lote para designarle un sustituto.");
+                        f.setMensaje("La Unidad Educativa " + formatearUe(f.getNombreColegio(), f.getCodigoSie())
+                                + " aparece duplicada en el lote.");
                     }
                 }
+            }
+        }
+
+        // Paso 2B: Verificar Directores propuestos duplicados en 2+ UEs del mismo lote (marcar TODAS las filas implicadas)
+        Map<Integer, List<ReasignacionFilaDTO>> filasPorDirectorPropuesto = new LinkedHashMap<>();
+        for (ReasignacionFilaDTO f : filasValidadas) {
+            if (("VALIDO".equals(f.getEstadoValidacion()) || "SIN_CAMBIO".equals(f.getEstadoValidacion()))
+                    && f.getIdDirectorNuevo() != null && f.getIdUe() != null) {
+                filasPorDirectorPropuesto.computeIfAbsent(f.getIdDirectorNuevo(), k -> new ArrayList<>()).add(f);
+            }
+        }
+        for (List<ReasignacionFilaDTO> grupo : filasPorDirectorPropuesto.values()) {
+            if (grupo.size() >= 2) {
+                for (ReasignacionFilaDTO f : grupo) {
+                    List<String> otrosColegios = grupo.stream()
+                            .filter(otro -> otro != f)
+                            .map(otro -> formatearUe(otro.getNombreColegio(), otro.getCodigoSie()))
+                            .toList();
+                    f.setEstadoValidacion("ERROR");
+                    f.setDuplicadoEnLote(true);
+                    f.setColegiosConflicto(otrosColegios);
+                    f.setMensaje("Director duplicado en el mismo lote (CI: " + f.getCiDirectorNuevo()
+                            + "): también propuesto en " + String.join(", ", otrosColegios) + ".");
+                }
+            }
+        }
+
+        // Paso 2C: Evaluar disponibilidad y titularidad sobre el estado final consolidado en memoria
+        Map<Integer, List<UnidadEducativa>> uesInicialesPorDirector = new HashMap<>();
+        Map<Integer, Integer> titularFinalPorUe = new HashMap<>();
+        for (UnidadEducativa ue : uePorId.values()) {
+            titularFinalPorUe.put(ue.getIdUe(), ue.getUsuarioDirectorTitularActual());
+            if (ue.getUsuarioDirectorTitularActual() != null) {
+                uesInicialesPorDirector
+                        .computeIfAbsent(ue.getUsuarioDirectorTitularActual(), k -> new ArrayList<>())
+                        .add(ue);
+            }
+        }
+
+        // Simular la aplicación de todas las filas válidas del lote completo
+        for (ReasignacionFilaDTO f : filasValidadas) {
+            if ("VALIDO".equals(f.getEstadoValidacion()) && f.getIdUe() != null) {
+                titularFinalPorUe.put(f.getIdUe(), f.getIdDirectorNuevo());
+            }
+        }
+
+        // Construir mapa inverso de titularidades finales: idDirector -> UEs que conservaría tras el lote
+        Map<Integer, List<UnidadEducativa>> uesFinalesPorDirector = new HashMap<>();
+        for (Map.Entry<Integer, Integer> entry : titularFinalPorUe.entrySet()) {
+            Integer idUe = entry.getKey();
+            Integer idDirFinal = entry.getValue();
+            if (idDirFinal != null) {
+                UnidadEducativa ue = uePorId.get(idUe);
+                if (ue != null) {
+                    uesFinalesPorDirector.computeIfAbsent(idDirFinal, k -> new ArrayList<>()).add(ue);
+                }
+            }
+        }
+
+        for (ReasignacionFilaDTO f : filasValidadas) {
+            if (!"VALIDO".equals(f.getEstadoValidacion()) || f.getIdDirectorNuevo() == null || f.getIdUe() == null) {
+                continue;
+            }
+
+            List<UnidadEducativa> uesPrevias = uesInicialesPorDirector
+                    .getOrDefault(f.getIdDirectorNuevo(), Collections.emptyList())
+                    .stream()
+                    .filter(u -> !Objects.equals(u.getIdUe(), f.getIdUe()))
+                    .toList();
+
+            if (!uesPrevias.isEmpty()) {
+                f.setTitularEnOtraUe(true);
+                f.setColegioTitularActualNuevoDirector(uesPrevias.stream()
+                        .map(u -> formatearUe(u.getNombreColegio(), u.getCodigoSieAcademico()))
+                        .collect(Collectors.joining(", ")));
+            }
+
+            List<UnidadEducativa> uesConflictoFinal = uesFinalesPorDirector
+                    .getOrDefault(f.getIdDirectorNuevo(), Collections.emptyList())
+                    .stream()
+                    .filter(u -> !Objects.equals(u.getIdUe(), f.getIdUe()))
+                    .toList();
+
+            if (!uesConflictoFinal.isEmpty()) {
+                List<String> conflictos = uesConflictoFinal.stream()
+                        .map(u -> formatearUe(u.getNombreColegio(), u.getCodigoSieAcademico()))
+                        .toList();
+                f.setEstadoValidacion("ERROR");
+                f.setDuplicadoEnLote(true);
+                f.setColegiosConflicto(conflictos);
+                f.setMensaje("El director (CI: " + f.getCiDirectorNuevo() + ") ya es titular de "
+                        + String.join(", ", conflictos)
+                        + ", la cual no fue liberada en el mismo lote.");
+            } else if (!uesPrevias.isEmpty()) {
+                f.setEsCambioCruzado(true);
             }
         }
 
         int totalValidos = 0;
         int totalSinCambio = 0;
         int totalErrores = 0;
+        List<ReasignacionFilaDTO> filasNoRecuperables = new ArrayList<>();
+        Set<Integer> idsUeMencionadas = new HashSet<>();
 
         for (ReasignacionFilaDTO f : filasValidadas) {
-            if ("VALIDO".equals(f.getEstadoValidacion())) totalValidos++;
-            else if ("SIN_CAMBIO".equals(f.getEstadoValidacion())) totalSinCambio++;
-            else totalErrores++;
+            if (f.getIdUe() != null) {
+                idsUeMencionadas.add(f.getIdUe());
+            }
+            if ("VALIDO".equals(f.getEstadoValidacion())) {
+                totalValidos++;
+            } else if ("SIN_CAMBIO".equals(f.getEstadoValidacion())) {
+                totalSinCambio++;
+            } else {
+                totalErrores++;
+                if (f.getIdUe() == null || f.getIdDirectorNuevo() == null || filasSieDuplicado.contains(f)) {
+                    filasNoRecuperables.add(f);
+                }
+            }
         }
 
-        // Es válido para ejecutar si no hay errores y al menos hay 1 fila procesable (sea cambio válido o ratificación)
-        boolean esValidoParaEjecutar = (totalErrores == 0 && (totalValidos > 0 || totalSinCambio > 0));
+        List<String> uesNoMencionadas = todasLasUesActivas.stream()
+                .filter(u -> u.getIdUe() != null && !idsUeMencionadas.contains(u.getIdUe()))
+                .map(u -> formatearUe(u.getNombreColegio(), u.getCodigoSieAcademico()))
+                .toList();
+
+        // Exigir 0 errores y al menos 1 cambio efectivo (SIN_CAMBIO no cuenta como modificación efectiva)
+        boolean esValidoParaEjecutar = (totalErrores == 0 && totalValidos > 0);
 
         return ValidacionReasignacionResponseDTO.builder()
                 .totalFilas(filasValidadas.size())
@@ -454,6 +602,10 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
                 .totalSinCambio(totalSinCambio)
                 .totalErrores(totalErrores)
                 .esValidoParaEjecutar(esValidoParaEjecutar)
+                .totalNoRecuperables(filasNoRecuperables.size())
+                .filasNoRecuperables(filasNoRecuperables)
+                .totalUesNoMencionadas(uesNoMencionadas.size())
+                .uesNoMencionadas(uesNoMencionadas)
                 .filas(filasValidadas)
                 .build();
     }
@@ -476,11 +628,16 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
         // 1. Validar el lote completo nuevamente
         ValidacionReasignacionResponseDTO validacion = validarMasivo(dto.getFilas());
         if (!validacion.isEsValidoParaEjecutar()) {
-            String errorMsg = validacion.getFilas().stream()
-                    .filter(f -> "ERROR".equals(f.getEstadoValidacion()))
-                    .map(f -> f.getCodigoSie() + ": " + f.getMensaje())
-                    .findFirst()
-                    .orElse("El lote contiene inconsistencias que impiden su ejecución.");
+            String errorMsg;
+            if (validacion.getTotalErrores() == 0 && validacion.getTotalValidos() == 0) {
+                errorMsg = "No existen cambios efectivos de titularidad para ejecutar (todas las filas corresponden al titular actual).";
+            } else {
+                errorMsg = validacion.getFilas().stream()
+                        .filter(f -> "ERROR".equals(f.getEstadoValidacion()))
+                        .map(f -> f.getCodigoSie() + ": " + f.getMensaje())
+                        .findFirst()
+                        .orElse("El lote contiene inconsistencias que impiden su ejecución.");
+            }
             log.warn("Reasignación rechazada: {}", errorMsg);
             throw new IllegalArgumentException("No se puede ejecutar la reasignación: " + errorMsg);
         }
@@ -545,26 +702,41 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             String obsDetalle;
 
             if (saliente != null && f.isRequiereRelevo()) {
-                // Generar Relevo de Custodia en PENDIENTE_FIRMA
+                // Generar o actualizar Relevo de Custodia en PENDIENTE_FIRMA (90 días)
                 SieInfraestructura infra = ue.getSieInfraestructura();
                 boolean esResp = (infra != null && infra.getUeResponsable() != null
                         && Objects.equals(infra.getUeResponsable().getIdUe(), ue.getIdUe()));
                 int tipoAlcance = esResp ? 3 : 1;
 
-                RelevoCustodia relevo = RelevoCustodia.builder()
-                        .unidadEducativa(ue)
-                        .directorSaliente(saliente)
-                        .directorEntrante(entrante)
-                        .estadoRelevo("PENDIENTE_FIRMA")
-                        .tipoAlcance(tipoAlcance)
-                        .fechaInicioProceso(ahora)
-                        .fechaLimiteEstimada(ahora.plusDays(90))
-                        .build();
+                Optional<RelevoCustodia> relevoAbiertoOpt = relevoCustodiaRepository
+                        .findFirstByDirectorSaliente_IdUsuarioAndUnidadEducativa_IdUeAndEstadoRelevoIn(
+                                saliente.getIdUsuario(), ue.getIdUe(), List.of("PENDIENTE_FIRMA"));
 
-                relevoGuardado = relevoCustodiaRepository.save(relevo);
-                relevosCreados++;
-                obsDetalle = "Reasignación formal con apertura automática de Relevo de Custodia #" + relevoGuardado.getIdRelevo()
-                        + " (" + f.getTotalActivosCustodioSaliente() + " activos pendientes de entrega).";
+                if (relevoAbiertoOpt != null && relevoAbiertoOpt.isPresent()) {
+                    RelevoCustodia relevoExistente = relevoAbiertoOpt.get();
+                    relevoExistente.setDirectorEntrante(entrante);
+                    relevoExistente.setTipoAlcance(tipoAlcance);
+                    relevoExistente.setFechaLimiteEstimada(ahora.plusDays(90));
+                    relevoGuardado = relevoCustodiaRepository.save(relevoExistente);
+                    relevosCreados++;
+                    obsDetalle = "Reasignación formal con actualización del Relevo de Custodia abierto #" + relevoGuardado.getIdRelevo()
+                            + " (" + f.getTotalActivosCustodioSaliente() + " activos pendientes de entrega).";
+                } else {
+                    RelevoCustodia relevo = RelevoCustodia.builder()
+                            .unidadEducativa(ue)
+                            .directorSaliente(saliente)
+                            .directorEntrante(entrante)
+                            .estadoRelevo("PENDIENTE_FIRMA")
+                            .tipoAlcance(tipoAlcance)
+                            .fechaInicioProceso(ahora)
+                            .fechaLimiteEstimada(ahora.plusDays(90))
+                            .build();
+
+                    relevoGuardado = relevoCustodiaRepository.save(relevo);
+                    relevosCreados++;
+                    obsDetalle = "Reasignación formal con apertura automática de Relevo de Custodia #" + relevoGuardado.getIdRelevo()
+                            + " (" + f.getTotalActivosCustodioSaliente() + " activos pendientes de entrega).";
+                }
             } else {
                 sinRelevo++;
                 obsDetalle = "Reasignación directa sin relevo (el director saliente no registra activos bajo su custodia en esta UE).";

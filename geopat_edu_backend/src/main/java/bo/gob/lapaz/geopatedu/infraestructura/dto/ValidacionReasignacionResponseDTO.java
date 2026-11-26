@@ -32,6 +32,18 @@ public class ValidacionReasignacionResponseDTO {
     @Schema(description = "Indica si el lote completo es apto para ejecución atómica", example = "false")
     private boolean esValidoParaEjecutar;
 
+    @Schema(description = "Cantidad de filas de la plantilla que no pudieron recuperarse para la tabla editable", example = "1")
+    private int totalNoRecuperables;
+
+    @Schema(description = "Listado de filas no recuperables con número de fila, valor y motivo exacto")
+    private List<ReasignacionFilaDTO> filasNoRecuperables;
+
+    @Schema(description = "Cantidad de Unidades Educativas activas del municipio que no fueron mencionadas en la plantilla", example = "2")
+    private int totalUesNoMencionadas;
+
+    @Schema(description = "Listado resumido de Unidades Educativas activas no mencionadas en la plantilla (ignoradas sin error)")
+    private List<String> uesNoMencionadas;
+
     @Schema(description = "Listado detallado de filas analizadas")
     private List<ReasignacionFilaDTO> filas;
 }

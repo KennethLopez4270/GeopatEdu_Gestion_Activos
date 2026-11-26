@@ -7,6 +7,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.List;
+
 @Getter
 @Setter
 @Builder
@@ -14,6 +16,9 @@ import lombok.Setter;
 @AllArgsConstructor
 @Schema(description = "Detalle de una fila para reasignación de director escolar")
 public class ReasignacionFilaDTO {
+
+    @Schema(description = "Número de fila original (1-based) cuando proviene de una plantilla CSV/Excel", example = "2")
+    private Integer numeroFila;
 
     @Schema(description = "Código SIE Académico de la Unidad Educativa", example = "80730091")
     private String codigoSie;
@@ -68,4 +73,10 @@ public class ReasignacionFilaDTO {
 
     @Schema(description = "Nombre del colegio donde el nuevo director actualmente es titular (si aplica)", example = "U.E. Simón Bolívar")
     private String colegioTitularActualNuevoDirector;
+
+    @Schema(description = "Indica si la fila presenta duplicidad de director o U.E. dentro del lote o con otra U.E. no liberada", example = "false")
+    private boolean duplicadoEnLote;
+
+    @Schema(description = "Listado de Unidades Educativas con las que existe conflicto de duplicidad o titularidad")
+    private List<String> colegiosConflicto;
 }
