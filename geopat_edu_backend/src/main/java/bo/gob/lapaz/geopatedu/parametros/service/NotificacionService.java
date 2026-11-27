@@ -11,6 +11,12 @@ public interface NotificacionService {
 
     List<NotificacionDTO> obtenerAlertasPorUsuario(Integer usuarioDestino, Integer rolDestino);
 
+    long contarNoLeidas(Integer usuarioDestino, Integer rolDestino);
+
     void marcarComoLeida(Integer idNotificacion);
+
+    void marcarComoLeida(Integer idNotificacion, Integer idOperador, Integer rolOperador);
+
+    int marcarTodasComoLeidas(Integer usuarioDestino, Integer rolDestino);
 }
 
