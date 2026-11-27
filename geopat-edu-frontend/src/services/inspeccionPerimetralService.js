@@ -35,6 +35,11 @@ export const inspeccionPerimetralService = {
     return response.data
   },
 
+  async listarHistorialPorActivo(idActivo) {
+    const response = await api.get(`/inspeccion-perimetral/activo/${idActivo}/historial`)
+    return response.data
+  },
+
   async descargarConstanciaPdf(idAmbiente) {
     const response = await api.get(`/inspeccion-perimetral/ambiente/${idAmbiente}/constancia-pdf`, {
       responseType: 'blob'

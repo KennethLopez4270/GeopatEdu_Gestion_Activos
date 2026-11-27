@@ -1874,18 +1874,25 @@
                 <span class="text-slate-400 font-medium block">Ambiente Actual:</span>
                 <span class="font-bold text-slate-800">{{ activoSeleccionado.nombreAmbiente || 'No asignado' }}</span>
               </div>
-              <div>
+              <div data-testid="resumen-ultima-verificacion-gps">
                 <span class="text-slate-400 font-medium block">Última Verificación GPS:</span>
-                <span
-                  v-if="activoSeleccionado.ultimaFechaVerificacion"
-                  class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold mt-0.5"
-                  :class="activoSeleccionado.ultimoDentroPerimetro
-                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                    : 'bg-amber-50 text-amber-800 border border-amber-200'"
-                >
-                  {{ formatearFecha(activoSeleccionado.ultimaFechaVerificacion) }}
-                  ({{ activoSeleccionado.ultimoDentroPerimetro ? 'En perímetro' : 'Fuera' }})
-                </span>
+                <template v-if="activoSeleccionado.ultimaFechaVerificacion">
+                  <span
+                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold mt-0.5"
+                    :class="activoSeleccionado.ultimoDentroPerimetro
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border border-amber-200'"
+                  >
+                    {{ formatearFechaHora(activoSeleccionado.ultimaFechaVerificacion) }}
+                    ({{ activoSeleccionado.ultimoDentroPerimetro ? 'En perímetro' : 'Fuera de perímetro' }})
+                  </span>
+                  <span
+                    v-if="activoSeleccionado.nombreUltimoVerificador"
+                    class="block text-[10px] text-slate-500 mt-0.5"
+                  >
+                    Verificador: <strong class="text-slate-700">{{ activoSeleccionado.nombreUltimoVerificador }}</strong>
+                  </span>
+                </template>
                 <span v-else class="text-slate-400 italic text-[11px]">Sin verificación GPS</span>
               </div>
               <div>
@@ -1984,115 +1991,278 @@
             />
           </div>
 
-          <!-- LÍNEA DE TIEMPO / HISTORIAL DE TRAZABILIDAD -->
+          <!-- LÍNEA DE TIEMPO / HISTORIAL DE TRAZABILIDAD E INSPECCIONES PERIMETRALES GPS -->
           <div class="space-y-3">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-              <div class="flex items-center gap-2">
-                <Clock class="w-4 h-4 text-sky-600" />
-                <h4 class="font-bold text-slate-800 text-xs uppercase tracking-wider">Historial Cronológico de Movimientos y Estados</h4>
+            <!-- Selector de pestañas -->
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+              <div class="flex items-center gap-1.5" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="tab-ficha-movimientos"
+                  :aria-selected="tabFichaTecnica === 'movimientos'"
+                  @click="tabFichaTecnica = 'movimientos'"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
+                  :class="tabFichaTecnica === 'movimientos'
+                    ? 'bg-sky-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                >
+                  <Clock class="w-3.5 h-3.5" />
+                  <span>Movimientos Patrimoniales</span>
+                  <span
+                    class="px-1.5 py-0.2 rounded-full text-[10px]"
+                    :class="tabFichaTecnica === 'movimientos' ? 'bg-white/20 text-white' : 'bg-white text-slate-700'"
+                  >
+                    {{ historialActivo.length }}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="tab-ficha-inspecciones-gps"
+                  :aria-selected="tabFichaTecnica === 'inspecciones'"
+                  @click="tabFichaTecnica = 'inspecciones'"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
+                  :class="tabFichaTecnica === 'inspecciones'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                >
+                  <MapPin class="w-3.5 h-3.5" />
+                  <span>Verificaciones Perimetrales GPS</span>
+                  <span
+                    class="px-1.5 py-0.2 rounded-full text-[10px]"
+                    :class="tabFichaTecnica === 'inspecciones' ? 'bg-white/20 text-white' : 'bg-white text-slate-700'"
+                  >
+                    {{ historialInspeccionesGps.length }}
+                  </span>
+                </button>
               </div>
-              <span class="text-xs text-slate-400">{{ historialActivo.length }} eventos registrados</span>
+              <span class="text-[11px] text-slate-400">
+                {{ tabFichaTecnica === 'movimientos'
+                  ? `${historialActivo.length} eventos registrados`
+                  : `${historialInspeccionesGps.length} verificaciones GPS` }}
+              </span>
             </div>
 
-            <div v-if="cargandoHistorial" class="py-8 text-center text-slate-400">
-              <Loader2 class="w-5 h-5 animate-spin mx-auto text-sky-600 mb-1" />
-              <span class="text-xs">Cargando historial del bien...</span>
-            </div>
+            <!-- PESTAÑA 1: MOVIMIENTOS PATRIMONIALES -->
+            <template v-if="tabFichaTecnica === 'movimientos'">
+              <div v-if="cargandoHistorial" class="py-8 text-center text-slate-400">
+                <Loader2 class="w-5 h-5 animate-spin mx-auto text-sky-600 mb-1" />
+                <span class="text-xs">Cargando historial del bien...</span>
+              </div>
 
-            <div v-else-if="historialActivo.length === 0" class="py-6 text-center text-slate-400 bg-slate-50 rounded-xl">
-              <Clock class="w-6 h-6 text-slate-300 mx-auto mb-1" />
-              <p class="text-xs">No se registran movimientos históricos posteriores al alta inicial.</p>
-            </div>
-
-            <!-- Timeline Vertical -->
-            <div v-else class="relative pl-6 space-y-4 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
               <div
-                v-for="(mov, idx) in historialActivo"
-                :key="mov.idMovimiento || mov.idHistorial || idx"
-                class="relative group"
+                v-else-if="errorHistorialMovimientos"
+                data-testid="error-historial-movimientos"
+                class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2"
               >
-                <!-- Punto en la línea de tiempo -->
-                <div class="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full border-2 border-white bg-sky-600 shadow-xs group-hover:scale-125 transition-transform"></div>
+                <AlertTriangle class="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{{ errorHistorialMovimientos }}</span>
+              </div>
 
-                <!-- Contenido del Evento -->
-                <div class="p-3 rounded-lg bg-slate-50 border border-slate-100 hover:border-slate-200 transition-colors text-xs space-y-1.5">
-                  <div class="flex items-center justify-between flex-wrap gap-1">
-                    <span class="font-bold text-slate-800" :class="{ 'text-amber-700 font-black': mov.tipoMovimiento === 3 }">
-                      {{ mov.nombreTipoMovimiento || obtenerTextoTipoMovimiento(mov.tipoMovimiento) }}
-                    </span>
-                    <span class="text-[11px] text-slate-400 font-mono">{{ formatearFechaHora(mov.fechaHoraMovimiento || mov.fechaMovimiento) }}</span>
+              <div v-else-if="historialActivo.length === 0" class="py-6 text-center text-slate-400 bg-slate-50 rounded-xl">
+                <Clock class="w-6 h-6 text-slate-300 mx-auto mb-1" />
+                <p class="text-xs">No se registran movimientos históricos posteriores al alta inicial.</p>
+              </div>
+
+              <!-- Timeline Vertical -->
+              <div v-else class="relative pl-6 space-y-4 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+                <div
+                  v-for="(mov, idx) in historialActivo"
+                  :key="mov.idMovimiento || mov.idHistorial || idx"
+                  class="relative group"
+                >
+                  <!-- Punto en la línea de tiempo -->
+                  <div class="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full border-2 border-white bg-sky-600 shadow-xs group-hover:scale-125 transition-transform"></div>
+
+                  <!-- Contenido del Evento -->
+                  <div class="p-3 rounded-lg bg-slate-50 border border-slate-100 hover:border-slate-200 transition-colors text-xs space-y-1.5">
+                    <div class="flex items-center justify-between flex-wrap gap-1">
+                      <span class="font-bold text-slate-800" :class="{ 'text-amber-700 font-black': mov.tipoMovimiento === 3 }">
+                        {{ mov.nombreTipoMovimiento || obtenerTextoTipoMovimiento(mov.tipoMovimiento) }}
+                      </span>
+                      <span class="text-[11px] text-slate-400 font-mono">{{ formatearFechaHora(mov.fechaHoraMovimiento || mov.fechaMovimiento) }}</span>
+                    </div>
+
+                    <p v-if="mov.observaciones || mov.observacion" class="text-slate-600 italic bg-white p-2 rounded border border-slate-100">
+                      "{{ mov.observaciones || mov.observacion }}"
+                    </p>
+
+                    <div v-if="mov.nroResolucionRespaldo" class="flex items-center gap-1.5 text-[11px]">
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-mono font-semibold">
+                        Respaldo: {{ mov.nroResolucionRespaldo }}
+                      </span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-500 pt-1 border-t border-slate-100">
+                      <div v-if="mov.nombreAmbienteOrigen || mov.nombreAmbienteDestino || mov.ambienteOrigenDesc || mov.ambienteDestinoDesc">
+                        <span class="text-slate-400 block">
+                          {{ (mov.nombreAmbienteOrigen || mov.ambienteOrigenDesc) ? 'Traslado:' : 'Ambiente asignado:' }}
+                        </span>
+                        <span class="font-medium text-slate-700">
+                          <template v-if="mov.nombreAmbienteOrigen || mov.ambienteOrigenDesc">
+                            {{ mov.nombreAmbienteOrigen || mov.ambienteOrigenDesc }} &rarr; {{ mov.nombreAmbienteDestino || mov.ambienteDestinoDesc || 'Destino' }}
+                          </template>
+                          <template v-else>
+                            {{ mov.nombreAmbienteDestino || mov.ambienteDestinoDesc }}
+                          </template>
+                        </span>
+                      </div>
+                      <div v-if="mov.custodioAnterior || mov.custodioNuevo || mov.nombreUsuarioEmisor || mov.nombreUsuarioReceptor">
+                        <span class="text-slate-400 block">Custodia / Directores:</span>
+                        <span class="font-medium text-slate-700">
+                          <template v-if="mov.nombreUsuarioReceptor || mov.custodioNuevo">
+                            {{ mov.nombreUsuarioEmisor || mov.custodioAnterior || 'Emisor' }} &rarr; {{ mov.nombreUsuarioReceptor || mov.custodioNuevo }}
+                          </template>
+                          <template v-else>
+                            {{ mov.nombreUsuarioEmisor || mov.custodioAnterior }}
+                          </template>
+                        </span>
+                      </div>
+                      <div v-if="(mov.estadoFisico ?? mov.estadoFisicoNuevo) != null">
+                        <span class="text-slate-400 block">Estado Físico:</span>
+                        <span class="gp-badge" :class="obtenerBadgeEstadoFisico(mov.estadoFisico ?? mov.estadoFisicoNuevo)">
+                          {{ obtenerTextoEstadoFisico(mov.estadoFisico ?? mov.estadoFisicoNuevo) }}
+                        </span>
+                      </div>
+                      <div>
+                        <span class="text-slate-400 block">Registrado por:</span>
+                        <span class="font-medium text-slate-700">{{ mov.nombreUsuarioAutorizador || mov.nombreUsuarioEmisor || mov.nombreUsuario || 'Funcionario Oficial' }}</span>
+                      </div>
+                    </div>
+
+                    <!-- Documentos de Respaldo adjuntos al evento -->
+                    <div v-if="mov.tieneExpedientePdf || mov.tieneDocumentoSellado" class="flex items-center gap-2 pt-1 border-t border-slate-100 flex-wrap">
+                      <button
+                        v-if="mov.tieneExpedientePdf"
+                        type="button"
+                        @click="descargarExpedienteHistorial(mov)"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
+                        :title="`Descargar Expediente escaneado (${mov.expedienteNombreArchivo || 'expediente.pdf'})`"
+                      >
+                        <FileText class="w-3 h-3" />
+                        <span>Expediente escaneado</span>
+                      </button>
+                      <button
+                        v-if="mov.tieneDocumentoSellado"
+                        type="button"
+                        data-testid="btn-documento-sellado-historial"
+                        @click="descargarSelladoHistorial(mov)"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100"
+                        :title="`Descargar ${obtenerEtiquetaDocumentoSellado(mov)}`"
+                      >
+                        <ShieldCheck class="w-3 h-3" />
+                        <span>{{ obtenerEtiquetaDocumentoSellado(mov) }}</span>
+                      </button>
+                    </div>
                   </div>
+                </div>
+              </div>
+            </template>
 
-                  <p v-if="mov.observaciones || mov.observacion" class="text-slate-600 italic bg-white p-2 rounded border border-slate-100">
-                    "{{ mov.observaciones || mov.observacion }}"
-                  </p>
+            <!-- PESTAÑA 2: VERIFICACIONES PERIMETRALES GPS -->
+            <div v-else data-testid="panel-historial-inspecciones-gps" class="space-y-3">
+              <div v-if="cargandoInspeccionesGps" class="py-8 text-center text-slate-400">
+                <Loader2 class="w-5 h-5 animate-spin mx-auto text-emerald-600 mb-1" />
+                <span class="text-xs">Cargando verificaciones perimetrales GPS...</span>
+              </div>
 
-                  <div v-if="mov.nroResolucionRespaldo" class="flex items-center gap-1.5 text-[11px]">
-                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-mono font-semibold">
-                      Respaldo: {{ mov.nroResolucionRespaldo }}
-                    </span>
-                  </div>
+              <div
+                v-else-if="errorInspeccionesGps"
+                data-testid="error-historial-gps"
+                class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2"
+              >
+                <AlertTriangle class="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{{ errorInspeccionesGps }}</span>
+              </div>
 
-                  <div class="grid grid-cols-2 gap-2 text-[11px] text-slate-500 pt-1 border-t border-slate-100">
-                    <div v-if="mov.nombreAmbienteOrigen || mov.nombreAmbienteDestino || mov.ambienteOrigenDesc || mov.ambienteDestinoDesc">
-                      <span class="text-slate-400 block">
-                        {{ (mov.nombreAmbienteOrigen || mov.ambienteOrigenDesc) ? 'Traslado:' : 'Ambiente asignado:' }}
-                      </span>
-                      <span class="font-medium text-slate-700">
-                        <template v-if="mov.nombreAmbienteOrigen || mov.ambienteOrigenDesc">
-                          {{ mov.nombreAmbienteOrigen || mov.ambienteOrigenDesc }} &rarr; {{ mov.nombreAmbienteDestino || mov.ambienteDestinoDesc || 'Destino' }}
-                        </template>
-                        <template v-else>
-                          {{ mov.nombreAmbienteDestino || mov.ambienteDestinoDesc }}
-                        </template>
+              <div
+                v-else-if="historialInspeccionesGps.length === 0"
+                data-testid="empty-historial-gps"
+                class="py-6 text-center text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200"
+              >
+                <MapPin class="w-6 h-6 text-slate-300 mx-auto mb-1" />
+                <p class="text-xs font-medium text-slate-500">Sin verificaciones perimetrales GPS registradas para este activo.</p>
+                <p class="text-[11px] text-slate-400 mt-0.5">Cuando el bien sea escaneado en Inspección Perimetral (por Ambiente o Escaneo Libre), cada registro aparecerá aquí.</p>
+              </div>
+
+              <div v-else class="relative pl-6 space-y-3.5 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-emerald-200">
+                <div
+                  v-for="(verif, idx) in historialInspeccionesGps"
+                  :key="verif.idVerificacion || idx"
+                  data-testid="item-verificacion-gps"
+                  class="relative group"
+                >
+                  <div
+                    class="absolute -left-6 top-1.5 w-3.5 h-3.5 rounded-full border-2 border-white shadow-xs"
+                    :class="verif.dentroPerimetro ? 'bg-emerald-600' : 'bg-rose-600'"
+                  ></div>
+
+                  <div class="p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-xs space-y-2">
+                    <div class="flex items-center justify-between flex-wrap gap-1.5">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold"
+                          :class="verif.dentroPerimetro
+                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                            : 'bg-rose-100 text-rose-800 border border-rose-200'"
+                        >
+                          {{ verif.dentroPerimetro ? 'En perímetro' : 'Fuera de perímetro' }}
+                        </span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded bg-slate-200/70 text-slate-700 text-[10px] font-mono font-semibold">
+                          {{ verif.modoEscaneo || 'GPS' }}
+                        </span>
+                        <span
+                          v-if="verif.distanciaPerimetroM != null"
+                          class="inline-flex items-center px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 text-[11px] font-mono"
+                        >
+                          Dist.: {{ formatearDistanciaMetros(verif.distanciaPerimetroM) }}
+                        </span>
+                      </div>
+                      <span class="text-[11px] text-slate-500 font-mono">
+                        {{ formatearFechaHora(verif.fechaVerificacion) }}
                       </span>
                     </div>
-                    <div v-if="mov.custodioAnterior || mov.custodioNuevo || mov.nombreUsuarioEmisor || mov.nombreUsuarioReceptor">
-                      <span class="text-slate-400 block">Custodia / Directores:</span>
-                      <span class="font-medium text-slate-700">
-                        <template v-if="mov.nombreUsuarioReceptor || mov.custodioNuevo">
-                          {{ mov.nombreUsuarioEmisor || mov.custodioAnterior || 'Emisor' }} &rarr; {{ mov.nombreUsuarioReceptor || mov.custodioNuevo }}
-                        </template>
-                        <template v-else>
-                          {{ mov.nombreUsuarioEmisor || mov.custodioAnterior }}
-                        </template>
-                      </span>
-                    </div>
-                    <div v-if="(mov.estadoFisico ?? mov.estadoFisicoNuevo) != null">
-                      <span class="text-slate-400 block">Estado Físico:</span>
-                      <span class="gp-badge" :class="obtenerBadgeEstadoFisico(mov.estadoFisico ?? mov.estadoFisicoNuevo)">
-                        {{ obtenerTextoEstadoFisico(mov.estadoFisico ?? mov.estadoFisicoNuevo) }}
-                      </span>
-                    </div>
-                    <div>
-                      <span class="text-slate-400 block">Registrado por:</span>
-                      <span class="font-medium text-slate-700">{{ mov.nombreUsuarioAutorizador || mov.nombreUsuarioEmisor || mov.nombreUsuario || 'Funcionario Oficial' }}</span>
-                    </div>
-                  </div>
 
-                  <!-- Documentos de Respaldo adjuntos al evento -->
-                  <div v-if="mov.tieneExpedientePdf || mov.tieneDocumentoSellado" class="flex items-center gap-2 pt-1 border-t border-slate-100 flex-wrap">
-                    <button
-                      v-if="mov.tieneExpedientePdf"
-                      type="button"
-                      @click="descargarExpedienteHistorial(mov)"
-                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"
-                      :title="`Descargar Expediente escaneado (${mov.expedienteNombreArchivo || 'expediente.pdf'})`"
-                    >
-                      <FileText class="w-3 h-3" />
-                      <span>Expediente escaneado</span>
-                    </button>
-                    <button
-                      v-if="mov.tieneDocumentoSellado"
-                      type="button"
-                      data-testid="btn-documento-sellado-historial"
-                      @click="descargarSelladoHistorial(mov)"
-                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100"
-                      :title="`Descargar ${obtenerEtiquetaDocumentoSellado(mov)}`"
-                    >
-                      <ShieldCheck class="w-3 h-3" />
-                      <span>{{ obtenerEtiquetaDocumentoSellado(mov) }}</span>
-                    </button>
+                    <div v-if="verif.tipoDiscrepancia" class="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        data-testid="badge-discrepancia-gps"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border"
+                        :class="obtenerClaseBadgeDiscrepanciaGps(verif.tipoDiscrepancia)"
+                      >
+                        <AlertTriangle class="w-3 h-3 shrink-0" />
+                        <span>{{ obtenerEtiquetaDiscrepanciaGps(verif.tipoDiscrepancia) }}</span>
+                      </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-600 pt-1.5 border-t border-slate-200/70">
+                      <div>
+                        <span class="text-slate-400 block">Verificador:</span>
+                        <span class="font-semibold text-slate-800">{{ verif.nombreVerificador || 'Inspector no especificado' }}</span>
+                      </div>
+                      <div v-if="verif.edificioSie || verif.unidadEducativaContexto">
+                        <span class="text-slate-400 block">Predio / U.E. Contexto:</span>
+                        <span class="font-medium text-slate-700">
+                          {{ verif.edificioSie || '-' }}<template v-if="verif.unidadEducativaContexto"> &bull; {{ verif.unidadEducativaContexto }}</template>
+                        </span>
+                      </div>
+                      <div v-if="verif.ambienteEscaneado || verif.ambienteRegistrado" class="sm:col-span-2">
+                        <span class="text-slate-400 block">Ambiente escaneado vs. registrado:</span>
+                        <span class="font-medium text-slate-700">
+                          Escaneado: <strong>{{ verif.ambienteEscaneado || 'Escaneo libre (sin aula)' }}</strong>
+                          &nbsp;|&nbsp;
+                          Registrado: <strong>{{ verif.ambienteRegistrado || 'No especificado' }}</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div v-if="verif.lugarHallazgo" class="text-[11px] bg-amber-50/70 border border-amber-200/70 rounded p-2 text-amber-900">
+                      <span class="font-semibold">Lugar de hallazgo:</span> {{ verif.lugarHallazgo }}
+                    </div>
+
+                    <p v-if="verif.observacion" class="text-[11px] text-slate-600 italic bg-white p-2 rounded border border-slate-200/70">
+                      "{{ verif.observacion }}"
+                    </p>
                   </div>
                 </div>
               </div>
@@ -2370,6 +2540,7 @@ import { useAuthStore } from '@/store/authStore'
 import inventarioService from '@/services/inventarioService'
 import infraestructuraService from '@/services/infraestructuraService'
 import trazabilidadService from '@/services/trazabilidadService'
+import inspeccionPerimetralService from '@/services/inspeccionPerimetralService'
 import parametrosService from '@/services/parametrosService'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import BasePagination from '@/components/common/BasePagination.vue'
@@ -2772,9 +2943,14 @@ function manejarCodigoEscaneado(codigo) {
   ejecutarBusquedaInventario()
 }
 
-// Trazabilidad
+// Trazabilidad e Inspecciones Perimetrales GPS
 const historialActivo = ref([])
 const cargandoHistorial = ref(false)
+const errorHistorialMovimientos = ref(null)
+const historialInspeccionesGps = ref([])
+const cargandoInspeccionesGps = ref(false)
+const errorInspeccionesGps = ref(null)
+const tabFichaTecnica = ref('movimientos')
 
 // Formulario de actualización de estado físico y gestión de aula (modal lapicito)
 const formGestionAula = ref({
@@ -4052,19 +4228,86 @@ async function guardarGestionAula() {
 
 // Modal Ficha Técnica y Trazabilidad (Ojito - Para los 5 roles)
 async function verFichaTecnica(item) {
-  activoSeleccionado.value = item
+  activoSeleccionado.value = { ...item }
   mostrarModalFicha.value = true
+  tabFichaTecnica.value = 'movimientos'
   cargandoHistorial.value = true
+  cargandoInspeccionesGps.value = true
+  errorHistorialMovimientos.value = null
+  errorInspeccionesGps.value = null
   historialActivo.value = []
+  historialInspeccionesGps.value = []
 
-  try {
-    const hist = await trazabilidadService.listarHistorialPorActivo(item.idActivo)
-    historialActivo.value = hist || []
-  } catch (err) {
-    console.warn('Error al cargar historial cronológico:', err)
-  } finally {
-    cargandoHistorial.value = false
+  const promesaMovimientos = Promise.resolve()
+    .then(() => trazabilidadService.listarHistorialPorActivo(item.idActivo))
+    .then((hist) => {
+      historialActivo.value = Array.isArray(hist) ? hist : []
+    })
+    .catch((err) => {
+      errorHistorialMovimientos.value =
+        err?.response?.data?.mensaje ||
+        err?.response?.data?.message ||
+        err?.message ||
+        'No se pudo cargar el historial de movimientos patrimoniales.'
+    })
+    .finally(() => {
+      cargandoHistorial.value = false
+    })
+
+  const promesaGps = Promise.resolve()
+    .then(() => inspeccionPerimetralService.listarHistorialPorActivo(item.idActivo))
+    .then((lista) => {
+      const listaGps = Array.isArray(lista) ? lista : []
+      historialInspeccionesGps.value = listaGps
+      if (listaGps.length > 0 && activoSeleccionado.value?.idActivo === item.idActivo) {
+        const ultima = listaGps[0]
+        activoSeleccionado.value = {
+          ...activoSeleccionado.value,
+          ultimaFechaVerificacion: ultima.fechaVerificacion ?? activoSeleccionado.value.ultimaFechaVerificacion,
+          ultimoDentroPerimetro: ultima.dentroPerimetro ?? activoSeleccionado.value.ultimoDentroPerimetro,
+          nombreUltimoVerificador: ultima.nombreVerificador || activoSeleccionado.value.nombreUltimoVerificador || null
+        }
+      }
+    })
+    .catch((err) => {
+      errorInspeccionesGps.value =
+        err?.response?.data?.mensaje ||
+        err?.response?.data?.message ||
+        err?.message ||
+        'No se pudo cargar el historial de verificaciones perimetrales GPS.'
+    })
+    .finally(() => {
+      cargandoInspeccionesGps.value = false
+    })
+
+  await Promise.allSettled([promesaMovimientos, promesaGps])
+}
+
+function formatearDistanciaMetros(distancia) {
+  if (distancia === null || distancia === undefined || Number.isNaN(Number(distancia))) {
+    return '-'
   }
+  return `${Number(distancia).toFixed(1)} m`
+}
+
+function obtenerEtiquetaDiscrepanciaGps(tipo) {
+  switch (tipo) {
+    case 'OTRA_UE_EDIFICIO':
+      return 'Otra U.E. en Edificio (OTRA_UE_EDIFICIO)'
+    case 'AMBIENTE_EXCLUSIVO_OTRA_UE':
+      return 'Ambiente Exclusivo de Otra U.E. (AMBIENTE_EXCLUSIVO_OTRA_UE)'
+    case 'FUERA_PERIMETRO_GPS':
+      return 'Fuera de Perímetro GPS (FUERA_PERIMETRO_GPS)'
+    default:
+      return tipo || 'Discrepancia GPS'
+  }
+}
+
+function obtenerClaseBadgeDiscrepanciaGps(tipo) {
+  if (tipo === 'AMBIENTE_EXCLUSIVO_OTRA_UE') {
+    return 'bg-amber-50 text-amber-800 border-amber-200'
+  }
+  return 'bg-rose-50 text-rose-800 border-rose-200'
 }
 
 function abrirZoomFoto(url) {
