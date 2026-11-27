@@ -75,7 +75,7 @@
         </template>
 
         <!-- Botón de Acción para Director de Unidad Educativa y Secretaria -->
-        <template v-else-if="canEditAmbiente">
+        <template v-else-if="canEditAmbiente && Boolean(authStore.usuario?.idUe)">
           <button
             type="button"
             @click="abrirModalNuevoAmbiente"
@@ -92,6 +92,27 @@
          VISTA A: MODO DIRECTIVO / PERSONAL ESCOLAR (ROLES 4, 5, 6)
          ==================================================================== -->
     <div v-if="isDirectorOrStaff" class="space-y-6">
+      <!-- Aviso limpio si Director/Personal no tiene Unidad Educativa asignada -->
+      <div
+        v-if="!authStore.usuario?.idUe"
+        data-testid="aviso-director-sin-ue"
+        class="gp-card bg-amber-50/70 border border-amber-200 p-6 flex items-start gap-4"
+      >
+        <div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+          <Info class="w-5 h-5" />
+        </div>
+        <div>
+          <h3 class="text-sm font-bold text-amber-900">
+            Sin Unidad Educativa Asignada
+          </h3>
+          <p class="text-xs text-amber-800 mt-1 leading-relaxed">
+            Su cuenta se encuentra activa y disponible, pero aún no tiene una Unidad Educativa asignada por la Unidad de Bienes Municipales (UBM).
+            Por seguridad, no se muestran predios ni ambientes de otros establecimientos hasta que sea designado a una Unidad Educativa.
+          </p>
+        </div>
+      </div>
+
+      <template v-else>
       <!-- Tarjeta Resumen del Predio Escolar Asignado -->
       <div class="gp-card bg-white border border-slate-200 text-slate-800 shadow-sm">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -312,10 +333,10 @@
                 <td>
                   <span
                     class="gp-badge font-mono"
-                    :class="(amb.totalActivos || amb.activosVigentes || 0) > 0 ? 'gp-badge-info' : 'gp-badge-neutral'"
+                    :class="(amb.totalActivos ?? 0) > 0 ? 'gp-badge-info' : 'gp-badge-neutral'"
                   >
                     <Layers class="w-3 h-3" />
-                    {{ amb.totalActivos ?? amb.activosVigentes ?? 0 }} activos
+                    {{ amb.totalActivos ?? 0 }} activos
                   </span>
                 </td>
                 <td>
@@ -368,6 +389,7 @@
           @update:page-size="cambiarTamanoAmbientes"
         />
       </div>
+      </template>
     </div>
 
     <!-- ====================================================================
@@ -759,10 +781,10 @@
                   <td>
                     <span
                       class="gp-badge font-mono"
-                      :class="(amb.totalActivos || amb.activosVigentes || 0) > 0 ? 'gp-badge-info' : 'gp-badge-neutral'"
+                      :class="(amb.totalActivos ?? 0) > 0 ? 'gp-badge-info' : 'gp-badge-neutral'"
                     >
                       <Layers class="w-3 h-3" />
-                      {{ amb.totalActivos ?? amb.activosVigentes ?? 0 }} activos
+                      {{ amb.totalActivos ?? 0 }} activos
                     </span>
                   </td>
                   <td>
@@ -981,7 +1003,11 @@
               <div id="mapa-modal-edificio" class="w-full h-72 rounded-xl border border-slate-300 relative z-0 shadow-inner overflow-hidden"></div>
 
               <div class="mt-2 flex items-center justify-between flex-wrap gap-2">
-                <span v-if="formEdificio.areaPoligonoGps" class="gp-badge gp-badge-success text-xs">
+                <span v-if="wktExcedeLimite" class="gp-badge gp-badge-danger text-xs">
+                  <XCircle class="w-3.5 h-3.5 text-rose-600" />
+                  <span>Polígono excede 255 caracteres ({{ (formEdificio.areaPoligonoGps || '').length }}/255). Reduzca vértices.</span>
+                </span>
+                <span v-else-if="formEdificio.areaPoligonoGps" class="gp-badge gp-badge-success text-xs">
                   <CheckCircle2 class="w-3.5 h-3.5 text-emerald-600" />
                   <span>Perímetro GPS trazado correctamente ({{ verticesCount }} vértices)</span>
                 </span>
@@ -991,7 +1017,7 @@
                 </span>
 
                 <span class="text-[11px] text-slate-400 font-mono">
-                  EPSG:4326 WKT Autogenerado
+                  EPSG:4326 WKT ({{ (formEdificio.areaPoligonoGps || '').length }}/255)
                 </span>
               </div>
 
@@ -1021,7 +1047,7 @@
             </button>
             <button
               type="submit"
-              :disabled="guardandoEdificio"
+              :disabled="guardandoEdificio || wktExcedeLimite"
               class="gp-btn gp-btn-primary"
             >
               <Loader2 v-if="guardandoEdificio" class="w-4 h-4 animate-spin" />
@@ -1101,7 +1127,8 @@
                   <option :value="1">Inicial</option>
                   <option :value="2">Primaria</option>
                   <option :value="3">Secundaria</option>
-                  <option :value="4">General</option>
+                  <option :value="4">Educación Especial</option>
+                  <option :value="5">Educación Alternativa (CEA)</option>
                 </select>
               </div>
 
@@ -1160,8 +1187,8 @@
 
         <form @submit.prevent="guardarNuevoAmbiente">
           <div class="gp-modal-body">
-            <!-- Si es Director, muestra el edificio fijo; si es central, permite seleccionar -->
-            <div v-if="!authStore.isDirector">
+            <!-- Si es Director o Personal Escolar (Secretaría), muestra el edificio fijo; si es central, permite seleccionar -->
+            <div v-if="!isDirectorOrStaff" data-testid="select-edificio-ambiente-modal">
               <label class="gp-label">Edificio Escolar *</label>
               <SearchableSelect
                 v-model="formAmbiente.idSieInfraestructura"
@@ -1173,7 +1200,7 @@
                 @change="() => onEdificioAmbienteModalChange()"
               />
             </div>
-            <div v-else class="p-3 bg-slate-50 rounded-lg border border-slate-200">
+            <div v-else data-testid="edificio-fijo-ambiente-modal" class="p-3 bg-slate-50 rounded-lg border border-slate-200">
               <span class="text-xs text-slate-500 font-semibold block">Edificio Asignado</span>
               <span class="text-sm font-bold text-slate-800">
                 {{ miEdificio?.nombreEdificio || authStore.usuario?.nombreColegio || 'Edificio Escolar' }}
@@ -1557,9 +1584,16 @@ async function inicializarDatos() {
 
 async function cargarDatosDirectivo() {
   const idUe = authStore.usuario?.idUe
-  let idSieEdificio = 1
+  if (!idUe) {
+    miEdificio.value = null
+    unidadesCohabitantes.value = []
+    ambientesDelPredio.value = []
+    return
+  }
 
-  // Intentar encontrar el edificio al que pertenece idUe
+  let idSieEdificio = null
+
+  // Encontrar el edificio al que pertenece idUe
   try {
     const todasUnidades = await infraestructuraService.listarTodasUnidades()
     const miUe = (todasUnidades || []).find(u => u.idUe === idUe)
@@ -1570,25 +1604,26 @@ async function cargarDatosDirectivo() {
     console.warn('Error al listar unidades para vincular predio:', err)
   }
 
+  if (!idSieEdificio) {
+    miEdificio.value = null
+    unidadesCohabitantes.value = []
+    ambientesDelPredio.value = []
+    return
+  }
+
   // Buscar el objeto edificio
-  miEdificio.value = edificios.value.find(e => e.idSieInfraestructura === idSieEdificio) || edificios.value[0] || null
+  miEdificio.value = edificios.value.find(e => e.idSieInfraestructura === idSieEdificio) || null
 
   // Cargar colegios co-habitantes y ambientes visibles para la Unidad Educativa
-  if (idSieEdificio) {
-    try {
-      const ambPromise = idUe
-        ? infraestructuraService.listarAmbientesVisiblesPorUnidadEducativa(idSieEdificio, idUe)
-        : infraestructuraService.listarAmbientesPorEdificio(idSieEdificio)
-
-      const [cohRes, ambRes] = await Promise.allSettled([
-        infraestructuraService.listarUnidadesPorEdificio(idSieEdificio),
-        ambPromise
-      ])
-      if (cohRes.status === 'fulfilled') unidadesCohabitantes.value = cohRes.value || []
-      if (ambRes.status === 'fulfilled') ambientesDelPredio.value = ambRes.value || []
-    } catch (e) {
-      console.warn('Error al cargar co-habitantes y ambientes:', e)
-    }
+  try {
+    const [cohRes, ambRes] = await Promise.allSettled([
+      infraestructuraService.listarUnidadesPorEdificio(idSieEdificio),
+      infraestructuraService.listarAmbientesVisiblesPorUnidadEducativa(idSieEdificio, idUe)
+    ])
+    if (cohRes.status === 'fulfilled') unidadesCohabitantes.value = cohRes.value || []
+    if (ambRes.status === 'fulfilled') ambientesDelPredio.value = ambRes.value || []
+  } catch (e) {
+    console.warn('Error al cargar co-habitantes y ambientes:', e)
   }
 }
 
@@ -1686,6 +1721,7 @@ const mostrarResultadosGeo = ref(false)
 let debounceTimerGeo = null
 
 const verticesCount = computed(() => puntosPoligono.value.length)
+const wktExcedeLimite = computed(() => (formEdificio.areaPoligonoGps || '').trim().length > 255)
 
 // Coordenadas oficiales de Macrodistritos de La Paz
 const COORDENADAS_MACRODISTRITOS = {
@@ -1998,14 +2034,14 @@ function onMapaEdificioClick(e) {
       weight: 2
     }).addTo(mapaEdificio.value)
 
-    const lng1 = (lng - dLng).toFixed(6)
-    const lat1 = (lat - dLat).toFixed(6)
-    const lng2 = (lng + dLng).toFixed(6)
-    const lat2 = (lat - dLat).toFixed(6)
-    const lng3 = (lng + dLng).toFixed(6)
-    const lat3 = (lat + dLat).toFixed(6)
-    const lng4 = (lng - dLng).toFixed(6)
-    const lat4 = (lat + dLat).toFixed(6)
+    const lng1 = (lng - dLng).toFixed(5)
+    const lat1 = (lat - dLat).toFixed(5)
+    const lng2 = (lng + dLng).toFixed(5)
+    const lat2 = (lat - dLat).toFixed(5)
+    const lng3 = (lng + dLng).toFixed(5)
+    const lat3 = (lat + dLat).toFixed(5)
+    const lng4 = (lng - dLng).toFixed(5)
+    const lat4 = (lat + dLat).toFixed(5)
 
     formEdificio.areaPoligonoGps = `POLYGON((${lng1} ${lat1}, ${lng2} ${lat2}, ${lng3} ${lat3}, ${lng4} ${lat4}, ${lng1} ${lat1}))`
   } else {
@@ -2030,8 +2066,8 @@ function onMapaEdificioClick(e) {
         weight: 2
       }).addTo(mapaEdificio.value)
 
-      const coordsStr = puntosPoligono.value.map(pt => `${pt[1].toFixed(6)} ${pt[0].toFixed(6)}`).join(', ')
-      const firstPt = `${puntosPoligono.value[0][1].toFixed(6)} ${puntosPoligono.value[0][0].toFixed(6)}`
+      const coordsStr = puntosPoligono.value.map(pt => `${pt[1].toFixed(5)} ${pt[0].toFixed(5)}`).join(', ')
+      const firstPt = `${puntosPoligono.value[0][1].toFixed(5)} ${puntosPoligono.value[0][0].toFixed(5)}`
       formEdificio.areaPoligonoGps = `POLYGON((${coordsStr}, ${firstPt}))`
     }
   }
@@ -2066,6 +2102,10 @@ async function guardarNuevoEdificio() {
     errorModalEdificio.value = 'Debe seleccionar un Distrito Municipal.'
     return
   }
+  if ((formEdificio.areaPoligonoGps || '').trim().length > 255) {
+    errorModalEdificio.value = 'El polígono GPS supera el límite máximo de 255 caracteres. Reduzca la cantidad de vértices.'
+    return
+  }
   guardandoEdificio.value = true
   errorModalEdificio.value = null
   try {
@@ -2078,6 +2118,7 @@ async function guardarNuevoEdificio() {
     })
     edificios.value.unshift(nuevo)
     idEdificioSeleccionado.value = nuevo.idSieInfraestructura
+    notifyExito('Nuevo edificio escolar registrado exitosamente', 'Edificio Registrado')
     mostrarModalEdificio.value = false
   } catch (err) {
     errorModalEdificio.value = err.response?.data?.mensaje || 'Error al guardar el nuevo edificio escolar.'
@@ -2133,6 +2174,7 @@ async function guardarNuevaUnidad() {
     if (formUnidad.idSieInfraestructura === idEdificioSeleccionado.value) {
       unidadesCentral.value.unshift(nueva)
     }
+    notifyExito('Nueva Unidad Educativa registrada exitosamente', 'Unidad Registrada')
     mostrarModalUnidad.value = false
   } catch (err) {
     errorModalUnidad.value = err.response?.data?.mensaje || 'Error al guardar la nueva unidad educativa.'
@@ -2259,6 +2301,7 @@ async function guardarNuevoAmbiente() {
       if (idxPredio !== -1) {
         ambientesDelPredio.value[idxPredio] = { ...ambientesDelPredio.value[idxPredio], ...actualizado }
       }
+      notifyExito('Ambiente escolar actualizado exitosamente', 'Ambiente Actualizado')
       mostrarModalAmbiente.value = false
     } else {
       const payload = {
@@ -2279,6 +2322,7 @@ async function guardarNuevoAmbiente() {
       } else if (formAmbiente.idSieInfraestructura === idEdificioSeleccionado.value) {
         ambientesCentral.value.unshift(nuevo)
       }
+      notifyExito('Nuevo ambiente escolar registrado exitosamente', 'Ambiente Registrado')
       mostrarModalAmbiente.value = false
     }
   } catch (err) {
@@ -2289,7 +2333,7 @@ async function guardarNuevoAmbiente() {
 }
 
 async function confirmarBajaAmbiente(amb) {
-  const activoCount = amb.totalActivos ?? amb.activosVigentes ?? 0
+  const activoCount = amb.totalActivos ?? 0
   const confirmacion = await confirmar({
     titulo: 'Dar de baja ambiente',
     mensaje: `¿Confirma la baja lógica del ambiente "${amb.nombreAmbiente}"?${activoCount > 0 ? ` ADVERTENCIA: Registra ${activoCount} activo(s) asignado(s).` : ''}`,

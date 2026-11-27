@@ -45,7 +45,7 @@ describe('wktPoligono.spec.js - Parseo y Serialización de Geometrías PostGIS W
       ]
 
       const wkt = serializarPuntosAWkt(puntos)
-      expect(wkt).toBe('POLYGON((-68.135000 -16.502000, -68.134000 -16.502000, -68.134000 -16.503000, -68.135000 -16.503000, -68.135000 -16.502000))')
+      expect(wkt).toBe('POLYGON((-68.13500 -16.50200, -68.13400 -16.50200, -68.13400 -16.50300, -68.13500 -16.50300, -68.13500 -16.50200))')
     })
 
     it('soporta arrays de arrays [[lat, lng], ...]', () => {
@@ -56,7 +56,7 @@ describe('wktPoligono.spec.js - Parseo y Serialización de Geometrías PostGIS W
       ]
 
       const wkt = serializarPuntosAWkt(puntosArray)
-      expect(wkt).toBe('POLYGON((-68.135000 -16.502000, -68.134000 -16.502000, -68.134000 -16.503000, -68.135000 -16.502000))')
+      expect(wkt).toBe('POLYGON((-68.13500 -16.50200, -68.13400 -16.50200, -68.13400 -16.50300, -68.13500 -16.50200))')
     })
 
     it('retorna null si tiene menos de 3 vértices o entrada inválida', () => {
@@ -81,7 +81,7 @@ describe('wktPoligono.spec.js - Parseo y Serialización de Geometrías PostGIS W
 
       const nuevoWkt = serializarPuntosAWkt(verticesIniciales)
       expect(nuevoWkt).toContain('POLYGON((')
-      expect(nuevoWkt.endsWith('-68.135000 -16.502000))')).toBe(true) // Cierra con el primer punto
+      expect(nuevoWkt.endsWith('-68.13500 -16.50200))')).toBe(true) // Cierra con el primer punto
 
       // Volver a parsear el nuevo WKT generado
       const reparsed = parsearWktAPuntos(nuevoWkt)

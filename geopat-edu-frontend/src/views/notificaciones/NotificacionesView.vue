@@ -447,7 +447,8 @@ async function marcarTodasComoLeidas() {
 function navegarAlModulo(mensaje) {
   const m = (mensaje || '').toLowerCase()
   if (m.includes('compartid') || m.includes('ambiente') || m.includes('aula') || m.includes('traslado')) {
-    router.push('/gestion-ambientes')
+    if ([1, 3].includes(authStore.userRole)) router.push('/infraestructura-catastro')
+    else router.push('/gestion-ambientes')
   } else if (m.includes('baja') || m.includes('descarte')) {
     if (authStore.isAdmin) router.push('/bajas')
     else router.push('/visto-bueno')

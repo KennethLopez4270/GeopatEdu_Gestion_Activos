@@ -224,7 +224,7 @@ const navModules = [
     roles: [1, 3, 4, 5],
     subItems: [
       { title: 'Catastro de Infraestructura', path: '/infraestructura-catastro', roles: [1, 3] },
-      { title: 'Colegios y Ambientes', path: '/gestion-ambientes', roles: [1, 3, 4, 5] },
+      { title: 'Colegios y Ambientes', path: '/gestion-ambientes', roles: [4, 5] },
       { title: 'Visor Geográfico SIG', path: '/visor', roles: [1, 3, 4, 5] }
     ]
   },

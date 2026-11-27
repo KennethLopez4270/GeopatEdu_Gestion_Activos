@@ -247,7 +247,7 @@ const actionCards = computed(() => {
         {
           title: 'Gestión de Edificios SIE y Unidades',
           description: 'Administrar el catálogo de predios escolares, turnos escolares y polígonos GPS de geocerca.',
-          route: '/gestion-ambientes',
+          route: '/infraestructura-catastro',
           icon: Building2,
           iconBgClass: 'bg-amber-100 text-amber-700',
           badgeText: 'Catastro Escolar',

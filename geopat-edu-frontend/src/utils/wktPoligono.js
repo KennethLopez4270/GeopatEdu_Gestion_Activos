@@ -12,6 +12,11 @@ export const COORDENADAS_DEFECTO_LA_PAZ = {
 }
 
 /**
+ * Longitud máxima permitida por la columna sie_infraestructura.area_poligono_gps (varchar(255)).
+ */
+export const MAX_WKT_POLIGONO_LENGTH = 255
+
+/**
  * Parsea una cadena WKT POLYGON((lon1 lat1, lon2 lat2, ...)) a una lista de vértices únicos { lat, lng }.
  * Elimina automáticamente el vértice de cierre si coincide con el inicial.
  * Tolerante a espacios múltiples, mayúsculas/minúsculas y formatos numéricos con signo negativo.
@@ -91,11 +96,25 @@ export function serializarPuntosAWkt(puntos) {
     return null
   }
 
-  const coordsStr = normalizados.map(pt => `${pt.lng.toFixed(6)} ${pt.lat.toFixed(6)}`).join(', ')
+  const coordsStr = normalizados.map(pt => `${pt.lng.toFixed(5)} ${pt.lat.toFixed(5)}`).join(', ')
   const primerPunto = normalizados[0]
-  const cierreStr = `${primerPunto.lng.toFixed(6)} ${primerPunto.lat.toFixed(6)}`
+  const cierreStr = `${primerPunto.lng.toFixed(5)} ${primerPunto.lat.toFixed(5)}`
 
   return `POLYGON((${coordsStr}, ${cierreStr}))`
+}
+
+/**
+ * Verifica que una cadena WKT no exceda el límite de caracteres de BD (255 por defecto).
+ *
+ * @param {string|null|undefined} wkt Cadena WKT
+ * @param {number} maxLen Longitud máxima permitida
+ * @returns {boolean} true si está dentro del límite
+ */
+export function esWktDentroDeLimite(wkt, maxLen = MAX_WKT_POLIGONO_LENGTH) {
+  if (!wkt || typeof wkt !== 'string') {
+    return true
+  }
+  return wkt.trim().length <= maxLen
 }
 
 /**

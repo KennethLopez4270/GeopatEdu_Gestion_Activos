@@ -433,7 +433,7 @@
             search-placeholder="Buscar edificio o código SIE..."
             :allow-clear="false"
             data-testid="select-edificio-ambientes-infra"
-            @change="() => cargarAmbientesEdificio()"
+            @change="() => onCambioEdificioAmbientes()"
           />
         </div>
       </div>
@@ -475,15 +475,28 @@
 
       <!-- Tabla de Ambientes (Modo Solo Lectura para UBM y DME) -->
       <div class="gp-table-container">
-        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+        <div class="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-2">
             <DoorOpen class="w-4 h-4 text-indigo-600" />
             <h3 class="font-bold text-slate-800 text-sm">Distribución de Espacios Físicos</h3>
             <span class="gp-badge gp-badge-neutral text-[10px]">Solo Lectura</span>
           </div>
-          <span class="text-xs text-slate-500 font-medium">
-            {{ ambientes.length }} ambiente(s)
-          </span>
+          <div class="flex items-center gap-3">
+            <div class="w-72">
+              <SearchableSelect
+                v-model="filtroUeAmbiente"
+                :options="opcionesFiltroUeAmbiente"
+                placeholder="Todos los ambientes del predio"
+                search-placeholder="Buscar unidad educativa o compartidos..."
+                :clear-value="null"
+                data-testid="filtro-ue-ambiente-infra"
+                class="text-xs"
+              />
+            </div>
+            <span class="text-xs text-slate-500 font-medium whitespace-nowrap">
+              {{ ambientesFiltrados.length }} de {{ ambientes.length }} ambiente(s)
+            </span>
+          </div>
         </div>
 
         <div class="p-3 bg-amber-50/70 border-b border-amber-200/60 text-xs text-amber-800 flex items-center gap-2">
@@ -498,9 +511,11 @@
                 <th>ID</th>
                 <th>Nombre del Ambiente</th>
                 <th>Régimen de Uso</th>
+                <th>Unidad Educativa Asignada</th>
                 <th>Categoría de Espacio</th>
                 <th>Nivel Pedagógico</th>
                 <th>Aforo (Capacidad)</th>
+                <th>Activos Asignados</th>
                 <th>Estado</th>
               </tr>
             </thead>
@@ -514,6 +529,14 @@
                     :class="amb.tipoUso === 2 ? 'gp-badge-warning' : 'gp-badge-info'"
                   >
                     {{ amb.tipoUso === 2 ? 'Uso Compartido' : 'Uso Exclusivo' }}
+                  </span>
+                </td>
+                <td>
+                  <span v-if="amb.tipoUso === 2" class="text-xs text-amber-700 font-medium">
+                    Todo el Predio (Compartido)
+                  </span>
+                  <span v-else class="text-xs text-slate-700 font-semibold">
+                    {{ amb.nombreUnidadEducativa || 'U.E. asignada' }}
                   </span>
                 </td>
                 <td>
@@ -533,6 +556,14 @@
                 </td>
                 <td>
                   <span
+                    class="gp-badge font-mono"
+                    :class="(amb.totalActivos ?? 0) > 0 ? 'gp-badge-info' : 'gp-badge-neutral'"
+                  >
+                    {{ amb.totalActivos ?? 0 }} activos
+                  </span>
+                </td>
+                <td>
+                  <span
                     class="gp-badge"
                     :class="!amb.marcaBaja ? 'gp-badge-success' : 'gp-badge-danger'"
                   >
@@ -540,9 +571,9 @@
                   </span>
                 </td>
               </tr>
-              <tr v-if="ambientes.length === 0 && !cargando">
-                <td colspan="7" class="p-8 text-center text-slate-400">
-                  No se registran ambientes para este edificio escolar.
+              <tr v-if="ambientesFiltrados.length === 0 && !cargando">
+                <td colspan="9" class="p-8 text-center text-slate-400">
+                  No se registran ambientes para el edificio o filtro seleccionado.
                 </td>
               </tr>
             </tbody>
@@ -623,18 +654,38 @@
                 </div>
 
                 <!-- Resumen de estado de vértices -->
-                <div class="p-3.5 rounded-xl border transition-colors" :class="verticesCount >= 3 ? 'bg-emerald-50/60 border-emerald-200' : 'bg-amber-50/60 border-amber-200'">
-                  <div class="flex items-center gap-2 mb-1">
-                    <CheckCircle2 v-if="verticesCount >= 3" class="w-4 h-4 text-emerald-600 shrink-0" />
-                    <AlertCircle v-else class="w-4 h-4 text-amber-600 shrink-0" />
-                    <span class="text-xs font-bold" :class="verticesCount >= 3 ? 'text-emerald-800' : 'text-amber-800'">
-                      {{ verticesCount >= 3 ? `Polígono Válido (${verticesCount} vértices)` : `Trazo Incompleto (${verticesCount}/3 requeridos)` }}
+                <div
+                  class="p-3.5 rounded-xl border transition-colors"
+                  :class="wktExcedeLimite ? 'bg-rose-50/70 border-rose-300' : (verticesCount >= 3 ? 'bg-emerald-50/60 border-emerald-200' : 'bg-amber-50/60 border-amber-200')"
+                >
+                  <div class="flex items-center justify-between gap-2 mb-1">
+                    <div class="flex items-center gap-2">
+                      <XCircle v-if="wktExcedeLimite" class="w-4 h-4 text-rose-600 shrink-0" />
+                      <CheckCircle2 v-else-if="verticesCount >= 3" class="w-4 h-4 text-emerald-600 shrink-0" />
+                      <AlertCircle v-else class="w-4 h-4 text-amber-600 shrink-0" />
+                      <span
+                        class="text-xs font-bold"
+                        :class="wktExcedeLimite ? 'text-rose-800' : (verticesCount >= 3 ? 'text-emerald-800' : 'text-amber-800')"
+                      >
+                        {{ wktExcedeLimite
+                          ? `Polígono excede límite (${wktLongitud}/${MAX_WKT_POLIGONO_LENGTH} caracteres)`
+                          : (verticesCount >= 3 ? `Polígono Válido (${verticesCount} vértices)` : `Trazo Incompleto (${verticesCount}/3 requeridos)`) }}
+                      </span>
+                    </div>
+                    <span v-if="verticesCount >= 3" class="text-[10px] font-mono text-slate-500">
+                      {{ wktLongitud }}/{{ MAX_WKT_POLIGONO_LENGTH }}
                     </span>
                   </div>
-                  <p class="text-[11px] leading-relaxed" :class="verticesCount >= 3 ? 'text-emerald-700' : 'text-amber-700'">
-                    {{ verticesCount >= 3
-                      ? 'Geocerca perimetral cerrada. Arrastre los círculos numerados para ajustar las esquinas del predio.'
-                      : 'Haga clic en el mapa sobre las esquinas del predio escolar para trazar su polígono georreferenciado.' }}
+                  <p
+                    class="text-[11px] leading-relaxed"
+                    :class="wktExcedeLimite ? 'text-rose-700 font-medium' : (verticesCount >= 3 ? 'text-emerald-700' : 'text-amber-700')"
+                    :data-testid="wktExcedeLimite ? 'alerta-wkt-limite' : undefined"
+                  >
+                    {{ wktExcedeLimite
+                      ? 'El polígono trazado supera el máximo permitido de 255 caracteres en base de datos. Use "Deshacer punto" para reducir la cantidad de vértices antes de guardar.'
+                      : (verticesCount >= 3
+                        ? 'Geocerca perimetral cerrada. Arrastre los círculos numerados para ajustar las esquinas del predio.'
+                        : 'Haga clic en el mapa sobre las esquinas del predio escolar para trazar su polígono georreferenciado.') }}
                   </p>
                 </div>
 
@@ -763,7 +814,7 @@
             </button>
             <button
               type="submit"
-              :disabled="guardandoEdificio || verticesCount < 3"
+              :disabled="guardandoEdificio || verticesCount < 3 || wktExcedeLimite"
               class="gp-btn gp-btn-primary"
             >
               <Loader2 v-if="guardandoEdificio" class="w-4 h-4 animate-spin" />
@@ -845,7 +896,8 @@
                   <option :value="1">Inicial</option>
                   <option :value="2">Primaria</option>
                   <option :value="3">Secundaria</option>
-                  <option :value="4">General</option>
+                  <option :value="4">Educación Especial</option>
+                  <option :value="5">Educación Alternativa (CEA)</option>
                 </select>
               </div>
 
@@ -888,126 +940,6 @@
             >
               <Loader2 v-if="guardandoUnidad" class="w-4 h-4 animate-spin" />
               <span>{{ guardandoUnidad ? 'Guardando...' : (modoEdicionUnidad ? 'Actualizar Unidad' : 'Guardar Unidad') }}</span>
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- ====================================================================
-         MODAL: REGISTRAR / EDITAR AMBIENTE / AULA
-         ==================================================================== -->
-    <div v-if="mostrarModalAmbiente" class="gp-modal-backdrop" @click.self="mostrarModalAmbiente = false">
-      <div class="gp-modal">
-        <div class="gp-modal-header">
-          <div class="gp-modal-title">
-            <DoorOpen class="w-5 h-5 text-indigo-600" />
-            <span>{{ modoEdicionAmbiente ? 'Editar Ambiente Escolar' : 'Registrar Nuevo Ambiente Escolar' }}</span>
-          </div>
-          <button @click="mostrarModalAmbiente = false" class="gp-modal-close">
-            <X class="w-5 h-5" />
-          </button>
-        </div>
-
-        <form @submit.prevent="guardarNuevoAmbiente">
-          <div class="gp-modal-body">
-            <div>
-              <label class="gp-label">Edificio Escolar *</label>
-              <SearchableSelect
-                v-model="formAmbiente.idSieInfraestructura"
-                :options="opcionesEdificios"
-                placeholder="Seleccione edificio escolar..."
-                search-placeholder="Buscar edificio o código SIE..."
-                :allow-clear="false"
-                :disabled="modoEdicionAmbiente"
-              />
-            </div>
-
-            <div>
-              <label class="gp-label">Denominación del Ambiente *</label>
-              <input
-                v-model.trim="formAmbiente.nombreAmbiente"
-                type="text"
-                required
-                placeholder="Ej. Aula 201 - Primaria 5to A"
-                class="gp-input"
-              />
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label class="gp-label">Régimen de Uso *</label>
-                <select v-model.number="formAmbiente.tipoUso" required class="gp-select">
-                  <option :value="1">Uso Exclusivo</option>
-                  <option :value="2">Uso Compartido entre Turnos</option>
-                </select>
-              </div>
-
-              <div>
-                <label class="gp-label">Categoría de Espacio *</label>
-                <select v-model.number="formAmbiente.categoriaEspacio" required class="gp-select">
-                  <option :value="1">Pedagógico / Aula / Laboratorio</option>
-                  <option :value="2">Administrativo / Dirección / Secretaría</option>
-                </select>
-              </div>
-            </div>
-
-            <div v-if="formAmbiente.tipoUso === 1">
-              <label class="gp-label">Unidad Educativa Asignada (Uso Exclusivo) *</label>
-              <SearchableSelect
-                v-model="formAmbiente.idUe"
-                :options="opcionesUnidadesModalAmbiente"
-                placeholder="-- Seleccione Unidad Educativa --"
-                search-placeholder="Buscar unidad educativa o SIE..."
-                :allow-clear="false"
-              />
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label class="gp-label">Nivel Escolar Preferente *</label>
-                <select v-model.number="formAmbiente.nivelEscolar" required class="gp-select">
-                  <option :value="1">Inicial</option>
-                  <option :value="2">Primaria</option>
-                  <option :value="3">Secundaria</option>
-                  <option :value="4">General / Administrativo</option>
-                </select>
-              </div>
-
-              <div>
-                <label class="gp-label">Capacidad de Alumnos (Aforo) *</label>
-                <input
-                  v-model.number="formAmbiente.capacidadAlumnos"
-                  type="number"
-                  min="0"
-                  required
-                  placeholder="Ej. 35"
-                  class="gp-input"
-                />
-              </div>
-            </div>
-
-            <div v-if="errorModalAmbiente" class="gp-alert gp-alert-danger">
-              <XCircle class="w-4 h-4 shrink-0" />
-              <span>{{ errorModalAmbiente }}</span>
-            </div>
-          </div>
-
-          <div class="gp-modal-footer">
-            <button
-              type="button"
-              @click="mostrarModalAmbiente = false"
-              class="gp-btn gp-btn-secondary"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              :disabled="guardandoAmbiente"
-              class="gp-btn gp-btn-primary"
-            >
-              <Loader2 v-if="guardandoAmbiente" class="w-4 h-4 animate-spin" />
-              <span>{{ guardandoAmbiente ? 'Guardando...' : (modoEdicionAmbiente ? 'Actualizar Ambiente' : 'Guardar Ambiente') }}</span>
             </button>
           </div>
         </form>
@@ -1299,6 +1231,8 @@ import {
   parsearWktAPuntos,
   serializarPuntosAWkt,
   calcularCentroide,
+  esWktDentroDeLimite,
+  MAX_WKT_POLIGONO_LENGTH,
   COORDENADAS_DEFECTO_LA_PAZ
 } from '@/utils/wktPoligono'
 import {
@@ -1319,6 +1253,7 @@ import {
   Shield,
   AlertTriangle,
   AlertCircle,
+  Info,
   User,
   Edit,
   X,
@@ -1372,6 +1307,7 @@ const busquedaEdificio = ref('')
 const idEdificioActivo = ref(1)
 const unidades = ref([])
 const ambientes = ref([])
+const filtroUeAmbiente = ref(null)
 
 const opcionesSubalcaldias = computed(() => [
   { value: 0, label: 'Todas las Subalcaldías (La Paz)' },
@@ -1403,18 +1339,20 @@ const opcionesEdificios = computed(() =>
   }))
 )
 
-const opcionesUnidadesModalAmbiente = computed(() =>
-  (unidades.value || []).map(ue => ({
+const opcionesFiltroUeAmbiente = computed(() => [
+  { value: null, label: 'Todos los ambientes del predio' },
+  { value: 'compartidos', label: 'Solo Ambientes Compartidos (Todo el Predio)' },
+  ...(unidades.value || []).map(ue => ({
     value: ue.idUe,
-    label: `${ue.nombreColegio} (Turno: ${ue.nombreTurno || ue.turno})`,
+    label: `Exclusivo: ${ue.nombreColegio} (Turno ${formatearTurno(ue.turno)})`,
     sublabel: ue.codigoSieAcademico ? `SIE: ${ue.codigoSieAcademico}` : undefined
   }))
-)
+])
 
 const opcionesUnidadesResponsable = computed(() =>
   (unidadesDelEdificioResponsable.value || []).map(u => ({
     value: u.idUe,
-    label: `${u.nombreColegio} (Turno: ${u.turnoDesc || (u.turno === 1 ? 'Mañana' : 'Tarde')}) - Dir: ${u.nombreDirector || 'Director Titular'}`,
+    label: `${u.nombreColegio} (Turno: ${u.turnoDesc || formatearTurno(u.turno)}) - Dir: ${u.nombreDirector || u.nombreDirectorTitularActual || 'Director Titular'}`,
     sublabel: u.codigoSieAcademico ? `SIE: ${u.codigoSieAcademico}` : undefined
   }))
 )
@@ -1472,6 +1410,18 @@ const {
   setPageSize: cambiarTamanoUnidades
 } = usePagination(unidades, { initialPageSize: 20 })
 
+const ambientesFiltrados = computed(() => {
+  return (ambientes.value || []).filter((amb) => {
+    if (filtroUeAmbiente.value === 'compartidos') {
+      return amb.tipoUso === 2
+    }
+    if (typeof filtroUeAmbiente.value === 'number') {
+      return amb.tipoUso === 1 && amb.idUe === filtroUeAmbiente.value
+    }
+    return true
+  })
+})
+
 const {
   currentPage: paginaAmbientes,
   pageSize: tamanoPaginaAmbientes,
@@ -1480,7 +1430,7 @@ const {
   paginatedItems: ambientesPaginados,
   goToPage: irAPaginaAmbientes,
   setPageSize: cambiarTamanoAmbientes
-} = usePagination(ambientes, { initialPageSize: 20 })
+} = usePagination(ambientesFiltrados, { initialPageSize: 20 })
 
 // 5. Métricas de Capacidad en Ambientes
 const ambientesCompartidos = computed(() => {
@@ -1583,8 +1533,17 @@ async function cargarAmbientesEdificio() {
   }
 }
 
+async function onCambioEdificioAmbientes() {
+  filtroUeAmbiente.value = null
+  await Promise.allSettled([
+    cargarUnidadesEdificio(),
+    cargarAmbientesEdificio()
+  ])
+}
+
 function seleccionarEdificioYVerUnidades(idEdificio) {
   idEdificioActivo.value = idEdificio
+  filtroUeAmbiente.value = null
   cargarUnidadesEdificio()
   cargarAmbientesEdificio()
   cambiarTab('unidades')
@@ -1674,8 +1633,7 @@ async function guardarDirectorTitular() {
     })
     notifyExito('Director Titular designado exitosamente por la UBM.')
     mostrarModalDirectorTitular.value = false
-    await cargarEdificios()
-    await cargarUnidadesEdificio()
+    await recargarDatosActuales()
   } catch (err) {
     errorModalDirector.value = err.response?.data?.mensaje || 'Error al designar el Director Titular.'
   } finally {
@@ -1707,6 +1665,8 @@ const markersLayers = ref([])
 const puntosPoligono = ref([])
 const wktOriginalEdificio = ref('')
 const verticesCount = computed(() => puntosPoligono.value.length)
+const wktLongitud = computed(() => (formEdificio.areaPoligonoGps || '').length)
+const wktExcedeLimite = computed(() => !esWktDentroDeLimite(formEdificio.areaPoligonoGps))
 
 const COORDENADAS_DISTRITOS = {
   1: { lat: -16.4980, lng: -68.1340 },
@@ -2004,6 +1964,10 @@ async function guardarNuevoEdificio() {
     errorModalEdificio.value = 'El polígono trazado no es válido. Verifique los vértices marcados.'
     return
   }
+  if (!esWktDentroDeLimite(formEdificio.areaPoligonoGps)) {
+    errorModalEdificio.value = `El polígono GPS supera el límite de ${MAX_WKT_POLIGONO_LENGTH} caracteres (${formEdificio.areaPoligonoGps.length}/${MAX_WKT_POLIGONO_LENGTH}). Reduzca la cantidad de vértices e intente nuevamente.`
+    return
+  }
 
   guardandoEdificio.value = true
   errorModalEdificio.value = null
@@ -2022,7 +1986,7 @@ async function guardarNuevoEdificio() {
       }
       notifyExito('Edificio escolar actualizado exitosamente', 'Edificio Actualizado')
       cerrarModalEdificio()
-      await cargarEdificios()
+      await recargarDatosActuales()
     } else {
       const nuevo = await infraestructuraService.crearEdificio({
         codigoSieInfraestructura: formEdificio.codigoSieInfraestructura,
@@ -2124,8 +2088,7 @@ async function guardarNuevaUnidad() {
       }
       notifyExito('Unidad Educativa actualizada exitosamente', 'Unidad Actualizada')
       mostrarModalUnidad.value = false
-      await cargarEdificios()
-      await cargarUnidadesEdificio()
+      await recargarDatosActuales()
     } else {
       const nueva = await infraestructuraService.crearUnidadEducativa({
         idSieInfraestructura: formUnidad.idSieInfraestructura,
@@ -2141,113 +2104,12 @@ async function guardarNuevaUnidad() {
       }
       notifyExito('Nueva Unidad Educativa registrada exitosamente', 'Unidad Registrada')
       mostrarModalUnidad.value = false
-      await cargarEdificios()
+      await recargarDatosActuales()
     }
   } catch (err) {
     errorModalUnidad.value = err.response?.data?.mensaje || 'Error al guardar la unidad educativa.'
   } finally {
     guardandoUnidad.value = false
-  }
-}
-
-// ==========================================================================
-// MODAL: REGISTRAR / EDITAR AMBIENTE
-// ==========================================================================
-const mostrarModalAmbiente = ref(false)
-const modoEdicionAmbiente = ref(false)
-const idAmbienteEditando = ref(null)
-const guardandoAmbiente = ref(false)
-const errorModalAmbiente = ref(null)
-
-const formAmbiente = reactive({
-  idSieInfraestructura: 1,
-  idUe: null,
-  nombreAmbiente: '',
-  tipoUso: 1,
-  categoriaEspacio: 1,
-  nivelEscolar: 3,
-  capacidadAlumnos: 35
-})
-
-function abrirModalNuevoAmbiente() {
-  modoEdicionAmbiente.value = false
-  idAmbienteEditando.value = null
-  formAmbiente.idSieInfraestructura = idEdificioActivo.value || 1
-  formAmbiente.idUe = unidades.value[0]?.idUe || null
-  formAmbiente.nombreAmbiente = ''
-  formAmbiente.tipoUso = 1
-  formAmbiente.categoriaEspacio = 1
-  formAmbiente.nivelEscolar = 3
-  formAmbiente.capacidadAlumnos = 35
-  errorModalAmbiente.value = null
-  mostrarModalAmbiente.value = true
-}
-
-function abrirModalEditarAmbiente(amb) {
-  modoEdicionAmbiente.value = true
-  idAmbienteEditando.value = amb.idAmbiente
-  formAmbiente.idSieInfraestructura = amb.idSieInfraestructura || idEdificioActivo.value || 1
-  formAmbiente.idUe = amb.idUe || (unidades.value[0]?.idUe || null)
-  formAmbiente.nombreAmbiente = amb.nombreAmbiente || ''
-  formAmbiente.tipoUso = amb.tipoUso || 1
-  formAmbiente.categoriaEspacio = amb.categoriaEspacio || 1
-  formAmbiente.nivelEscolar = amb.nivelEscolar || 3
-  formAmbiente.capacidadAlumnos = amb.capacidadAlumnos ?? 35
-  errorModalAmbiente.value = null
-  mostrarModalAmbiente.value = true
-}
-
-async function guardarNuevoAmbiente() {
-  if (!formAmbiente.idSieInfraestructura) {
-    errorModalAmbiente.value = 'Debe seleccionar un Edificio Escolar.'
-    return
-  }
-  if (formAmbiente.tipoUso === 1 && !formAmbiente.idUe) {
-    errorModalAmbiente.value = 'Debe seleccionar la Unidad Educativa asignada para un ambiente de uso exclusivo.'
-    return
-  }
-  guardandoAmbiente.value = true
-  errorModalAmbiente.value = null
-  try {
-    if (modoEdicionAmbiente.value) {
-      const actualizado = await infraestructuraService.actualizarAmbiente(idAmbienteEditando.value, {
-        nombreAmbiente: formAmbiente.nombreAmbiente,
-        tipoUso: formAmbiente.tipoUso,
-        idUe: formAmbiente.tipoUso === 1 ? formAmbiente.idUe : null,
-        categoriaEspacio: formAmbiente.categoriaEspacio,
-        nivelEscolar: formAmbiente.nivelEscolar,
-        capacidadAlumnos: formAmbiente.capacidadAlumnos,
-        usuarioModificacion: authStore.usuario?.idUsuario || 1
-      })
-      const idx = ambientes.value.findIndex(a => a.idAmbiente === idAmbienteEditando.value)
-      if (idx !== -1) {
-        ambientes.value[idx] = { ...ambientes.value[idx], ...actualizado }
-      }
-      notifyExito('Ambiente escolar actualizado exitosamente', 'Ambiente Actualizado')
-      mostrarModalAmbiente.value = false
-      await cargarAmbientesEdificio()
-    } else {
-      const nuevo = await infraestructuraService.crearAmbiente({
-        idSieInfraestructura: formAmbiente.idSieInfraestructura,
-        idUe: formAmbiente.tipoUso === 1 ? formAmbiente.idUe : null,
-        nombreAmbiente: formAmbiente.nombreAmbiente,
-        tipoUso: formAmbiente.tipoUso,
-        categoriaEspacio: formAmbiente.categoriaEspacio,
-        nivelEscolar: formAmbiente.nivelEscolar,
-        capacidadAlumnos: formAmbiente.capacidadAlumnos,
-        usuarioCreacion: authStore.usuario?.idUsuario || 1
-      })
-      if (formAmbiente.idSieInfraestructura === idEdificioActivo.value) {
-        ambientes.value.unshift(nuevo)
-      }
-      notifyExito('Nuevo ambiente registrado exitosamente', 'Ambiente Creado')
-      mostrarModalAmbiente.value = false
-      await cargarAmbientesEdificio()
-    }
-  } catch (err) {
-    errorModalAmbiente.value = err.response?.data?.mensaje || 'Error al guardar el ambiente.'
-  } finally {
-    guardandoAmbiente.value = false
   }
 }
 

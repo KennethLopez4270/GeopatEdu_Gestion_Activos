@@ -97,7 +97,10 @@ const routes = [
         path: 'infraestructura',
         redirect: () => {
           const authStore = useAuthStore()
-          if ([1, 3, 4, 5].includes(authStore.userRole)) {
+          if ([1, 3].includes(authStore.userRole)) {
+            return '/infraestructura-catastro'
+          }
+          if ([4, 5].includes(authStore.userRole)) {
             return '/gestion-ambientes'
           }
           return '/visor'
