@@ -1,19 +1,33 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.service;
 
 import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.DistritoMunicipal;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.Subalcaldia;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
+import bo.gob.lapaz.geopatedu.inventario.dto.ReporteAsignacionesFuncionarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
+import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DeclaracionJurada;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DetalleDeclaracionActivo;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
+import com.lowagie.text.pdf.PRStream;
+import com.lowagie.text.pdf.PdfDictionary;
+import com.lowagie.text.pdf.PdfName;
+import com.lowagie.text.pdf.PdfObject;
+import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,8 +40,47 @@ class GeneradorPdfServiceTest {
         generadorPdfService = new GeneradorPdfServiceImpl();
     }
 
+    /**
+     * Extrae el texto de una página (PdfTextExtractor) y concatena el contenido decodificado de los
+     * Form XObjects (PdfTemplate) de esa página para verificar exactamente la estampa "Página X de Y".
+     */
+    private String extraerTextoConXObjects(PdfReader reader, int pageNum) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        PdfTextExtractor extractor = new PdfTextExtractor(reader);
+        String pageText = extractor.getTextFromPage(pageNum);
+        if (pageText != null) {
+            sb.append(pageText);
+        }
+
+        PdfDictionary pageDict = reader.getPageN(pageNum);
+        PdfDictionary resources = pageDict != null ? pageDict.getAsDict(PdfName.RESOURCES) : null;
+        PdfDictionary xObjects = resources != null ? resources.getAsDict(PdfName.XOBJECT) : null;
+        if (xObjects != null) {
+            for (PdfName key : xObjects.getKeys()) {
+                PdfObject ref = xObjects.getDirectObject(key);
+                if (ref instanceof PRStream stream) {
+                    byte[] bytes = PdfReader.getStreamBytes(stream);
+                    sb.append("\n[XOBJ:").append(new String(bytes, StandardCharsets.ISO_8859_1)).append("]");
+                }
+            }
+        }
+        return sb.toString();
+    }
+
+    private void assertPaginacionExacta(PdfReader reader, int pageNum, int expectedTotal) throws Exception {
+        String texto = extraerTextoConXObjects(reader, pageNum);
+        String textoPlano = new PdfTextExtractor(reader).getTextFromPage(pageNum);
+        assertTrue(texto.contains("GEOPAT-EDU"), "La página " + pageNum + " debe incluir el pie institucional GEOPAT-EDU");
+        String exacto = "Página " + pageNum + " de " + expectedTotal;
+        boolean coincideDirecto = (textoPlano != null && textoPlano.contains(exacto));
+        boolean coincideConXObj = texto.contains("Página " + pageNum + " de ")
+                && texto.contains("(" + expectedTotal + ")Tj");
+        assertTrue(coincideDirecto || coincideConXObj,
+                "La página " + pageNum + " debe renderizar '" + exacto + "'. Texto extraído: " + texto);
+    }
+
     @Test
-    void testGenerarPdfDeclaracionJurada() {
+    void testGenerarPdfDeclaracionJurada() throws Exception {
         SieInfraestructura infra = new SieInfraestructura();
         infra.setIdSieInfraestructura(1);
         infra.setCodigoSieInfraestructura("80730091");
@@ -72,10 +125,15 @@ class GeneradorPdfServiceTest {
         assertTrue(pdf.length > 500, "El PDF generado debe contener contenido binario real");
         String header = new String(pdf, 0, 4, StandardCharsets.US_ASCII);
         assertTrue(header.startsWith("%PDF"), "El archivo debe iniciar con la cabecera estándar %PDF");
+
+        try (PdfReader reader = new PdfReader(pdf)) {
+            assertEquals(1, reader.getNumberOfPages(), "La Declaración Jurada con 1 activo debe ser de 1 página");
+            assertPaginacionExacta(reader, 1, 1);
+        }
     }
 
     @Test
-    void testGenerarPdfActaMovimiento() {
+    void testGenerarPdfActaMovimiento() throws Exception {
         CatalogoBien cat = new CatalogoBien();
         cat.setIdCatalogo(2);
         cat.setNombreBien("Proyector Multimedia Epson");
@@ -116,6 +174,209 @@ class GeneradorPdfServiceTest {
         assertTrue(pdf.length > 500, "El PDF generado debe contener contenido binario real");
         String header = new String(pdf, 0, 4, StandardCharsets.US_ASCII);
         assertTrue(header.startsWith("%PDF"), "El archivo debe iniciar con la cabecera estándar %PDF");
+
+        try (PdfReader reader = new PdfReader(pdf)) {
+            assertEquals(1, reader.getNumberOfPages());
+            assertPaginacionExacta(reader, 1, 1);
+        }
+    }
+
+    @Test
+    void testFormularioIDotacion_ClausulasNormativasYPaginacionMultipagina() throws Exception {
+        Subalcaldia sub = new Subalcaldia();
+        sub.setNombreSubalcaldia("Subalcaldía Centro");
+        DistritoMunicipal dm = new DistritoMunicipal();
+        dm.setSubalcaldia(sub);
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setCodigoSieInfraestructura("80730001");
+        infra.setNombreEdificio("Módulo Educativo Central");
+        infra.setDistritoMunicipal(dm);
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(1);
+        ue.setNombreColegio("U.E. Simón Bolívar");
+        ue.setCodigoSieAcademico("80730001");
+        ue.setSieInfraestructura(infra);
+
+        Usuario director = new Usuario();
+        director.setIdUsuario(4);
+        director.setCarnetIdentidad("4892110 LP");
+        director.setNombres("Víctor Hugo");
+        director.setApellidos("Morales Mamani");
+
+        Usuario operadorUbm = new Usuario();
+        operadorUbm.setIdUsuario(1);
+        operadorUbm.setNombres("Elena");
+        operadorUbm.setApellidos("Quispe Vargas");
+
+        SolicitudDotacion dot = new SolicitudDotacion();
+        dot.setIdSolicitudDotacion(77);
+        dot.setUnidadEducativa(ue);
+        dot.setNumeroActaAsignacion("ACTA-DOT-2026-0077");
+        dot.setFechaDictamen(LocalDateTime.of(2026, 6, 15, 10, 30));
+        dot.setDescripcionPedido("Dotación de mobiliario escolar primario");
+        dot.setMotivoDictamen("Reposición aula 1ro A");
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setCodigoClasificador("43110");
+        cat.setNombreBien("Pupitre Bipersonal Escolar");
+        cat.setDescripcion("Madera y fierro tubular");
+
+        Ambiente aula = new Ambiente();
+        aula.setNombreAmbiente("Aula 1ro Primaria A");
+
+        List<ActivoFijo> activos = new ArrayList<>();
+        for (int i = 1; i <= 45; i++) {
+            ActivoFijo a = new ActivoFijo();
+            a.setIdActivo(i);
+            a.setCodigoPatrimonial(String.format("10000000000%04d", i));
+            a.setCatalogoBien(cat);
+            a.setAmbiente(aula);
+            a.setEstadoFisico(1);
+            activos.add(a);
+        }
+
+        byte[] pdf = generadorPdfService.generarPdfActaDotacion(dot, activos, director, operadorUbm, "Aula 1ro Primaria A");
+        assertNotNull(pdf);
+
+        try (PdfReader reader = new PdfReader(pdf)) {
+            int totalPaginas = reader.getNumberOfPages();
+            assertTrue(totalPaginas >= 2, "Un Formulario I con 45 activos debe generar al menos 2 páginas; generó " + totalPaginas);
+
+            StringBuilder todoTexto = new StringBuilder();
+            PdfTextExtractor extractor = new PdfTextExtractor(reader);
+            for (int p = 1; p <= totalPaginas; p++) {
+                assertPaginacionExacta(reader, p, totalPaginas);
+                todoTexto.append(extractor.getTextFromPage(p)).append("\n");
+            }
+
+            String textoCompleto = todoTexto.toString();
+            assertTrue(textoCompleto.contains("FORMULARIO I (ASIGNACIÓN)"));
+            assertTrue(textoCompleto.contains("INVENTARIO INDIVIDUALIZADO DE BIENES DE USO"));
+            assertTrue(textoCompleto.contains("SECTOR: 3 - EDUCACIÓN"));
+            assertTrue(textoCompleto.contains("ACTA-DOT-2026-0077"));
+            assertTrue(textoCompleto.contains("4892110 LP"));
+            assertTrue(textoCompleto.contains("TOTAL BIENES DE USO: 45"));
+            // 3 cláusulas normativas obligatorias
+            assertTrue(textoCompleto.contains("Art. 148°") && textoCompleto.contains("D.S. 181") && textoCompleto.contains("Ley N° 1178"),
+                    "Debe incluir la cláusula Art. 148° D.S. 181 NB-SABS y Ley N° 1178");
+            assertTrue(textoCompleto.contains("El presente formulario no constituye la totalidad de los bienes asignados al funcionario."),
+                    "Debe incluir la advertencia en negrita sobre totalidad de bienes");
+            assertTrue(textoCompleto.contains("ADVERTENCIA DE DEVOLUCIÓN OBLIGATORIA POR CESACIÓN O TRASLADO"),
+                    "Debe incluir la cláusula de devolución obligatoria por cesación o traslado debajo de las firmas");
+        }
+    }
+
+    @Test
+    void testGenerarPdfReporteAsignacionesFuncionario_AgrupadoConCodigoAnteriorYMultipagina() throws Exception {
+        List<ReporteAsignacionesFuncionarioDTO.ItemAsignacionDTO> itemsDot = new ArrayList<>();
+        for (int i = 1; i <= 25; i++) {
+            itemsDot.add(ReporteAsignacionesFuncionarioDTO.ItemAsignacionDTO.builder()
+                    .codigoPatrimonial(String.format("10000000001%04d", i))
+                    .codigoAnterior("-")
+                    .ambienteEstado("Aula 101 · Bueno")
+                    .descripcion("Pupitre Unipersonal [43110]")
+                    .actaRespaldo("ACTA-DOT-2026-0010")
+                    .build());
+        }
+
+        List<ReporteAsignacionesFuncionarioDTO.ItemAsignacionDTO> itemsMig = List.of(
+                ReporteAsignacionesFuncionarioDTO.ItemAsignacionDTO.builder()
+                        .codigoPatrimonial("100000000090001")
+                        .codigoAnterior("SISPAM-88412 | BERTHIN-991")
+                        .ambienteEstado("Dirección · Regular")
+                        .descripcion("Escritorio Ejecutivo [43120]")
+                        .actaRespaldo("LOTE-MIG-12")
+                        .build(),
+                ReporteAsignacionesFuncionarioDTO.ItemAsignacionDTO.builder()
+                        .codigoPatrimonial("100000000090002")
+                        .codigoAnterior("SISPAM-88413")
+                        .ambienteEstado("Laboratorio · Bueno")
+                        .descripcion("Computadora de Escritorio [43210]")
+                        .actaRespaldo("LOTE-MIG-12")
+                        .build()
+        );
+
+        ReporteAsignacionesFuncionarioDTO dto = ReporteAsignacionesFuncionarioDTO.builder()
+                .idUsuario(4)
+                .carnetIdentidad("4892110 LP")
+                .nombres("Víctor Hugo")
+                .apellidos("Morales Mamani")
+                .cargoSie("Director(a) de Unidad Educativa · SIE 80730001")
+                .subalcaldia("Subalcaldía Centro")
+                .nombreColegio("U.E. Simón Bolívar")
+                .codigoSieAcademico("80730001")
+                .ubicacionCompleta("EDUCACIÓN / Subalcaldía Centro / U.E. Simón Bolívar")
+                .elaboradoPor("Administrador UBM")
+                .fechaEmision(LocalDateTime.of(2026, 11, 26, 18, 0))
+                .totalActivos(27)
+                .bloques(List.of(
+                        ReporteAsignacionesFuncionarioDTO.BloqueAsignacionDTO.builder()
+                                .formularioRespaldo("ACTA-DOT-2026-0010")
+                                .fechaAsignacion(LocalDateTime.of(2026, 5, 10, 9, 0))
+                                .origenEtiqueta("Dotación GAMLP")
+                                .items(itemsDot)
+                                .build(),
+                        ReporteAsignacionesFuncionarioDTO.BloqueAsignacionDTO.builder()
+                                .formularioRespaldo("LOTE-MIG-12")
+                                .fechaAsignacion(LocalDateTime.of(2026, 3, 2, 14, 30))
+                                .origenEtiqueta("Migración Histórica")
+                                .items(itemsMig)
+                                .build()
+                ))
+                .build();
+
+        byte[] pdf = generadorPdfService.generarPdfReporteAsignacionesFuncionario(dto);
+        assertNotNull(pdf);
+
+        try (PdfReader reader = new PdfReader(pdf)) {
+            int totalPaginas = reader.getNumberOfPages();
+            assertTrue(totalPaginas >= 2, "Debe abarcar al menos 2 páginas con 27 activos en 2 bloques");
+
+            StringBuilder sb = new StringBuilder();
+            PdfTextExtractor extractor = new PdfTextExtractor(reader);
+            for (int p = 1; p <= totalPaginas; p++) {
+                assertPaginacionExacta(reader, p, totalPaginas);
+                sb.append(extractor.getTextFromPage(p)).append("\n");
+            }
+
+            String texto = sb.toString().replaceAll("\\s+", " ");
+            assertTrue(texto.contains("REPORTE — ASIGNACIONES POR FUNCIONARIO (DETALLADO)"));
+            assertTrue(texto.contains("ACTA-DOT-2026-0010"));
+            assertTrue(texto.contains("LOTE-MIG-12"));
+            assertTrue(texto.contains("SISPAM-88412") && texto.contains("BERTHIN-991"),
+                    "Debe renderizar el CÓDIGO ANTERIOR de activos migrados");
+            assertTrue(texto.contains("Total activos asignados al funcionario: 27"));
+        }
+    }
+
+    @Test
+    void testGenerarPdfReporteAsignacionesFuncionario_CeroActivosVigentes() throws Exception {
+        ReporteAsignacionesFuncionarioDTO dto = ReporteAsignacionesFuncionarioDTO.builder()
+                .idUsuario(12)
+                .carnetIdentidad("7712345 LP")
+                .nombres("Ana María")
+                .apellidos("Paredes Flores")
+                .cargoSie("Director(a) de Unidad Educativa · SIE 80730055")
+                .subalcaldia("Subalcaldía Sur")
+                .nombreColegio("U.E. Calacoto")
+                .codigoSieAcademico("80730055")
+                .ubicacionCompleta("EDUCACIÓN / Subalcaldía Sur / U.E. Calacoto")
+                .elaboradoPor("DME GAMLP")
+                .fechaEmision(LocalDateTime.of(2026, 11, 26, 18, 15))
+                .totalActivos(0)
+                .bloques(List.of())
+                .build();
+
+        byte[] pdf = generadorPdfService.generarPdfReporteAsignacionesFuncionario(dto);
+        assertNotNull(pdf);
+
+        try (PdfReader reader = new PdfReader(pdf)) {
+            assertEquals(1, reader.getNumberOfPages());
+            assertPaginacionExacta(reader, 1, 1);
+            String texto = new PdfTextExtractor(reader).getTextFromPage(1);
+            assertTrue(texto.contains("No registra bienes muebles vigentes bajo su custodia a la fecha."));
+            assertTrue(texto.contains("Total activos asignados al funcionario: 0"));
+        }
     }
 }
-

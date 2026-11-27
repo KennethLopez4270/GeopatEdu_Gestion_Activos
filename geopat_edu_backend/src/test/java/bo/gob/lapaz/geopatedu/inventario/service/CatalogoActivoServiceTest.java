@@ -24,8 +24,19 @@ import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
+import bo.gob.lapaz.geopatedu.inventario.dto.CustodioReporteDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.ReporteAsignacionesFuncionarioDTO;
+import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion;
+import bo.gob.lapaz.geopatedu.migracion.entity.ActivoHistorico;
+import bo.gob.lapaz.geopatedu.migracion.entity.CodigoAntiguoActivo;
+import bo.gob.lapaz.geopatedu.migracion.entity.RegistroHistoricoActivo;
+import bo.gob.lapaz.geopatedu.migracion.entity.RegistroHistoricoCustodio;
+import bo.gob.lapaz.geopatedu.migracion.repository.ActivoHistoricoRepository;
+import bo.gob.lapaz.geopatedu.migracion.repository.CodigoAntiguoActivoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.service.GeneradorPdfService;
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -81,6 +92,15 @@ class CatalogoActivoServiceTest {
 
     @Mock
     private ConceptoRepository conceptoRepository;
+
+    @Mock
+    private GeneradorPdfService generadorPdfService;
+
+    @Mock
+    private ActivoHistoricoRepository activoHistoricoRepository;
+
+    @Mock
+    private CodigoAntiguoActivoRepository codigoAntiguoActivoRepository;
 
     @InjectMocks
     private CatalogoActivoServiceImpl catalogoActivoService;
@@ -997,5 +1017,212 @@ class CatalogoActivoServiceTest {
         assertEquals("catalogo_bienes", logs.get(0).getTablaAfectada());
         assertEquals("BAJA_CATALOGO", logs.get(1).getAccionRealizada());
         assertEquals("REACTIVACION_CATALOGO", logs.get(2).getAccionRealizada());
+    }
+
+    @Test
+    void testListarCustodiosParaReporte_PermitidoParaUbmYDme_BloqueadoParaOtrosRoles() {
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3);
+        dme.setMarcaBaja(false);
+
+        Usuario director = new Usuario();
+        director.setIdUsuario(4);
+        director.setRol(4);
+        director.setCarnetIdentidad("4892110 LP");
+        director.setNombres("Víctor Hugo");
+        director.setApellidos("Morales");
+        director.setMarcaBaja(false);
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setNombreColegio("U.E. Simón Bolívar");
+        ue.setCodigoSieAcademico("80730001");
+        ue.setUsuarioDirectorTitularActual(4);
+
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+        when(activoFijoRepository.contarActivosVigentesAgrupadosPorCustodio())
+                .thenReturn(List.<Object[]>of(new Object[]{4, 12L}));
+        when(usuarioRepository.findByRolAndMarcaBajaFalseOrderByApellidosAsc(4))
+                .thenReturn(List.of(director));
+        when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc())
+                .thenReturn(List.of(ue));
+
+        List<CustodioReporteDTO> resultado = catalogoActivoService.listarCustodiosParaReporte(3);
+        assertEquals(1, resultado.size());
+        assertEquals(4, resultado.get(0).getIdUsuario());
+        assertEquals("U.E. Simón Bolívar", resultado.get(0).getNombreColegio());
+        assertEquals(12L, resultado.get(0).getTotalActivosCustodia());
+
+        // Director (Rol 4) no debe poder listar custodios globales
+        assertThrows(SecurityException.class, () -> catalogoActivoService.listarCustodiosParaReporte(4));
+    }
+
+    @Test
+    void testGenerarPdfReporteAsignacionesFuncionario_RbacAgrupacionCodigoAnteriorYBitacora() {
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3);
+        dme.setNombres("Autoridad");
+        dme.setApellidos("DME");
+        dme.setMarcaBaja(false);
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setNombreColegio("U.E. Simón Bolívar");
+        ue.setCodigoSieAcademico("80730001");
+        ue.setUsuarioDirectorTitularActual(4);
+
+        Usuario director = new Usuario();
+        director.setIdUsuario(4);
+        director.setRol(4);
+        director.setCarnetIdentidad("4892110 LP");
+        director.setNombres("Víctor Hugo");
+        director.setApellidos("Morales");
+        director.setUnidadEducativa(ue);
+        director.setMarcaBaja(false);
+
+        Usuario otroDirector = new Usuario();
+        otroDirector.setIdUsuario(9);
+        otroDirector.setRol(4);
+        otroDirector.setMarcaBaja(false);
+
+        Usuario secretaria = new Usuario();
+        secretaria.setIdUsuario(5);
+        secretaria.setRol(5);
+        secretaria.setUnidadEducativa(ue);
+        secretaria.setMarcaBaja(false);
+
+        // Activo 1: Dotación
+        SolicitudDotacion dot = new SolicitudDotacion();
+        dot.setIdSolicitudDotacion(50);
+        dot.setNumeroActaAsignacion("ACTA-DOT-2026-0050");
+        dot.setFechaDictamen(LocalDateTime.of(2026, 5, 10, 10, 0));
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setNombreBien("Pupitre Escolar");
+        cat.setDescripcion("Madera/Metal");
+
+        Ambiente aula = new Ambiente();
+        aula.setNombreAmbiente("Aula 101");
+
+        ActivoFijo actDot = new ActivoFijo();
+        actDot.setIdActivo(101);
+        actDot.setCodigoPatrimonial("100000000000101");
+        actDot.setCatalogoBien(cat);
+        actDot.setAmbiente(aula);
+        actDot.setEstadoFisico(1);
+        actDot.setSolicitudDotacion(dot);
+        actDot.setUsuarioCustodio(4);
+
+        // Activo 2: Migrado con código antiguo
+        ActivoFijo actMig = new ActivoFijo();
+        actMig.setIdActivo(102);
+        actMig.setCodigoPatrimonial("100000000000102");
+        actMig.setCatalogoBien(cat);
+        actMig.setAmbiente(aula);
+        actMig.setEstadoFisico(2);
+        actMig.setUsuarioCustodio(4);
+
+        RegistroHistoricoCustodio rhc = new RegistroHistoricoCustodio();
+        rhc.setIdHistoricoCustodio(7);
+        RegistroHistoricoActivo rha = new RegistroHistoricoActivo();
+        rha.setIdHistoricoActivo(700);
+        rha.setRegistroHistoricoCustodio(rhc);
+        ActivoHistorico ah = new ActivoHistorico();
+        ah.setActivoFijo(actMig);
+        ah.setRegistroHistoricoActivo(rha);
+        ah.setFechaVinculacion(LocalDateTime.of(2026, 2, 1, 9, 0));
+
+        CodigoAntiguoActivo codAnt = new CodigoAntiguoActivo();
+        codAnt.setRegistroHistoricoActivo(rha);
+        codAnt.setValorCodigo("SISPAM-7741");
+
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+        when(usuarioRepository.findById(5)).thenReturn(Optional.of(secretaria));
+        when(usuarioRepository.findById(9)).thenReturn(Optional.of(otroDirector));
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4))
+                .thenReturn(Optional.of(ue));
+        when(activoFijoRepository.findActivosVigentesPorCustodioConDetalle(4))
+                .thenReturn(List.of(actDot, actMig));
+        when(activoHistoricoRepository.findByActivoFijo_IdActivoInConDetalle(List.of(101, 102)))
+                .thenReturn(List.of(ah));
+        when(codigoAntiguoActivoRepository.findByRegistroHistoricoActivo_IdHistoricoActivoIn(List.of(700)))
+                .thenReturn(List.of(codAnt));
+        when(historialMovimientoRepository.findByActivoFijo_IdActivoInAndTipoMovimientoInOrderByFechaHoraMovimientoDesc(
+                List.of(101, 102), List.of(1, 3, 4, 5))).thenReturn(List.of());
+        when(generadorPdfService.generarPdfReporteAsignacionesFuncionario(any(ReporteAsignacionesFuncionarioDTO.class)))
+                .thenReturn("%PDF-1.4-OK".getBytes());
+
+        // 1. DME permitido
+        byte[] pdfDme = catalogoActivoService.generarPdfReporteAsignacionesFuncionario(4, 3);
+        assertNotNull(pdfDme);
+
+        org.mockito.ArgumentCaptor<ReporteAsignacionesFuncionarioDTO> dtoCaptor =
+                org.mockito.ArgumentCaptor.forClass(ReporteAsignacionesFuncionarioDTO.class);
+        verify(generadorPdfService).generarPdfReporteAsignacionesFuncionario(dtoCaptor.capture());
+
+        ReporteAsignacionesFuncionarioDTO dtoEnviado = dtoCaptor.getValue();
+        assertEquals(2, dtoEnviado.getTotalActivos());
+        assertEquals(2, dtoEnviado.getBloques().size());
+        assertEquals("MIGRACION-LOTE-7", dtoEnviado.getBloques().get(0).getFormularioRespaldo());
+        assertEquals("SISPAM-7741", dtoEnviado.getBloques().get(0).getItems().get(0).getCodigoAnterior());
+        assertEquals("ACTA-DOT-2026-0050", dtoEnviado.getBloques().get(1).getFormularioRespaldo());
+
+        // Bitácora legible registrada
+        org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO> logCaptor =
+                org.mockito.ArgumentCaptor.forClass(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService).registrarEvento(logCaptor.capture());
+        assertEquals("REPORTE_ASIGNACIONES_FUNCIONARIO", logCaptor.getValue().getAccionRealizada());
+
+        // 2. Director otro custodio -> bloqueado
+        assertThrows(SecurityException.class,
+                () -> catalogoActivoService.generarPdfReporteAsignacionesFuncionario(4, 9));
+
+        // 3. Secretaría para Director Titular de su U.E. -> permitido; para otro custodio -> bloqueado
+        assertNotNull(catalogoActivoService.generarPdfReporteAsignacionesFuncionario(4, 5));
+        assertThrows(SecurityException.class,
+                () -> catalogoActivoService.generarPdfReporteAsignacionesFuncionario(9, 5));
+    }
+
+    @Test
+    void testGenerarPdfReporteAsignacionesFuncionario_CeroActivosVigentes_NoLanzaExcepcion() {
+        Usuario adminUbm = new Usuario();
+        adminUbm.setIdUsuario(1);
+        adminUbm.setRol(1);
+        adminUbm.setNombres("Admin");
+        adminUbm.setApellidos("UBM");
+        adminUbm.setMarcaBaja(false);
+
+        Usuario directorSinBienes = new Usuario();
+        directorSinBienes.setIdUsuario(12);
+        directorSinBienes.setRol(4);
+        directorSinBienes.setCarnetIdentidad("7712345 LP");
+        directorSinBienes.setNombres("Ana");
+        directorSinBienes.setApellidos("Paredes");
+        directorSinBienes.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(usuarioRepository.findById(12)).thenReturn(Optional.of(directorSinBienes));
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(12))
+                .thenReturn(Optional.empty());
+        when(activoFijoRepository.findActivosVigentesPorCustodioConDetalle(12))
+                .thenReturn(List.of());
+        when(activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(12))
+                .thenReturn(List.of());
+        when(generadorPdfService.generarPdfReporteAsignacionesFuncionario(any(ReporteAsignacionesFuncionarioDTO.class)))
+                .thenReturn("%PDF-1.4-EMPTY".getBytes());
+
+        byte[] pdf = catalogoActivoService.generarPdfReporteAsignacionesFuncionario(12, 1);
+        assertNotNull(pdf);
+
+        org.mockito.ArgumentCaptor<ReporteAsignacionesFuncionarioDTO> dtoCaptor =
+                org.mockito.ArgumentCaptor.forClass(ReporteAsignacionesFuncionarioDTO.class);
+        verify(generadorPdfService).generarPdfReporteAsignacionesFuncionario(dtoCaptor.capture());
+        assertEquals(0, dtoCaptor.getValue().getTotalActivos());
+        assertTrue(dtoCaptor.getValue().getBloques().isEmpty());
     }
 }
