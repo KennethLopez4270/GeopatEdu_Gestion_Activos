@@ -53,6 +53,9 @@ class AmbienteServiceTest {
     @Mock
     private bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService bitacoraAuditoriaService;
 
+    @Mock
+    private bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository historialMovimientoRepository;
+
     @InjectMocks
     private AmbienteServiceImpl ambienteService;
 
@@ -85,6 +88,9 @@ class AmbienteServiceTest {
         secretaria.setIdUsuario(5);
         secretaria.setRol(5);
         secretaria.setUnidadEducativa(ue);
+
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                ambienteService, "historialMovimientoRepository", historialMovimientoRepository);
     }
 
     @Test
@@ -617,5 +623,71 @@ class AmbienteServiceTest {
         assertEquals("BAJA_AMBIENTE", captor.getValue().getAccionRealizada());
         assertEquals(51, captor.getValue().getIdRegistroAfectado());
         assertTrue(captor.getValue().getDetalleCambio().contains("Depósito Antiguo"));
+    }
+
+    @Test
+    void testNombreAmbienteVacioODuplicado_RechazadoAlCrearYEditar() {
+        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+
+        // 1) Nombre vacío/blank al crear
+        assertThrows(IllegalArgumentException.class, () -> ambienteService.registrarAmbiente(
+                AmbienteCreateDTO.builder()
+                        .idSieInfraestructura(1)
+                        .nombreAmbiente("   ")
+                        .tipoUso(2)
+                        .usuarioCreacion(4)
+                        .build()));
+
+        // 2) Nombre duplicado case-insensitive al crear
+        when(ambienteRepository.existsBySieInfraestructura_IdSieInfraestructuraAndNombreAmbienteIgnoreCaseAndMarcaBajaFalse(
+                1, "aula 101")).thenReturn(true);
+
+        assertThrows(IllegalArgumentException.class, () -> ambienteService.registrarAmbiente(
+                AmbienteCreateDTO.builder()
+                        .idSieInfraestructura(1)
+                        .nombreAmbiente("  aula 101  ")
+                        .tipoUso(2)
+                        .usuarioCreacion(4)
+                        .build()));
+
+        // 3) Nombre duplicado o vacío al editar
+        Ambiente ambExistente = new Ambiente();
+        ambExistente.setIdAmbiente(60);
+        ambExistente.setNombreAmbiente("Aula 102");
+        ambExistente.setTipoUso(2);
+        ambExistente.setSieInfraestructura(infra);
+        ambExistente.setMarcaBaja(false);
+
+        when(ambienteRepository.findById(60)).thenReturn(Optional.of(ambExistente));
+        when(ambienteRepository.existsBySieInfraestructura_IdSieInfraestructuraAndNombreAmbienteIgnoreCaseAndMarcaBajaFalseAndIdAmbienteNot(
+                1, "AULA 101", 60)).thenReturn(true);
+
+        assertThrows(IllegalArgumentException.class, () -> ambienteService.actualizarAmbiente(
+                60, AmbienteUpdateDTO.builder().nombreAmbiente("   ").usuarioModificacion(4).build()));
+        assertThrows(IllegalArgumentException.class, () -> ambienteService.actualizarAmbiente(
+                60, AmbienteUpdateDTO.builder().nombreAmbiente("AULA 101").usuarioModificacion(4).build()));
+        verify(ambienteRepository, never()).save(any());
+    }
+
+    @Test
+    void testDarBajaLogicaAmbiente_BloqueadaSiExisteTramiteAbierto() {
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(70);
+        amb.setNombreAmbiente("Laboratorio Física");
+        amb.setTipoUso(1);
+        amb.setSieInfraestructura(infra);
+        amb.setUnidadEducativa(ue);
+        amb.setMarcaBaja(false);
+
+        when(ambienteRepository.findById(70)).thenReturn(Optional.of(amb));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+        when(activoFijoRepository.countByAmbiente_IdAmbienteAndMarcaBajaFalse(70)).thenReturn(0L);
+        when(historialMovimientoRepository.existsTramiteAbiertoPorAmbiente(70)).thenReturn(true);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> ambienteService.darBajaLogicaAmbiente(70, 4));
+        assertTrue(ex.getMessage().contains("trámites patrimoniales abiertos"));
+        verify(ambienteRepository, never()).save(any());
     }
 }

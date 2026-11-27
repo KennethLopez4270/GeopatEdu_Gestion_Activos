@@ -137,4 +137,57 @@ describe('Punto 1.4 — Cambio de contraseña propio, banner 123456 y aviso en L
 
     wrapper.unmount()
   })
+
+  it('ModalCambiarContrasena rechaza en cliente contraseñas solo con espacios ("      "), " 123456 " y espacios en bordes', async () => {
+    authStore.usuario = {
+      idUsuario: 1,
+      rol: 1,
+      carnetIdentidad: '1000001',
+      nombres: 'Admin',
+      apellidos: 'UBM',
+      requiereCambioPassword: false
+    }
+
+    const wrapper = mount(MainLayout, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { AppSidebar: true, SelectorContextoDirectivo: true }
+      }
+    })
+    await flushPromises()
+
+    await wrapper.find('[data-testid="navbar-perfil-btn"]').trigger('click')
+    await wrapper.find('[data-testid="btn-menu-cambiar-contrasena"]').trigger('click')
+    expect(wrapper.find('[data-testid="modal-cambiar-contrasena"]').exists()).toBe(true)
+
+    // 1) Solo espacios ("      ")
+    await wrapper.find('[data-testid="input-password-actual"]').setValue('ClaveActual1')
+    await wrapper.find('[data-testid="input-password-nueva"]').setValue('      ')
+    await wrapper.find('[data-testid="input-password-confirmacion"]').setValue('      ')
+    await wrapper.find('[data-testid="modal-cambiar-contrasena"] form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(seguridadService.cambiarMiContrasena).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="error-cambio-contrasena"]').text()).toContain('solo espacios')
+
+    // 2) Clave por defecto con espacios (" 123456 ")
+    await wrapper.find('[data-testid="input-password-nueva"]').setValue(' 123456 ')
+    await wrapper.find('[data-testid="input-password-confirmacion"]').setValue(' 123456 ')
+    await wrapper.find('[data-testid="modal-cambiar-contrasena"] form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(seguridadService.cambiarMiContrasena).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="error-cambio-contrasena"]').text()).toContain('123456')
+
+    // 3) Contraseña con espacios al inicio/fin (" ClaveNueva1 ")
+    await wrapper.find('[data-testid="input-password-nueva"]').setValue(' ClaveNueva1 ')
+    await wrapper.find('[data-testid="input-password-confirmacion"]').setValue(' ClaveNueva1 ')
+    await wrapper.find('[data-testid="modal-cambiar-contrasena"] form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(seguridadService.cambiarMiContrasena).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="error-cambio-contrasena"]').text()).toContain('espacios al inicio o al final')
+
+    wrapper.unmount()
+  })
 })

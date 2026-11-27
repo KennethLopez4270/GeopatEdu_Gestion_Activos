@@ -19,6 +19,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -155,5 +156,34 @@ class JwtAuthenticationFilterTest {
             verify(chain).doFilter(req, res);
             assertEquals(200, res.getStatus(), "Ruta pública debería pasar: " + caso[0] + " " + caso[1]);
         }
+    }
+
+    @Test
+    @DisplayName("Usuario desvinculado (unidadEducativa=null en BD) recibe idUe=null aunque el JWT viejo trajera idUe=5")
+    void usuarioDesvinculadoEnBd_NoHeredaIdUeViejoDelJwt() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/inventario/activos");
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer token.desvinculado");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        Claims claims = mock(Claims.class);
+        when(claims.get("idUsuario")).thenReturn(51);
+
+        Usuario desvinculado = new Usuario();
+        desvinculado.setIdUsuario(51);
+        desvinculado.setRol(5);
+        desvinculado.setUnidadEducativa(null); // Desvinculado en BD
+        desvinculado.setMarcaBaja(false);
+
+        when(jwtService.validarToken("token.desvinculado")).thenReturn(true);
+        when(jwtService.extraerClaims("token.desvinculado")).thenReturn(claims);
+        when(usuarioRepository.findById(51)).thenReturn(Optional.of(desvinculado));
+
+        filter.doFilter(request, response, filterChain);
+
+        assertEquals(200, response.getStatus());
+        assertEquals(51, request.getAttribute(OperadorAutenticadoResolver.ATTR_ID_USUARIO));
+        assertEquals(5, request.getAttribute(OperadorAutenticadoResolver.ATTR_ROL));
+        assertNull(request.getAttribute(OperadorAutenticadoResolver.ATTR_ID_UE));
+        verify(filterChain).doFilter(request, response);
     }
 }

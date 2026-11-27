@@ -676,4 +676,123 @@ class SieInfraestructuraServiceTest {
                 assertEquals(1, captor.getValue().getIdRegistroAfectado());
                 assertTrue(captor.getValue().getDetalleCambio().contains("Edificio Renovado"));
         }
+
+        @Test
+        void testRegistrarInfraestructura_RechazaWktAbiertoMenosDe3VerticesLat999YDistritoNulo() {
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dme = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                dme.setIdUsuario(3);
+                dme.setRol(3);
+                dme.setMarcaBaja(false);
+
+                when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+                when(sieInfraestructuraRepository.findByCodigoSieInfraestructura("SIE-GEO-1"))
+                                .thenReturn(Optional.empty());
+                when(sieInfraestructuraRepository.findByCodigoSieInfraestructuraIgnoreCase("SIE-GEO-1"))
+                                .thenReturn(Optional.empty());
+
+                // 1) WKT no cerrado
+                assertThrows(IllegalArgumentException.class, () -> sieInfraestructuraService.registrarInfraestructura(
+                                SieInfraestructuraCreateDTO.builder()
+                                                .codigoSieInfraestructura("SIE-GEO-1")
+                                                .nombreEdificio("Edificio Test")
+                                                .areaPoligonoGps("POLYGON((-68.13 -16.50, -68.12 -16.50, -68.12 -16.49, -68.14 -16.49))")
+                                                .idDistrito(1)
+                                                .usuarioCreacion(3)
+                                                .build()));
+
+                // 2) Menos de 3 vértices distintos
+                assertThrows(IllegalArgumentException.class, () -> sieInfraestructuraService.registrarInfraestructura(
+                                SieInfraestructuraCreateDTO.builder()
+                                                .codigoSieInfraestructura("SIE-GEO-1")
+                                                .nombreEdificio("Edificio Test")
+                                                .areaPoligonoGps("POLYGON((-68.13 -16.50, -68.12 -16.50, -68.13 -16.50))")
+                                                .idDistrito(1)
+                                                .usuarioCreacion(3)
+                                                .build()));
+
+                // 3) Coordenadas absurdas (lat = 999 / lon = -500)
+                assertThrows(IllegalArgumentException.class, () -> sieInfraestructuraService.registrarInfraestructura(
+                                SieInfraestructuraCreateDTO.builder()
+                                                .codigoSieInfraestructura("SIE-GEO-1")
+                                                .nombreEdificio("Edificio Test")
+                                                .areaPoligonoGps("POLYGON((-500 999, -68.12 -16.50, -68.12 -16.49, -500 999))")
+                                                .idDistrito(1)
+                                                .usuarioCreacion(3)
+                                                .build()));
+
+                // 4) idDistrito == null -> IllegalArgumentException (HTTP 400, no 500)
+                IllegalArgumentException exDist = assertThrows(IllegalArgumentException.class,
+                                () -> sieInfraestructuraService.registrarInfraestructura(
+                                                SieInfraestructuraCreateDTO.builder()
+                                                                .codigoSieInfraestructura("SIE-GEO-1")
+                                                                .nombreEdificio("Edificio Test")
+                                                                .areaPoligonoGps("POLYGON((-68.133 -16.501, -68.131 -16.501, -68.131 -16.499, -68.133 -16.501))")
+                                                                .idDistrito(null)
+                                                                .usuarioCreacion(3)
+                                                                .build()));
+                assertTrue(exDist.getMessage().contains("distrito"));
+        }
+
+        @Test
+        void testCodigoSieDuplicadoCaseInsensitive_YDesignarResponsableConRelevoObservadoRechazado() {
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dme = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                dme.setIdUsuario(3);
+                dme.setRol(3);
+                dme.setMarcaBaja(false);
+
+                when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+                when(sieInfraestructuraRepository.findByCodigoSieInfraestructura("infra-8073001"))
+                                .thenReturn(Optional.empty());
+                when(sieInfraestructuraRepository.findByCodigoSieInfraestructuraIgnoreCase("infra-8073001"))
+                                .thenReturn(Optional.of(new SieInfraestructura()));
+
+                assertThrows(IllegalArgumentException.class, () -> sieInfraestructuraService.registrarInfraestructura(
+                                SieInfraestructuraCreateDTO.builder()
+                                                .codigoSieInfraestructura("  infra-8073001  ")
+                                                .nombreEdificio("Duplicado Case")
+                                                .areaPoligonoGps("POLYGON((-68.133 -16.501, -68.131 -16.501, -68.131 -16.499, -68.133 -16.501))")
+                                                .idDistrito(1)
+                                                .usuarioCreacion(3)
+                                                .build()));
+
+                // Designar responsable bloqueado por relevo en OBSERVADO_RECHAZADO
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario ubm = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                ubm.setIdUsuario(1);
+                ubm.setRol(1);
+                ubm.setMarcaBaja(false);
+
+                SieInfraestructura infra = new SieInfraestructura();
+                infra.setIdSieInfraestructura(1);
+
+                UnidadEducativa ueAnterior = new UnidadEducativa();
+                ueAnterior.setIdUe(5);
+                infra.setUeResponsable(ueAnterior);
+
+                UnidadEducativa ueNueva = new UnidadEducativa();
+                ueNueva.setIdUe(10);
+                ueNueva.setSieInfraestructura(infra);
+                ueNueva.setMarcaBaja(false);
+                ueNueva.setUsuarioDirectorTitularActual(4);
+
+                bo.gob.lapaz.geopatedu.seguridad.entity.Usuario dir = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
+                dir.setIdUsuario(4);
+                dir.setMarcaBaja(false);
+
+                List<String> estados = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO");
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+                when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+                when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ueNueva));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir));
+                when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(10, estados))
+                                .thenReturn(false);
+                when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(5, estados))
+                                .thenReturn(true);
+
+                assertThrows(IllegalStateException.class, () -> sieInfraestructuraService.designarUeResponsable(
+                                1,
+                                bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO.builder()
+                                                .idUeResponsable(10)
+                                                .usuarioUbm(1)
+                                                .build()));
+        }
 }
