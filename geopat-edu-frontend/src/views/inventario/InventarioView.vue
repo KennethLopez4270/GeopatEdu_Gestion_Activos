@@ -4092,6 +4092,9 @@ function obtenerEtiquetaDocumentoSellado(mov) {
   if (ref.startsWith('ACTA-INC-')) {
     return 'Acta de Incorporación / Donación'
   }
+  if (ref.startsWith('TRF-')) {
+    return 'Acta de Transferencia entre U.E.'
+  }
   return 'Resolución Administrativa'
 }
 

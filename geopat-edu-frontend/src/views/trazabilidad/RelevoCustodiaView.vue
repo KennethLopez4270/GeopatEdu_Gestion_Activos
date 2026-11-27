@@ -38,7 +38,7 @@
     </div>
 
     <!-- Stepper Visual Horizontal en 3 Espacios en Blanco Limpio -->
-    <div v-if="!authStore.isDme && authStore.userRole !== 2 && seccionActiva !== 'transferencias'" class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm mb-6">
+    <div v-if="!authStore.isDme && seccionActiva !== 'transferencias'" class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm mb-6">
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 relative">
         <!-- Espacio 1 -->
         <button
@@ -1145,7 +1145,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   UserCheck,
@@ -1185,7 +1185,9 @@ import { notifyError } from '@/utils/notify'
 const authStore = useAuthStore()
 const route = useRoute()
 
-const puedeVerTransferenciasUe = computed(() => [1, 2, 4].includes(authStore.userRole))
+const puedeVerTransferenciasUe = computed(
+  () => [1, 3, 4].includes(authStore.userRole) && !authStore.isModoSaliente
+)
 
 const preseleccionTransferencia = computed(() => {
   const q = route?.query || {}
@@ -1200,16 +1202,21 @@ const preseleccionTransferencia = computed(() => {
 })
 
 function resolverSeccionInicial() {
-  if (route?.query?.tab === 'transferencias' && [1, 2, 4].includes(authStore.userRole)) {
+  if (route?.query?.tab === 'transferencias' && puedeVerTransferenciasUe.value) {
     return 'transferencias'
   }
-  if (authStore.userRole === 2) return 'transferencias'
   if (authStore.isDme) return 'plazos'
   return authStore.isAdmin ? 'bandeja' : 'iniciar'
 }
 
 // Estado UI
 const seccionActiva = ref(resolverSeccionInicial())
+
+watch(puedeVerTransferenciasUe, (permitido) => {
+  if (!permitido && seccionActiva.value === 'transferencias') {
+    seccionActiva.value = authStore.isAdmin ? 'bandeja' : 'iniciar'
+  }
+})
 const cargando = ref(false)
 const iniciandoRelevo = ref(false)
 const descargandoPdf = ref(false)

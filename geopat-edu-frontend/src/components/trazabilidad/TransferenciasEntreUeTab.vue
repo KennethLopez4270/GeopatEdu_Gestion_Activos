@@ -8,8 +8,8 @@
             <ArrowLeftRight class="w-3.5 h-3.5" />
             Transferencias Parciales entre Unidades Educativas
           </span>
-          <span v-if="esInspector" class="gp-badge gp-badge-neutral">
-            Solo consulta (Inspector)
+          <span v-if="esDme" class="gp-badge gp-badge-neutral">
+            Solo consulta (DME)
           </span>
         </div>
         <h3 class="text-base font-black text-slate-900 mt-1.5">
@@ -732,7 +732,7 @@ const props = defineProps({
 
 const authStore = useAuthStore()
 const esAdminUbm = computed(() => authStore.userRole === 1)
-const esInspector = computed(() => authStore.userRole === 2)
+const esDme = computed(() => authStore.userRole === 3)
 const esDirector = computed(() => authStore.userRole === 4)
 
 const cargando = ref(false)
@@ -1039,6 +1039,7 @@ function extraerMensajeError(err, fallback) {
 }
 
 function puedeSubirActa(t) {
+  if (authStore.isModoSaliente) return false
   if (esAdminUbm.value) return true
   if (esDirector.value && t.estadoActa === 'PENDIENTE_FIRMA') return true
   return false

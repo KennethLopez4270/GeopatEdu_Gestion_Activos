@@ -216,7 +216,7 @@
                     </span>
                   </div>
                   <p class="text-xs text-slate-600 truncate mt-0.5">
-                    {{ activo.catalogoBien?.nombreBien || 'Activo Escolar' }}
+                    {{ activo.nombreBien || activo.catalogoBien?.nombreBien || 'Activo Escolar' }}
                   </p>
                 </div>
               </label>
@@ -507,6 +507,20 @@
                       </button>
                     </template>
 
+                    <!-- Descargar Acta PDF del Movimiento -->
+                    <button
+                      type="button"
+                      data-testid="btn-acta-pdf-movimiento"
+                      @click="descargarActaPdfMovimiento(mov)"
+                      :disabled="descargandoPdfId === mov.idMovimiento"
+                      class="gp-btn gp-btn-secondary text-xs py-1 px-2"
+                      title="Descargar Acta PDF del traslado interno"
+                    >
+                      <RefreshCw v-if="descargandoPdfId === mov.idMovimiento" class="w-3.5 h-3.5 animate-spin" />
+                      <FileText v-else class="w-3.5 h-3.5 text-sky-600" />
+                      <span>Acta PDF</span>
+                    </button>
+
                     <!-- Ver Detalles / Trazabilidad -->
                     <button
                       type="button"
@@ -662,7 +676,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import {
   ArrowLeftRight,
   CheckCircle2,
@@ -676,6 +690,7 @@ import {
   Search,
   AlertTriangle,
   Eye,
+  FileText,
   RefreshCw
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
@@ -685,7 +700,7 @@ import { usePagination } from '@/composables/usePagination'
 import { trazabilidadService } from '@/services/trazabilidadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
 import { inventarioService } from '@/services/inventarioService'
-import { notifyError, confirmar } from '@/utils/notify'
+import { notifyExito, notifyError, confirmar } from '@/utils/notify'
 
 const authStore = useAuthStore()
 
@@ -695,6 +710,7 @@ const cargando = ref(false)
 const cargandoActivos = ref(false)
 const guardando = ref(false)
 const procesandoResolucion = ref(false)
+const descargandoPdfId = ref(null)
 
 // Datos maestros
 const ambientes = ref([])
@@ -857,27 +873,44 @@ function obtenerBadgeEstadoFisico(estado) {
   }
 }
 
+// Limpiar ambiente destino automáticamente si coincide con el origen al cambiar origen/activos
+watch([idAmbienteOrigen, idsActivosSeleccionados], () => {
+  if (idAmbienteDestino.value && idAmbienteOrigen.value && idAmbienteDestino.value === idAmbienteOrigen.value) {
+    idAmbienteDestino.value = null
+  }
+})
+
 // Acciones
 async function cargarDatosIniciales() {
   cargando.value = true
   try {
-    const idUe = authStore.usuario?.idUe || 1
-
-    // 1. Cargar ambientes visibles de la escuela
-    try {
-      const ues = await infraestructuraService.listarTodasUnidades()
-      const miUe = ues.find(u => u.idUe === idUe)
-      const idSie = miUe?.idSieInfraestructura || 1
-      ambientes.value = await infraestructuraService.listarAmbientesVisiblesPorUnidadEducativa(idSie, idUe)
-    } catch (errAmb) {
-      console.warn('Fallback al cargar ambientes por predio:', errAmb)
-      ambientes.value = await infraestructuraService.listarAmbientesPorEdificio(1)
+    const idUe = authStore.ueActiva?.idUe || authStore.usuario?.idUe || null
+    if (!idUe) {
+      ambientes.value = []
+      movimientos.value = []
+      return
     }
 
-    // 2. Cargar historial de movimientos
+    // 1. Cargar ambientes visibles de la escuela sin fallbacks hardcodeados
+    try {
+      const ues = await infraestructuraService.listarTodasUnidades()
+      const miUe = (Array.isArray(ues) ? ues : []).find(u => Number(u.idUe) === Number(idUe))
+      const idSie = miUe?.idSieInfraestructura || authStore.ueActiva?.idSieInfraestructura || null
+      if (idSie) {
+        ambientes.value = await infraestructuraService.listarAmbientesVisiblesPorUnidadEducativa(idSie, idUe)
+      } else {
+        ambientes.value = []
+      }
+    } catch (errAmb) {
+      console.warn('Error al cargar ambientes visibles de la Unidad Educativa:', errAmb)
+      ambientes.value = []
+    }
+
+    // 2. Cargar historial de movimientos internos
     movimientos.value = await trazabilidadService.listarMovimientosPorUnidadEducativa(idUe)
   } catch (error) {
     console.error('Error al cargar datos de movimientos:', error)
+    await notifyError(error.response?.data?.mensaje || error.response?.data?.message || 'No se pudieron cargar los datos de movimientos internos.')
   } finally {
     cargando.value = false
   }
@@ -886,6 +919,9 @@ async function cargarDatosIniciales() {
 async function onCambioAulaOrigen() {
   idsActivosSeleccionados.value = []
   activosAulaOrigen.value = []
+  if (idAmbienteDestino.value && idAmbienteDestino.value === idAmbienteOrigen.value) {
+    idAmbienteDestino.value = null
+  }
   if (!idAmbienteOrigen.value) return
 
   cargandoActivos.value = true
@@ -893,6 +929,7 @@ async function onCambioAulaOrigen() {
     activosAulaOrigen.value = await inventarioService.listarActivosPorAmbiente(idAmbienteOrigen.value)
   } catch (error) {
     console.error('Error al cargar activos del aula origen:', error)
+    await notifyError(error.response?.data?.mensaje || error.response?.data?.message || 'No se pudieron cargar los activos del aula origen.')
   } finally {
     cargandoActivos.value = false
   }
@@ -909,6 +946,12 @@ function toggleSeleccionarTodos() {
 async function ejecutarOEnviarTraslado() {
   if (!formularioValido.value) return
 
+  const idUsuario = authStore.usuario?.idUsuario
+  if (!idUsuario) {
+    await notifyError('Sesión de usuario no válida. Por favor, vuelva a iniciar sesión.')
+    return
+  }
+
   if (authStore.isDirector) {
     const hayAjenos = activosAulaOrigen.value.some(
       a => idsActivosSeleccionados.value.includes(a.idActivo) && !esCustodioActivo(a)
@@ -924,12 +967,18 @@ async function ejecutarOEnviarTraslado() {
     const dto = {
       idsActivos: idsActivosSeleccionados.value,
       idAmbienteDestino: idAmbienteDestino.value,
-      usuarioSolicitante: authStore.usuario?.idUsuario || 4,
+      usuarioSolicitante: idUsuario,
       esDirectorCustodio: authStore.isDirector,
       observaciones: motivoTraslado.value.trim()
     }
 
     await trazabilidadService.solicitarTraslado(dto)
+
+    await notifyExito(
+      authStore.isDirector
+        ? 'Traslado interno autorizado y ejecutado correctamente.'
+        : 'Solicitud de traslado interno enviada al Director para su visto bueno.'
+    )
 
     // Resetear formulario
     idAmbienteOrigen.value = null
@@ -943,7 +992,7 @@ async function ejecutarOEnviarTraslado() {
     pestanaActiva.value = 'bandeja'
   } catch (error) {
     console.error('Error al ejecutar traslado:', error)
-    await notifyError(error.response?.data?.mensaje || 'Ocurrió un error al procesar el traslado de bienes.')
+    await notifyError(error.response?.data?.mensaje || error.response?.data?.message || 'Ocurrió un error al procesar el traslado de bienes.')
   } finally {
     guardando.value = false
   }
@@ -952,6 +1001,12 @@ async function ejecutarOEnviarTraslado() {
 async function aprobarMovimientoDirecto(mov) {
   if (!esCustodioMovimiento(mov)) {
     await notifyError('Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.')
+    return
+  }
+
+  const idUsuario = authStore.usuario?.idUsuario
+  if (!idUsuario) {
+    await notifyError('Sesión de usuario no válida. Por favor, vuelva a iniciar sesión.')
     return
   }
 
@@ -968,14 +1023,15 @@ async function aprobarMovimientoDirecto(mov) {
   procesandoResolucion.value = true
   try {
     await trazabilidadService.autorizarMovimiento(mov.idMovimiento, {
-      usuarioAutorizador: authStore.usuario?.idUsuario || 4,
+      usuarioAutorizador: idUsuario,
       aprobado: true,
       observaciones: 'Aprobado y verificado in situ por Dirección Escolar'
     })
+    await notifyExito(`Traslado interno del bien ${mov.codigoPatrimonial} aprobado y ejecutado correctamente.`)
     await cargarDatosIniciales()
   } catch (error) {
     console.error('Error al autorizar movimiento:', error)
-    await notifyError('Error al autorizar el movimiento de traslado.')
+    await notifyError(error.response?.data?.mensaje || error.response?.data?.message || 'Error al autorizar el movimiento de traslado.')
   } finally {
     procesandoResolucion.value = false
   }
@@ -1001,20 +1057,41 @@ function cerrarModalRechazo() {
 async function confirmarRechazo() {
   if (!movimientoSeleccionado.value || !motivoRechazo.value.trim()) return
 
+  const idUsuario = authStore.usuario?.idUsuario
+  if (!idUsuario) {
+    await notifyError('Sesión de usuario no válida. Por favor, vuelva a iniciar sesión.')
+    return
+  }
+
   procesandoResolucion.value = true
   try {
+    const cod = movimientoSeleccionado.value.codigoPatrimonial
     await trazabilidadService.autorizarMovimiento(movimientoSeleccionado.value.idMovimiento, {
-      usuarioAutorizador: authStore.usuario?.idUsuario || 4,
+      usuarioAutorizador: idUsuario,
       aprobado: false,
       observaciones: motivoRechazo.value.trim()
     })
     cerrarModalRechazo()
+    await notifyExito(`Solicitud de traslado interno del bien ${cod} rechazada correctamente.`)
     await cargarDatosIniciales()
   } catch (error) {
     console.error('Error al rechazar movimiento:', error)
-    await notifyError('Error al registrar el rechazo de la solicitud.')
+    await notifyError(error.response?.data?.mensaje || error.response?.data?.message || 'Error al registrar el rechazo de la solicitud.')
   } finally {
     procesandoResolucion.value = false
+  }
+}
+
+async function descargarActaPdfMovimiento(mov) {
+  if (!mov?.idMovimiento) return
+  descargandoPdfId.value = mov.idMovimiento
+  try {
+    await trazabilidadService.descargarActaBorradorMovimiento(mov.idMovimiento)
+  } catch (error) {
+    console.error('Error al descargar Acta PDF del movimiento:', error)
+    await notifyError(error.response?.data?.mensaje || error.response?.data?.message || 'No se pudo descargar el Acta PDF del movimiento.')
+  } finally {
+    descargandoPdfId.value = null
   }
 }
 

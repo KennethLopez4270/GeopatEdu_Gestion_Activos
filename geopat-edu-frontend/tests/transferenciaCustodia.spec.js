@@ -283,13 +283,17 @@ describe('transferenciaCustodia.spec.js - Pestaña Transferencias entre U.E. en 
     expect(wrapper.find('[data-testid="btn-subir-acta-firmada"]').exists()).toBe(true)
   })
 
-  it('DME (Rol 3) NO ve la pestaña Transferencias entre U.E.', async () => {
+  it('DME (Rol 3) SÍ ve la pestaña Transferencias entre U.E. en modo solo consulta, y Rol 2 histórico NO la ve', async () => {
     authStore.token = 'mock-token'
     authStore.usuario = { idUsuario: 3, rol: 3, nombres: 'Director', apellidos: 'DME' }
 
-    const wrapper = mount(RelevoCustodiaView)
+    const wrapperDme = mount(RelevoCustodiaView)
     await flushPromises()
+    expect(wrapperDme.find('[data-testid="tab-transferencias-ue"]').exists()).toBe(true)
 
-    expect(wrapper.find('[data-testid="tab-transferencias-ue"]').exists()).toBe(false)
+    authStore.usuario = { idUsuario: 2, rol: 2, nombres: 'Inspector', apellidos: 'Histórico' }
+    const wrapperRol2 = mount(RelevoCustodiaView)
+    await flushPromises()
+    expect(wrapperRol2.find('[data-testid="tab-transferencias-ue"]').exists()).toBe(false)
   })
 })
