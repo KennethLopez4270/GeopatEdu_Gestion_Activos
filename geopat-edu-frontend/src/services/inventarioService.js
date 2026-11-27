@@ -244,6 +244,19 @@ export const inventarioService = {
   },
 
   /**
+   * Descarga el Acta Oficial GAMLP (Formulario I — Incorporación de Bienes de Uso) en PDF
+   * @param {number} idSolicitudInc ID del trámite aprobado
+   * @param {string} nombreArchivo Nombre sugerido del archivo PDF
+   */
+  async descargarActaOficialPdf(idSolicitudInc, nombreArchivo = `acta_oficial_incorporacion_${idSolicitudInc}.pdf`) {
+    const response = await api.get(`/inventario/incorporaciones/${idSolicitudInc}/acta-oficial-pdf`, {
+      responseType: 'blob'
+    })
+    triggerFileDownload(response.data, nombreArchivo, 'application/pdf')
+    return response.data
+  },
+
+  /**
    * Dictamina y evalúa una solicitud de incorporación homologando sus bienes (HU-06)
    * @param {number} idSolicitudInc ID del trámite de donación
    * @param {object} dto { aprobado, observacionesUbm, homologaciones, usuarioEvaluador }

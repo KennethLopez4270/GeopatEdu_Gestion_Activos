@@ -4085,8 +4085,12 @@ async function descargarExpedienteHistorial(mov) {
 }
 
 function obtenerEtiquetaDocumentoSellado(mov) {
-  if (mov?.tipoMovimiento === 1 && String(mov?.nroResolucionRespaldo || '').startsWith('ACTA-DOT-')) {
+  const ref = String(mov?.nroResolucionRespaldo || '')
+  if (mov?.tipoMovimiento === 1 && ref.startsWith('ACTA-DOT-')) {
     return 'Acta de Dotación Firmada'
+  }
+  if (ref.startsWith('ACTA-INC-')) {
+    return 'Acta de Incorporación / Donación'
   }
   return 'Resolución Administrativa'
 }

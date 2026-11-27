@@ -298,7 +298,7 @@
           <!-- Columna Foto de Evidencia -->
           <div class="space-y-3">
             <label class="block text-xs font-bold text-slate-800 uppercase tracking-wider">
-              Fotografía de Evidencia Física
+              Fotografía de Evidencia Física <span class="text-rose-500">*</span>
             </label>
 
             <div
@@ -307,7 +307,8 @@
             >
               <input
                 type="file"
-                accept="image/*"
+                data-testid="input-foto-item-incorporacion"
+                accept="image/jpeg,image/png,image/webp,image/*"
                 @change="onFotoItemSeleccionada"
                 class="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10"
               />
@@ -601,7 +602,7 @@
 
                 <!-- Colegio -->
                 <td>
-                  <div class="font-bold text-slate-800 text-xs">{{ sol.nombreColegio || 'U.E. Copacabana "C"' }}</div>
+                  <div class="font-bold text-slate-800 text-xs">{{ sol.nombreColegio || 'Unidad Educativa' }}</div>
                 </td>
 
                 <!-- Bienes Declarados -->
@@ -632,17 +633,32 @@
 
                 <!-- Descarga PDF -->
                 <td class="text-right">
-                  <button
-                    type="button"
-                    @click="descargarPdf(sol)"
-                    :disabled="descargandoId === sol.idSolicitudInc"
-                    class="gp-btn gp-btn-secondary text-xs py-1 px-2.5"
-                    title="Descargar documento de respaldo legal en PDF"
-                  >
-                    <Loader2 v-if="descargandoId === sol.idSolicitudInc" class="w-3.5 h-3.5 animate-spin text-sky-600" />
-                    <Download v-else class="w-3.5 h-3.5 text-sky-600" />
-                    <span>Acta PDF</span>
-                  </button>
+                  <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      @click="descargarPdf(sol)"
+                      :disabled="descargandoId === sol.idSolicitudInc"
+                      class="gp-btn gp-btn-secondary text-xs py-1 px-2.5"
+                      title="Descargar documento de respaldo legal en PDF"
+                    >
+                      <Loader2 v-if="descargandoId === sol.idSolicitudInc" class="w-3.5 h-3.5 animate-spin text-sky-600" />
+                      <Download v-else class="w-3.5 h-3.5 text-sky-600" />
+                      <span>Respaldo PDF</span>
+                    </button>
+                    <button
+                      v-if="sol.estadoTramite === 2"
+                      type="button"
+                      data-testid="btn-acta-oficial-incorporacion"
+                      @click="descargarActaOficial(sol)"
+                      :disabled="descargandoActaId === sol.idSolicitudInc"
+                      class="gp-btn gp-btn-primary text-xs py-1 px-2.5"
+                      title="Descargar Formulario I — Acta Oficial GAMLP de Incorporación en PDF"
+                    >
+                      <Loader2 v-if="descargandoActaId === sol.idSolicitudInc" class="w-3.5 h-3.5 animate-spin" />
+                      <FileText v-else class="w-3.5 h-3.5" />
+                      <span>Acta Oficial GAMLP (PDF)</span>
+                    </button>
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -725,6 +741,7 @@ const modoVista = ref('formulario')
 const cargando = ref(false)
 const enviando = ref(false)
 const descargandoId = ref(null)
+const descargandoActaId = ref(null)
 const fotoZoomUrl = ref(null)
 
 // Datos maestros
@@ -767,11 +784,11 @@ const filtroHistorialBusqueda = ref('')
 const filtroHistorialOrigen = ref(null)
 const filtroHistorialEstado = ref(null)
 
-// Contexto de usuario
-const colegioNombre = computed(() => authStore.usuario?.nombreColegio || 'U.E. Copacabana "C"')
-const directorNombre = computed(() => authStore.usuario?.nombreCompleto || 'Lic. Director Institucional')
-const idUe = computed(() => authStore.usuario?.idUe || 1)
-const idUsuario = computed(() => authStore.usuario?.idUsuario || 4)
+// Contexto de usuario (sin valores hardcodeados)
+const colegioNombre = computed(() => authStore.usuario?.nombreColegio || 'Unidad Educativa asignada')
+const directorNombre = computed(() => authStore.nombreCompleto || authStore.usuario?.nombreCompleto || 'Responsable de Unidad Educativa')
+const idUe = computed(() => authStore.usuario?.idUe ?? null)
+const idUsuario = computed(() => authStore.usuario?.idUsuario ?? null)
 
 // Opciones SearchableSelect (Categorías 1..N sincronizadas + caché reactiva compartida)
 const opcionesCategoriasPatrimoniales = computed(() =>
@@ -832,13 +849,14 @@ const opcionesFiltroEstado = [
   { value: 3, label: '3 - Observado / Rechazado' }
 ]
 
-// Validaciones
+// Validaciones (incluye fotografía de evidencia obligatoria)
 const esItemValido = computed(() => {
   return !!(
     formItem.value.nombreBien.trim() &&
     formItem.value.idAmbiente &&
     formItem.value.costoAdquisicion !== null &&
-    formItem.value.costoAdquisicion >= 0
+    formItem.value.costoAdquisicion >= 0 &&
+    formItem.value.evidenciaFoto
   )
 })
 
@@ -901,8 +919,8 @@ async function cargarDatos() {
     catalogo.value = cats || []
 
     const idUeUsuario = idUe.value
-    const miUe = (ues || []).find(u => u.idUe === idUeUsuario)
-    const idSie = miUe ? miUe.idSieInfraestructura : 1
+    const miUe = (ues || []).find(u => Number(u.idUe) === Number(idUeUsuario))
+    const idSie = miUe?.idSieInfraestructura ?? authStore.usuario?.idSieInfraestructura ?? null
 
     let ambs = []
     try {
@@ -1012,9 +1030,22 @@ function onSeleccionarCatalogo(id) {
   }
 }
 
+const MAX_FOTO_BYTES = 5 * 1024 * 1024
+
 function onFotoItemSeleccionada(e) {
   const file = e.target.files?.[0]
   if (!file) return
+
+  if (!file.type || !file.type.startsWith('image/')) {
+    notifyError('Formato no permitido: seleccione una imagen válida (JPG, PNG o WebP).', 'Fotografía Inválida')
+    if (e.target) e.target.value = ''
+    return
+  }
+  if (file.size > MAX_FOTO_BYTES) {
+    notifyError('La fotografía excede el tamaño máximo permitido de 5 MB.', 'Fotografía Demasiado Grande')
+    if (e.target) e.target.value = ''
+    return
+  }
 
   const reader = new FileReader()
   reader.onload = (ev) => {
@@ -1058,6 +1089,19 @@ function obtenerNombreAmbiente(idAmbiente) {
   return a ? a.nombreAmbiente : 'Ambiente escolar'
 }
 
+function construirObservacionCompleta() {
+  const partesMeta = []
+  const donante = (formCabecera.value.entidadDonante || '').trim()
+  const fechaActa = (formCabecera.value.fechaActa || '').trim()
+  if (donante) partesMeta.push(`Donante/Proveedor: ${donante}`)
+  if (fechaActa) partesMeta.push(`Fecha Acta: ${fechaActa}`)
+  const obsUsuario = (formCabecera.value.observacion || '').trim()
+  const prefijo = partesMeta.length > 0 ? `[${partesMeta.join(' | ')}]` : ''
+  if (prefijo && obsUsuario) return `${prefijo} ${obsUsuario}`
+  if (prefijo) return `${prefijo} Acta de incorporación de bienes.`
+  return obsUsuario || 'Acta de incorporación de bienes.'
+}
+
 // Enviar Solicitud a UBM
 async function enviarDeclaracionFinal() {
   if (!esActaListaParaEnviar.value) return
@@ -1076,7 +1120,7 @@ async function enviarDeclaracionFinal() {
     costoEstimado: valorTotalDeclarado.value,
     evidenciaFoto: primerFoto,
     documentoActa: cleanBase64Pdf,
-    observacion: formCabecera.value.observacion || `Acta de incorporación de bienes - Donante: ${formCabecera.value.entidadDonante || 'Directa'}`,
+    observacion: construirObservacionCompleta(),
     detalles: itemsDeclarados.value.map(it => {
       const cleanFoto = it.evidenciaFoto && it.evidenciaFoto.includes(',')
         ? it.evidenciaFoto.substring(it.evidenciaFoto.indexOf(',') + 1).trim()
@@ -1133,8 +1177,25 @@ async function descargarPdf(sol) {
     )
   } catch (err) {
     console.error('Error al descargar respaldo de incorporación:', err)
+    notifyError(err?.response?.data?.mensaje || 'No se pudo descargar el documento PDF de respaldo.')
   } finally {
     descargandoId.value = null
+  }
+}
+
+async function descargarActaOficial(sol) {
+  descargandoActaId.value = sol.idSolicitudInc
+  try {
+    await inventarioService.descargarActaOficialPdf(
+      sol.idSolicitudInc,
+      `Acta_Oficial_Incorporacion_${sol.idSolicitudInc}.pdf`
+    )
+    notifyExito('Acta Oficial GAMLP de Incorporación descargada en PDF.')
+  } catch (err) {
+    console.error('Error al descargar Acta Oficial de Incorporación:', err)
+    notifyError(err?.response?.data?.mensaje || 'No se pudo generar el Acta Oficial de Incorporación en PDF.')
+  } finally {
+    descargandoActaId.value = null
   }
 }
 

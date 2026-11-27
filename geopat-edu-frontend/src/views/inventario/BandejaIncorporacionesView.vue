@@ -190,8 +190,8 @@
 
               <!-- Unidad Educativa -->
               <td>
-                <div class="font-bold text-slate-800 text-xs">{{ sol.nombreColegio || 'U.E. Copacabana "C"' }}</div>
-                <div class="text-[10px] text-slate-400">Director ID: {{ sol.usuarioDirector || '-' }}</div>
+                <div class="font-bold text-slate-800 text-xs">{{ sol.nombreColegio || 'Unidad Educativa' }}</div>
+                <div class="text-[10px] text-slate-400">Solicitante ID: {{ sol.usuarioDirector || '-' }}</div>
               </td>
 
               <!-- Origen -->
@@ -237,15 +237,31 @@
 
               <!-- Acciones -->
               <td class="text-right">
-                <button
-                  type="button"
-                  @click="abrirModalEvaluar(sol)"
-                  class="gp-btn text-xs py-1 px-2.5"
-                  :class="sol.estadoTramite === 1 ? 'gp-btn-primary' : 'gp-btn-secondary'"
-                >
-                  <Barcode class="w-3.5 h-3.5" />
-                  <span>{{ sol.estadoTramite === 1 ? 'Evaluar y Codificar' : 'Ver Dictamen' }}</span>
-                </button>
+                <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                  <button
+                    v-if="sol.estadoTramite === 2"
+                    type="button"
+                    data-testid="btn-acta-oficial-incorporacion"
+                    @click="descargarActaOficial(sol)"
+                    :disabled="descargandoActaId === sol.idSolicitudInc"
+                    class="gp-btn gp-btn-primary text-xs py-1 px-2.5"
+                    title="Descargar Formulario I — Acta Oficial GAMLP de Incorporación en PDF"
+                  >
+                    <Loader2 v-if="descargandoActaId === sol.idSolicitudInc" class="w-3.5 h-3.5 animate-spin" />
+                    <FileText v-else class="w-3.5 h-3.5" />
+                    <span>Acta Oficial GAMLP (PDF)</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="btn-abrir-evaluacion"
+                    @click="abrirModalEvaluar(sol)"
+                    class="gp-btn text-xs py-1 px-2.5"
+                    :class="sol.estadoTramite === 1 ? 'gp-btn-primary' : 'gp-btn-secondary'"
+                  >
+                    <Barcode class="w-3.5 h-3.5" />
+                    <span>{{ sol.estadoTramite === 1 ? 'Evaluar y Codificar' : 'Ver Dictamen' }}</span>
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -280,7 +296,7 @@
               Dictamen Técnico de Incorporación y Asignación de Códigos
             </h3>
             <p class="text-xs text-slate-500">
-              {{ solicitudSeleccionada.nombreColegio || 'U.E. Copacabana "C"' }} &bull; Fecha: {{ formatearFecha(solicitudSeleccionada.fechaRegistro) }}
+              {{ solicitudSeleccionada.nombreColegio || 'Unidad Educativa' }} &bull; Fecha: {{ formatearFecha(solicitudSeleccionada.fechaRegistro) }}
             </p>
           </div>
           <button @click="mostrarModalEvaluar = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600">
@@ -300,14 +316,28 @@
                 <span class="text-[11px] text-slate-500">Verifique el documento PDF antes de emitir la resolución de alta patrimonial</span>
               </div>
             </div>
-            <button
-              type="button"
-              @click="descargarPdf(solicitudSeleccionada)"
-              class="gp-btn gp-btn-secondary text-xs py-1 px-3"
-            >
-              <Download class="w-3.5 h-3.5 text-sky-600" />
-              <span>Ver PDF del Acta</span>
-            </button>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                @click="descargarPdf(solicitudSeleccionada)"
+                class="gp-btn gp-btn-secondary text-xs py-1 px-3"
+              >
+                <Download class="w-3.5 h-3.5 text-sky-600" />
+                <span>Ver PDF del Acta</span>
+              </button>
+              <button
+                v-if="solicitudSeleccionada.estadoTramite === 2"
+                type="button"
+                data-testid="btn-acta-oficial-modal"
+                @click="descargarActaOficial(solicitudSeleccionada)"
+                :disabled="descargandoActaId === solicitudSeleccionada.idSolicitudInc"
+                class="gp-btn gp-btn-primary text-xs py-1 px-3"
+              >
+                <Loader2 v-if="descargandoActaId === solicitudSeleccionada.idSolicitudInc" class="w-3.5 h-3.5 animate-spin" />
+                <FileText v-else class="w-3.5 h-3.5" />
+                <span>Acta Oficial GAMLP (PDF)</span>
+              </button>
+            </div>
           </div>
 
           <!-- Múltiples Documentos de Respaldo Adjuntos (1:N) -->
@@ -444,6 +474,7 @@
             <div v-if="solicitudSeleccionada.estadoTramite === 1" class="flex items-center gap-2">
               <button
                 type="button"
+                data-testid="btn-rechazar-incorporacion"
                 @click="guardarEvaluacion(false)"
                 :disabled="evaluando"
                 class="gp-btn gp-btn-danger"
@@ -521,6 +552,7 @@ const authStore = useAuthStore()
 const cargando = ref(false)
 const evaluando = ref(false)
 const descargandoId = ref(null)
+const descargandoActaId = ref(null)
 const fotoZoomUrl = ref(null)
 
 const solicitudes = ref([])
@@ -694,6 +726,11 @@ function obtenerCostoDetalle(idDetalleInc) {
 
 async function guardarEvaluacion(aprobado) {
   if (!solicitudSeleccionada.value) return
+  const obsLimpia = (formEval.value.observacion || '').trim()
+  if (!aprobado && !obsLimpia) {
+    notifyAdvertencia('Debe ingresar el motivo u observación técnica antes de observar o rechazar la solicitud.', 'Motivo Obligatorio')
+    return
+  }
   if (aprobado && hayCatalogoIncompleto.value) {
     notifyAdvertencia('Seleccione el ítem oficial del catálogo para todos los bienes antes de aprobar')
     return
@@ -704,7 +741,7 @@ async function guardarEvaluacion(aprobado) {
   const payload = {
     usuarioEvaluadorUbm: idUsuarioUbm,
     aprobado,
-    observacion: formEval.value.observacion || (aprobado ? 'Incorporación aprobada conforme a reglamento municipal.' : 'Expediente observado por inconsistencia documental.'),
+    observacion: obsLimpia || 'Incorporación aprobada conforme a reglamento municipal.',
     catalogaciones: formEval.value.catalogaciones
   }
 
@@ -738,8 +775,25 @@ async function descargarPdf(sol) {
     )
   } catch (err) {
     console.error('Error al descargar respaldo de incorporación:', err)
+    notifyError(err?.response?.data?.mensaje || 'No se pudo descargar el documento PDF de respaldo.')
   } finally {
     descargandoId.value = null
+  }
+}
+
+async function descargarActaOficial(sol) {
+  descargandoActaId.value = sol.idSolicitudInc
+  try {
+    await inventarioService.descargarActaOficialPdf(
+      sol.idSolicitudInc,
+      `Acta_Oficial_Incorporacion_${sol.idSolicitudInc}.pdf`
+    )
+    notifyExito('Acta Oficial GAMLP de Incorporación descargada en PDF.')
+  } catch (err) {
+    console.error('Error al descargar Acta Oficial de Incorporación:', err)
+    notifyError(err?.response?.data?.mensaje || 'No se pudo generar el Acta Oficial de Incorporación en PDF.')
+  } finally {
+    descargandoActaId.value = null
   }
 }
 
