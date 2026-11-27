@@ -737,9 +737,11 @@
                 empty-message="No se encontró ninguna unidad educativa"
               />
               <p class="text-[11px] text-purple-700/80">
-                {{ esUeOpcionalDirector
-                  ? 'Puede seleccionar una Unidad Educativa ahora o limpiar el campo (X) para dejar al director disponible sin U.E.'
-                  : 'Seleccione el colegio oficial para este funcionario.' }}
+                {{ motivoBloqueoIntegridad
+                  ? 'Solo lectura: gestionado desde el módulo Reasignación de Directores.'
+                  : esUeOpcionalDirector
+                    ? 'Puede seleccionar una Unidad Educativa ahora o limpiar el campo (X) para dejar al director disponible sin U.E.'
+                    : 'Seleccione el colegio oficial para este funcionario.' }}
               </p>
             </div>
 
@@ -985,13 +987,13 @@ const esAutoEdicion = computed(() => {
 const motivoBloqueoIntegridad = computed(() => {
   if (!modoEdicion.value || usuarioEditando.value?.rol !== 4) return null
   if (usuarioEditando.value.esTitularActual) {
-    return 'Este funcionario es Director Titular activo de su Unidad Educativa. Para cambiar su rol o trasladarlo de establecimiento, utilice Reasignación de Directores o Relevo de Custodia.'
+    return 'Para cambiar la Unidad Educativa de un Director Titular y activar el relevo de custodia (90 días), utilice el módulo Reasignación de Directores.'
+  }
+  if (usuarioEditando.value.esSalienteEnRelevo || usuarioEditando.value.esEntranteEnRelevo) {
+    return 'Este Director tiene un Relevo de Custodia abierto. Para cambiar la Unidad Educativa de un Director Titular y activar el relevo de custodia (90 días), utilice el módulo Reasignación de Directores tras concluir el relevo.'
   }
   if (usuarioEditando.value.tieneActivosEnCustodia) {
     return 'Este Director mantiene activos fijos bajo su custodia vigente. Para cambiar su rol o Unidad Educativa, ejecute primero un Relevo de Custodia.'
-  }
-  if (usuarioEditando.value.esSalienteEnRelevo || usuarioEditando.value.esEntranteEnRelevo) {
-    return 'Este Director participa actualmente en un proceso de Relevo de Custodia abierto. Resuelva el relevo antes de modificar su rol o Unidad Educativa.'
   }
   return null
 })
