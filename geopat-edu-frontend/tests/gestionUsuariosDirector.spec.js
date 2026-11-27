@@ -15,6 +15,8 @@ vi.mock('@/services/seguridadService', () => ({
     actualizarUsuario: vi.fn(),
     listarPersonalApoyo: vi.fn(),
     actualizarPersonalApoyo: vi.fn(),
+    darBajaPersonalApoyo: vi.fn(),
+    reactivarPersonalApoyo: vi.fn(),
     cambiarEstadoUsuario: vi.fn()
   }
 }))
@@ -565,5 +567,102 @@ describe('GestionUsuariosView - Titularidad y Advertencia de Cambio de Director'
 
     expect(wrapper.get('[data-testid="error-modal-apoyo"]').text()).toContain('Rosa Paredes (CI: 590099 LP)')
     expect(wrapper.find('[data-testid="modal-editar-apoyo"]').exists()).toBe(true)
+  })
+
+  it('habilita filtro "Solo Bajas / Inactivos" con incluirInactivos=true, oculta auto-baja y deshabilita baja de Director Titular', async () => {
+    seguridadService.listarUsuarios.mockResolvedValue([
+      ...mockUsuarios,
+      {
+        idUsuario: 9,
+        carnetIdentidad: '4000009',
+        nombres: 'Director',
+        apellidos: 'Inactivo',
+        rol: 4,
+        idUe: null,
+        nombreColegio: null,
+        marcaBaja: true,
+        esTitularActual: false,
+        esSalienteEnRelevo: false,
+        esEntranteEnRelevo: false,
+        tieneActivosEnCustodia: false
+      }
+    ])
+
+    const wrapper = mount(GestionUsuariosView, {
+      global: { plugins: [pinia, router], stubs: { SearchableSelect: true } }
+    })
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await wrapper.vm.$nextTick()
+
+    expect(seguridadService.listarUsuarios).toHaveBeenCalledWith(
+      expect.objectContaining({ incluirInactivos: true })
+    )
+    // Propia fila del Admin autenticado (idUsuario=1): NO muestra botón Baja Lógica
+    expect(wrapper.find('[data-testid="btn-estado-usuario-1"]').exists()).toBe(false)
+    // Director Titular (idUsuario=4): botón Baja Lógica deshabilitado
+    expect(wrapper.get('[data-testid="btn-estado-usuario-4"]').attributes('disabled')).toBeDefined()
+
+    // Filtrar "Solo Bajas / Inactivos" -> muestra al usuario inactivo con botón Reactivar
+    await wrapper.get('[data-testid="select-filtro-estado"]').setValue('bajas')
+    await wrapper.vm.$nextTick()
+    const btnReactivar = wrapper.get('[data-testid="btn-estado-usuario-9"]')
+    expect(btnReactivar.text()).toContain('Reactivar')
+    expect(btnReactivar.attributes('disabled')).toBeUndefined()
+  })
+
+  it('muestra botones Baja Lógica y Reactivar en pestaña Personal de Apoyo y omite cargar U.E.s para DME', async () => {
+    vi.spyOn(notifyModule, 'confirmar').mockResolvedValue(true)
+    seguridadService.darBajaPersonalApoyo.mockResolvedValue({})
+    seguridadService.reactivarPersonalApoyo.mockResolvedValue({})
+    seguridadService.listarPersonalApoyo.mockResolvedValue([
+      {
+        idUsuario: 51,
+        carnetIdentidad: '510001 LP',
+        nombres: 'Ana',
+        apellidos: 'Gómez',
+        rol: 5,
+        idUe: 1,
+        nombreColegio: 'U.E. Copacabana',
+        marcaBaja: false
+      },
+      {
+        idUsuario: 62,
+        carnetIdentidad: '620002 LP',
+        nombres: 'Luis',
+        apellidos: 'Inactivo',
+        rol: 6,
+        idUe: null,
+        nombreColegio: null,
+        marcaBaja: true
+      }
+    ])
+
+    const wrapper = mount(GestionUsuariosView, {
+      global: { plugins: [pinia, router], stubs: { SearchableSelect: true } }
+    })
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await wrapper.vm.$nextTick()
+
+    await wrapper.get('[data-testid="tab-personal-apoyo"]').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    await wrapper.get('[data-testid="btn-baja-apoyo-51"]').trigger('click')
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(seguridadService.darBajaPersonalApoyo).toHaveBeenCalledWith(51, 1)
+
+    await wrapper.get('[data-testid="btn-reactivar-apoyo-62"]').trigger('click')
+    await new Promise(resolve => setTimeout(resolve, 30))
+    expect(seguridadService.reactivarPersonalApoyo).toHaveBeenCalledWith(62, 1)
+
+    // Verificar que DME no invoca listarTodasLasUnidadesEducativas()
+    infraestructuraService.listarTodasLasUnidadesEducativas.mockClear()
+    authStore.usuario = { idUsuario: 3, rol: 3, nombres: 'DME', apellidos: 'Central' }
+    mount(GestionUsuariosView, {
+      global: { plugins: [pinia, router], stubs: { SearchableSelect: true } }
+    })
+    await new Promise(resolve => setTimeout(resolve, 40))
+    expect(infraestructuraService.listarTodasLasUnidadesEducativas).not.toHaveBeenCalled()
   })
 })

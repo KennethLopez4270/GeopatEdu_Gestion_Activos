@@ -104,5 +104,35 @@ class BitacoraAuditoriaServiceTest {
 
         assertThrows(EntityNotFoundException.class, () -> bitacoraAuditoriaService.buscarPorUuid("uuid-999"));
     }
+
+    @Test
+    void testNormalizacionAccion_TrasladoPersonalApoyoNoSeClasificaComoTrasladoAula() {
+        BitacoraAuditoria trasladoApoyo = new BitacoraAuditoria(
+                2, 1, "TRASLADO_PERSONAL_APOYO", "INTERNAL", null, null, LocalDateTime.now());
+        trasladoApoyo.setTablaAfectada("usuarios");
+        trasladoApoyo.setIdRegistroAfectado(51);
+        trasladoApoyo.setDetalleCambio("Traslado de personal de apoyo: Ana Rojas (CI: 5511223, Rol: Secretaría U.E.) de U.E. A a U.E. B.");
+
+        BitacoraAuditoria bajaUsuario = new BitacoraAuditoria(
+                3, 1, "BAJA_USUARIO", "INTERNAL", null, null, LocalDateTime.now());
+        bajaUsuario.setTablaAfectada("usuarios");
+        bajaUsuario.setIdRegistroAfectado(40);
+        bajaUsuario.setDetalleCambio("Baja lógica de usuario: Carlos Mendoza (CI: 4000040, Rol: Director de U.E.).");
+
+        BitacoraAuditoria trasladoAula = new BitacoraAuditoria(
+                4, 1, "TRASLADO_ACTIVO_AULA", "INTERNAL", null, null, LocalDateTime.now());
+
+        when(bitacoraAuditoriaRepository.findAllByOrderByFechaHoraDesc())
+                .thenReturn(List.of(trasladoApoyo, bajaUsuario, trasladoAula));
+
+        List<BitacoraDTO> resultado = bitacoraAuditoriaService.listarTodo();
+
+        assertEquals(3, resultado.size());
+        assertEquals("TRASLADO_PERSONAL_APOYO", resultado.get(0).getAccion());
+        assertEquals("usuarios", resultado.get(0).getTablaAfectada());
+        assertEquals(51, resultado.get(0).getIdRegistroAfectado());
+        assertEquals("BAJA_USUARIO", resultado.get(1).getAccion());
+        assertEquals("TRASLADO_AULA", resultado.get(2).getAccion());
+    }
 }
 

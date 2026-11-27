@@ -334,68 +334,101 @@ class UsuarioControllerTest {
                                 .andExpect(jsonPath("$.mensaje").value("Usuario no encontrado con ID: 999"));
         }
 
+        @Test
+        void testListarPersonalApoyo_ExitosoYAccesoDenegado403() throws Exception {
+                PersonalApoyoDTO sec = PersonalApoyoDTO.builder()
+                                .idUsuario(51)
+                                .carnetIdentidad("510001")
+                                .nombres("Ana")
+                                .apellidos("Gómez")
+                                .rol(5)
+                                .idUe(10)
+                                .nombreColegio("U.E. Copacabana")
+                                .codigoSieAcademico("80730010")
+                                .marcaBaja(false)
+                                .build();
+
+                when(usuarioService.listarPersonalApoyoParaUbm(eq(1))).thenReturn(List.of(sec));
+
+                mockMvc.perform(get("/api/seguridad/usuarios/personal-apoyo")
+                                .param("idUsuarioSolicitante", "1"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$[0].idUsuario").value(51))
+                                .andExpect(jsonPath("$[0].codigoSieAcademico").value("80730010"));
+
+                when(usuarioService.listarPersonalApoyoParaUbm(eq(3)))
+                                .thenThrow(new SecurityException("Acceso denegado: exclusivo UBM"));
+
+                mockMvc.perform(get("/api/seguridad/usuarios/personal-apoyo")
+                                .param("idUsuarioSolicitante", "3"))
+                                .andExpect(status().isForbidden())
+                                .andExpect(jsonPath("$.mensaje").value("Acceso denegado: exclusivo UBM"));
+        }
+
+        @Test
+        void testActualizarPersonalApoyo_SinPassword_Retorna200() throws Exception {
+                PersonalApoyoUpdateDTO req = PersonalApoyoUpdateDTO.builder()
+                                .carnetIdentidad("510001")
+                                .nombres("Ana Editada")
+                                .apellidos("Gómez")
+                                .password("")
+                                .rol(5)
+                                .idUe(20)
+                                .usuarioModificacion(1)
+                                .build();
+
+                PersonalApoyoDTO resp = PersonalApoyoDTO.builder()
+                                .idUsuario(51)
+                                .carnetIdentidad("510001")
+                                .nombres("Ana Editada")
+                                .apellidos("Gómez")
+                                .rol(5)
+                                .idUe(20)
+                                .nombreColegio("U.E. Bolívar")
+                                .marcaBaja(false)
+                                .build();
+
+                when(usuarioService.actualizarPersonalApoyoParaUbm(eq(51), any(PersonalApoyoUpdateDTO.class), eq(1)))
+                                .thenReturn(resp);
+
+                mockMvc.perform(put("/api/seguridad/usuarios/personal-apoyo/51")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(req)))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.idUsuario").value(51))
+                                .andExpect(jsonPath("$.idUe").value(20));
+        }
+
     @Test
-    void testListarPersonalApoyo_ExitosoYAccesoDenegado403() throws Exception {
-        PersonalApoyoDTO sec = PersonalApoyoDTO.builder()
-                .idUsuario(51)
-                .carnetIdentidad("510001")
-                .nombres("Ana")
-                .apellidos("Gómez")
-                .rol(5)
-                .idUe(10)
-                .nombreColegio("U.E. Copacabana")
-                .codigoSieAcademico("80730010")
-                .marcaBaja(false)
+    void testListarConIncluirInactivosTrue_YEndpointsBajaReactivarPersonalApoyo() throws Exception {
+        UsuarioDTO inactivo = UsuarioDTO.builder()
+                .idUsuario(77)
+                .carnetIdentidad("7700077")
+                .nombres("Inactivo")
+                .apellidos("Prueba")
+                .rol(4)
+                .marcaBaja(true)
                 .build();
 
-        when(usuarioService.listarPersonalApoyoParaUbm(eq(1))).thenReturn(List.of(sec));
+        when(usuarioService.listarUsuariosPorJurisdiccion(eq(1), eq(1), eq(null), eq(true)))
+                .thenReturn(List.of(inactivo));
 
-        mockMvc.perform(get("/api/seguridad/usuarios/personal-apoyo")
-                        .param("idUsuarioSolicitante", "1"))
+        mockMvc.perform(get("/api/seguridad/usuarios")
+                        .param("idUsuarioSolicitante", "1")
+                        .param("rolSolicitante", "1")
+                        .param("incluirInactivos", "true"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].idUsuario").value(51))
-                .andExpect(jsonPath("$[0].codigoSieAcademico").value("80730010"));
+                .andExpect(jsonPath("$[0].idUsuario").value(77))
+                .andExpect(jsonPath("$[0].marcaBaja").value(true));
 
-        when(usuarioService.listarPersonalApoyoParaUbm(eq(3)))
-                .thenThrow(new SecurityException("Acceso denegado: exclusivo UBM"));
+        mockMvc.perform(patch("/api/seguridad/usuarios/personal-apoyo/51/baja")
+                        .param("usuarioModificacion", "1"))
+                .andExpect(status().isOk());
+        verify(usuarioService).darBajaPersonalApoyoParaUbm(eq(51), eq(1));
 
-        mockMvc.perform(get("/api/seguridad/usuarios/personal-apoyo")
-                        .param("idUsuarioSolicitante", "3"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.mensaje").value("Acceso denegado: exclusivo UBM"));
-    }
-
-    @Test
-    void testActualizarPersonalApoyo_SinPassword_Retorna200() throws Exception {
-        PersonalApoyoUpdateDTO req = PersonalApoyoUpdateDTO.builder()
-                .carnetIdentidad("510001")
-                .nombres("Ana Editada")
-                .apellidos("Gómez")
-                .password("")
-                .rol(5)
-                .idUe(20)
-                .usuarioModificacion(1)
-                .build();
-
-        PersonalApoyoDTO resp = PersonalApoyoDTO.builder()
-                .idUsuario(51)
-                .carnetIdentidad("510001")
-                .nombres("Ana Editada")
-                .apellidos("Gómez")
-                .rol(5)
-                .idUe(20)
-                .nombreColegio("U.E. Bolívar")
-                .marcaBaja(false)
-                .build();
-
-        when(usuarioService.actualizarPersonalApoyoParaUbm(eq(51), any(PersonalApoyoUpdateDTO.class), eq(1)))
-                .thenReturn(resp);
-
-        mockMvc.perform(put("/api/seguridad/usuarios/personal-apoyo/51")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.idUsuario").value(51))
-                .andExpect(jsonPath("$.idUe").value(20));
+        mockMvc.perform(patch("/api/seguridad/usuarios/personal-apoyo/51/reactivar")
+                        .param("usuarioModificacion", "1"))
+                .andExpect(status().isOk());
+        verify(usuarioService).reactivarPersonalApoyoParaUbm(eq(51), eq(1));
     }
 }

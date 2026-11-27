@@ -1198,5 +1198,189 @@ class UsuarioServiceTest {
         assertThrows(IllegalStateException.class,
                 () -> usuarioService.actualizarPersonalApoyoParaUbm(51, dtoInactivo, 1));
     }
+
+    @Test
+    void testListarUsuariosPorJurisdiccion_IncluirInactivosTrueVsFalse() {
+        Usuario activo = new Usuario();
+        activo.setIdUsuario(1);
+        activo.setRol(1);
+        activo.setMarcaBaja(false);
+
+        Usuario inactivo = new Usuario();
+        inactivo.setIdUsuario(2);
+        inactivo.setRol(4);
+        inactivo.setMarcaBaja(true);
+
+        when(usuarioRepository.findByRolInAndMarcaBajaFalseOrderByApellidosAsc(List.of(1, 4)))
+                .thenReturn(List.of(activo));
+        when(usuarioRepository.findByRolInOrderByApellidosAsc(List.of(1, 4)))
+                .thenReturn(List.of(activo, inactivo));
+
+        List<UsuarioDTO> soloActivos = usuarioService.listarUsuariosPorJurisdiccion(1, 1, null, false);
+        List<UsuarioDTO> conInactivos = usuarioService.listarUsuariosPorJurisdiccion(1, 1, null, true);
+
+        assertEquals(1, soloActivos.size());
+        assertEquals(2, conInactivos.size());
+        assertTrue(conInactivos.get(1).getMarcaBaja());
+    }
+
+    @Test
+    void testDarBajaLogica_BloqueaAutoBajaParaUbmYDme() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+        admin.setMarcaBaja(false);
+
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3);
+        dme.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+
+        IllegalArgumentException exAdmin = assertThrows(IllegalArgumentException.class,
+                () -> usuarioService.darBajaLogica(1, 1));
+        assertTrue(exAdmin.getMessage().contains("propia cuenta"));
+
+        IllegalArgumentException exDme = assertThrows(IllegalArgumentException.class,
+                () -> usuarioService.darBajaLogica(3, 3));
+        assertTrue(exDme.getMessage().contains("propia cuenta"));
+
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    @Test
+    void testDarBajaLogica_DirectorConTitularidadActivosORelevoBloqueado_YDirectorLibrePermitido() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+
+        Usuario director = new Usuario();
+        director.setIdUsuario(40);
+        director.setCarnetIdentidad("4000040");
+        director.setNombres("Carlos");
+        director.setApellidos("Mendoza");
+        director.setRol(4);
+        director.setUnidadEducativa(unidadEducativa);
+        director.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(40)).thenReturn(Optional.of(director));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+
+        // 1) Titular activo -> bloqueado y NO limpia usuarioDirectorTitularActual
+        when(unidadEducativaRepository.existsByUsuarioDirectorTitularActualAndMarcaBajaFalse(40)).thenReturn(true);
+        assertThrows(IllegalStateException.class, () -> usuarioService.darBajaLogica(40, 1));
+
+        // 2) Con activos en custodia -> bloqueado
+        when(unidadEducativaRepository.existsByUsuarioDirectorTitularActualAndMarcaBajaFalse(40)).thenReturn(false);
+        when(activoFijoRepository.existsByUsuarioCustodioAndMarcaBajaFalse(40)).thenReturn(true);
+        assertThrows(IllegalStateException.class, () -> usuarioService.darBajaLogica(40, 1));
+
+        // 3) En relevo abierto -> bloqueado
+        when(activoFijoRepository.existsByUsuarioCustodioAndMarcaBajaFalse(40)).thenReturn(false);
+        when(relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))).thenReturn(true);
+        assertThrows(IllegalStateException.class, () -> usuarioService.darBajaLogica(40, 1));
+
+        // 4) Director libre (sin titularidad, sin activos, sin relevo) -> permitido
+        when(relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))).thenReturn(false);
+        when(relevoCustodiaRepository.existsByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(
+                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))).thenReturn(false);
+
+        usuarioService.darBajaLogica(40, 1);
+        assertTrue(director.getMarcaBaja());
+        verify(unidadEducativaRepository, never()).save(any());
+
+        ArgumentCaptor<BitacoraCreateDTO> cap = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService).registrarEvento(cap.capture());
+        assertEquals("BAJA_USUARIO", cap.getValue().getAccionRealizada());
+        assertEquals("usuarios", cap.getValue().getTablaAfectada());
+        assertEquals(40, cap.getValue().getIdRegistroAfectado());
+        assertTrue(cap.getValue().getDetalleCambio().contains("Carlos Mendoza"));
+        assertTrue(cap.getValue().getDetalleCambio().contains("4000040"));
+    }
+
+    @Test
+    void testDarBajaYReactivarPersonalApoyoParaUbm_YBloqueoPorCupoOcupadoConNombreYCi() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+        admin.setMarcaBaja(false);
+
+        Usuario secretaria = new Usuario();
+        secretaria.setIdUsuario(51);
+        secretaria.setCarnetIdentidad("510001 LP");
+        secretaria.setNombres("Ana");
+        secretaria.setApellidos("Gómez");
+        secretaria.setRol(5);
+        secretaria.setUnidadEducativa(unidadEducativa);
+        secretaria.setMarcaBaja(false);
+
+        Usuario ocupante = new Usuario();
+        ocupante.setIdUsuario(52);
+        ocupante.setCarnetIdentidad("520099 LP");
+        ocupante.setNombres("Lucía");
+        ocupante.setApellidos("Vargas");
+        ocupante.setRol(5);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.findById(51)).thenReturn(Optional.of(secretaria));
+
+        // Baja lógica exitosa
+        usuarioService.darBajaPersonalApoyoParaUbm(51, 1);
+        assertTrue(secretaria.getMarcaBaja());
+
+        // Reactivación bloqueada si U.E. ocupada -> devuelve nombre y CI del ocupante
+        when(usuarioRepository.findFirstByRolAndUnidadEducativa_IdUeAndMarcaBajaFalseAndIdUsuarioNot(5, 100, 51))
+                .thenReturn(Optional.of(ocupante));
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> usuarioService.reactivarPersonalApoyoParaUbm(51, 1));
+        assertTrue(ex.getMessage().contains("Lucía Vargas"));
+        assertTrue(ex.getMessage().contains("520099 LP"));
+
+        // Reactivación exitosa cuando el cupo está libre
+        when(usuarioRepository.findFirstByRolAndUnidadEducativa_IdUeAndMarcaBajaFalseAndIdUsuarioNot(5, 100, 51))
+                .thenReturn(Optional.empty());
+        usuarioService.reactivarPersonalApoyoParaUbm(51, 1);
+        assertFalse(secretaria.getMarcaBaja());
+    }
+
+    @Test
+    void testRegistrarUsuario_RegistraBitacoraLegibleConTablaUsuariosYDetalle() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1);
+
+        UsuarioCreateDTO dto = UsuarioCreateDTO.builder()
+                .carnetIdentidad("9000099")
+                .nombres("Sofía")
+                .apellidos("Paredes")
+                .password("Clave2026*")
+                .rol(1)
+                .usuarioCreacion(1)
+                .build();
+
+        when(usuarioRepository.existsByCarnetIdentidad("9000099")).thenReturn(false);
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+        when(passwordEncoder.encode("Clave2026*")).thenReturn("$2a$10$hash");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
+            Usuario u = inv.getArgument(0);
+            u.setIdUsuario(88);
+            return u;
+        });
+
+        usuarioService.registrarUsuario(dto);
+
+        ArgumentCaptor<BitacoraCreateDTO> cap = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService).registrarEvento(cap.capture());
+        assertEquals("CREACION_USUARIO", cap.getValue().getAccionRealizada());
+        assertEquals("usuarios", cap.getValue().getTablaAfectada());
+        assertEquals(88, cap.getValue().getIdRegistroAfectado());
+        assertTrue(cap.getValue().getDetalleCambio().contains("Sofía Paredes"));
+        assertTrue(cap.getValue().getDetalleCambio().contains("9000099"));
+        assertTrue(cap.getValue().getDetalleCambio().contains("Administrador UBM"));
+    }
 }
 
