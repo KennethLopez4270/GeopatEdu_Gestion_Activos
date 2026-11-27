@@ -293,8 +293,8 @@
           </div>
         </div>
 
-        <div class="overflow-x-auto">
-          <table class="gp-table min-w-[1400px]">
+        <div class="overflow-x-auto w-full">
+          <table class="gp-table min-w-max w-full">
             <thead>
               <tr>
                 <th class="w-10">#</th>
@@ -457,15 +457,31 @@
           </table>
         </div>
 
+        <div
+          v-if="stagingItems.length > 0 && totalActivosNuevosValidos === 0"
+          data-testid="banner-cero-activos-nuevos"
+          class="mx-4 mt-3 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5"
+          role="alert"
+        >
+          <AlertTriangle class="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <div>
+            <strong class="font-bold">Envío bloqueado (0 activos nuevos válidos):</strong>
+            Todos los códigos de la planilla ya se encuentran registrados en el inventario o en un lote activo pendiente, o contienen errores de validación. Corrija los códigos o anule el lote previo antes de reintentar.
+          </div>
+        </div>
+
         <div class="p-4 border-t border-slate-100 flex items-center justify-between flex-wrap gap-3">
-          <div class="text-xs text-slate-500">
-            Filas en staging: <strong class="text-slate-800">{{ stagingItems.length }}</strong> &bull;
-            Unidades físicas totales: <strong class="text-sky-700 font-bold">{{ totalUnidadesFisicas }}</strong> &bull;
-            Válidos para remitir: <strong class="text-emerald-700">{{ totalFilasValidas }}</strong> &bull;
-            Con observaciones: <strong class="text-amber-700">{{ totalFilasConAdvertencias }}</strong>
+          <div class="text-xs text-slate-500 flex items-center gap-2 flex-wrap">
+            <span>Filas en staging: <strong class="text-slate-800">{{ stagingItems.length }}</strong></span>
+            <span>&bull;</span>
+            <span>Activos nuevos válidos: <strong data-testid="contador-activos-nuevos" class="text-emerald-700 font-bold">{{ totalActivosNuevosValidos }}</strong></span>
+            <span>&bull;</span>
+            <span>Duplicados / omitidos: <strong data-testid="contador-duplicados-omitidos" class="text-rose-700 font-bold">{{ totalDuplicadosOOmitidos }}</strong></span>
+            <span>&bull;</span>
+            <span>Unidades físicas totales: <strong class="text-sky-700 font-bold">{{ totalUnidadesFisicas }}</strong></span>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
             <span v-if="totalFilasConAdvertencias > 0" class="text-xs text-amber-700 font-semibold flex items-center gap-1">
               <AlertTriangle class="w-4 h-4 text-amber-600" />
               <span>Corrija las celdas con advertencia para remitir</span>
@@ -473,8 +489,9 @@
 
             <button
               type="button"
+              data-testid="btn-enviar-lote-staging"
               @click="guardarPlanillaHomologada"
-              :disabled="totalFilasConAdvertencias > 0 || stagingItems.length === 0 || guardandoLote"
+              :disabled="totalFilasConAdvertencias > 0 || totalActivosNuevosValidos === 0 || stagingItems.length === 0 || guardandoLote"
               class="gp-btn gp-btn-primary"
             >
               <Loader2 v-if="guardandoLote" class="w-4 h-4 animate-spin" />
@@ -499,8 +516,8 @@
           <span class="text-xs text-slate-500 font-medium">{{ lotes.length }} lotes registrados</span>
         </div>
 
-        <div class="overflow-x-auto">
-          <table class="gp-table">
+        <div class="overflow-x-auto w-full">
+          <table class="gp-table min-w-max w-full">
             <thead>
               <tr>
                 <th>Lote / Fecha Carga</th>
@@ -607,8 +624,8 @@
           <span class="text-xs text-slate-500 font-medium">{{ lotesPendientesUbm.length }} lotes listos</span>
         </div>
 
-        <div class="overflow-x-auto">
-          <table class="gp-table">
+        <div class="overflow-x-auto w-full">
+          <table class="gp-table min-w-max w-full">
             <thead>
               <tr>
                 <th>Lote / SIE</th>
@@ -682,7 +699,7 @@
     <!-- MODAL DE INSPECCIÓN, EDICIÓN DIRECTIVA Y HOMOLOGACIÓN                      -->
     <!-- ========================================================================= -->
     <div v-if="mostrarModalDetalle && loteSeleccionado" class="gp-modal-backdrop" @click.self="mostrarModalDetalle = false">
-      <div class="gp-modal !max-w-5xl">
+      <div class="gp-modal !max-w-7xl w-[95vw]">
         <div class="p-5 border-b border-slate-100 flex items-center justify-between">
           <div>
             <div class="flex items-center gap-2">
@@ -701,7 +718,7 @@
           </button>
         </div>
 
-        <div class="p-5 overflow-y-auto max-h-[70vh] space-y-4">
+        <div class="p-5 overflow-y-auto max-h-[72vh] space-y-4">
           <!-- Alerta de Duplicados en Etapa 3 -->
           <div
             v-if="tieneDuplicados"
@@ -714,14 +731,30 @@
             </div>
           </div>
 
-          <!-- Banner Informativo de Edición para Estados 1 y 2 -->
+          <!-- Alerta de Ítems sin Coincidencia en Catálogo Municipal -->
+          <div
+            v-if="totalItemsSinCatalogo > 0 && loteSeleccionado.estadoLote !== 4 && loteSeleccionado.estadoLote !== 5"
+            data-testid="alerta-items-sin-catalogo"
+            class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2.5"
+          >
+            <AlertTriangle class="w-5 h-5 text-rose-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <strong class="font-bold">Faltan {{ totalItemsSinCatalogo }} ítem(s) por mapear al Catálogo Municipal:</strong>
+              Seleccione el bien del catálogo correspondiente en cada fila marcada en rojo y pulse <em>Guardar Correcciones</em> antes de otorgar el Visto Bueno UBM.
+            </div>
+          </div>
+
+          <!-- Banner Informativo de Edición para Estados 1, 2 y 3 (UBM) -->
           <div
             v-if="puedeEditarLoteSeleccionado"
             class="p-3 rounded-xl text-xs flex items-start gap-2"
             :class="loteSeleccionado.estadoLote === 2 ? 'bg-rose-50 border border-rose-200 text-rose-900' : 'bg-sky-50 border border-sky-200 text-sky-900'"
           >
             <Info class="w-4 h-4 shrink-0 mt-0.5" :class="loteSeleccionado.estadoLote === 2 ? 'text-rose-600' : 'text-sky-600'" />
-            <span v-if="loteSeleccionado.estadoLote === 2">
+            <span v-if="loteSeleccionado.estadoLote === 3">
+              <strong>Revisión Técnica UBM:</strong> Puede corregir directamente el <strong>Bien del Catálogo Municipal</strong>, ambiente o estado físico de cada fila y guardar las correcciones antes de dar el Visto Bueno UBM, observar o rechazar el lote.
+            </span>
+            <span v-else-if="loteSeleccionado.estadoLote === 2">
               Este lote se encuentra <strong>Observado / En Corrección</strong>. Edite las descripciones, ambientes o estados físicos y guarde las correcciones para que el Director otorgue el Visto Bueno Legal.
             </span>
             <span v-else>
@@ -729,63 +762,102 @@
             </span>
           </div>
 
-          <!-- Tabla de Ítems del Lote Editable -->
-          <div class="gp-table-container">
-            <table class="gp-table min-w-[900px]">
+          <!-- Tabla de Ítems del Lote Editable sin recortes -->
+          <div class="border border-slate-200 rounded-xl bg-white overflow-x-auto w-full">
+            <table class="gp-table min-w-max w-full">
               <thead>
                 <tr>
-                  <th class="min-w-[200px]">Descripción</th>
-                  <th class="min-w-[150px]">Ubicación / Aula</th>
-                  <th class="min-w-[130px]">Estado Físico</th>
-                  <th class="min-w-[150px]">Códigos Antiguos</th>
-                  <th class="min-w-[140px]">Estado en BD</th>
-                  <th class="min-w-[150px]">Trazabilidad / PAT 15 Díg.</th>
+                  <th class="min-w-[220px]">Descripción</th>
+                  <th class="min-w-[260px]">Catálogo Municipal</th>
+                  <th class="min-w-[180px]">Ubicación / Aula</th>
+                  <th class="min-w-[140px]">Estado Físico</th>
+                  <th class="min-w-[170px]">Códigos Antiguos</th>
+                  <th class="min-w-[180px]">Estado en BD</th>
+                  <th class="min-w-[180px]">Trazabilidad / PAT 15 Díg.</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-if="cargandoItems">
-                  <td colspan="6" class="text-center py-6 text-slate-400">
+                  <td colspan="7" class="text-center py-6 text-slate-400">
                     <Loader2 class="w-5 h-5 animate-spin text-sky-600 mx-auto mb-1" />
                     <span>Cargando ítems del lote...</span>
                   </td>
                 </tr>
-                <tr v-for="item in itemsLotePaginados" :key="item.idHistoricoActivo" class="hover:bg-slate-50/70">
-                  <!-- Descripción (Editable en Estados 1 y 2) -->
+                <tr
+                  v-for="item in itemsLotePaginados"
+                  :key="item.idHistoricoActivo"
+                  class="hover:bg-slate-50/70"
+                  :class="{ 'bg-rose-50/40': !item.idCatalogoCoincidente && item.sinCatalogoMatch !== false && loteSeleccionado.estadoLote !== 4 && loteSeleccionado.estadoLote !== 5 }"
+                >
+                  <!-- Descripción -->
                   <td>
                     <input
                       v-if="puedeEditarLoteSeleccionado"
                       v-model="item.descripcionOriginal"
                       type="text"
-                      class="gp-input !py-1 text-xs"
+                      class="gp-input !py-1 text-xs min-w-[200px]"
                     />
                     <div v-else class="font-bold text-slate-800 text-xs">{{ item.descripcionOriginal }}</div>
                   </td>
 
-                  <!-- Ubicación (Editable en Estados 1 y 2) -->
+                  <!-- Catálogo Municipal -->
+                  <td class="min-w-[250px]">
+                    <div class="space-y-1">
+                      <SearchableSelect
+                        v-if="puedeEditarLoteSeleccionado"
+                        v-model="item.idCatalogoCoincidente"
+                        :options="opcionesCatalogoStaging"
+                        placeholder="Seleccionar bien del catálogo..."
+                        search-placeholder="Buscar bien o clasificador..."
+                        :allow-clear="true"
+                        :clear-value="null"
+                        :teleport-to-body="true"
+                        data-testid="select-catalogo-modal-item"
+                        class="text-xs"
+                      />
+                      <span
+                        v-if="item.idCatalogoCoincidente || (item.nombreCatalogoCoincidente && !item.sinCatalogoMatch)"
+                        class="gp-badge gp-badge-success text-[10px] whitespace-nowrap"
+                      >
+                        <CheckCircle2 class="w-3 h-3" />
+                        <span>{{ obtenerEtiquetaCatalogoItem(item) }}</span>
+                      </span>
+                      <span
+                        v-else
+                        data-testid="badge-sin-catalogo"
+                        class="gp-badge gp-badge-danger text-[10px] whitespace-nowrap"
+                      >
+                        <AlertTriangle class="w-3 h-3" />
+                        <span>Sin coincidencia en catálogo</span>
+                      </span>
+                    </div>
+                  </td>
+
+                  <!-- Ubicación -->
                   <td>
                     <input
                       v-if="puedeEditarLoteSeleccionado"
                       v-model="item.ubicacionOriginal"
                       type="text"
                       list="lista-ambientes-lote"
-                      class="gp-input !py-1 text-xs"
+                      class="gp-input !py-1 text-xs min-w-[160px]"
                     />
-                    <span v-else class="text-xs text-slate-600">{{ item.ubicacionOriginal || 'General' }}</span>
+                    <span v-else class="text-xs text-slate-600 whitespace-nowrap">{{ item.ubicacionOriginal || 'General' }}</span>
                   </td>
 
-                  <!-- Estado Físico (Editable en Estados 1 y 2) -->
+                  <!-- Estado Físico -->
                   <td>
                     <select
                       v-if="puedeEditarLoteSeleccionado"
                       v-model="item.estadoOriginal"
-                      class="gp-select !py-1 text-xs"
+                      class="gp-select !py-1 text-xs min-w-[125px]"
                     >
                       <option value="BUENO">Bueno</option>
                       <option value="REGULAR">Regular</option>
                       <option value="MALO">Malo</option>
                       <option value="IRREPARABLE">Irreparable</option>
                     </select>
-                    <span v-else class="gp-badge gp-badge-neutral text-[10px]">{{ item.estadoOriginal }}</span>
+                    <span v-else class="gp-badge gp-badge-neutral text-[10px] whitespace-nowrap">{{ item.estadoOriginal }}</span>
                   </td>
 
                   <!-- Códigos Antiguos -->
@@ -794,18 +866,18 @@
                       <div
                         v-for="c in item.codigosAntiguos"
                         :key="c.idCodigoAntiguo"
-                        class="text-[11px] font-mono text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded inline-block mr-1"
+                        class="text-[11px] font-mono text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded inline-block mr-1 whitespace-nowrap"
                       >
                         {{ c.valorCodigo }} ({{ c.tipoCodigo === 1 ? 'SISPAM' : c.tipoCodigo === 2 ? 'Berthin' : 'Placa' }})
                       </div>
                     </div>
-                    <span v-else class="text-slate-400 text-xs italic">Sin códigos</span>
+                    <span v-else class="text-slate-400 text-xs italic whitespace-nowrap">Sin códigos</span>
                   </td>
 
                   <!-- Indicadores Etapa 3: DUPLICADO vs CÓDIGO DISPONIBLE -->
                   <td>
                     <span
-                      class="gp-badge text-[10px]"
+                      class="gp-badge text-[10px] whitespace-nowrap"
                       :class="item.esPosibleDuplicado ? 'gp-badge-danger' : 'gp-badge-success'"
                     >
                       <AlertTriangle v-if="item.esPosibleDuplicado" class="w-3 h-3" />
@@ -817,10 +889,10 @@
                   <!-- Trazabilidad / Código PAT 15 Dígitos Oficial -->
                   <td>
                     <span
-                      class="gp-badge text-[10px]"
-                      :class="item.idActivoOficial ? 'gp-badge-success' : 'gp-badge-warning'"
+                      class="gp-badge text-[10px] whitespace-nowrap"
+                      :class="item.idActivoOficialVinculado || item.idActivoOficial ? 'gp-badge-success' : 'gp-badge-warning'"
                     >
-                      {{ item.codigoPatrimonialOficial || (item.idActivoOficial ? `PAT: ${item.idActivoOficial}` : 'En trámite de incorporación') }}
+                      {{ item.codigoPatrimonialOficial || ((item.idActivoOficialVinculado || item.idActivoOficial) ? `PAT: ${item.idActivoOficialVinculado || item.idActivoOficial}` : 'En trámite de incorporación') }}
                     </span>
                   </td>
                 </tr>
@@ -844,7 +916,7 @@
 
         <div class="p-4 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
           <!-- Botones de Acción en Estados 1 y 2 -->
-          <div v-if="puedeEditarLoteSeleccionado" class="flex items-center gap-2 flex-wrap">
+          <div v-if="puedeEditarLoteSeleccionado && (loteSeleccionado.estadoLote === 1 || loteSeleccionado.estadoLote === 2)" class="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               data-testid="btn-guardar-correcciones-lote"
@@ -880,12 +952,46 @@
             </button>
           </div>
 
-          <!-- Botón de Homologación para UBM en Estado 3 -->
-          <div v-else-if="isAdmin && loteSeleccionado.estadoLote === 3">
+          <!-- Botones de Corrección, Observación, Rechazo y Homologación para UBM en Estado 3 -->
+          <div v-else-if="isAdmin && loteSeleccionado.estadoLote === 3" class="flex items-center gap-2 flex-wrap">
             <button
               type="button"
+              data-testid="btn-guardar-correcciones-lote"
+              @click="guardarCorreccionesDirector"
+              :disabled="guardandoCorrecciones"
+              class="gp-btn gp-btn-secondary text-xs"
+            >
+              <Loader2 v-if="guardandoCorrecciones" class="w-3.5 h-3.5 animate-spin" />
+              <CheckCircle2 v-else class="w-3.5 h-3.5 text-emerald-600" />
+              <span>Guardar Correcciones</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="btn-observar-ubm-lote"
+              @click="abrirModalAccionUbm('observar')"
+              class="gp-btn gp-btn-secondary text-xs border-amber-300 text-amber-800 hover:bg-amber-50"
+            >
+              <AlertTriangle class="w-3.5 h-3.5 text-amber-600" />
+              <span>Observar / Devolver al Director</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="btn-rechazar-ubm-lote"
+              @click="abrirModalAccionUbm('rechazar')"
+              class="gp-btn gp-btn-danger text-xs"
+            >
+              <XCircle class="w-3.5 h-3.5" />
+              <span>Rechazar y Anular Lote (liberar códigos)</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="btn-visto-bueno-ubm-modal"
               @click="darVistoBuenoUbmLoteCompleto(loteSeleccionado)"
-              :disabled="procesandoLoteId === loteSeleccionado.idHistoricoCustodio"
+              :disabled="procesandoLoteId === loteSeleccionado.idHistoricoCustodio || totalItemsSinCatalogo > 0"
+              :title="totalItemsSinCatalogo > 0 ? 'Asigne un bien del catálogo a todas las filas y guarde correcciones antes de aprobar' : 'Aprobar y consolidar en el Padrón Oficial'"
               class="gp-btn gp-btn-primary text-xs bg-emerald-600 hover:bg-emerald-700"
             >
               <Loader2 v-if="procesandoLoteId === loteSeleccionado.idHistoricoCustodio" class="w-3.5 h-3.5 animate-spin" />
@@ -900,6 +1006,61 @@
             Cerrar
           </button>
         </div>
+      </div>
+    </div>
+
+    <!-- MODAL ACCIÓN UBM: OBSERVAR O RECHAZAR/ANULAR LOTE -->
+    <div v-if="mostrarModalAccionUbm && loteSeleccionado" class="gp-modal-backdrop" @click.self="mostrarModalAccionUbm = false">
+      <div class="gp-modal">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 class="font-bold text-slate-900 text-base">
+              {{ tipoAccionUbm === 'rechazar' ? `Rechazar y Anular #LOTE-${loteSeleccionado.idHistoricoCustodio}` : `Observar y Devolver #LOTE-${loteSeleccionado.idHistoricoCustodio}` }}
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+              {{ tipoAccionUbm === 'rechazar'
+                ? 'Anulará el lote definitivamente y liberará todos sus códigos antiguos para poder cargar un nuevo archivo corregido.'
+                : 'Devolverá el lote al Director de la U.E. en estado Observado (2) para aplicar correcciones.' }}
+            </p>
+          </div>
+          <button @click="mostrarModalAccionUbm = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600">
+            <XCircle class="w-5 h-5" />
+          </button>
+        </div>
+
+        <form @submit.prevent="ejecutarAccionUbm" class="p-5 space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">
+              Motivo obligatorio <span class="text-rose-500">*</span>
+            </label>
+            <textarea
+              v-model="motivoAccionUbm"
+              data-testid="input-motivo-accion-ubm"
+              rows="3"
+              required
+              minlength="5"
+              class="gp-input"
+              :placeholder="tipoAccionUbm === 'rechazar'
+                ? 'Explique por qué se rechaza y anula el lote (ej. ítems fuera de catálogo o planilla incorrecta)...'
+                : 'Indique las correcciones solicitadas al Director de la U.E....'"
+            ></textarea>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+            <button type="button" @click="mostrarModalAccionUbm = false" class="gp-btn gp-btn-secondary">
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              data-testid="btn-confirmar-accion-ubm"
+              :disabled="procesandoAccionUbm || !motivoAccionUbm.trim()"
+              class="gp-btn gp-btn-danger"
+            >
+              <Loader2 v-if="procesandoAccionUbm" class="w-4 h-4 animate-spin" />
+              <span>{{ procesandoAccionUbm ? 'Procesando...' : (tipoAccionUbm === 'rechazar' ? 'Confirmar Rechazo y Liberar Códigos' : 'Confirmar Observación UBM') }}</span>
+            </button>
+          </div>
+        </form>
       </div>
     </div>
 
@@ -1019,6 +1180,10 @@ const opcionesCatalogoStaging = computed(() =>
 // Modales
 const mostrarModalDetalle = ref(false)
 const mostrarModalObservar = ref(false)
+const mostrarModalAccionUbm = ref(false)
+const tipoAccionUbm = ref('observar') // 'observar' | 'rechazar'
+const motivoAccionUbm = ref('')
+const procesandoAccionUbm = ref(false)
 const loteSeleccionado = ref(null)
 const itemsLote = ref([])
 const motivoObservacionTexto = ref('')
@@ -1081,7 +1246,34 @@ const lotesPendientesUbm = computed(() => {
 
 const puedeEditarLoteSeleccionado = computed(() => {
   const est = loteSeleccionado.value?.estadoLote
+  if (est === 3) {
+    return isAdmin.value
+  }
   return (est === 1 || est === 2) && (isSecretaria.value || isDirector.value || isAdmin.value)
+})
+
+const totalItemsSinCatalogo = computed(() => {
+  return (itemsLote.value || []).filter(item =>
+    !item.idCatalogoCoincidente && (item.sinCatalogoMatch === true || !item.nombreCatalogoCoincidente)
+  ).length
+})
+
+const codigosOcupadosEnBd = computed(() => {
+  const set = new Set()
+  for (const lote of (lotes.value || [])) {
+    if (lote?.estadoLote === 5) continue
+    for (const it of (lote?.items || [])) {
+      for (const cod of (it?.codigosAntiguos || [])) {
+        if (cod?.valorCodigo && String(cod.valorCodigo).trim() && cod.tipoCodigo !== 4) {
+          const val = String(cod.valorCodigo).trim().toUpperCase()
+          if (val !== 'SIN_CODIGO') {
+            set.add(`${cod.tipoCodigo ?? 1}:${val}`)
+          }
+        }
+      }
+    }
+  }
+  return set
 })
 
 const {
@@ -1136,16 +1328,20 @@ function validarFila(item, idx) {
   if (item.tipoCodigo !== 4 && (!item.valorCodigo || !item.valorCodigo.trim())) {
     return { valido: false, mensaje: 'Falta Código Antiguo' }
   }
-  if (item.valorCodigo && item.valorCodigo.trim()) {
+  if (item.tipoCodigo !== 4 && item.valorCodigo && item.valorCodigo.trim()) {
     const cod = item.valorCodigo.trim().toUpperCase()
     const repetido = stagingItems.value.some(
-      (otra, oIdx) => oIdx !== idx && otra.valorCodigo && otra.valorCodigo.trim().toUpperCase() === cod
+      (otra, oIdx) => oIdx !== idx && otra.tipoCodigo !== 4 && otra.valorCodigo && otra.valorCodigo.trim().toUpperCase() === cod
     )
     if (repetido) {
-      return { valido: false, mensaje: 'Código Duplicado en Planilla' }
+      return { valido: false, esDuplicado: true, mensaje: 'Código Duplicado en Planilla' }
+    }
+    const claveBd = `${item.tipoCodigo ?? 1}:${cod}`
+    if (codigosOcupadosEnBd.value.has(claveBd)) {
+      return { valido: false, esDuplicado: true, mensaje: 'Código ya registrado en BD / lote activo' }
     }
   }
-  return { valido: true, mensaje: 'VÁLIDO PARA MIGRAR' }
+  return { valido: true, esDuplicado: false, mensaje: 'VÁLIDO PARA MIGRAR' }
 }
 
 const totalFilasConAdvertencias = computed(() => {
@@ -1155,6 +1351,70 @@ const totalFilasConAdvertencias = computed(() => {
 const totalFilasValidas = computed(() => {
   return stagingItems.value.length - totalFilasConAdvertencias.value
 })
+
+const totalActivosNuevosValidos = computed(() => {
+  return stagingItems.value.reduce((acc, item, idx) => {
+    return validarFila(item, idx).valido ? acc + (Number(item.cantidad) || 1) : acc
+  }, 0)
+})
+
+const totalDuplicadosOOmitidos = computed(() => {
+  return Math.max(0, totalUnidadesFisicas.value - totalActivosNuevosValidos.value)
+})
+
+function obtenerEtiquetaCatalogoItem(item) {
+  if (!item) return ''
+  if (item.idCatalogoCoincidente) {
+    const cat = (catalogo.value || []).find(c => Number(c.idCatalogo) === Number(item.idCatalogoCoincidente))
+    if (cat) {
+      return `${cat.nombreBien} (${cat.codigoClasificador})`
+    }
+  }
+  if (item.nombreCatalogoCoincidente) {
+    return item.codigoClasificadorCoincidente
+      ? `${item.nombreCatalogoCoincidente} (${item.codigoClasificadorCoincidente})`
+      : item.nombreCatalogoCoincidente
+  }
+  return ''
+}
+
+function abrirModalAccionUbm(tipo) {
+  tipoAccionUbm.value = tipo
+  motivoAccionUbm.value = ''
+  mostrarModalAccionUbm.value = true
+}
+
+async function ejecutarAccionUbm() {
+  if (!loteSeleccionado.value || !motivoAccionUbm.value.trim()) return
+  procesandoAccionUbm.value = true
+  const idUbm = authStore.usuario?.idUsuario || 1
+  const idLote = loteSeleccionado.value.idHistoricoCustodio
+  const motivo = motivoAccionUbm.value.trim()
+
+  try {
+    if (tipoAccionUbm.value === 'rechazar') {
+      await migracionService.rechazarLoteUbm(idLote, idUbm, motivo)
+      await notifyExito(
+        `Lote #${idLote} rechazado y anulado. Sus códigos antiguos fueron liberados para una nueva carga corregida.`,
+        'Lote Rechazado y Códigos Liberados'
+      )
+    } else {
+      await migracionService.observarLoteUbm(idLote, idUbm, motivo)
+      await notifyExito(
+        `Lote #${idLote} observado y devuelto al Director de la U.E. para correcciones.`,
+        'Lote Observado por UBM'
+      )
+    }
+    mostrarModalAccionUbm.value = false
+    mostrarModalDetalle.value = false
+    await cargarDatos()
+  } catch (err) {
+    console.error('Error al ejecutar acción UBM sobre el lote:', err)
+    await notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'Error al procesar la acción UBM.')
+  } finally {
+    procesandoAccionUbm.value = false
+  }
+}
 
 function obtenerClaseSelectEstadoFisico(estado) {
   switch (estado) {
@@ -1610,6 +1870,7 @@ function obtenerBadgeLote(estado) {
     case 2: return 'gp-badge-danger'
     case 3: return 'gp-badge-info'
     case 4: return 'gp-badge-success'
+    case 5: return 'gp-badge-danger'
     default: return 'gp-badge-neutral'
   }
 }
@@ -1620,6 +1881,7 @@ function obtenerTextoLote(estado) {
     case 2: return 'Observado / En Corrección Secretaría'
     case 3: return 'Aprobado Director / Pendiente UBM'
     case 4: return 'Homologado en Padrón UBM'
+    case 5: return 'Rechazado / Anulado por UBM'
     default: return 'En Proceso'
   }
 }

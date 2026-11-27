@@ -47,10 +47,7 @@ export const migracionService = {
     }
 
     const response = await api.post('/migracion/historico/lotes/excel', formData, {
-      params,
-      headers: {
-        'Content-Type': 'multipart/form-data'
-      }
+      params
     })
     return response.data
   },
@@ -176,6 +173,30 @@ export const migracionService = {
       `/migracion/historico/lotes/${idHistoricoCustodio}/observar-director`,
       null,
       { params: { usuarioDirector, motivoObservacion } }
+    )
+    return response.data
+  },
+
+  /**
+   * UBM observa el lote en estado 3 y lo devuelve a estado 2 para correcciones
+   */
+  async observarLoteUbm(idHistoricoCustodio, usuarioUbm, motivo) {
+    const response = await api.patch(
+      `/migracion/historico/lotes/${idHistoricoCustodio}/observar-ubm`,
+      null,
+      { params: { usuarioUbm, motivo } }
+    )
+    return response.data
+  },
+
+  /**
+   * UBM rechaza y anula definitivamente un lote (estado 5), liberando sus códigos antiguos
+   */
+  async rechazarLoteUbm(idHistoricoCustodio, usuarioUbm, motivo) {
+    const response = await api.patch(
+      `/migracion/historico/lotes/${idHistoricoCustodio}/rechazar-ubm`,
+      null,
+      { params: { usuarioUbm, motivo } }
     )
     return response.data
   }

@@ -96,9 +96,9 @@
     </div>
 
     <!-- Resumen de Carga (Resultado HU-04) -->
-    <div v-if="resultadoCarga" class="bg-emerald-50 border border-emerald-200 rounded-2xl p-6">
+    <div v-if="resultadoCarga" class="bg-emerald-50 border border-emerald-200 rounded-2xl p-6 overflow-x-auto w-full">
       <h4 class="font-bold text-emerald-900 text-sm mb-2">¡Planilla Procesada Exitosamente!</h4>
-      <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs min-w-max sm:min-w-0">
         <div class="bg-white p-3 rounded-lg border border-emerald-100">
           <p class="text-slate-500">ID Lote Custodio</p>
           <p class="text-base font-bold text-slate-800">#{{ resultadoCarga.idHistoricoCustodio }}</p>
