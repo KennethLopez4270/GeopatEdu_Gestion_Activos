@@ -27,6 +27,18 @@
 
       <div class="flex items-center gap-2 flex-wrap">
         <button
+          type="button"
+          data-testid="btn-reporte-funcionario"
+          @click="iniciarReporteAsignacionesFuncionario"
+          :disabled="descargandoReporteFuncionario"
+          class="gp-btn gp-btn-secondary"
+          title="Descargar Reporte Oficial de Asignaciones por Funcionario (Detallado) en PDF"
+        >
+          <Loader2 v-if="descargandoReporteFuncionario" class="w-4 h-4 animate-spin text-sky-600" />
+          <FileText v-else class="w-4 h-4 text-sky-600" />
+          <span>{{ descargandoReporteFuncionario ? 'Generando PDF...' : 'Reporte por Funcionario (PDF)' }}</span>
+        </button>
+        <button
           v-if="isAdmin"
           type="button"
           @click="mostrarModalCatalogo = true"
@@ -2267,6 +2279,87 @@
         </form>
       </div>
     </div>
+
+    <!-- MODAL: REPORTE OFICIAL DE ASIGNACIONES POR FUNCIONARIO (UBM / DME) -->
+    <div
+      v-if="mostrarModalReporteFuncionario"
+      data-testid="modal-reporte-funcionario"
+      class="gp-modal-backdrop"
+      @click.self="cerrarModalReporteFuncionario"
+    >
+      <div class="gp-modal max-w-lg">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 class="font-bold text-slate-900 text-base flex items-center gap-2">
+              <FileText class="w-5 h-5 text-sky-600" />
+              <span>Reporte de Asignaciones por Funcionario</span>
+            </h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Emite el reporte oficial GAMLP agrupado por formulario/acta de asignación y códigos anteriores.
+            </p>
+          </div>
+          <button
+            type="button"
+            @click="cerrarModalReporteFuncionario"
+            class="p-1 rounded-lg text-slate-400 hover:text-slate-600"
+          >
+            <XCircle class="w-5 h-5" />
+          </button>
+        </div>
+
+        <div class="p-5 space-y-4">
+          <div v-if="cargandoCustodiosReporte" class="flex items-center gap-2 text-xs text-slate-500 py-3">
+            <Loader2 class="w-4 h-4 animate-spin text-sky-600" />
+            <span>Cargando nómina de funcionarios custodios...</span>
+          </div>
+
+          <div v-else>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">
+              Funcionario Custodio <span class="text-rose-500">*</span>
+            </label>
+            <SearchableSelect
+              v-model="custodioSeleccionadoId"
+              :options="opcionesCustodiosReporte"
+              placeholder="Seleccionar Director o custodio..."
+              search-placeholder="Buscar por nombre, apellido, CI o Unidad Educativa..."
+              :allow-clear="true"
+            />
+            <p class="text-[11px] text-slate-400 mt-1.5">
+              Incluye Directores titulares activos y funcionarios con bienes vigentes bajo custodia.
+            </p>
+          </div>
+
+          <div
+            v-if="errorReporteFuncionario"
+            class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium"
+          >
+            {{ errorReporteFuncionario }}
+          </div>
+
+          <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              @click="cerrarModalReporteFuncionario"
+              :disabled="descargandoReporteFuncionario"
+              class="gp-btn gp-btn-secondary"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              data-testid="btn-confirmar-reporte-funcionario"
+              @click="descargarReporteFuncionarioSeleccionado"
+              :disabled="descargandoReporteFuncionario || !custodioSeleccionadoId"
+              class="gp-btn gp-btn-primary"
+            >
+              <Loader2 v-if="descargandoReporteFuncionario" class="w-4 h-4 animate-spin" />
+              <FileText v-else class="w-4 h-4" />
+              <span>{{ descargandoReporteFuncionario ? 'Generando PDF...' : 'Descargar PDF Oficial' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -2407,6 +2500,135 @@ const fotoZoomUrl = ref(null)
 const activoSeleccionado = ref(null)
 const guardandoGestion = ref(false)
 const guardandoCatalogo = ref(false)
+
+// Reporte Oficial: Asignaciones por Funcionario (PDF)
+const mostrarModalReporteFuncionario = ref(false)
+const cargandoCustodiosReporte = ref(false)
+const descargandoReporteFuncionario = ref(false)
+const custodiosReporte = ref([])
+const custodioSeleccionadoId = ref(null)
+const errorReporteFuncionario = ref(null)
+
+const opcionesCustodiosReporte = computed(() =>
+  (custodiosReporte.value || []).map((c) => {
+    const nombre = `${c.apellidos || ''} ${c.nombres || ''}`.trim() || `Usuario #${c.idUsuario}`
+    const ci = c.carnetIdentidad ? `CI: ${c.carnetIdentidad}` : 'Sin CI'
+    const ue = c.nombreColegio ? ` · ${c.nombreColegio}` : ''
+    const total = Number(c.totalActivosCustodia ?? 0)
+    return {
+      value: Number(c.idUsuario),
+      label: `${nombre} · ${ci}${ue}`,
+      badge: `${total} activo${total === 1 ? '' : 's'}`
+    }
+  })
+)
+
+function cerrarModalReporteFuncionario() {
+  if (descargandoReporteFuncionario.value) return
+  mostrarModalReporteFuncionario.value = false
+  errorReporteFuncionario.value = null
+}
+
+async function iniciarReporteAsignacionesFuncionario() {
+  const idSolicitante = authStore.usuario?.idUsuario || null
+
+  // UBM (Rol 1) y DME (Rol 3): abrir selector de funcionarios custodios (endpoint dedicado sin bloqueo RBAC)
+  if (isNivelCentral.value) {
+    mostrarModalReporteFuncionario.value = true
+    custodioSeleccionadoId.value = null
+    errorReporteFuncionario.value = null
+    cargandoCustodiosReporte.value = true
+    try {
+      const lista = await inventarioService.listarCustodiosReporte(idSolicitante)
+      custodiosReporte.value = Array.isArray(lista) ? lista : (lista?.data || [])
+    } catch (err) {
+      errorReporteFuncionario.value =
+        err?.response?.data?.mensaje ||
+        err?.response?.data?.message ||
+        err?.message ||
+        'No fue posible cargar la lista de funcionarios custodios.'
+    } finally {
+      cargandoCustodiosReporte.value = false
+    }
+    return
+  }
+
+  // Director (Rol 4): descarga directa de su propio reporte
+  if (isDirector.value) {
+    const idDirector = authStore.usuario?.idUsuario
+    if (!idDirector) {
+      notifyAdvertencia('No se pudo identificar tu cuenta de usuario para emitir el reporte.', 'Sesión Incompleta')
+      return
+    }
+    const ciSeguro = (authStore.usuario?.carnetIdentidad || idDirector).toString().replace(/[^A-Za-z0-9_-]/g, '')
+    await ejecutarDescargaReporteFuncionario(idDirector, idSolicitante, `reporte_asignaciones_${ciSeguro}.pdf`)
+    return
+  }
+
+  // Secretaría (Rol 5) y Conserje (Rol 6): reporte del Director Titular de su Unidad Educativa
+  const idUePropia = authStore.usuario?.idUe
+  const miUe = (todasUnidades.value || []).find((u) => Number(u.idUe ?? u.id_ue) === Number(idUePropia))
+  const idDirectorTitular =
+    miUe?.usuarioDirectorTitularActual ??
+    miUe?.idDirectorTitular ??
+    miUe?.directorTitular?.idUsuario ??
+    null
+
+  if (!idDirectorTitular) {
+    notifyAdvertencia(
+      'Tu Unidad Educativa no registra un Director Titular activo asignado para generar el Reporte por Funcionario.',
+      'Director Titular No Asignado'
+    )
+    return
+  }
+
+  const sieSeguro = (miUe?.codigoSieAcademico || idUePropia || 'ue').toString().replace(/[^A-Za-z0-9_-]/g, '')
+  await ejecutarDescargaReporteFuncionario(
+    Number(idDirectorTitular),
+    idSolicitante,
+    `reporte_asignaciones_ue_${sieSeguro}.pdf`
+  )
+}
+
+async function descargarReporteFuncionarioSeleccionado() {
+  if (!custodioSeleccionadoId.value) {
+    errorReporteFuncionario.value = 'Seleccione un funcionario custodio para generar el reporte.'
+    return
+  }
+  errorReporteFuncionario.value = null
+  const sel = (custodiosReporte.value || []).find(
+    (c) => Number(c.idUsuario) === Number(custodioSeleccionadoId.value)
+  )
+  const ciSeguro = (sel?.carnetIdentidad || custodioSeleccionadoId.value).toString().replace(/[^A-Za-z0-9_-]/g, '')
+  const ok = await ejecutarDescargaReporteFuncionario(
+    Number(custodioSeleccionadoId.value),
+    authStore.usuario?.idUsuario || null,
+    `reporte_asignaciones_${ciSeguro}.pdf`
+  )
+  if (ok) {
+    mostrarModalReporteFuncionario.value = false
+  }
+}
+
+async function ejecutarDescargaReporteFuncionario(idCustodio, idSolicitante, nombreArchivo) {
+  descargandoReporteFuncionario.value = true
+  try {
+    await inventarioService.descargarReporteAsignacionesFuncionarioPdf(idCustodio, idSolicitante, nombreArchivo)
+    notifyExito('Reporte Oficial de Asignaciones por Funcionario descargado en formato PDF.', 'PDF Generado')
+    return true
+  } catch (err) {
+    const msg =
+      err?.response?.data?.mensaje ||
+      err?.response?.data?.message ||
+      err?.message ||
+      'No se pudo generar el Reporte de Asignaciones por Funcionario.'
+    errorReporteFuncionario.value = msg
+    notifyError(msg, 'Error al Generar PDF')
+    return false
+  } finally {
+    descargandoReporteFuncionario.value = false
+  }
+}
 const inputBusquedaRef = ref(null)
 const botonBuscarRef = ref(null)
 

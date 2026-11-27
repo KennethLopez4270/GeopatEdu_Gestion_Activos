@@ -385,6 +385,38 @@ export const inventarioService = {
   },
 
   /**
+   * Lista funcionarios custodios elegibles para emitir el Reporte Oficial de Asignaciones por Funcionario (Roles 1 y 3)
+   * @param {number|null} idUsuarioSolicitante ID del operador UBM o DME solicitante
+   */
+  async listarCustodiosReporte(idUsuarioSolicitante = null) {
+    const config = idUsuarioSolicitante ? { params: { idUsuarioSolicitante } } : undefined
+    const response = config
+      ? await api.get('/inventario/activos/custodios-reporte', config)
+      : await api.get('/inventario/activos/custodios-reporte')
+    return response.data
+  },
+
+  /**
+   * Descarga el Reporte Oficial GAMLP: Asignaciones por Funcionario (Detallado) en formato PDF
+   * @param {number} idUsuario ID del funcionario custodio
+   * @param {number|null} idUsuarioSolicitante ID del operador solicitante (respaldo RBAC)
+   * @param {string} nombreArchivo Nombre sugerido del archivo PDF
+   */
+  async descargarReporteAsignacionesFuncionarioPdf(
+    idUsuario,
+    idUsuarioSolicitante = null,
+    nombreArchivo = `reporte_asignaciones_funcionario_${idUsuario}.pdf`
+  ) {
+    const config = { responseType: 'blob' }
+    if (idUsuarioSolicitante) {
+      config.params = { idUsuarioSolicitante }
+    }
+    const response = await api.get(`/inventario/activos/reporte-funcionario/${idUsuario}/pdf`, config)
+    triggerFileDownload(response.data, nombreArchivo, 'application/pdf')
+    return response.data
+  },
+
+  /**
    * Obtiene el Blob y URL de previsualización del acta firmada
    * @param {number} idSolicitudDotacion ID del trámite
    */
