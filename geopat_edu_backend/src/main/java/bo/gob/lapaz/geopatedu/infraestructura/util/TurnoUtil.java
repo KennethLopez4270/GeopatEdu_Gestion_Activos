@@ -55,9 +55,17 @@ public final class TurnoUtil {
             return null;
         }
         if (valor instanceof Number num) {
-            return num.intValue();
+            int codigo = num.intValue();
+            if (codigo < 1 || codigo > 4) {
+                throw new IllegalArgumentException(
+                        "El turno escolar debe estar entre 1 y 4 (1=Mañana, 2=Tarde, 3=Noche, 4=Continuo). Valor recibido: " + codigo);
+            }
+            return codigo;
         }
         String str = valor.toString().trim();
+        if (str.isEmpty()) {
+            return null;
+        }
         if (esTurnoManana(str)) {
             return 1;
         }
@@ -74,9 +82,15 @@ public final class TurnoUtil {
             return 4;
         }
         try {
-            return Integer.parseInt(str);
+            int parsed = Integer.parseInt(str);
+            if (parsed < 1 || parsed > 4) {
+                throw new IllegalArgumentException(
+                        "El turno escolar debe estar entre 1 y 4 (1=Mañana, 2=Tarde, 3=Noche, 4=Continuo). Valor recibido: " + parsed);
+            }
+            return parsed;
         } catch (NumberFormatException e) {
-            return 1;
+            throw new IllegalArgumentException(
+                    "Turno escolar inválido: '" + str + "'. Valores permitidos: 1=Mañana, 2=Tarde, 3=Noche, 4=Continuo.");
         }
     }
 }

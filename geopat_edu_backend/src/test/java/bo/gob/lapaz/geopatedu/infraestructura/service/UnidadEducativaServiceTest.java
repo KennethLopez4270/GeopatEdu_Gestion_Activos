@@ -57,7 +57,7 @@ class UnidadEducativaServiceTest {
                                 .idSieInfraestructura(1)
                                 .nombreColegio("Colegio Bolivar")
                                 .codigoSieAcademico("80730001")
-                                .turno(101)
+                                .turno(1)
                                 .nivelEducativo(201)
                                 .cantidadEstudiantes(420)
                                 .usuarioCreacion(1)
@@ -73,14 +73,14 @@ class UnidadEducativaServiceTest {
                 dme.setRol(3); // DME Rol 3
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(dme));
 
-        when(unidadEducativaRepository.findByCodigoSieAcademico("80730001"))
-                .thenReturn(Optional.empty());
-        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
-        when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(invocation -> {
-            UnidadEducativa ue = invocation.getArgument(0);
-            ue.setIdUe(100);
-            return ue;
-        });
+                when(unidadEducativaRepository.findByCodigoSieAcademico("80730001"))
+                                .thenReturn(Optional.empty());
+                when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+                when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(invocation -> {
+                        UnidadEducativa ue = invocation.getArgument(0);
+                        ue.setIdUe(100);
+                        return ue;
+                });
 
                 UnidadEducativaDTO result = unidadEducativaService.registrarUnidadEducativa(dto);
 
@@ -103,8 +103,8 @@ class UnidadEducativaServiceTest {
                 dme.setRol(3); // DME Rol 3
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(dme));
 
-        when(unidadEducativaRepository.findByCodigoSieAcademico("80730001"))
-                .thenReturn(Optional.of(new UnidadEducativa()));
+                when(unidadEducativaRepository.findByCodigoSieAcademico("80730001"))
+                                .thenReturn(Optional.of(new UnidadEducativa()));
 
                 assertThrows(IllegalArgumentException.class,
                                 () -> unidadEducativaService.registrarUnidadEducativa(dto));
@@ -204,7 +204,7 @@ class UnidadEducativaServiceTest {
             return u;
         });
         when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(10,
-                List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))
+                List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO")))
                 .thenReturn(false);
 
                 UnidadEducativaDTO result = unidadEducativaService.registrarUnidadEducativa(dto);
@@ -250,7 +250,7 @@ class UnidadEducativaServiceTest {
             return u;
         });
         when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(10,
-                List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))
+                List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO")))
                 .thenReturn(true);
 
                 UnidadEducativaDTO result = unidadEducativaService.registrarUnidadEducativa(dto);
@@ -282,11 +282,11 @@ class UnidadEducativaServiceTest {
                                 .usuarioModificacion(3)
                                 .build();
 
-        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
-        when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndIdUeNot("80730005-MOD", 5))
-                .thenReturn(Optional.empty());
-        when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(i -> i.getArgument(0));
+                when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+                when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
+                when(unidadEducativaRepository.findByCodigoSieAcademicoAndIdUeNot("80730005-MOD", 5))
+                                .thenReturn(Optional.empty());
+                when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(i -> i.getArgument(0));
 
                 UnidadEducativaDTO result = unidadEducativaService.actualizarUnidadEducativa(5, updateDTO);
 
@@ -332,10 +332,10 @@ class UnidadEducativaServiceTest {
                                 .usuarioModificacion(1)
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
-        when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndIdUeNot("80739999", 5))
-                .thenReturn(Optional.of(new UnidadEducativa()));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+                when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
+                when(unidadEducativaRepository.findByCodigoSieAcademicoAndIdUeNot("80739999", 5))
+                                .thenReturn(Optional.of(new UnidadEducativa()));
 
                 assertThrows(IllegalArgumentException.class,
                                 () -> unidadEducativaService.actualizarUnidadEducativa(5, updateDTO));
@@ -496,16 +496,16 @@ class UnidadEducativaServiceTest {
                 ue.setCodigoSieAcademico("80730005");
                 ue.setMarcaBaja(false);
 
-                bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarDirectorTitularDTO dto =
-                                bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarDirectorTitularDTO.builder()
-                                                .idDirectorTitular(7)
-                                                .usuarioUbm(1)
-                                                .build();
+                bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarDirectorTitularDTO dto = bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarDirectorTitularDTO
+                                .builder()
+                                .idDirectorTitular(7)
+                                .usuarioUbm(1)
+                                .build();
 
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
                 when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
                 when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
-                                5, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))).thenReturn(true);
+                                5, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO"))).thenReturn(true);
 
                 IllegalStateException ex = assertThrows(IllegalStateException.class,
                                 () -> unidadEducativaService.designarDirectorTitular(5, dto));
@@ -522,7 +522,8 @@ class UnidadEducativaServiceTest {
                 SieInfraestructura infra = new SieInfraestructura();
                 infra.setIdSieInfraestructura(1);
 
-                // Escenario A: saliente tiene activos -> abre relevo y CONSERVA saliente.unidadEducativa
+                // Escenario A: saliente tiene activos -> abre relevo y CONSERVA
+                // saliente.unidadEducativa
                 UnidadEducativa ueA = new UnidadEducativa();
                 ueA.setIdUe(5);
                 ueA.setNombreColegio("Colegio A");
@@ -550,13 +551,14 @@ class UnidadEducativaServiceTest {
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
                 when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ueA));
                 when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
-                                5, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))).thenReturn(false);
+                                5, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO"))).thenReturn(false);
                 when(usuarioRepository.findById(7)).thenReturn(Optional.of(entranteA));
                 when(usuarioRepository.findById(4)).thenReturn(Optional.of(salienteConActivos));
                 when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(7))
                                 .thenReturn(Optional.empty());
                 when(activoFijoRepository.contarActivosCustodioEnUe(4, 5)).thenReturn(5L);
-                when(relevoCustodiaRepository.save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class)))
+                when(relevoCustodiaRepository
+                                .save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.class)))
                                 .thenReturn(bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia.builder()
                                                 .idRelevo(99).build());
                 when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(i -> i.getArgument(0));
@@ -571,8 +573,8 @@ class UnidadEducativaServiceTest {
                 assertNotNull(salienteConActivos.getUnidadEducativa());
                 assertEquals(5, salienteConActivos.getUnidadEducativa().getIdUe());
 
-                org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO> bitCaptor =
-                                org.mockito.ArgumentCaptor.forClass(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class);
+                org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO> bitCaptor = org.mockito.ArgumentCaptor
+                                .forClass(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class);
                 verify(bitacoraAuditoriaService).registrarEvento(bitCaptor.capture());
                 assertEquals("unidades_educativas", bitCaptor.getValue().getTablaAfectada());
                 assertEquals("DESIGNACION_DIRECTOR_TITULAR", bitCaptor.getValue().getAccionRealizada());
@@ -604,7 +606,7 @@ class UnidadEducativaServiceTest {
 
                 when(unidadEducativaRepository.findById(6)).thenReturn(Optional.of(ueB));
                 when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
-                                6, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))).thenReturn(false);
+                                6, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO"))).thenReturn(false);
                 when(usuarioRepository.findById(17)).thenReturn(Optional.of(entranteB));
                 when(usuarioRepository.findById(14)).thenReturn(Optional.of(salienteSinActivos));
                 when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(17))
@@ -638,7 +640,8 @@ class UnidadEducativaServiceTest {
                 when(unidadEducativaRepository.findByCodigoSieAcademico("80730088"))
                                 .thenReturn(Optional.of(new UnidadEducativa()));
 
-                assertThrows(IllegalArgumentException.class, () -> unidadEducativaService.registrarUnidadEducativa(dtoDup));
+                assertThrows(IllegalArgumentException.class,
+                                () -> unidadEducativaService.registrarUnidadEducativa(dtoDup));
 
                 // Creación exitosa verificando trim + bitácora legible
                 SieInfraestructura infra = new SieInfraestructura();
@@ -666,8 +669,8 @@ class UnidadEducativaServiceTest {
                 UnidadEducativaDTO res = unidadEducativaService.registrarUnidadEducativa(dtoOk);
                 assertEquals("80730089", res.getCodigoSieAcademico());
 
-                org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO> bitCaptor =
-                                org.mockito.ArgumentCaptor.forClass(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class);
+                org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO> bitCaptor = org.mockito.ArgumentCaptor
+                                .forClass(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class);
                 verify(bitacoraAuditoriaService).registrarEvento(bitCaptor.capture());
                 assertEquals("unidades_educativas", bitCaptor.getValue().getTablaAfectada());
                 assertEquals("CREACION_UE", bitCaptor.getValue().getAccionRealizada());

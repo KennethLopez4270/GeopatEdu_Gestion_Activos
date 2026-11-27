@@ -28,15 +28,35 @@ public interface SolicitudDotacionService {
 
     DotacionActaFirmadaArchivoDTO obtenerActaFirmada(Integer idSolicitudDotacion);
 
+    default DotacionActaFirmadaArchivoDTO obtenerActaFirmada(Integer idSolicitudDotacion, Integer idOperador) {
+        return obtenerActaFirmada(idSolicitudDotacion);
+    }
+
     byte[] generarPdfActaDotacion(Integer idSolicitudDotacion);
+
+    default byte[] generarPdfActaDotacion(Integer idSolicitudDotacion, Integer idOperador) {
+        return generarPdfActaDotacion(idSolicitudDotacion);
+    }
 
     List<SolicitudDotacionDTO> listarPorUnidadEducativa(Integer idUe);
 
+    default List<SolicitudDotacionDTO> listarPorUnidadEducativa(Integer idUe, Integer idOperador) {
+        return listarPorUnidadEducativa(idUe);
+    }
+
     List<SolicitudDotacionDTO> listarPorEstado(Integer estadoFlujo);
+
+    default List<SolicitudDotacionDTO> listarPorEstado(Integer estadoFlujo, Integer idOperador) {
+        return listarPorEstado(estadoFlujo);
+    }
 
     List<SolicitudDotacionDTO> listarTodas();
 
     List<SolicitudDotacionDTO> listarConFiltros(Integer usuarioSolicitante, Integer tipoOrigen, Integer estado, Integer idUe, Integer idSie, java.time.LocalDateTime desde, java.time.LocalDateTime hasta);
+
+    default List<SolicitudDotacionDTO> listarConFiltros(Integer usuarioSolicitante, Integer tipoOrigen, Integer estado, Integer idUe, Integer idSie, java.time.LocalDateTime desde, java.time.LocalDateTime hasta, Integer idOperador) {
+        return listarConFiltros(usuarioSolicitante, tipoOrigen, estado, idUe, idSie, desde, hasta);
+    }
 
     SolicitudDotacionDTO crearDotacionOficio(SolicitudDotacionCreateDTO dto);
 }

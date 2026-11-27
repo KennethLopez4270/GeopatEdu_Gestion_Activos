@@ -121,8 +121,11 @@ public class MigracionHistoricaController {
     public ResponseEntity<List<RegistroHistoricoActivoDTO>> buscarPorCodigoAntiguo(
             @Parameter(description = "Valor o fragmento del código antiguo buscado", example = "GAMLP-2015-8832")
             @PathVariable String valorCodigo) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, null);
         log.info("REST: Solicitud de búsqueda por código antiguo: '{}'", valorCodigo);
-        return ResponseEntity.ok(migracionHistoricaService.buscarPorCodigoAntiguo(valorCodigo));
+        return ResponseEntity.ok(idOperador != null
+                ? migracionHistoricaService.buscarPorCodigoAntiguo(valorCodigo, idOperador)
+                : migracionHistoricaService.buscarPorCodigoAntiguo(valorCodigo));
     }
 
     @GetMapping("/lotes/{idHistoricoCustodio}/activos")
@@ -130,8 +133,11 @@ public class MigracionHistoricaController {
     public ResponseEntity<List<RegistroHistoricoActivoDTO>> listarPorLoteCustodio(
             @Parameter(description = "ID del lote de custodia histórica", example = "1")
             @PathVariable Integer idHistoricoCustodio) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, null);
         log.info("REST: Solicitud para listar activos de custodia ID: {}", idHistoricoCustodio);
-        return ResponseEntity.ok(migracionHistoricaService.listarPorLoteCustodio(idHistoricoCustodio));
+        return ResponseEntity.ok(idOperador != null
+                ? migracionHistoricaService.listarPorLoteCustodio(idHistoricoCustodio, idOperador)
+                : migracionHistoricaService.listarPorLoteCustodio(idHistoricoCustodio));
     }
 
     @GetMapping("/sie/{codigoSie}/lotes")
@@ -139,15 +145,21 @@ public class MigracionHistoricaController {
     public ResponseEntity<List<ResumenCargaHistoricaDTO>> listarLotesPorCodigoSie(
             @Parameter(description = "Código SIE escolar", example = "80730001")
             @PathVariable String codigoSie) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, null);
         log.info("REST: Solicitud para listar lotes de custodia para SIE: {}", codigoSie);
-        return ResponseEntity.ok(migracionHistoricaService.listarLotesPorCodigoSie(codigoSie));
+        return ResponseEntity.ok(idOperador != null
+                ? migracionHistoricaService.listarLotesPorCodigoSie(codigoSie, idOperador)
+                : migracionHistoricaService.listarLotesPorCodigoSie(codigoSie));
     }
 
     @GetMapping("/lotes")
     @Operation(summary = "Listar todos los lotes de migración histórica", description = "Retorna todos los lotes de custodia histórica con su estado de flujo")
     public ResponseEntity<List<ResumenCargaHistoricaDTO>> listarTodosLotes() {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, null);
         log.info("REST: Solicitud para listar todos los lotes históricos");
-        return ResponseEntity.ok(migracionHistoricaService.listarTodosLotes());
+        return ResponseEntity.ok(idOperador != null
+                ? migracionHistoricaService.listarTodosLotes(idOperador)
+                : migracionHistoricaService.listarTodosLotes());
     }
 
     @PatchMapping("/lotes/{idHistoricoCustodio}/visto-bueno-director")
@@ -165,8 +177,9 @@ public class MigracionHistoricaController {
     public ResponseEntity<List<RegistroHistoricoActivoDTO>> actualizarItemsLote(
             @PathVariable Integer idHistoricoCustodio,
             @RequestBody List<RegistroHistoricoActivoDTO> items) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, null);
         log.info("REST: Actualizando ítems de lote histórico {}", idHistoricoCustodio);
-        return ResponseEntity.ok(migracionHistoricaService.actualizarItemsLote(idHistoricoCustodio, items));
+        return ResponseEntity.ok(migracionHistoricaService.actualizarItemsLote(idHistoricoCustodio, items, idOperador));
     }
 
     @PatchMapping("/lotes/{idHistoricoCustodio}/observar-director")
@@ -195,8 +208,9 @@ public class MigracionHistoricaController {
     public ResponseEntity<RegistroHistoricoActivoDTO> actualizarItemHistorico(
             @PathVariable Integer idHistoricoActivo,
             @RequestBody ItemHistoricoCreateDTO dto) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, null);
         log.info("REST: Actualizando ítem histórico {}", idHistoricoActivo);
-        return ResponseEntity.ok(migracionHistoricaService.actualizarItemHistorico(idHistoricoActivo, dto));
+        return ResponseEntity.ok(migracionHistoricaService.actualizarItemHistorico(idHistoricoActivo, dto, idOperador));
     }
 
     @PostMapping("/homologar")

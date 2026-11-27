@@ -32,6 +32,8 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
 
     boolean existsByUsuarioCustodioAndMarcaBajaFalse(Integer usuarioCustodio);
 
+    boolean existsByCatalogoBien_IdCatalogoAndMarcaBajaFalse(Integer idCatalogo);
+
     long countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEstadoFisicoNotAndMarcaBajaFalse(Integer idSieInfraestructura, Integer estadoFisicoIrreparable);
 
     long countByAmbiente_SieInfraestructura_IdSieInfraestructuraAndEsOperativoTrueAndMarcaBajaFalse(Integer idSieInfraestructura);

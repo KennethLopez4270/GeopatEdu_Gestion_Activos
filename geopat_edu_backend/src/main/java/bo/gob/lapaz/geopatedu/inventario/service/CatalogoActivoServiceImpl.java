@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.inventario.service;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.DistritoMunicipal;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
@@ -25,6 +26,8 @@ import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
+import bo.gob.lapaz.geopatedu.inventario.repository.SolicitudDotacionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import bo.gob.lapaz.geopatedu.inventario.util.TrasladoActivoValidator;
 import bo.gob.lapaz.geopatedu.migracion.entity.ActivoHistorico;
 import bo.gob.lapaz.geopatedu.migracion.entity.CodigoAntiguoActivo;
@@ -82,8 +85,18 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     private final ActivoHistoricoRepository activoHistoricoRepository;
     private final CodigoAntiguoActivoRepository codigoAntiguoActivoRepository;
 
+    @Autowired(required = false)
+    private SolicitudDotacionRepository solicitudDotacionRepository;
+
     private void validarOperadorUbmCatalogo(Integer idOperador) {
-        if (idOperador == null || usuarioRepository == null) {
+        if (usuarioRepository == null) {
+            return;
+        }
+        if (idOperador == null) {
+            if (OperadorAutenticadoResolver.obtenerRequestActual() != null) {
+                throw new SecurityException(
+                        "Acceso denegado: debe autenticarse como Administrador UBM (Rol 1) activo para gestionar el catálogo.");
+            }
             return;
         }
         Usuario operador = usuarioRepository.findById(idOperador).orElse(null);
@@ -92,6 +105,28 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         }
         if (operador.getRol() == null || operador.getRol() != 1) {
             throw new SecurityException("Acceso denegado: solo un Administrador UBM activo puede gestionar el catálogo de bienes.");
+        }
+    }
+
+    private void validarCategoriaCatalogo(Integer categoria) {
+        if (categoria == null || categoria <= 0) {
+            throw new IllegalArgumentException(
+                    "La categoría del bien debe ser un código numérico positivo válido.");
+        }
+        if (conceptoRepository != null) {
+            List<Concepto> conceptosCat = conceptoRepository.findByGrupoIdAndMarcaBajaFalseOrderByCodigoAsc(6);
+            if (conceptosCat != null && !conceptosCat.isEmpty()) {
+                boolean existe = conceptosCat.stream().anyMatch(c -> Objects.equals(c.getCodigo(), categoria));
+                if (!existe) {
+                    throw new IllegalArgumentException(
+                            "La categoría seleccionada (" + categoria + ") no corresponde a una categoría activa de bienes.");
+                }
+                return;
+            }
+        }
+        if (categoria > 20) {
+            throw new IllegalArgumentException(
+                    "La categoría seleccionada (" + categoria + ") no es válida.");
         }
     }
 
@@ -130,9 +165,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         if (nombreLimpio.isBlank()) {
             throw new IllegalArgumentException("El nombre del bien es obligatorio y no puede estar vacío.");
         }
-        if (dto.getCategoria() == null) {
-            throw new IllegalArgumentException("La categoría del bien es obligatoria.");
-        }
+        validarCategoriaCatalogo(dto.getCategoria());
         if (descripcionLimpia.isBlank()) {
             throw new IllegalArgumentException("La descripción técnica del bien es obligatoria y no puede estar vacía.");
         }
@@ -143,6 +176,10 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 || catalogoBienRepository.findByCodigoClasificadorIgnoreCase(codigoLimpio).isPresent()) {
             throw new IllegalArgumentException(
                     "Ya existe un ítem registrado en el catálogo con el código clasificador: " + codigoLimpio);
+        }
+        if (catalogoBienRepository.existsByNombreBienIgnoreCaseAndMarcaBajaFalse(nombreLimpio)) {
+            throw new IllegalArgumentException(
+                    "Ya existe un ítem activo registrado en el catálogo con el nombre: " + nombreLimpio);
         }
 
         log.info("Registrando ítem en catálogo con clasificador: '{}' y nombre: '{}'", codigoLimpio, nombreLimpio);
@@ -220,9 +257,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         if (nombreLimpio.isBlank()) {
             throw new IllegalArgumentException("El nombre del bien es obligatorio y no puede estar vacío.");
         }
-        if (dto.getCategoria() == null) {
-            throw new IllegalArgumentException("La categoría del bien es obligatoria.");
-        }
+        validarCategoriaCatalogo(dto.getCategoria());
         if (descripcionLimpia.isBlank()) {
             throw new IllegalArgumentException("La descripción técnica del bien es obligatoria y no puede estar vacía.");
         }
@@ -232,6 +267,10 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         if (catalogoBienRepository.existsByCodigoClasificadorIgnoreCaseAndIdCatalogoNot(codigoLimpio, idCatalogo)) {
             throw new IllegalArgumentException(
                     "Ya existe otro ítem registrado en el catálogo con el código clasificador: " + codigoLimpio);
+        }
+        if (catalogoBienRepository.existsByNombreBienIgnoreCaseAndMarcaBajaFalseAndIdCatalogoNot(nombreLimpio, idCatalogo)) {
+            throw new IllegalArgumentException(
+                    "Ya existe otro ítem activo registrado en el catálogo con el nombre: " + nombreLimpio);
         }
 
         bien.setCodigoClasificador(codigoLimpio);
@@ -262,6 +301,20 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
 
         if (Boolean.TRUE.equals(bien.getMarcaBaja())) {
             throw new IllegalStateException("El ítem de catálogo ya se encuentra dado de baja.");
+        }
+
+        if (activoFijoRepository != null
+                && activoFijoRepository.existsByCatalogoBien_IdCatalogoAndMarcaBajaFalse(idCatalogo)) {
+            throw new IllegalStateException(
+                    "No se puede dar de baja el ítem de catálogo '" + bien.getNombreBien()
+                            + "' porque existen activos fijos vigentes vinculados.");
+        }
+        if (solicitudDotacionRepository != null
+                && solicitudDotacionRepository.existsByCatalogoBien_IdCatalogoAndEstadoFlujoIn(
+                        idCatalogo, List.of(1, 2, 3, 5, 6))) {
+            throw new IllegalStateException(
+                    "No se puede dar de baja el ítem de catálogo '" + bien.getNombreBien()
+                            + "' porque existen solicitudes de dotación abiertas que lo referencian.");
         }
 
         bien.setMarcaBaja(true);
@@ -308,18 +361,28 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     @Override
     @Transactional
     public ActivoFijoDTO registrarActivoIndividual(ActivoFijoCreateDTO dto) {
-        String codigoPat = (dto.getCodigoPatrimonial() != null && !dto.getCodigoPatrimonial().isBlank())
-                ? dto.getCodigoPatrimonial().trim()
-                : bo.gob.lapaz.geopatedu.inventario.util.CodigoPatrimonialGenerator
-                        .generarCodigo15Digitos(activoFijoRepository.count() + 1);
+        String codigoPat;
+        if (dto.getCodigoPatrimonial() != null && !dto.getCodigoPatrimonial().isBlank()) {
+            codigoPat = dto.getCodigoPatrimonial().trim();
+            if (activoFijoRepository.existsByCodigoPatrimonial(codigoPat)) {
+                log.warn("Código patrimonial duplicado: {}", codigoPat);
+                throw new IllegalArgumentException(
+                        "Ya existe un activo fijo registrado con el código patrimonial: " + codigoPat);
+            }
+        } else {
+            long baseSecuencia = activoFijoRepository.count() + 1;
+            codigoPat = null;
+            while (codigoPat == null) {
+                String candidato = bo.gob.lapaz.geopatedu.inventario.util.CodigoPatrimonialGenerator
+                        .generarCodigo15Digitos(baseSecuencia);
+                if (!activoFijoRepository.existsByCodigoPatrimonial(candidato)) {
+                    codigoPat = candidato;
+                }
+                baseSecuencia++;
+            }
+        }
 
         log.info("Registrando activo fijo individual con código patrimonial: {}", codigoPat);
-
-        if (activoFijoRepository.existsByCodigoPatrimonial(codigoPat)) {
-            log.warn("Código patrimonial duplicado: {}", codigoPat);
-            throw new IllegalArgumentException(
-                    "Ya existe un activo fijo registrado con el código patrimonial: " + codigoPat);
-        }
 
         Ambiente ambiente = ambienteRepository.findById(dto.getIdAmbiente())
                 .orElseThrow(

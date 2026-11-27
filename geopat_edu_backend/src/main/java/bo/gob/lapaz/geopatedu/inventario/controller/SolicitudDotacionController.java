@@ -137,8 +137,11 @@ public class SolicitudDotacionController {
     @GetMapping("/{idSolicitudDotacion}/acta-firmada")
     @Operation(summary = "Ver o descargar el acta firmada subida por el Director", description = "Retorna el archivo binario (PDF o imagen) del acta escaneada por la Dirección")
     public ResponseEntity<byte[]> descargarActaFirmada(@PathVariable Integer idSolicitudDotacion) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, null);
         log.info("REST: Descargando acta firmada para dotación ID: {}", idSolicitudDotacion);
-        DotacionActaFirmadaArchivoDTO archivo = solicitudDotacionService.obtenerActaFirmada(idSolicitudDotacion);
+        DotacionActaFirmadaArchivoDTO archivo = idOperador != null
+                ? solicitudDotacionService.obtenerActaFirmada(idSolicitudDotacion, idOperador)
+                : solicitudDotacionService.obtenerActaFirmada(idSolicitudDotacion);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(archivo.getContentType()))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + archivo.getNombreArchivo() + "\"")
@@ -148,8 +151,11 @@ public class SolicitudDotacionController {
     @GetMapping("/{idSolicitudDotacion}/acta-pdf")
     @Operation(summary = "Descargar Acta de Asignación de Dotación en PDF", description = "Genera el documento oficial en formato Carta con los códigos de 15 dígitos y bloques de firma")
     public ResponseEntity<byte[]> descargarActaDotacionPdf(@PathVariable Integer idSolicitudDotacion) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, null);
         log.info("REST: Descargando PDF del Acta de Dotación ID: {}", idSolicitudDotacion);
-        byte[] pdfBytes = solicitudDotacionService.generarPdfActaDotacion(idSolicitudDotacion);
+        byte[] pdfBytes = idOperador != null
+                ? solicitudDotacionService.generarPdfActaDotacion(idSolicitudDotacion, idOperador)
+                : solicitudDotacionService.generarPdfActaDotacion(idSolicitudDotacion);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"acta_dotacion_" + idSolicitudDotacion + ".pdf\"")
                 .contentType(MediaType.APPLICATION_PDF)
@@ -167,11 +173,15 @@ public class SolicitudDotacionController {
             @RequestParam(required = false) String desde,
             @RequestParam(required = false) String hasta
     ) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, null);
         log.info("REST: Solicitud para listar dotaciones con filtros: solicitante={}, origen={}, estado={}, idUe={}, idSie={}, desde={}, hasta={}",
                 usuarioSolicitante, tipoOrigen, estado, idUe, idSie, desde, hasta);
         LocalDateTime fDesde = parsearFechaFlexible(desde, false);
         LocalDateTime fHasta = parsearFechaFlexible(hasta, true);
-        return ResponseEntity.ok(solicitudDotacionService.listarConFiltros(usuarioSolicitante, tipoOrigen, estado, idUe, idSie, fDesde, fHasta));
+        List<SolicitudDotacionDTO> resultado = idOperador != null
+                ? solicitudDotacionService.listarConFiltros(usuarioSolicitante, tipoOrigen, estado, idUe, idSie, fDesde, fHasta, idOperador)
+                : solicitudDotacionService.listarConFiltros(usuarioSolicitante, tipoOrigen, estado, idUe, idSie, fDesde, fHasta);
+        return ResponseEntity.ok(resultado);
     }
 
     private LocalDateTime parsearFechaFlexible(String fechaStr, boolean esFinalDelDia) {
@@ -206,8 +216,11 @@ public class SolicitudDotacionController {
     public ResponseEntity<List<SolicitudDotacionDTO>> listarPorUnidadEducativa(
             @Parameter(description = "ID de la Unidad Educativa", example = "1")
             @PathVariable Integer idUe) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, null);
         log.info("REST: Solicitud para listar dotaciones de UE ID: {}", idUe);
-        return ResponseEntity.ok(solicitudDotacionService.listarPorUnidadEducativa(idUe));
+        return ResponseEntity.ok(idOperador != null
+                ? solicitudDotacionService.listarPorUnidadEducativa(idUe, idOperador)
+                : solicitudDotacionService.listarPorUnidadEducativa(idUe));
     }
 
     @GetMapping("/estado/{estadoFlujo}")
@@ -215,8 +228,11 @@ public class SolicitudDotacionController {
     public ResponseEntity<List<SolicitudDotacionDTO>> listarPorEstado(
             @Parameter(description = "Código del estado del flujo", example = "1")
             @PathVariable Integer estadoFlujo) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, null);
         log.info("REST: Solicitud para listar dotaciones por estado de flujo: {}", estadoFlujo);
-        return ResponseEntity.ok(solicitudDotacionService.listarPorEstado(estadoFlujo));
+        return ResponseEntity.ok(idOperador != null
+                ? solicitudDotacionService.listarPorEstado(estadoFlujo, idOperador)
+                : solicitudDotacionService.listarPorEstado(estadoFlujo));
     }
 }
 

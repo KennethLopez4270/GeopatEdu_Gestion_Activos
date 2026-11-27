@@ -37,6 +37,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class UnidadEducativaServiceImpl implements UnidadEducativaService {
 
+    private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of(
+            "PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO");
+
     private final UnidadEducativaRepository unidadEducativaRepository;
     private final SieInfraestructuraRepository sieInfraestructuraRepository;
     private final UsuarioRepository usuarioRepository;
@@ -57,13 +60,27 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
         if (codigoSie.isEmpty()) {
             throw new IllegalArgumentException("El código SIE académico es obligatorio.");
         }
-        if (unidadEducativaRepository.findByCodigoSieAcademico(codigoSie).isPresent()) {
+        if (unidadEducativaRepository.findByCodigoSieAcademico(codigoSie).isPresent()
+                || unidadEducativaRepository.findByCodigoSieAcademicoIgnoreCase(codigoSie).isPresent()) {
             log.warn("Intento de registrar SIE académico ya existente: {}", codigoSie);
             throw new IllegalArgumentException("Ya existe una unidad educativa con el código SIE académico: " + codigoSie);
         }
+        String nombreColegio = dto.getNombreColegio() != null ? dto.getNombreColegio().trim() : "";
+        if (nombreColegio.isEmpty()) {
+            throw new IllegalArgumentException("El nombre de la Unidad Educativa es obligatorio.");
+        }
+        if (dto.getCantidadEstudiantes() != null && dto.getCantidadEstudiantes() < 0) {
+            throw new IllegalArgumentException("La cantidad de estudiantes debe ser un número entero mayor o igual a cero");
+        }
 
+        if (dto.getIdSieInfraestructura() == null) {
+            throw new IllegalArgumentException("Debe seleccionar un edificio o infraestructura física válida.");
+        }
         SieInfraestructura infra = sieInfraestructuraRepository.findById(dto.getIdSieInfraestructura())
                 .orElseThrow(() -> new IllegalArgumentException("Infraestructura no encontrada con ID: " + dto.getIdSieInfraestructura()));
+        if (Boolean.TRUE.equals(infra.getMarcaBaja())) {
+            throw new IllegalArgumentException("La infraestructura física seleccionada se encuentra inactiva o dada de baja.");
+        }
 
         Integer turnoNormalizado = TurnoUtil.normalizarTurno(dto.getTurno());
         if (turnoNormalizado == null) {
@@ -72,7 +89,7 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
 
         UnidadEducativa ue = new UnidadEducativa();
         ue.setSieInfraestructura(infra);
-        ue.setNombreColegio(dto.getNombreColegio().trim());
+        ue.setNombreColegio(nombreColegio);
         ue.setCodigoSieAcademico(codigoSie);
         ue.setTurno(turnoNormalizado);
         ue.setNivelEducativo(dto.getNivelEducativo());
@@ -95,7 +112,7 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
         } else if (TurnoUtil.esTurnoManana(guardada.getTurno()) && !TurnoUtil.esTurnoManana(ueRespActual.getTurno())) {
             boolean tieneRelevoAbierto = relevoCustodiaRepository != null &&
                     relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
-                            ueRespActual.getIdUe(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"));
+                            ueRespActual.getIdUe(), ESTADOS_RELEVO_ABIERTO);
             if (!tieneRelevoAbierto) {
                 debeSerResponsable = true;
                 log.info("Nueva UE ID: {} es turno Mañana y desplaza a la anterior UE responsable ID: {} (turno no-mañana)",
@@ -213,7 +230,8 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
 
         if (dto.getCodigoSieAcademico() != null && !dto.getCodigoSieAcademico().isBlank()) {
             String nuevoSie = dto.getCodigoSieAcademico().trim();
-            if (unidadEducativaRepository.findByCodigoSieAcademicoAndIdUeNot(nuevoSie, idUe).isPresent()) {
+            if (unidadEducativaRepository.findByCodigoSieAcademicoAndIdUeNot(nuevoSie, idUe).isPresent()
+                    || unidadEducativaRepository.findByCodigoSieAcademicoIgnoreCaseAndIdUeNot(nuevoSie, idUe).isPresent()) {
                 throw new IllegalArgumentException("Ya existe otra unidad educativa con el código SIE académico: " + nuevoSie);
             }
             if (!Objects.equals(sieAnterior, nuevoSie)) {
@@ -272,7 +290,7 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
                     && !TurnoUtil.esTurnoManana(ueRespActual.getTurno())) {
                 boolean tieneRelevoAbierto = relevoCustodiaRepository != null &&
                         relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
-                                ueRespActual.getIdUe(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"));
+                                ueRespActual.getIdUe(), ESTADOS_RELEVO_ABIERTO);
                 if (!tieneRelevoAbierto) {
                     infra.setUeResponsable(guardada);
                     sieInfraestructuraRepository.save(infra);
@@ -313,7 +331,7 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
                 .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada o inactiva con ID: " + idUe));
 
         if (relevoCustodiaRepository != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
-                idUe, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+                idUe, ESTADOS_RELEVO_ABIERTO)) {
             throw new IllegalStateException("No se puede designar un nuevo Director Titular porque la Unidad Educativa tiene un trámite de Relevo de Custodia abierto. Debe concluir el relevo activo primero.");
         }
 

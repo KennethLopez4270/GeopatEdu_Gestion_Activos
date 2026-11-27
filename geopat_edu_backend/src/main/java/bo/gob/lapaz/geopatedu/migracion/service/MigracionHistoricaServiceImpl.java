@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.migracion.service;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
@@ -8,6 +9,7 @@ import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
@@ -43,6 +45,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -51,6 +54,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class MigracionHistoricaServiceImpl implements MigracionHistoricaService {
+
+    private static final List<String> ESTADOS_RELEVO_ABIERTO =
+            List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO");
 
     private final RegistroHistoricoCustodioRepository registroHistoricoCustodioRepository;
     private final RegistroHistoricoActivoRepository registroHistoricoActivoRepository;
@@ -66,6 +72,124 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
     private final UnidadEducativaRepository unidadEducativaRepository;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
     private final HistorialMovimientoRepository historialMovimientoRepository;
+
+    private Usuario obtenerUsuarioActivo(Integer idOperador, String mensajeSiNulo) {
+        Integer idEfectivo = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, idOperador);
+        if (idEfectivo == null) {
+            throw new SecurityException(mensajeSiNulo);
+        }
+        Usuario u = usuarioRepository.findById(idEfectivo).orElse(null);
+        if (u == null || Boolean.TRUE.equals(u.getMarcaBaja())) {
+            throw new SecurityException("Acceso denegado: el usuario operador no existe o se encuentra inactivo.");
+        }
+        return u;
+    }
+
+    private Usuario exigirUbmActivo(Integer idOperador, String accion) {
+        Usuario u = obtenerUsuarioActivo(idOperador, "Debe identificarse un Administrador UBM activo para " + accion + ".");
+        if (!Integer.valueOf(1).equals(u.getRol())) {
+            throw new SecurityException("Acceso denegado: solo un Administrador UBM activo puede " + accion + ".");
+        }
+        return u;
+    }
+
+    private boolean esDirectorSalienteEnUe(Integer idUsuario, Integer idUe) {
+        if (idUsuario == null || idUe == null || relevoCustodiaRepository == null) {
+            return false;
+        }
+        return relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                idUe, idUsuario, ESTADOS_RELEVO_ABIERTO);
+    }
+
+    private String obtenerCodigoSieUsuario(Usuario u) {
+        if (u == null || u.getUnidadEducativa() == null) {
+            return null;
+        }
+        String sie = u.getUnidadEducativa().getCodigoSieAcademico();
+        if (sie != null && !sie.isBlank()) {
+            return sie.trim();
+        }
+        Integer idUe = u.getUnidadEducativa().getIdUe();
+        if (idUe != null && unidadEducativaRepository != null) {
+            return unidadEducativaRepository.findById(idUe)
+                    .map(UnidadEducativa::getCodigoSieAcademico)
+                    .filter(s -> s != null && !s.isBlank())
+                    .map(String::trim)
+                    .orElse(null);
+        }
+        return null;
+    }
+
+    private Usuario exigirAccesoOperativoLote(Integer idOperador, String codigoSieObjetivo, String accion) {
+        Usuario u = obtenerUsuarioActivo(idOperador, "Debe identificarse un usuario activo para " + accion + ".");
+        Integer rol = u.getRol();
+        if (Integer.valueOf(1).equals(rol)) {
+            return u;
+        }
+        if (Integer.valueOf(4).equals(rol) || Integer.valueOf(5).equals(rol)) {
+            Integer idUeUsuario = u.getUnidadEducativa() != null ? u.getUnidadEducativa().getIdUe() : null;
+            if (Integer.valueOf(4).equals(rol) && esDirectorSalienteEnUe(u.getIdUsuario(), idUeUsuario)) {
+                throw new SecurityException("Acceso denegado: un Director Saliente con relevo abierto no puede " + accion + ".");
+            }
+            String siePropio = obtenerCodigoSieUsuario(u);
+            String sieObj = codigoSieObjetivo != null ? codigoSieObjetivo.trim() : "";
+            boolean coincideSie = siePropio != null && !sieObj.isEmpty() && siePropio.equalsIgnoreCase(sieObj);
+            if (!coincideSie && Integer.valueOf(4).equals(rol) && !sieObj.isEmpty() && unidadEducativaRepository != null) {
+                Optional<UnidadEducativa> ueObj = unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse(sieObj);
+                if (ueObj.isEmpty()) {
+                    ueObj = unidadEducativaRepository.findByCodigoSieAcademicoIgnoreCaseAndMarcaBajaFalse(sieObj);
+                }
+                if (ueObj.isPresent()) {
+                    if (esDirectorSalienteEnUe(u.getIdUsuario(), ueObj.get().getIdUe())) {
+                        throw new SecurityException("Acceso denegado: un Director Saliente con relevo abierto no puede " + accion + ".");
+                    }
+                    coincideSie = Objects.equals(ueObj.get().getUsuarioDirectorTitularActual(), u.getIdUsuario());
+                }
+            }
+            if (!coincideSie) {
+                throw new SecurityException("Acceso denegado: no tiene permisos para " + accion + " de otra Unidad Educativa.");
+            }
+            return u;
+        }
+        throw new SecurityException("Acceso denegado: solo personal UBM, Director Titular o Secretaría de la Unidad Educativa puede " + accion + ".");
+    }
+
+    private Usuario exigirDirectorTitularDeLote(Integer idOperador, RegistroHistoricoCustodio lote, String accion) {
+        Usuario u = obtenerUsuarioActivo(idOperador, "Debe identificarse un Director Titular activo para " + accion + ".");
+        if (!Integer.valueOf(4).equals(u.getRol())) {
+            throw new SecurityException("Acceso denegado: solo el Director Titular activo de la Unidad Educativa puede " + accion + ".");
+        }
+        String sieLote = lote.getCodigoSie() != null ? lote.getCodigoSie().trim() : "";
+        Integer idUeUsuario = u.getUnidadEducativa() != null ? u.getUnidadEducativa().getIdUe() : null;
+        if (esDirectorSalienteEnUe(u.getIdUsuario(), idUeUsuario)) {
+            throw new SecurityException("Acceso denegado: un Director Saliente con relevo abierto no puede " + accion + ".");
+        }
+        if (!sieLote.isEmpty() && unidadEducativaRepository != null) {
+            Optional<UnidadEducativa> ueOpt = unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse(sieLote);
+            if (ueOpt.isEmpty()) {
+                ueOpt = unidadEducativaRepository.findByCodigoSieAcademicoIgnoreCaseAndMarcaBajaFalse(sieLote);
+            }
+            if (ueOpt.isPresent()) {
+                UnidadEducativa ue = ueOpt.get();
+                if (esDirectorSalienteEnUe(u.getIdUsuario(), ue.getIdUe())) {
+                    throw new SecurityException("Acceso denegado: un Director Saliente con relevo abierto no puede " + accion + ".");
+                }
+                if (ue.getUsuarioDirectorTitularActual() != null
+                        && !Objects.equals(ue.getUsuarioDirectorTitularActual(), u.getIdUsuario())) {
+                    throw new SecurityException("Acceso denegado: solo el Director Titular vigente de la Unidad Educativa puede " + accion + ".");
+                }
+                if (idUeUsuario != null && !Objects.equals(idUeUsuario, ue.getIdUe())) {
+                    throw new SecurityException("Acceso denegado: no puede " + accion + " de un lote perteneciente a otra Unidad Educativa.");
+                }
+                return u;
+            }
+        }
+        String siePropio = obtenerCodigoSieUsuario(u);
+        if (siePropio == null || sieLote.isEmpty() || !siePropio.equalsIgnoreCase(sieLote)) {
+            throw new SecurityException("Acceso denegado: el Director autenticado no pertenece a la Unidad Educativa del lote.");
+        }
+        return u;
+    }
 
     private boolean esCodigoAntiguoValidoParaUnicidad(CodigoAntiguoDTO cod) {
         if (cod == null || cod.getValorCodigo() == null || cod.getValorCodigo().isBlank()) {
@@ -168,11 +292,39 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
     @Override
     @Transactional
     public ResumenCargaHistoricaDTO procesarLoteHistorico(LoteHistoricoCreateDTO dto) {
+        if (dto == null) {
+            throw new IllegalArgumentException("Los datos del lote histórico son obligatorios.");
+        }
+        if (dto.getCodigoSie() == null || dto.getCodigoSie().isBlank()) {
+            throw new IllegalArgumentException("El código SIE es obligatorio para registrar un lote histórico.");
+        }
+        if (dto.getCentroEducativo() == null || dto.getCentroEducativo().isBlank()) {
+            throw new IllegalArgumentException("El nombre del centro educativo es obligatorio.");
+        }
+        if (dto.getMacrodistrito() == null || dto.getMacrodistrito().isBlank()) {
+            throw new IllegalArgumentException("El macrodistrito es obligatorio.");
+        }
+        if (dto.getTurno() == null || dto.getTurno().isBlank()) {
+            throw new IllegalArgumentException("El turno escolar es obligatorio.");
+        }
+        if (dto.getNombreDirector() == null || dto.getNombreDirector().isBlank()) {
+            throw new IllegalArgumentException("El nombre del director firmante es obligatorio.");
+        }
+        if (dto.getCiDirector() == null || dto.getCiDirector().isBlank()) {
+            throw new IllegalArgumentException("El CI del director firmante es obligatorio.");
+        }
+        if (dto.getActivos() == null || dto.getActivos().isEmpty()) {
+            throw new IllegalArgumentException("El lote histórico debe incluir al menos un ítem de activo para procesar.");
+        }
+
+        Usuario operador = exigirAccesoOperativoLote(
+                dto.getUsuarioRegistro(), dto.getCodigoSie().trim(), "cargar un lote de inventario histórico");
+
         log.info("Procesando lote de inventario histórico para SIE: {}, centro educativo: '{}'",
                 dto.getCodigoSie(), dto.getCentroEducativo());
 
         RegistroHistoricoCustodio custodio = new RegistroHistoricoCustodio();
-        custodio.setUsuarioRegistro(dto.getUsuarioRegistro());
+        custodio.setUsuarioRegistro(operador.getIdUsuario());
         custodio.setMacrodistrito(dto.getMacrodistrito().trim());
         custodio.setCodigoSie(dto.getCodigoSie().trim());
         custodio.setCentroEducativo(dto.getCentroEducativo().trim());
@@ -328,7 +480,7 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
         log.info("Lote SIE {} procesado: Recibidos={}, Insertados={}, Descartados={}",
                 dto.getCodigoSie(), totalRecibidos, totalInsertados, totalDescartadosPorAnomalia);
 
-        List<RegistroHistoricoActivoDTO> itemsGuardados = listarPorLoteCustodio(custodioGuardado.getIdHistoricoCustodio());
+        List<RegistroHistoricoActivoDTO> itemsGuardados = listarPorLoteCustodioInterno(custodioGuardado.getIdHistoricoCustodio());
 
         return ResumenCargaHistoricaDTO.builder()
                 .idHistoricoCustodio(custodioGuardado.getIdHistoricoCustodio())
@@ -351,11 +503,40 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
     @Override
     @Transactional(readOnly = true)
     public List<ResumenCargaHistoricaDTO> listarTodosLotes() {
-        log.info("Listando todos los lotes de inventario histórico");
+        return listarTodosLotes(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ResumenCargaHistoricaDTO> listarTodosLotes(Integer idOperador) {
+        log.info("Listando lotes de inventario histórico");
+        Integer idEfectivo = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, idOperador);
+        String filtroSie = null;
+        if (idEfectivo != null || OperadorAutenticadoResolver.obtenerRequestActual() != null) {
+            Usuario u = obtenerUsuarioActivo(idEfectivo, "Debe autenticarse para consultar los lotes de migración histórica.");
+            if (Integer.valueOf(1).equals(u.getRol())) {
+                // Rol 1 UBM: acceso global
+            } else if (Integer.valueOf(4).equals(u.getRol()) || Integer.valueOf(5).equals(u.getRol())) {
+                Integer idUeUsuario = u.getUnidadEducativa() != null ? u.getUnidadEducativa().getIdUe() : null;
+                if (Integer.valueOf(4).equals(u.getRol()) && esDirectorSalienteEnUe(u.getIdUsuario(), idUeUsuario)) {
+                    throw new SecurityException("Acceso denegado: un Director Saliente con relevo abierto no puede consultar los lotes históricos.");
+                }
+                filtroSie = obtenerCodigoSieUsuario(u);
+                if (filtroSie == null || filtroSie.isBlank()) {
+                    return List.of();
+                }
+            } else {
+                throw new SecurityException("Acceso denegado: su rol no está autorizado para consultar lotes de migración histórica.");
+            }
+        }
+
+        final String siePermitido = filtroSie;
         return registroHistoricoCustodioRepository.findAllByOrderByFechaCargaSistemaDesc()
                 .stream()
+                .filter(c -> siePermitido == null
+                        || (c.getCodigoSie() != null && c.getCodigoSie().trim().equalsIgnoreCase(siePermitido)))
                 .map(c -> {
-                    List<RegistroHistoricoActivoDTO> items = listarPorLoteCustodio(c.getIdHistoricoCustodio());
+                    List<RegistroHistoricoActivoDTO> items = listarPorLoteCustodioInterno(c.getIdHistoricoCustodio());
                     int total = items != null ? items.size() : 0;
                     return ResumenCargaHistoricaDTO.builder()
                             .idHistoricoCustodio(c.getIdHistoricoCustodio())
@@ -384,6 +565,8 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
         RegistroHistoricoCustodio c = registroHistoricoCustodioRepository.findById(idHistoricoCustodio)
                 .orElseThrow(() -> new IllegalArgumentException("Lote histórico no encontrado con ID: " + idHistoricoCustodio));
 
+        Usuario dirOperador = exigirDirectorTitularDeLote(usuarioDirector, c, "otorgar Visto Bueno al lote histórico");
+
         Integer estadoActual = c.getEstadoLote() != null ? c.getEstadoLote() : 1;
         if (estadoActual != 1 && estadoActual != 2) {
             throw new IllegalStateException(
@@ -402,11 +585,11 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
                         + idHistoricoCustodio + " y lo remitió para revisión y homologación UBM.")
                 .build());
 
-        List<RegistroHistoricoActivoDTO> items = listarPorLoteCustodio(idHistoricoCustodio);
+        List<RegistroHistoricoActivoDTO> items = listarPorLoteCustodioInterno(idHistoricoCustodio);
         int count = items != null ? items.size() : 0;
 
         registrarBitacoraMigracion(
-                usuarioDirector,
+                dirOperador.getIdUsuario(),
                 "VISTO_BUENO_DIRECTOR_MIGRACION",
                 idHistoricoCustodio,
                 "Visto Bueno del Director al lote histórico #" + idHistoricoCustodio + " de '"
@@ -434,72 +617,94 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
     @Override
     @Transactional
     public List<RegistroHistoricoActivoDTO> actualizarItemsLote(Integer idHistoricoCustodio, List<RegistroHistoricoActivoDTO> items) {
+        return actualizarItemsLote(idHistoricoCustodio, items, null);
+    }
+
+    @Override
+    @Transactional
+    public List<RegistroHistoricoActivoDTO> actualizarItemsLote(
+            Integer idHistoricoCustodio, List<RegistroHistoricoActivoDTO> items, Integer idOperador) {
         log.info("Actualizando {} ítems para lote histórico ID: {}", items != null ? items.size() : 0, idHistoricoCustodio);
-        if (items == null || items.isEmpty()) {
-            return listarPorLoteCustodio(idHistoricoCustodio);
+
+        RegistroHistoricoCustodio lote = registroHistoricoCustodioRepository.findById(idHistoricoCustodio)
+                .orElseThrow(() -> new IllegalArgumentException("Lote histórico no encontrado con ID: " + idHistoricoCustodio));
+
+        exigirAccesoOperativoLote(idOperador, lote.getCodigoSie(), "actualizar los ítems del lote histórico");
+
+        if (Integer.valueOf(4).equals(lote.getEstadoLote())) {
+            throw new IllegalStateException("No se pueden editar ítems de un lote ya homologado por UBM.");
         }
 
-        RegistroHistoricoCustodio lote = registroHistoricoCustodioRepository.findById(idHistoricoCustodio).orElse(null);
-        if (lote != null && Integer.valueOf(4).equals(lote.getEstadoLote())) {
-            throw new IllegalStateException("No se pueden editar ítems de un lote ya homologado por UBM.");
+        if (items == null || items.isEmpty()) {
+            return listarPorLoteCustodioInterno(idHistoricoCustodio);
         }
 
         Set<String> codigosEnEdicion = new HashSet<>();
         for (RegistroHistoricoActivoDTO itemDTO : items) {
-            if (itemDTO.getIdHistoricoActivo() == null) continue;
-            registroHistoricoActivoRepository.findById(itemDTO.getIdHistoricoActivo()).ifPresent(activo -> {
-                if (itemDTO.getCodigosAntiguos() != null) {
-                    for (CodigoAntiguoDTO cod : itemDTO.getCodigosAntiguos()) {
-                        if (!esCodigoAntiguoValidoParaUnicidad(cod)) continue;
-                        int tipoCod = cod.getTipoCodigo() != null ? cod.getTipoCodigo() : 1;
-                        String valorLimpio = cod.getValorCodigo().trim();
-                        String clave = tipoCod + ":" + valorLimpio.toUpperCase();
-                        if (!codigosEnEdicion.add(clave)) {
-                            throw new IllegalArgumentException(
-                                    "El código antiguo '" + valorLimpio + "' está duplicado dentro del mismo lote.");
-                        }
-                        if (codigoAntiguoActivoRepository
-                                .existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_IdHistoricoActivoNot(
-                                        tipoCod, valorLimpio, activo.getIdHistoricoActivo())) {
-                            throw new IllegalArgumentException(
-                                    "El código antiguo '" + valorLimpio + "' ya está registrado en otro ítem histórico.");
-                        }
+            if (itemDTO == null || itemDTO.getIdHistoricoActivo() == null) continue;
+            RegistroHistoricoActivo activo = registroHistoricoActivoRepository.findById(itemDTO.getIdHistoricoActivo())
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Ítem histórico no encontrado con ID: " + itemDTO.getIdHistoricoActivo()));
+
+            Integer idLoteDelItem = activo.getRegistroHistoricoCustodio() != null
+                    ? activo.getRegistroHistoricoCustodio().getIdHistoricoCustodio()
+                    : null;
+            if (!Objects.equals(idLoteDelItem, idHistoricoCustodio)) {
+                throw new SecurityException("Acceso denegado: el ítem histórico #" + activo.getIdHistoricoActivo()
+                        + " no pertenece al lote #" + idHistoricoCustodio + ".");
+            }
+
+            if (itemDTO.getCodigosAntiguos() != null) {
+                for (CodigoAntiguoDTO cod : itemDTO.getCodigosAntiguos()) {
+                    if (!esCodigoAntiguoValidoParaUnicidad(cod)) continue;
+                    int tipoCod = cod.getTipoCodigo() != null ? cod.getTipoCodigo() : 1;
+                    String valorLimpio = cod.getValorCodigo().trim();
+                    String clave = tipoCod + ":" + valorLimpio.toUpperCase();
+                    if (!codigosEnEdicion.add(clave)) {
+                        throw new IllegalArgumentException(
+                                "El código antiguo '" + valorLimpio + "' está duplicado dentro del mismo lote.");
+                    }
+                    if (codigoAntiguoActivoRepository
+                            .existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_IdHistoricoActivoNot(
+                                    tipoCod, valorLimpio, activo.getIdHistoricoActivo())) {
+                        throw new IllegalArgumentException(
+                                "El código antiguo '" + valorLimpio + "' ya está registrado en otro ítem histórico.");
                     }
                 }
+            }
 
-                if (itemDTO.getDescripcionOriginal() != null && !itemDTO.getDescripcionOriginal().isBlank()) {
-                    activo.setDescripcionOriginal(itemDTO.getDescripcionOriginal().trim());
-                }
-                if (itemDTO.getEstadoOriginal() != null) {
-                    activo.setEstadoOriginal(itemDTO.getEstadoOriginal().trim());
-                }
-                if (itemDTO.getUbicacionOriginal() != null) {
-                    activo.setUbicacionOriginal(itemDTO.getUbicacionOriginal().trim());
-                }
-                if (itemDTO.getObservacionesExcel() != null) {
-                    activo.setObservacionesExcel(itemDTO.getObservacionesExcel().trim());
-                }
-                registroHistoricoActivoRepository.save(activo);
+            if (itemDTO.getDescripcionOriginal() != null && !itemDTO.getDescripcionOriginal().isBlank()) {
+                activo.setDescripcionOriginal(itemDTO.getDescripcionOriginal().trim());
+            }
+            if (itemDTO.getEstadoOriginal() != null) {
+                activo.setEstadoOriginal(itemDTO.getEstadoOriginal().trim());
+            }
+            if (itemDTO.getUbicacionOriginal() != null) {
+                activo.setUbicacionOriginal(itemDTO.getUbicacionOriginal().trim());
+            }
+            if (itemDTO.getObservacionesExcel() != null) {
+                activo.setObservacionesExcel(itemDTO.getObservacionesExcel().trim());
+            }
+            registroHistoricoActivoRepository.save(activo);
 
-                if (itemDTO.getCodigosAntiguos() != null) {
-                    List<CodigoAntiguoActivo> existentes = codigoAntiguoActivoRepository.findByRegistroHistoricoActivo_IdHistoricoActivo(activo.getIdHistoricoActivo());
-                    codigoAntiguoActivoRepository.deleteAll(existentes);
+            if (itemDTO.getCodigosAntiguos() != null) {
+                List<CodigoAntiguoActivo> existentes = codigoAntiguoActivoRepository.findByRegistroHistoricoActivo_IdHistoricoActivo(activo.getIdHistoricoActivo());
+                codigoAntiguoActivoRepository.deleteAll(existentes);
 
-                    for (CodigoAntiguoDTO cod : itemDTO.getCodigosAntiguos()) {
-                        if (cod != null && cod.getValorCodigo() != null && !cod.getValorCodigo().isBlank()
-                                && !"SIN_CODIGO".equalsIgnoreCase(cod.getValorCodigo().trim())) {
-                            CodigoAntiguoActivo n = new CodigoAntiguoActivo();
-                            n.setRegistroHistoricoActivo(activo);
-                            n.setTipoCodigo(cod.getTipoCodigo() != null ? cod.getTipoCodigo() : 1);
-                            n.setValorCodigo(cod.getValorCodigo().trim());
-                            codigoAntiguoActivoRepository.save(n);
-                        }
+                for (CodigoAntiguoDTO cod : itemDTO.getCodigosAntiguos()) {
+                    if (cod != null && cod.getValorCodigo() != null && !cod.getValorCodigo().isBlank()
+                            && !"SIN_CODIGO".equalsIgnoreCase(cod.getValorCodigo().trim())) {
+                        CodigoAntiguoActivo n = new CodigoAntiguoActivo();
+                        n.setRegistroHistoricoActivo(activo);
+                        n.setTipoCodigo(cod.getTipoCodigo() != null ? cod.getTipoCodigo() : 1);
+                        n.setValorCodigo(cod.getValorCodigo().trim());
+                        codigoAntiguoActivoRepository.save(n);
                     }
                 }
-            });
+            }
         }
 
-        return listarPorLoteCustodio(idHistoricoCustodio);
+        return listarPorLoteCustodioInterno(idHistoricoCustodio);
     }
 
     @Override
@@ -508,6 +713,14 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
         log.info("Director ID: {} observando y devolviendo lote {} a Secretaría. Motivo: {}", usuarioDirector, idHistoricoCustodio, motivoObservacion);
         RegistroHistoricoCustodio c = registroHistoricoCustodioRepository.findById(idHistoricoCustodio)
                 .orElseThrow(() -> new IllegalArgumentException("Lote histórico no encontrado con ID: " + idHistoricoCustodio));
+
+        Usuario dirOperador = exigirDirectorTitularDeLote(usuarioDirector, c, "observar el lote histórico");
+
+        Integer estadoActual = c.getEstadoLote() != null ? c.getEstadoLote() : 1;
+        if (estadoActual != 1 && estadoActual != 2) {
+            throw new IllegalStateException(
+                    "Solo se puede observar un lote en revisión o corrección (estados 1 o 2). Estado actual: " + estadoActual);
+        }
 
         c.setEstadoLote(2); // 2 = Observado / En Corrección por Secretaría
         RegistroHistoricoCustodio actualizado = registroHistoricoCustodioRepository.save(c);
@@ -530,11 +743,11 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
             log.warn("Aviso al notificar secretaría sobre lote observado: {}", e.getMessage());
         }
 
-        List<RegistroHistoricoActivoDTO> items = listarPorLoteCustodio(idHistoricoCustodio);
+        List<RegistroHistoricoActivoDTO> items = listarPorLoteCustodioInterno(idHistoricoCustodio);
         int count = items != null ? items.size() : 0;
 
         registrarBitacoraMigracion(
-                usuarioDirector,
+                dirOperador.getIdUsuario(),
                 "OBSERVACION_DIRECTOR_MIGRACION",
                 idHistoricoCustodio,
                 "Lote histórico #" + idHistoricoCustodio + " de '" + c.getCentroEducativo()
@@ -562,9 +775,24 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
     @Override
     @Transactional
     public RegistroHistoricoActivoDTO actualizarItemHistorico(Integer idHistoricoActivo, ItemHistoricoCreateDTO dto) {
+        return actualizarItemHistorico(idHistoricoActivo, dto, null);
+    }
+
+    @Override
+    @Transactional
+    public RegistroHistoricoActivoDTO actualizarItemHistorico(
+            Integer idHistoricoActivo, ItemHistoricoCreateDTO dto, Integer idOperador) {
         log.info("Actualizando ítem histórico ID: {}", idHistoricoActivo);
+        if (dto == null) {
+            throw new IllegalArgumentException("Los datos del ítem histórico son obligatorios.");
+        }
         RegistroHistoricoActivo activo = registroHistoricoActivoRepository.findById(idHistoricoActivo)
                 .orElseThrow(() -> new IllegalArgumentException("Ítem histórico no encontrado con ID: " + idHistoricoActivo));
+
+        String sieLote = activo.getRegistroHistoricoCustodio() != null
+                ? activo.getRegistroHistoricoCustodio().getCodigoSie()
+                : null;
+        exigirAccesoOperativoLote(idOperador, sieLote, "editar el ítem histórico");
 
         if (activo.getRegistroHistoricoCustodio() != null
                 && Integer.valueOf(4).equals(activo.getRegistroHistoricoCustodio().getEstadoLote())) {
@@ -630,6 +858,11 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
     @Override
     @Transactional
     public ActivoHistoricoDTO homologarItemHistorico(HomologacionItemDTO dto) {
+        if (dto == null) {
+            throw new IllegalArgumentException("Los datos de homologación son obligatorios.");
+        }
+        Usuario ubmOperador = exigirUbmActivo(dto.getUsuarioEjecutor(), "homologar ítems históricos al padrón oficial");
+
         log.info("Homologando ítem histórico ID: {} hacia catálogo ID: {}", dto.getIdHistoricoActivo(), dto.getIdCatalogo());
 
         RegistroHistoricoActivo historico = registroHistoricoActivoRepository.findById(dto.getIdHistoricoActivo())
@@ -641,9 +874,43 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
 
         CatalogoBien cat = catalogoBienRepository.findById(dto.getIdCatalogo())
                 .orElseThrow(() -> new IllegalArgumentException("Ítem de catálogo no encontrado con ID: " + dto.getIdCatalogo()));
+        if (Boolean.TRUE.equals(cat.getMarcaBaja())) {
+            throw new IllegalStateException("El ítem de catálogo seleccionado se encuentra dado de baja y no puede utilizarse para homologación.");
+        }
 
         Ambiente amb = ambienteRepository.findById(dto.getIdAmbiente())
                 .orElseThrow(() -> new IllegalArgumentException("Ambiente no encontrado con ID: " + dto.getIdAmbiente()));
+        if (Boolean.TRUE.equals(amb.getMarcaBaja())) {
+            throw new IllegalStateException("El ambiente destino seleccionado se encuentra dado de baja y no puede utilizarse para homologación.");
+        }
+
+        if (historico.getRegistroHistoricoCustodio() != null
+                && historico.getRegistroHistoricoCustodio().getCodigoSie() != null
+                && !historico.getRegistroHistoricoCustodio().getCodigoSie().isBlank()) {
+            String sieLote = historico.getRegistroHistoricoCustodio().getCodigoSie().trim();
+            Optional<UnidadEducativa> ueOpt = unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse(sieLote);
+            if (ueOpt.isEmpty()) {
+                ueOpt = unidadEducativaRepository.findByCodigoSieAcademicoIgnoreCaseAndMarcaBajaFalse(sieLote);
+            }
+            if (ueOpt.isPresent()) {
+                UnidadEducativa ue = ueOpt.get();
+                if (relevoCustodiaRepository != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                        ue.getIdUe(), ESTADOS_RELEVO_ABIERTO)) {
+                    throw new IllegalStateException("No se puede homologar el ítem #" + dto.getIdHistoricoActivo()
+                            + ": la Unidad Educativa '" + ue.getNombreColegio() + "' tiene un proceso de Relevo de Custodia abierto.");
+                }
+                if (amb.getSieInfraestructura() != null && ue.getSieInfraestructura() != null
+                        && !Objects.equals(amb.getSieInfraestructura().getIdSieInfraestructura(),
+                        ue.getSieInfraestructura().getIdSieInfraestructura())) {
+                    throw new IllegalArgumentException("El ambiente destino no pertenece al edificio escolar de la Unidad Educativa '"
+                            + ue.getNombreColegio() + "'.");
+                }
+                if (Integer.valueOf(1).equals(amb.getTipoUso()) && amb.getUnidadEducativa() != null
+                        && !Objects.equals(amb.getUnidadEducativa().getIdUe(), ue.getIdUe())) {
+                    throw new IllegalArgumentException("El ambiente destino es de uso exclusivo de otra Unidad Educativa.");
+                }
+            }
+        }
 
         String codigoPat = null;
         if (dto.getCodigoPatrimonial() != null && !dto.getCodigoPatrimonial().isBlank()
@@ -739,9 +1006,15 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
     @Override
     @Transactional
     public ResumenCargaHistoricaDTO darVistoBuenoUbmLote(Integer idHistoricoCustodio, Integer usuarioUbm) {
-        log.info("UBM {} da visto bueno e incorpora lote histórico {}", usuarioUbm, idHistoricoCustodio);
+        Usuario ubmOperador = exigirUbmActivo(usuarioUbm, "aprobar y homologar el lote histórico");
+        log.info("UBM {} da visto bueno e incorpora lote histórico {}", ubmOperador.getIdUsuario(), idHistoricoCustodio);
         RegistroHistoricoCustodio custodio = registroHistoricoCustodioRepository.findById(idHistoricoCustodio)
                 .orElseThrow(() -> new IllegalArgumentException("Lote histórico no encontrado con ID: " + idHistoricoCustodio));
+
+        if (!Integer.valueOf(3).equals(custodio.getEstadoLote())) {
+            throw new IllegalStateException("Solo se puede homologar por UBM un lote que cuente con Visto Bueno del Director (estado 3). Estado actual: "
+                    + custodio.getEstadoLote());
+        }
 
         if (custodio.getCodigoSie() == null || custodio.getCodigoSie().isBlank()) {
             throw new IllegalArgumentException(
@@ -768,7 +1041,7 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
         }
 
         if (relevoCustodiaRepository != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
-                ue.getIdUe(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+                ue.getIdUe(), ESTADOS_RELEVO_ABIERTO)) {
             throw new IllegalStateException("No se puede homologar el lote #" + idHistoricoCustodio
                     + ": la Unidad Educativa '" + ue.getNombreColegio()
                     + "' tiene un proceso de Relevo de Custodia abierto.");
@@ -789,9 +1062,13 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
 
         List<RegistroHistoricoActivo> activos = registroHistoricoActivoRepository
                 .findByRegistroHistoricoCustodio_IdHistoricoCustodio(idHistoricoCustodio);
+        if (activos == null || activos.isEmpty()) {
+            throw new IllegalStateException("No se puede homologar el lote #" + idHistoricoCustodio
+                    + " porque no contiene ítems registrados.");
+        }
 
         List<CatalogoBien> catalogoDisponible = catalogoBienRepository.findByMarcaBajaFalseOrderByNombreBienAsc();
-        CatalogoBien catDefault = !catalogoDisponible.isEmpty() ? catalogoDisponible.get(0) : null;
+        Set<String> codigosGeneradosEnLote = new HashSet<>();
 
         int homologados = 0;
         for (RegistroHistoricoActivo act : activos) {
@@ -801,22 +1078,28 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
                         ? resolutorCustodioService.resolverCustodioPorAmbiente(ambItem, idDirTitular)
                         : idDirTitular;
 
-                CatalogoBien catSeleccionado = catDefault;
+                CatalogoBien catSeleccionado = null;
                 String descLower = act.getDescripcionOriginal() != null ? act.getDescripcionOriginal().toLowerCase() : "";
                 for (CatalogoBien c : catalogoDisponible) {
-                    if (descLower.contains(c.getNombreBien().toLowerCase())
+                    if ((c.getNombreBien() != null && descLower.contains(c.getNombreBien().toLowerCase()))
                             || (c.getCodigoClasificador() != null && descLower.contains(c.getCodigoClasificador().toLowerCase()))) {
                         catSeleccionado = c;
                         break;
                     }
+                }
+                if (catSeleccionado == null) {
+                    throw new IllegalArgumentException("No se encontró un bien activo en el catálogo municipal que coincida con el ítem histórico #"
+                            + act.getIdHistoricoActivo() + " ('" + act.getDescripcionOriginal()
+                            + "'). Homologue el ítem manualmente o registre el bien correspondiente en el catálogo.");
                 }
 
                 long baseSecuencia = 1000L + act.getIdHistoricoActivo();
                 String codigoPat = null;
                 while (codigoPat == null) {
                     String candidato = bo.gob.lapaz.geopatedu.inventario.util.CodigoPatrimonialGenerator.generarCodigo15Digitos(baseSecuencia);
-                    if (!activoFijoRepository.existsByCodigoPatrimonial(candidato)) {
+                    if (!codigosGeneradosEnLote.contains(candidato) && !activoFijoRepository.existsByCodigoPatrimonial(candidato)) {
                         codigoPat = candidato;
+                        codigosGeneradosEnLote.add(candidato);
                     }
                     baseSecuencia++;
                 }
@@ -839,7 +1122,7 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
                 nuevo.setEstadoLegal(1); // Consolidado
                 nuevo.setAmbiente(ambItem);
                 nuevo.setCatalogoBien(catSeleccionado);
-                nuevo.setUsuarioCreacion(usuarioUbm);
+                nuevo.setUsuarioCreacion(ubmOperador.getIdUsuario());
                 nuevo.setFechaCreacion(LocalDateTime.now());
                 nuevo.setMarcaBaja(false);
 
@@ -851,7 +1134,7 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
                 vinculo.setFechaVinculacion(LocalDateTime.now());
                 activoHistoricoRepository.save(vinculo);
 
-                crearHistorialInicialMigracion(activoGuardado, idHistoricoCustodio, usuarioUbm, ue.getNombreColegio());
+                crearHistorialInicialMigracion(activoGuardado, idHistoricoCustodio, ubmOperador.getIdUsuario(), ue.getNombreColegio());
                 homologados++;
             }
         }
@@ -860,7 +1143,7 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
         RegistroHistoricoCustodio actualizado = registroHistoricoCustodioRepository.save(custodio);
 
         registrarBitacoraMigracion(
-                usuarioUbm,
+                ubmOperador.getIdUsuario(),
                 "HOMOLOGACION_OFICIAL_UBM_LOTE",
                 idHistoricoCustodio,
                 "Homologación oficial UBM del lote histórico #" + idHistoricoCustodio
@@ -881,7 +1164,7 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
             log.warn("No se pudo notificar al Director sobre la homologación UBM: {}", e.getMessage());
         }
 
-        List<RegistroHistoricoActivoDTO> items = listarPorLoteCustodio(idHistoricoCustodio);
+        List<RegistroHistoricoActivoDTO> items = listarPorLoteCustodioInterno(idHistoricoCustodio);
         int count = items != null ? items.size() : 0;
 
         return ResumenCargaHistoricaDTO.builder()
@@ -905,8 +1188,13 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
     @Override
     @Transactional
     public ActivoHistoricoDTO vincularConActivoOficial(VinculacionHistoricaCreateDTO dto) {
+        if (dto == null) {
+            throw new IllegalArgumentException("Los datos de vinculación histórica son obligatorios.");
+        }
+        Usuario ubmOperador = exigirUbmActivo(dto.getUsuarioEjecutor(), "vincular activos históricos con el padrón oficial");
+
         log.info("Vinculando activo histórico ID: {} con activo oficial ID: {} por usuario: {}",
-                dto.getIdHistoricoActivo(), dto.getIdActivo(), dto.getUsuarioEjecutor());
+                dto.getIdHistoricoActivo(), dto.getIdActivo(), ubmOperador.getIdUsuario());
 
         RegistroHistoricoActivo historico = registroHistoricoActivoRepository.findById(dto.getIdHistoricoActivo())
                 .orElseThrow(() -> new IllegalArgumentException("Registro histórico no encontrado con ID: " + dto.getIdHistoricoActivo()));
@@ -959,15 +1247,51 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
     @Override
     @Transactional(readOnly = true)
     public List<RegistroHistoricoActivoDTO> buscarPorCodigoAntiguo(String valorCodigo) {
+        return buscarPorCodigoAntiguo(valorCodigo, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<RegistroHistoricoActivoDTO> buscarPorCodigoAntiguo(String valorCodigo, Integer idOperador) {
+        if (valorCodigo == null || valorCodigo.isBlank()) {
+            throw new IllegalArgumentException("El valor del código antiguo a buscar es obligatorio.");
+        }
+        Integer idEfectivo = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, idOperador);
+        String filtroSie = null;
+        if (idEfectivo != null || OperadorAutenticadoResolver.obtenerRequestActual() != null) {
+            Usuario u = obtenerUsuarioActivo(idEfectivo, "Debe autenticarse para buscar códigos históricos.");
+            if (Integer.valueOf(1).equals(u.getRol())) {
+                // Global UBM
+            } else if (Integer.valueOf(4).equals(u.getRol()) || Integer.valueOf(5).equals(u.getRol())) {
+                Integer idUeUsuario = u.getUnidadEducativa() != null ? u.getUnidadEducativa().getIdUe() : null;
+                if (Integer.valueOf(4).equals(u.getRol()) && esDirectorSalienteEnUe(u.getIdUsuario(), idUeUsuario)) {
+                    throw new SecurityException("Acceso denegado: un Director Saliente con relevo abierto no puede consultar códigos históricos.");
+                }
+                filtroSie = obtenerCodigoSieUsuario(u);
+                if (filtroSie == null || filtroSie.isBlank()) {
+                    return List.of();
+                }
+            } else {
+                throw new SecurityException("Acceso denegado: su rol no está autorizado para buscar códigos históricos.");
+            }
+        }
+
         log.info("Buscando activos históricos por código antiguo que contenga: '{}'", valorCodigo);
 
         List<CodigoAntiguoActivo> codigos = codigoAntiguoActivoRepository
                 .findByValorCodigoContainingIgnoreCase(valorCodigo.trim());
 
+        final String siePermitido = filtroSie;
         Map<Integer, RegistroHistoricoActivo> activosUnicos = new LinkedHashMap<>();
         for (CodigoAntiguoActivo c : codigos) {
             RegistroHistoricoActivo act = c.getRegistroHistoricoActivo();
             if (act != null) {
+                if (siePermitido != null) {
+                    String sieAct = act.getRegistroHistoricoCustodio() != null ? act.getRegistroHistoricoCustodio().getCodigoSie() : null;
+                    if (sieAct == null || !sieAct.trim().equalsIgnoreCase(siePermitido)) {
+                        continue;
+                    }
+                }
                 activosUnicos.putIfAbsent(act.getIdHistoricoActivo(), act);
             }
         }
@@ -980,6 +1304,22 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
     @Override
     @Transactional(readOnly = true)
     public List<RegistroHistoricoActivoDTO> listarPorLoteCustodio(Integer idHistoricoCustodio) {
+        return listarPorLoteCustodio(idHistoricoCustodio, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<RegistroHistoricoActivoDTO> listarPorLoteCustodio(Integer idHistoricoCustodio, Integer idOperador) {
+        Integer idEfectivo = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, idOperador);
+        if (idEfectivo != null || OperadorAutenticadoResolver.obtenerRequestActual() != null) {
+            RegistroHistoricoCustodio lote = registroHistoricoCustodioRepository.findById(idHistoricoCustodio)
+                    .orElseThrow(() -> new IllegalArgumentException("Lote histórico no encontrado con ID: " + idHistoricoCustodio));
+            exigirAccesoOperativoLote(idEfectivo, lote.getCodigoSie(), "consultar los ítems del lote histórico");
+        }
+        return listarPorLoteCustodioInterno(idHistoricoCustodio);
+    }
+
+    private List<RegistroHistoricoActivoDTO> listarPorLoteCustodioInterno(Integer idHistoricoCustodio) {
         log.info("Listando activos históricos para lote de custodia ID: {}", idHistoricoCustodio);
         List<RegistroHistoricoActivo> activos = registroHistoricoActivoRepository
                 .findByRegistroHistoricoCustodio_IdHistoricoCustodio(idHistoricoCustodio);
@@ -1025,6 +1365,19 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
     @Override
     @Transactional(readOnly = true)
     public List<ResumenCargaHistoricaDTO> listarLotesPorCodigoSie(String codigoSie) {
+        return listarLotesPorCodigoSie(codigoSie, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ResumenCargaHistoricaDTO> listarLotesPorCodigoSie(String codigoSie, Integer idOperador) {
+        if (codigoSie == null || codigoSie.isBlank()) {
+            throw new IllegalArgumentException("El código SIE es obligatorio.");
+        }
+        Integer idEfectivo = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, idOperador);
+        if (idEfectivo != null || OperadorAutenticadoResolver.obtenerRequestActual() != null) {
+            exigirAccesoOperativoLote(idEfectivo, codigoSie.trim(), "consultar los lotes históricos de la Unidad Educativa");
+        }
         log.info("Listando lotes históricos para código SIE: {}", codigoSie);
         return registroHistoricoCustodioRepository
                 .findByCodigoSieOrderByFechaCargaSistemaDesc(codigoSie.trim())

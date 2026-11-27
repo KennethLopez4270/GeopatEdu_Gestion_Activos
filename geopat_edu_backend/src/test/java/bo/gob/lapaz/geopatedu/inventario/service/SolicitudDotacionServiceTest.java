@@ -91,15 +91,15 @@ class SolicitudDotacionServiceTest {
                 return u;
         }
 
-    private Usuario crearUsuarioConRol(Integer id, int rol) {
-        Usuario u = new Usuario();
-        u.setIdUsuario(id);
-        u.setNombres("Operador");
-        u.setApellidos("Rol" + rol);
-        u.setRol(rol);
-        u.setMarcaBaja(false);
-        return u;
-    }
+        private Usuario crearUsuarioConRol(Integer id, int rol) {
+                Usuario u = new Usuario();
+                u.setIdUsuario(id);
+                u.setNombres("Operador");
+                u.setApellidos("Rol" + rol);
+                u.setRol(rol);
+                u.setMarcaBaja(false);
+                return u;
+        }
 
         @Test
         void testCrearSolicitudDotacion_Success() {
@@ -121,6 +121,7 @@ class SolicitudDotacionServiceTest {
                 cat.setNombreBien("Pupitre Unipersonal Escolar");
                 cat.setCategoria(1);
 
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(crearUsuarioDirector(10, "Director", "Bolivar")));
                 when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
                 when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> {
@@ -155,7 +156,7 @@ class SolicitudDotacionServiceTest {
                 dotacion.setIdSolicitudDotacion(1);
                 dotacion.setEstadoFlujo(1);
 
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioConRol(4, 3)));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioConRol(4, 3)));
                 when(solicitudDotacionRepository.findById(1)).thenReturn(Optional.of(dotacion));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -173,6 +174,7 @@ class SolicitudDotacionServiceTest {
                 dotacion.setUsuarioDirector(10);
                 dotacion.setEstadoFlujo(2);
 
+                when(usuarioRepository.findById(6)).thenReturn(Optional.of(crearUsuarioConRol(6, 1)));
                 when(solicitudDotacionRepository.findById(1)).thenReturn(Optional.of(dotacion));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -190,6 +192,7 @@ class SolicitudDotacionServiceTest {
                 dotacion.setUsuarioDirector(10);
                 dotacion.setEstadoFlujo(2);
 
+                when(usuarioRepository.findById(6)).thenReturn(Optional.of(crearUsuarioConRol(6, 1)));
                 when(solicitudDotacionRepository.findById(1)).thenReturn(Optional.of(dotacion));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -230,6 +233,7 @@ class SolicitudDotacionServiceTest {
                 CatalogoBien cat = new CatalogoBien();
                 cat.setIdCatalogo(1);
 
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioDirector(4, "Director", "Saliente")));
                 when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
                 when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
                 when(relevoCustodiaRepository
@@ -259,12 +263,12 @@ class SolicitudDotacionServiceTest {
                 Usuario dirTitular = crearUsuarioDirector(4, "Director", "Titular");
                 Usuario dirResponsable = crearUsuarioDirector(8, "Director", "Responsable");
 
-        SolicitudDotacion sol = new SolicitudDotacion();
-        sol.setIdSolicitudDotacion(5);
-        sol.setUnidadEducativa(ue);
-        sol.setUsuarioDirector(4);
-        sol.setCantidad(2);
-        sol.setEstadoFlujo(2); // Derivado a UBM
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(5);
+                sol.setUnidadEducativa(ue);
+                sol.setUsuarioDirector(4);
+                sol.setCantidad(2);
+                sol.setEstadoFlujo(2); // Derivado a UBM
 
                 Ambiente ambCompartido = new Ambiente();
                 ambCompartido.setIdAmbiente(10);
@@ -283,7 +287,7 @@ class SolicitudDotacionServiceTest {
                                 .observaciones("Dotación en ambiente compartido")
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(5)).thenReturn(Optional.of(sol));
                 when(ambienteRepository.findById(10)).thenReturn(Optional.of(ambCompartido));
                 when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
@@ -323,6 +327,7 @@ class SolicitudDotacionServiceTest {
                 cat.setNombreBien("Mesa Escolar Grupal");
                 cat.setCategoria(1);
 
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioConRol(4, 1)));
                 when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
                 when(catalogoBienRepository.findById(10)).thenReturn(Optional.of(cat));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> {
@@ -394,7 +399,7 @@ class SolicitudDotacionServiceTest {
                                 .motivoRechazo("Falta de disponibilidad presupuestaria para el ítem")
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(5)).thenReturn(Optional.of(dotacion));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -416,7 +421,9 @@ class SolicitudDotacionServiceTest {
                 dotacion.setIdSolicitudDotacion(8);
                 dotacion.setEstadoFlujo(1);
 
-        when(usuarioRepository.findById(3)).thenReturn(Optional.of(crearUsuarioConRol(3, 3)));
+                when(usuarioRepository.findById(3)).thenReturn(Optional.of(crearUsuarioConRol(3, 3)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(crearUsuarioDirector(10, "Director", "Test")));
                 when(solicitudDotacionRepository.findById(8)).thenReturn(Optional.of(dotacion));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -433,7 +440,7 @@ class SolicitudDotacionServiceTest {
                 bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO recDto = bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO
                                 .builder()
                                 .usuarioDirector(10)
-                                .actaFirmadaBase64("data:application/pdf;base64,JVBERi0xLjQK...")
+                                .actaFirmadaBase64("data:application/pdf;base64,JVBERi0xLjQK")
                                 .build();
 
                 SolicitudDotacionDTO resRecepcion = solicitudDotacionService.confirmarRecepcionDirector(8, recDto);
@@ -485,7 +492,7 @@ class SolicitudDotacionServiceTest {
                                 .observaciones("Dotación aprobada")
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(20)).thenReturn(Optional.of(sol));
                 when(ambienteRepository.findById(15)).thenReturn(Optional.of(amb));
                 when(catalogoBienRepository.findById(7)).thenReturn(Optional.of(cat));
@@ -537,6 +544,7 @@ class SolicitudDotacionServiceTest {
                 cat.setNombreBien("Silla Universitaria");
                 cat.setCategoria(1);
 
+                when(usuarioRepository.findById(3)).thenReturn(Optional.of(crearUsuarioConRol(3, 3)));
                 when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
                 when(catalogoBienRepository.findById(3)).thenReturn(Optional.of(cat));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> {
@@ -596,7 +604,7 @@ class SolicitudDotacionServiceTest {
                                 .cantidad(10)
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(55)).thenReturn(Optional.of(sol));
                 when(ambienteRepository.findById(12)).thenReturn(Optional.of(amb));
 
@@ -650,7 +658,7 @@ class SolicitudDotacionServiceTest {
                                 .cantidad(2)
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(55)).thenReturn(Optional.of(sol));
                 when(ambienteRepository.findById(12)).thenReturn(Optional.of(amb));
                 when(catalogoBienRepository.findById(3)).thenReturn(Optional.of(cat));
@@ -729,6 +737,7 @@ class SolicitudDotacionServiceTest {
                                 .motivo("Acta verificada y conforme")
                                 .build();
 
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(100)).thenReturn(Optional.of(sol));
                 when(ambienteRepository.findById(10)).thenReturn(Optional.of(amb));
                 when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir4));
@@ -766,6 +775,7 @@ class SolicitudDotacionServiceTest {
                                 .motivo("Firma ilegible en el sello del director")
                                 .build();
 
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(101)).thenReturn(Optional.of(sol));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -792,6 +802,7 @@ class SolicitudDotacionServiceTest {
                                 .motivo("  ")
                                 .build();
 
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(102)).thenReturn(Optional.of(sol));
 
                 IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
@@ -819,6 +830,7 @@ class SolicitudDotacionServiceTest {
                                 .motivo("Documentación adulterada")
                                 .build();
 
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(103)).thenReturn(Optional.of(sol));
                 when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(103)).thenReturn(activos);
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
@@ -842,6 +854,7 @@ class SolicitudDotacionServiceTest {
                                 .decision("APROBAR")
                                 .build();
 
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(104)).thenReturn(Optional.of(sol));
 
                 IllegalStateException ex = assertThrows(IllegalStateException.class,
@@ -907,7 +920,7 @@ class SolicitudDotacionServiceTest {
                                 .cantidad(5)
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(70)).thenReturn(Optional.of(sol));
                 when(ambienteRepository.findById(25)).thenReturn(Optional.of(ambCompartido));
 
@@ -949,7 +962,7 @@ class SolicitudDotacionServiceTest {
                                 .cantidad(5)
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(71)).thenReturn(Optional.of(sol));
                 when(ambienteRepository.findById(30)).thenReturn(Optional.of(amb));
                 when(usuarioRepository.findById(22)).thenReturn(Optional.of(directorInactivo));
@@ -983,6 +996,7 @@ class SolicitudDotacionServiceTest {
                                 .motivo("Aprobando acta")
                                 .build();
 
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(72)).thenReturn(Optional.of(sol));
 
                 IllegalStateException ex = assertThrows(IllegalStateException.class,
@@ -1030,7 +1044,7 @@ class SolicitudDotacionServiceTest {
                                 .cantidad(2)
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(73)).thenReturn(Optional.of(sol));
                 when(ambienteRepository.findById(40)).thenReturn(Optional.of(amb));
                 when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
@@ -1107,7 +1121,7 @@ class SolicitudDotacionServiceTest {
                                 .cantidad(10)
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(80)).thenReturn(Optional.of(sol));
                 when(ambienteRepository.findById(2)).thenReturn(Optional.of(ambEdificio1));
                 when(usuarioRepository.findById(15)).thenReturn(Optional.of(dir15));
@@ -1163,7 +1177,7 @@ class SolicitudDotacionServiceTest {
                                 .cantidad(5)
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(81)).thenReturn(Optional.of(sol));
                 when(ambienteRepository.findById(6)).thenReturn(Optional.of(ambExclusivoPrimaria));
                 when(usuarioRepository.findById(8)).thenReturn(Optional.of(dir8));
@@ -1213,7 +1227,7 @@ class SolicitudDotacionServiceTest {
                                 .cantidad(2)
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(82)).thenReturn(Optional.of(sol));
                 when(ambienteRepository.findById(9)).thenReturn(Optional.of(ambExclusivo));
                 when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
@@ -1270,7 +1284,7 @@ class SolicitudDotacionServiceTest {
                                 .cantidad(2)
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(83)).thenReturn(Optional.of(sol));
                 when(ambienteRepository.findById(2)).thenReturn(Optional.of(ambCompartido));
                 when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
@@ -1331,6 +1345,7 @@ class SolicitudDotacionServiceTest {
                 af2.setAmbiente(amb);
                 af2.setEstadoLegal(2);
 
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
                 when(solicitudDotacionRepository.findById(74)).thenReturn(Optional.of(sol));
                 when(unidadEducativaRepository.findById(15)).thenReturn(Optional.of(ue));
                 when(ambienteRepository.findById(40)).thenReturn(Optional.of(amb));

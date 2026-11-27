@@ -26,10 +26,13 @@ public class OperadorAutenticadoResolver {
     public static final String ATTR_ROL = "geopatedu.auth.rol";
     public static final String ATTR_ID_UE = "geopatedu.auth.idUe";
 
+    private static volatile ObjectProvider<JwtService> ultimoJwtServiceProvider;
+
     private final ObjectProvider<JwtService> jwtServiceProvider;
 
     public OperadorAutenticadoResolver(ObjectProvider<JwtService> jwtServiceProvider) {
         this.jwtServiceProvider = jwtServiceProvider;
+        ultimoJwtServiceProvider = jwtServiceProvider;
     }
 
     public Integer resolverIdUsuario(Integer fallback) {
@@ -150,7 +153,15 @@ public class OperadorAutenticadoResolver {
     }
 
     private static Claims extraerClaimsBearer(JwtService jwtService, String authHeader) {
-        if (jwtService == null || authHeader == null || !authHeader.startsWith("Bearer ")) {
+        JwtService efectivo = jwtService;
+        if (efectivo == null && ultimoJwtServiceProvider != null) {
+            try {
+                efectivo = ultimoJwtServiceProvider.getIfAvailable();
+            } catch (Exception ignored) {
+                efectivo = null;
+            }
+        }
+        if (efectivo == null || authHeader == null || !authHeader.startsWith("Bearer ")) {
             return null;
         }
         String token = authHeader.substring(7).trim();
@@ -158,7 +169,7 @@ public class OperadorAutenticadoResolver {
             return null;
         }
         try {
-            return jwtService.extraerClaims(token);
+            return efectivo.extraerClaims(token);
         } catch (Exception ex) {
             log.debug("No se pudo extraer claims JWT en OperadorAutenticadoResolver: {}", ex.getMessage());
             return null;

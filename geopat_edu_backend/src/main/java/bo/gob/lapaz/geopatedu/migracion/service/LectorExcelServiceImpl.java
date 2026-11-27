@@ -133,6 +133,9 @@ public class LectorExcelServiceImpl implements LectorExcelService {
         try (InputStream is = archivoExcel.getInputStream();
              Workbook workbook = new XSSFWorkbook(is)) {
 
+            if (workbook.getNumberOfSheets() == 0) {
+                throw new IllegalArgumentException("El archivo Excel no contiene ninguna hoja de cálculo.");
+            }
             Sheet sheet = workbook.getSheetAt(0);
             DataFormatter formatter = new DataFormatter();
             List<ItemHistoricoCreateDTO> items = new ArrayList<>();
@@ -201,6 +204,11 @@ public class LectorExcelServiceImpl implements LectorExcelService {
                 items.add(item);
             }
 
+            if (items.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "El archivo Excel no contiene registros de bienes válidos (solo cabeceras o filas vacías).");
+            }
+
             LocalDateTime fechaDoc = fechaDocumentoOriginal != null ? fechaDocumentoOriginal : LocalDateTime.now();
 
             log.info("Planilla Excel procesada: {} registros extraídos para el lote SIE {}", items.size(), codigoSie);
@@ -219,8 +227,9 @@ public class LectorExcelServiceImpl implements LectorExcelService {
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
-            log.error("Error al procesar planilla Excel: {}", e.getMessage(), e);
-            throw new RuntimeException("Error al leer el archivo Excel: " + e.getMessage(), e);
+            log.warn("Archivo Excel inválido o corrupto: {}", e.getMessage());
+            throw new IllegalArgumentException(
+                    "El archivo cargado no es un libro Excel (.xlsx) válido o se encuentra dañado.", e);
         }
     }
 

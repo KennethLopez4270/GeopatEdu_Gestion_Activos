@@ -14,4 +14,6 @@ public interface SolicitudDotacionRepository extends JpaRepository<SolicitudDota
     List<SolicitudDotacion> findByEstadoFlujoOrderByFechaSolicitudAsc(Integer estadoFlujo);
 
     List<SolicitudDotacion> findAllByOrderByFechaSolicitudDesc();
+
+    boolean existsByCatalogoBien_IdCatalogoAndEstadoFlujoIn(Integer idCatalogo, List<Integer> estadosFlujo);
 }

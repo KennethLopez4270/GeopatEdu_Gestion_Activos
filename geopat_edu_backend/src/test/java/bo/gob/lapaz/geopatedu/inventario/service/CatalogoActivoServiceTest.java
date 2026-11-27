@@ -115,7 +115,7 @@ class CatalogoActivoServiceTest {
         CatalogoBienCreateDTO dto = CatalogoBienCreateDTO.builder()
                 .codigoClasificador("43110")
                 .nombreBien("Pupitre Unipersonal")
-                .categoria(501)
+                .categoria(1)
                 .nivelRecomendado(1)
                 .descripcion("Pupitre escolar estándar")
                 .usuarioCreacion(1)
