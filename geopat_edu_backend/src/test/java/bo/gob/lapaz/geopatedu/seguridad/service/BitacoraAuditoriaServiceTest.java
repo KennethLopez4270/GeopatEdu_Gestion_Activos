@@ -274,5 +274,35 @@ class BitacoraAuditoriaServiceTest {
                     "La acción " + accionesModulo11.get(i) + " debe preservarse exactamente sin reclasificarse a SOLICITUD_BAJA");
         }
     }
+
+    @Test
+    void testNormalizacionAccion_Modulo12RelevoYReasignacionNoSeColapsan() {
+        List<String> accionesModulo12 = List.of(
+                "INICIO_RELEVO_CUSTODIA",
+                "CARGA_ACTA_RELEVO",
+                "APROBACION_RELEVO_UBM",
+                "OBSERVACION_RELEVO_UBM",
+                "REASIGNACION_MASIVA_DIRECTORES"
+        );
+
+        List<BitacoraAuditoria> registros = new java.util.ArrayList<>();
+        int id = 500;
+        for (String accion : accionesModulo12) {
+            BitacoraAuditoria item = new BitacoraAuditoria(id++, 1, accion, "INTERNAL", null, null, LocalDateTime.now());
+            item.setTablaAfectada(accion.contains("REASIGNACION") ? "historial_asignacion_directores" : "relevos_custodia");
+            item.setDetalleCambio("Detalle legible de " + accion);
+            registros.add(item);
+        }
+
+        when(bitacoraAuditoriaRepository.findAllByOrderByFechaHoraDesc()).thenReturn(registros);
+
+        List<BitacoraDTO> resultado = bitacoraAuditoriaService.listarTodo();
+        assertEquals(accionesModulo12.size(), resultado.size());
+
+        for (int i = 0; i < accionesModulo12.size(); i++) {
+            assertEquals(accionesModulo12.get(i), resultado.get(i).getAccion(),
+                    "La acción " + accionesModulo12.get(i) + " debe preservarse sin colapsarse en RELEVO_CUSTODIA");
+        }
+    }
 }
 

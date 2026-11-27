@@ -761,4 +761,75 @@ class GeneradorPdfServiceTest {
             assertTrue(texto.contains("002/2008 D.A.G."));
         }
     }
+
+    @Test
+    void testGenerarPdfActaRelevo_LogosGamlpPaginacionNormativaY3Firmas() throws Exception {
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(1);
+        ue.setNombreColegio("U.E. Copacabana");
+        ue.setCodigoSieAcademico("80730001");
+        ue.setTurno(1);
+
+        Usuario saliente = new Usuario();
+        saliente.setIdUsuario(4);
+        saliente.setNombres("Víctor Hugo");
+        saliente.setApellidos("Morales Mamani");
+        saliente.setCarnetIdentidad("4000004 LP");
+
+        Usuario entrante = new Usuario();
+        entrante.setIdUsuario(7);
+        entrante.setNombres("Rolando");
+        entrante.setApellidos("Mendoza Tapia");
+        entrante.setCarnetIdentidad("7000007 LP");
+
+        Ambiente aula = new Ambiente();
+        aula.setNombreAmbiente("Aula 1ro Primaria");
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setNombreBien("Pupitre Bipersonal");
+
+        List<ActivoFijo> activos = new ArrayList<>();
+        for (int i = 1; i <= 35; i++) {
+            ActivoFijo a = new ActivoFijo();
+            a.setIdActivo(i);
+            a.setCodigoPatrimonial(String.format("10000000000%04d", i));
+            a.setCatalogoBien(cat);
+            a.setAmbiente(aula);
+            a.setEstadoFisico(i == 1 ? 3 : 1);
+            a.setEsOperativo(i != 1);
+            activos.add(a);
+        }
+
+        HistorialMovimiento cabecera = new HistorialMovimiento();
+        cabecera.setIdMovimiento(500);
+        cabecera.setCodigoVerificacionUuid("UUID-REL-M12-001");
+        cabecera.setFechaHoraMovimiento(LocalDateTime.of(2026, 11, 27, 10, 0));
+
+        byte[] pdf = generadorPdfService.generarPdfActaRelevo(
+                cabecera, ue, saliente, entrante, activos, java.util.Set.of(1));
+        assertNotNull(pdf);
+
+        try (PdfReader reader = new PdfReader(pdf)) {
+            int totalPaginas = reader.getNumberOfPages();
+            assertTrue(totalPaginas >= 2, "Un acta de relevo con 35 activos debe ocupar al menos 2 páginas");
+            assertEquals(2, contarImagenesEnPagina(reader, 1), "Debe incrustar ambos logos oficiales GAMLP");
+
+            StringBuilder sb = new StringBuilder();
+            PdfTextExtractor extractor = new PdfTextExtractor(reader);
+            for (int p = 1; p <= totalPaginas; p++) {
+                assertPaginacionExacta(reader, p, totalPaginas);
+                sb.append(extractor.getTextFromPage(p)).append(" ");
+            }
+            String texto = sb.toString().replaceAll("\\s+", " ");
+            assertTrue(texto.contains("UNIDAD DE BIENES MUEBLES (UBM)"));
+            assertTrue(texto.contains("80730001"), "Debe incluir el Código SIE Académico");
+            assertTrue(texto.contains("Art. 148°") && texto.contains("Decreto Supremo N° 0181"));
+            assertTrue(texto.contains("Ley N° 1178"));
+            assertTrue(texto.contains("DEVOLUCIÓN OBLIGATORIA POR CESACIÓN O TRASLADO"));
+            assertTrue(!texto.contains("Prof. "), "No debe anteponer el prefijo fijo 'Prof. ' a los directores");
+            assertTrue(texto.contains("DIRECTOR(A) SALIENTE (ENTREGÓ)"));
+            assertTrue(texto.contains("DIRECTOR(A) ENTRANTE (RECIBIÓ)"));
+            assertTrue(texto.contains("HOMOLOGACIÓN Y V°B° UBM"));
+        }
+    }
 }
