@@ -49,7 +49,7 @@ public class AmbienteController {
     }
 
     @PostMapping
-    @Operation(summary = "Registrar nuevo ambiente", description = "Registra un aula o espacio físico con su aforo y clasificación dentro de un edificio escolar")
+    @Operation(summary = "Registrar nuevo ambiente", description = "Registra un aula o espacio físico con su aforo y clasificación dentro de un edificio escolar (Exclusivo Director Rol 4 titular o Secretaría Rol 5 del predio)")
     public ResponseEntity<AmbienteDTO> registrar(@RequestBody AmbienteCreateDTO dto) {
         log.info("REST: Solicitud para registrar ambiente '{}' en edificio ID: {}",
                 dto.getNombreAmbiente(), dto.getIdSieInfraestructura());
@@ -89,7 +89,7 @@ public class AmbienteController {
     }
 
     @PutMapping("/{idAmbiente}")
-    @Operation(summary = "Actualizar ambiente escolar", description = "Actualiza nombre, tipo de uso, aforo o U.E. asignada de un ambiente escolar (UBM Rol 1 o DME Rol 3)")
+    @Operation(summary = "Actualizar ambiente escolar", description = "Actualiza nombre, tipo de uso, aforo o U.E. asignada de un ambiente escolar (Exclusivo Director Rol 4 titular o Secretaría Rol 5 del predio)")
     public ResponseEntity<AmbienteDTO> actualizar(
             @Parameter(description = "ID del ambiente escolar", example = "1")
             @PathVariable Integer idAmbiente,
@@ -100,7 +100,7 @@ public class AmbienteController {
     }
 
     @PatchMapping("/{idAmbiente}/baja")
-    @Operation(summary = "Dar de baja lógica a un ambiente", description = "Marca como inactivo un ambiente escolar registrando la auditoría de usuario")
+    @Operation(summary = "Dar de baja lógica a un ambiente", description = "Marca como inactivo un ambiente escolar sin activos vigentes registrando la auditoría de usuario (Exclusivo Director Rol 4 titular o Secretaría Rol 5 del predio)")
     public ResponseEntity<Void> darBajaLogica(
             @Parameter(description = "ID del ambiente", example = "10")
             @PathVariable Integer idAmbiente,

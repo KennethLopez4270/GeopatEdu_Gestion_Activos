@@ -45,5 +45,8 @@ public class AmbienteDTO {
 
     @Schema(description = "Estado de baja lógica del ambiente", example = "false")
     private Boolean marcaBaja;
+
+    @Schema(description = "Cantidad de activos fijos vigentes asignados a este ambiente", example = "12")
+    private Long totalActivos;
 }
 

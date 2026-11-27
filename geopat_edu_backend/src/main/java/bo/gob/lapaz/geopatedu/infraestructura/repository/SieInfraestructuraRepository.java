@@ -10,6 +10,10 @@ import java.util.Optional;
 @Repository
 public interface SieInfraestructuraRepository extends JpaRepository<SieInfraestructura, Integer> {
 
+    Optional<SieInfraestructura> findByCodigoSieInfraestructura(String codigoSieInfraestructura);
+
+    Optional<SieInfraestructura> findByCodigoSieInfraestructuraAndIdSieInfraestructuraNot(String codigoSieInfraestructura, Integer idSieInfraestructura);
+
     Optional<SieInfraestructura> findByCodigoSieInfraestructuraAndMarcaBajaFalse(String codigoSieInfraestructura);
 
     Optional<SieInfraestructura> findByCodigoSieInfraestructuraAndIdSieInfraestructuraNotAndMarcaBajaFalse(String codigoSieInfraestructura, Integer idSieInfraestructura);

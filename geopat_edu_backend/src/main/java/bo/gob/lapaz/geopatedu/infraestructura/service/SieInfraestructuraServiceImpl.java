@@ -88,18 +88,24 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
 
         validarRolDme(dto.getUsuarioCreacion());
 
-        if (sieInfraestructuraRepository.findByCodigoSieInfraestructuraAndMarcaBajaFalse(dto.getCodigoSieInfraestructura()).isPresent()) {
-            log.warn("Intento de registro duplicado para código SIE infraestructura: {}", dto.getCodigoSieInfraestructura());
-            throw new IllegalArgumentException("Ya existe una infraestructura registrada con el código SIE: " + dto.getCodigoSieInfraestructura());
+        String codigoSie = dto.getCodigoSieInfraestructura() != null ? dto.getCodigoSieInfraestructura().trim() : "";
+        if (codigoSie.isEmpty()) {
+            throw new IllegalArgumentException("El código SIE de infraestructura es obligatorio.");
         }
+        if (sieInfraestructuraRepository.findByCodigoSieInfraestructura(codigoSie).isPresent()) {
+            log.warn("Intento de registro duplicado para código SIE infraestructura: {}", codigoSie);
+            throw new IllegalArgumentException("Ya existe una infraestructura registrada con el código SIE: " + codigoSie);
+        }
+
+        String poligonoLimpio = validarLongitudPoligonoGps(dto.getAreaPoligonoGps());
 
         DistritoMunicipal distrito = distritoMunicipalRepository.findById(dto.getIdDistrito())
                 .orElseThrow(() -> new IllegalArgumentException("Distrito municipal no encontrado con ID: " + dto.getIdDistrito()));
 
         SieInfraestructura entidad = new SieInfraestructura();
-        entidad.setCodigoSieInfraestructura(dto.getCodigoSieInfraestructura().trim());
-        entidad.setNombreEdificio(dto.getNombreEdificio().trim());
-        entidad.setAreaPoligonoGps(dto.getAreaPoligonoGps() != null ? dto.getAreaPoligonoGps().trim() : "");
+        entidad.setCodigoSieInfraestructura(codigoSie);
+        entidad.setNombreEdificio(dto.getNombreEdificio() != null ? dto.getNombreEdificio().trim() : "");
+        entidad.setAreaPoligonoGps(poligonoLimpio);
         entidad.setDistritoMunicipal(distrito);
         entidad.setUsuarioCreacion(dto.getUsuarioCreacion());
         entidad.setFechaCreacion(LocalDateTime.now());
@@ -107,6 +113,17 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
 
         SieInfraestructura guardada = sieInfraestructuraRepository.save(entidad);
         log.info("Infraestructura creada exitosamente con ID: {}", guardada.getIdSieInfraestructura());
+
+        String nombreSub = distrito.getSubalcaldia() != null ? distrito.getSubalcaldia().getNombreSubalcaldia() : "N/D";
+        registrarBitacora(
+                dto.getUsuarioCreacion(),
+                "CREACION_EDIFICIO",
+                guardada.getIdSieInfraestructura(),
+                "Creación de edificio escolar: " + guardada.getNombreEdificio()
+                        + " (SIE: " + guardada.getCodigoSieInfraestructura()
+                        + ", Distrito " + distrito.getNumeroDistrito()
+                        + " - Subalcaldía " + nombreSub + ")."
+        );
 
         return mapToDTO(guardada, 0);
     }
@@ -194,10 +211,12 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
         }
 
         // Regla 4: El cambio de responsable transfiere custodia de TODOS los activos en ambientes compartidos
+        int activosTransferidos = 0;
         if (esCambio) {
             List<ActivoFijo> activosCompartidos = activoFijoRepository.findActivosCompartidosPorInfraestructura(idSieInfraestructura);
+            activosTransferidos = activosCompartidos.size();
             log.info("Transfiriendo custodia de {} activos compartidos al nuevo director titular ID: {}",
-                    activosCompartidos.size(), idDirectorTitular);
+                    activosTransferidos, idDirectorTitular);
 
             Integer usuarioOperador = (dto.getUsuarioUbm() != null) ? dto.getUsuarioUbm() : 1;
 
@@ -229,19 +248,33 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
         }
 
         infra.setUeResponsable(ue);
+        infra.setUsuarioModificacion(dto.getUsuarioUbm() != null ? dto.getUsuarioUbm() : 1);
+        infra.setFechaModificacion(LocalDateTime.now());
         SieInfraestructura guardada = sieInfraestructuraRepository.save(infra);
 
-        if (bitacoraAuditoriaService != null) {
-            try {
-                bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
-                        .idUsuario(dto.getUsuarioUbm() != null ? dto.getUsuarioUbm() : 1)
-                        .accionRealizada("DESIGNAR_RESPONSABLE_COMPARTIDO_EDIFICIO_" + idSieInfraestructura)
-                        .codigoUuidRespaldo(UUID.randomUUID().toString())
-                        .build());
-            } catch (Exception e) {
-                log.warn("Aviso al registrar bitácora para designar responsable: {}", e.getMessage());
-            }
+        String nombreDirector = ((directorTitular.getNombres() != null ? directorTitular.getNombres() : "") + " "
+                + (directorTitular.getApellidos() != null ? directorTitular.getApellidos() : "")).trim();
+        String ciDirector = directorTitular.getCarnetIdentidad() != null ? directorTitular.getCarnetIdentidad() : "N/D";
+        StringBuilder detalleResp = new StringBuilder();
+        detalleResp.append("Designación de U.E. responsable de espacios compartidos en edificio ")
+                .append(guardada.getNombreEdificio())
+                .append(" (SIE: ").append(guardada.getCodigoSieInfraestructura()).append("): ");
+        if (ueAnterior != null && !Objects.equals(ueAnterior.getIdUe(), ue.getIdUe())) {
+            detalleResp.append("de ").append(ueAnterior.getNombreColegio()).append(" a ");
         }
+        detalleResp.append(ue.getNombreColegio())
+                .append(" (SIE Académico: ").append(ue.getCodigoSieAcademico())
+                .append(", Director Titular: ").append(nombreDirector).append(", CI: ").append(ciDirector).append("). ")
+                .append("Activos compartidos transferidos: ").append(activosTransferidos).append(".");
+        if (dto.getObservaciones() != null && !dto.getObservaciones().isBlank()) {
+            detalleResp.append(" Observaciones: ").append(dto.getObservaciones().trim()).append(".");
+        }
+        registrarBitacora(
+                dto.getUsuarioUbm() != null ? dto.getUsuarioUbm() : 1,
+                "DESIGNACION_UE_RESPONSABLE",
+                guardada.getIdSieInfraestructura(),
+                detalleResp.toString()
+        );
 
         List<UnidadEducativa> ues = unidadEducativaRepository
                 .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(idSieInfraestructura);
@@ -265,25 +298,45 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
                 .filter(i -> Boolean.FALSE.equals(i.getMarcaBaja()))
                 .orElseThrow(() -> new IllegalArgumentException("Infraestructura no encontrada o inactiva con ID: " + idSieInfraestructura));
 
+        String sieAnterior = infra.getCodigoSieInfraestructura();
+        String nombreAnterior = infra.getNombreEdificio();
+        Integer distritoAnterior = infra.getDistritoMunicipal() != null ? infra.getDistritoMunicipal().getNumeroDistrito() : null;
+        String poligonoAnterior = infra.getAreaPoligonoGps();
+        List<String> cambios = new ArrayList<>();
+
         if (dto.getCodigoSieInfraestructura() != null && !dto.getCodigoSieInfraestructura().isBlank()) {
             String nuevoCodigo = dto.getCodigoSieInfraestructura().trim();
-            if (sieInfraestructuraRepository.findByCodigoSieInfraestructuraAndIdSieInfraestructuraNotAndMarcaBajaFalse(nuevoCodigo, idSieInfraestructura).isPresent()) {
-                throw new IllegalArgumentException("Ya existe una infraestructura activa con el código SIE: " + nuevoCodigo);
+            if (sieInfraestructuraRepository.findByCodigoSieInfraestructuraAndIdSieInfraestructuraNot(nuevoCodigo, idSieInfraestructura).isPresent()) {
+                throw new IllegalArgumentException("Ya existe una infraestructura registrada con el código SIE: " + nuevoCodigo);
+            }
+            if (!Objects.equals(sieAnterior, nuevoCodigo)) {
+                cambios.add("código SIE '" + sieAnterior + "' → '" + nuevoCodigo + "'");
             }
             infra.setCodigoSieInfraestructura(nuevoCodigo);
         }
 
         if (dto.getNombreEdificio() != null && !dto.getNombreEdificio().isBlank()) {
-            infra.setNombreEdificio(dto.getNombreEdificio().trim());
+            String nuevoNombre = dto.getNombreEdificio().trim();
+            if (!Objects.equals(nombreAnterior, nuevoNombre)) {
+                cambios.add("nombre '" + nombreAnterior + "' → '" + nuevoNombre + "'");
+            }
+            infra.setNombreEdificio(nuevoNombre);
         }
 
         if (dto.getAreaPoligonoGps() != null) {
-            infra.setAreaPoligonoGps(dto.getAreaPoligonoGps().trim());
+            String nuevoPoligono = validarLongitudPoligonoGps(dto.getAreaPoligonoGps());
+            if (!Objects.equals(poligonoAnterior, nuevoPoligono)) {
+                cambios.add("polígono perimetral GPS actualizado");
+            }
+            infra.setAreaPoligonoGps(nuevoPoligono);
         }
 
         if (dto.getIdDistrito() != null) {
             DistritoMunicipal distrito = distritoMunicipalRepository.findById(dto.getIdDistrito())
                     .orElseThrow(() -> new IllegalArgumentException("Distrito municipal no encontrado con ID: " + dto.getIdDistrito()));
+            if (!Objects.equals(distritoAnterior, distrito.getNumeroDistrito())) {
+                cambios.add("distrito " + (distritoAnterior != null ? distritoAnterior : "N/D") + " → " + distrito.getNumeroDistrito());
+            }
             infra.setDistritoMunicipal(distrito);
         }
 
@@ -294,7 +347,19 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
             }
         }
 
+        infra.setUsuarioModificacion(dto.getUsuarioModificacion());
+        infra.setFechaModificacion(LocalDateTime.now());
         SieInfraestructura guardada = sieInfraestructuraRepository.save(infra);
+
+        String resumenCambios = cambios.isEmpty() ? "sin cambios estructurales" : String.join("; ", cambios);
+        registrarBitacora(
+                dto.getUsuarioModificacion(),
+                "EDICION_EDIFICIO",
+                guardada.getIdSieInfraestructura(),
+                "Edición de edificio escolar: " + guardada.getNombreEdificio()
+                        + " (SIE: " + guardada.getCodigoSieInfraestructura()
+                        + "). Cambios: " + resumenCambios + "."
+        );
 
         List<UnidadEducativa> ues = unidadEducativaRepository
                 .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(idSieInfraestructura);
@@ -506,13 +571,41 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
         return r * c;
     }
 
+    private String validarLongitudPoligonoGps(String areaPoligonoGps) {
+        String limpio = areaPoligonoGps != null ? areaPoligonoGps.trim() : "";
+        if (limpio.length() > 255) {
+            throw new IllegalArgumentException(
+                    "El polígono GPS excede el límite máximo permitido de 255 caracteres ("
+                            + limpio.length() + " caracteres). Reduzca la cantidad de vértices del polígono e intente nuevamente.");
+        }
+        return limpio;
+    }
+
+    private void registrarBitacora(Integer idUsuario, String accion, Integer idRegistro, String detalle) {
+        if (bitacoraAuditoriaService == null) {
+            return;
+        }
+        try {
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(idUsuario != null ? idUsuario : 1)
+                    .accionRealizada(accion)
+                    .tablaAfectada("sie_infraestructura")
+                    .idRegistroAfectado(idRegistro)
+                    .detalleCambio(detalle)
+                    .codigoUuidRespaldo(UUID.randomUUID().toString())
+                    .build());
+        } catch (Exception e) {
+            log.warn("Aviso al registrar bitácora ({}) para infraestructura ID {}: {}", accion, idRegistro, e.getMessage());
+        }
+    }
+
     private void validarRolDme(Integer idUsuario) {
         if (idUsuario == null) {
             throw new SecurityException("Operación no autorizada: Se requiere autenticación como Director DME (Rol 3)");
         }
         Usuario operador = usuarioRepository.findById(idUsuario).orElse(null);
-        if (operador == null || operador.getRol() == null || operador.getRol() != 3) {
-            throw new SecurityException("Operación no autorizada: Exclusivo para Dirección de Mantenimiento Edilicio - DME (Rol 3)");
+        if (operador == null || Boolean.TRUE.equals(operador.getMarcaBaja()) || operador.getRol() == null || operador.getRol() != 3) {
+            throw new SecurityException("Operación no autorizada: Exclusivo para Dirección de Mantenimiento Edilicio - DME (Rol 3) activo");
         }
     }
 
@@ -521,8 +614,8 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
             throw new SecurityException("Operación no autorizada: Se requiere autenticación como Administrador UBM (Rol 1)");
         }
         Usuario operador = usuarioRepository.findById(idUsuario).orElse(null);
-        if (operador == null || operador.getRol() == null || operador.getRol() != 1) {
-            throw new SecurityException("Operación no autorizada: Exclusivo para Administrador UBM (Rol 1)");
+        if (operador == null || Boolean.TRUE.equals(operador.getMarcaBaja()) || operador.getRol() == null || operador.getRol() != 1) {
+            throw new SecurityException("Operación no autorizada: Exclusivo para Administrador UBM (Rol 1) activo");
         }
     }
 }

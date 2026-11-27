@@ -70,7 +70,7 @@ class UnidadEducativaServiceTest {
         dme.setRol(3); // DME Rol 3
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(dme));
 
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730001"))
+        when(unidadEducativaRepository.findByCodigoSieAcademico("80730001"))
                 .thenReturn(Optional.empty());
         when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
         when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(invocation -> {
@@ -100,7 +100,7 @@ class UnidadEducativaServiceTest {
         dme.setRol(3); // DME Rol 3
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(dme));
 
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730001"))
+        when(unidadEducativaRepository.findByCodigoSieAcademico("80730001"))
                 .thenReturn(Optional.of(new UnidadEducativa()));
 
         assertThrows(IllegalArgumentException.class, () -> unidadEducativaService.registrarUnidadEducativa(dto));
@@ -189,7 +189,7 @@ class UnidadEducativaServiceTest {
                 .usuarioCreacion(1)
                 .build();
 
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730099"))
+        when(unidadEducativaRepository.findByCodigoSieAcademico("80730099"))
                 .thenReturn(Optional.empty());
         when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
         when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(invocation -> {
@@ -235,7 +235,7 @@ class UnidadEducativaServiceTest {
                 .usuarioCreacion(1)
                 .build();
 
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730099"))
+        when(unidadEducativaRepository.findByCodigoSieAcademico("80730099"))
                 .thenReturn(Optional.empty());
         when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
         when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(invocation -> {
@@ -278,7 +278,7 @@ class UnidadEducativaServiceTest {
 
         when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
         when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndIdUeNotAndMarcaBajaFalse("80730005-MOD", 5))
+        when(unidadEducativaRepository.findByCodigoSieAcademicoAndIdUeNot("80730005-MOD", 5))
                 .thenReturn(Optional.empty());
         when(unidadEducativaRepository.save(any(UnidadEducativa.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -327,7 +327,7 @@ class UnidadEducativaServiceTest {
 
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
         when(unidadEducativaRepository.findById(5)).thenReturn(Optional.of(ue));
-        when(unidadEducativaRepository.findByCodigoSieAcademicoAndIdUeNotAndMarcaBajaFalse("80739999", 5))
+        when(unidadEducativaRepository.findByCodigoSieAcademicoAndIdUeNot("80739999", 5))
                 .thenReturn(Optional.of(new UnidadEducativa()));
 
         assertThrows(IllegalArgumentException.class,

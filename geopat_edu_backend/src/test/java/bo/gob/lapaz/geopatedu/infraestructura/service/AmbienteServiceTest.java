@@ -71,6 +71,8 @@ class AmbienteServiceTest {
         ue.setUsuarioDirectorTitularActual(4);
         ue.setMarcaBaja(false);
 
+        infra.setUeResponsable(ue);
+
         director = new Usuario();
         director.setIdUsuario(4);
         director.setRol(4);

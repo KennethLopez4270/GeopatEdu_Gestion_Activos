@@ -12,8 +12,10 @@ import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaReposito
 import bo.gob.lapaz.geopatedu.infraestructura.util.TurnoUtil;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
@@ -24,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -41,6 +44,7 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
     private final HistorialMovimientoRepository historialMovimientoRepository;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
     private final HistorialAsignacionDirectorRepository historialAsignacionDirectorRepository;
+    private final BitacoraAuditoriaService bitacoraAuditoriaService;
 
     @Override
     @Transactional
@@ -49,9 +53,13 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
 
         validarRolDme(dto.getUsuarioCreacion());
 
-        if (unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse(dto.getCodigoSieAcademico()).isPresent()) {
-            log.warn("Intento de registrar SIE académico ya existente: {}", dto.getCodigoSieAcademico());
-            throw new IllegalArgumentException("Ya existe una unidad educativa con el código SIE académico: " + dto.getCodigoSieAcademico());
+        String codigoSie = dto.getCodigoSieAcademico() != null ? dto.getCodigoSieAcademico().trim() : "";
+        if (codigoSie.isEmpty()) {
+            throw new IllegalArgumentException("El código SIE académico es obligatorio.");
+        }
+        if (unidadEducativaRepository.findByCodigoSieAcademico(codigoSie).isPresent()) {
+            log.warn("Intento de registrar SIE académico ya existente: {}", codigoSie);
+            throw new IllegalArgumentException("Ya existe una unidad educativa con el código SIE académico: " + codigoSie);
         }
 
         SieInfraestructura infra = sieInfraestructuraRepository.findById(dto.getIdSieInfraestructura())
@@ -65,7 +73,7 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
         UnidadEducativa ue = new UnidadEducativa();
         ue.setSieInfraestructura(infra);
         ue.setNombreColegio(dto.getNombreColegio().trim());
-        ue.setCodigoSieAcademico(dto.getCodigoSieAcademico().trim());
+        ue.setCodigoSieAcademico(codigoSie);
         ue.setTurno(turnoNormalizado);
         ue.setNivelEducativo(dto.getNivelEducativo());
         ue.setCantidadEstudiantes(dto.getCantidadEstudiantes() != null ? dto.getCantidadEstudiantes() : 0);
@@ -103,6 +111,18 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
             sieInfraestructuraRepository.save(infra);
             sincronizarCustodiaCompartidaSiCorresponde(infra, guardada, dto.getUsuarioCreacion());
         }
+
+        registrarBitacora(
+                dto.getUsuarioCreacion(),
+                "CREACION_UE",
+                guardada.getIdUe(),
+                "Creación de Unidad Educativa: " + guardada.getNombreColegio()
+                        + " (SIE Académico: " + guardada.getCodigoSieAcademico()
+                        + ", Turno: " + formatearTurno(guardada.getTurno())
+                        + ", Nivel: " + formatearNivel(guardada.getNivelEducativo())
+                        + ", Matrícula: " + guardada.getCantidadEstudiantes() + " alumnos"
+                        + ", Edificio: " + infra.getNombreEdificio() + ")."
+        );
 
         return mapToDTO(guardada);
     }
@@ -144,12 +164,23 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
                 .filter(u -> Boolean.FALSE.equals(u.getMarcaBaja()))
                 .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada o inactiva con ID: " + idUe));
 
+        Integer matriculaAnterior = ue.getCantidadEstudiantes();
         ue.setCantidadEstudiantes(cantidadEstudiantes);
         ue.setUsuarioModificacion(usuarioModificacion);
         ue.setFechaModificacion(LocalDateTime.now());
 
         UnidadEducativa actualizada = unidadEducativaRepository.save(ue);
         log.info("Matrícula de UE ID: {} actualizada exitosamente a {}", idUe, cantidadEstudiantes);
+
+        registrarBitacora(
+                usuarioModificacion,
+                "ACTUALIZACION_MATRICULA_UE",
+                actualizada.getIdUe(),
+                "Actualización de matrícula de Unidad Educativa " + actualizada.getNombreColegio()
+                        + " (SIE Académico: " + actualizada.getCodigoSieAcademico() + "): de "
+                        + (matriculaAnterior != null ? matriculaAnterior : 0) + " a "
+                        + cantidadEstudiantes + " alumnos."
+        );
 
         return mapToDTO(actualizada);
     }
@@ -165,14 +196,28 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
                 .filter(u -> Boolean.FALSE.equals(u.getMarcaBaja()))
                 .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada o inactiva con ID: " + idUe));
 
+        String nombreAnterior = ue.getNombreColegio();
+        String sieAnterior = ue.getCodigoSieAcademico();
+        Integer turnoAnterior = ue.getTurno();
+        Integer nivelAnterior = ue.getNivelEducativo();
+        Integer matriculaAnterior = ue.getCantidadEstudiantes();
+        List<String> cambios = new ArrayList<>();
+
         if (dto.getNombreColegio() != null && !dto.getNombreColegio().isBlank()) {
-            ue.setNombreColegio(dto.getNombreColegio().trim());
+            String nuevoNombre = dto.getNombreColegio().trim();
+            if (!Objects.equals(nombreAnterior, nuevoNombre)) {
+                cambios.add("nombre '" + nombreAnterior + "' → '" + nuevoNombre + "'");
+            }
+            ue.setNombreColegio(nuevoNombre);
         }
 
         if (dto.getCodigoSieAcademico() != null && !dto.getCodigoSieAcademico().isBlank()) {
             String nuevoSie = dto.getCodigoSieAcademico().trim();
-            if (unidadEducativaRepository.findByCodigoSieAcademicoAndIdUeNotAndMarcaBajaFalse(nuevoSie, idUe).isPresent()) {
+            if (unidadEducativaRepository.findByCodigoSieAcademicoAndIdUeNot(nuevoSie, idUe).isPresent()) {
                 throw new IllegalArgumentException("Ya existe otra unidad educativa con el código SIE académico: " + nuevoSie);
+            }
+            if (!Objects.equals(sieAnterior, nuevoSie)) {
+                cambios.add("código SIE '" + sieAnterior + "' → '" + nuevoSie + "'");
             }
             ue.setCodigoSieAcademico(nuevoSie);
         }
@@ -180,17 +225,26 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
         if (dto.getTurno() != null) {
             Integer turnoNormalizado = TurnoUtil.normalizarTurno(dto.getTurno());
             if (turnoNormalizado != null) {
+                if (!Objects.equals(turnoAnterior, turnoNormalizado)) {
+                    cambios.add("turno " + formatearTurno(turnoAnterior) + " → " + formatearTurno(turnoNormalizado));
+                }
                 ue.setTurno(turnoNormalizado);
             }
         }
 
         if (dto.getNivelEducativo() != null) {
+            if (!Objects.equals(nivelAnterior, dto.getNivelEducativo())) {
+                cambios.add("nivel " + formatearNivel(nivelAnterior) + " → " + formatearNivel(dto.getNivelEducativo()));
+            }
             ue.setNivelEducativo(dto.getNivelEducativo());
         }
 
         if (dto.getCantidadEstudiantes() != null) {
             if (dto.getCantidadEstudiantes() < 0) {
                 throw new IllegalArgumentException("La cantidad de estudiantes debe ser un número entero mayor o igual a cero");
+            }
+            if (!Objects.equals(matriculaAnterior, dto.getCantidadEstudiantes())) {
+                cambios.add("matrícula " + matriculaAnterior + " → " + dto.getCantidadEstudiantes() + " alumnos");
             }
             ue.setCantidadEstudiantes(dto.getCantidadEstudiantes());
         }
@@ -229,6 +283,16 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
             }
         }
 
+        String resumenCambios = cambios.isEmpty() ? "sin cambios relevantes" : String.join("; ", cambios);
+        registrarBitacora(
+                dto.getUsuarioModificacion(),
+                "EDICION_UE",
+                guardada.getIdUe(),
+                "Edición de Unidad Educativa: " + guardada.getNombreColegio()
+                        + " (SIE Académico: " + guardada.getCodigoSieAcademico()
+                        + "). Cambios: " + resumenCambios + "."
+        );
+
         return mapToDTO(guardada);
     }
 
@@ -247,6 +311,11 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
         UnidadEducativa ue = unidadEducativaRepository.findById(idUe)
                 .filter(u -> Boolean.FALSE.equals(u.getMarcaBaja()))
                 .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada o inactiva con ID: " + idUe));
+
+        if (relevoCustodiaRepository != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                idUe, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+            throw new IllegalStateException("No se puede designar un nuevo Director Titular porque la Unidad Educativa tiene un trámite de Relevo de Custodia abierto. Debe concluir el relevo activo primero.");
+        }
 
         Integer nuevoDirectorId = dto.getIdDirectorTitular();
         Usuario nuevoDirector = usuarioRepository.findById(nuevoDirectorId)
@@ -268,9 +337,11 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
                     + ueOtra.get().getNombreColegio() + " (SIE: " + ueOtra.get().getCodigoSieAcademico() + ")");
         }
 
+        Usuario saliente = null;
+        RelevoCustodia relevoGuardado = null;
         if (!Objects.equals(nuevoDirectorId, ue.getUsuarioDirectorTitularActual())) {
             Integer salienteId = ue.getUsuarioDirectorTitularActual();
-            Usuario saliente = salienteId != null ? usuarioRepository.findById(salienteId).orElse(null) : null;
+            saliente = salienteId != null ? usuarioRepository.findById(salienteId).orElse(null) : null;
 
             ue.setUsuarioDirectorTitularActual(nuevoDirector.getIdUsuario());
             nuevoDirector.setUnidadEducativa(ue);
@@ -278,7 +349,6 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
             nuevoDirector.setUsuarioModificacion(dto.getUsuarioUbm());
             usuarioRepository.save(nuevoDirector);
 
-            RelevoCustodia relevoGuardado = null;
             if (saliente != null) {
                 long activosSaliente = activoFijoRepository != null
                         ? activoFijoRepository.contarActivosCustodioEnUe(saliente.getIdUsuario(), ue.getIdUe())
@@ -304,9 +374,8 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
                     relevoGuardado = relevoCustodiaRepository.save(relevo);
                     log.info("Relevo de custodia #{} generado automáticamente por designación UBM de director en UE ID: {}",
                             relevoGuardado.getIdRelevo(), ue.getIdUe());
-                }
-
-                if (Objects.equals(saliente.getUnidadEducativa() != null ? saliente.getUnidadEducativa().getIdUe() : null, ue.getIdUe())) {
+                } else if (activosSaliente == 0
+                        && Objects.equals(saliente.getUnidadEducativa() != null ? saliente.getUnidadEducativa().getIdUe() : null, ue.getIdUe())) {
                     saliente.setUnidadEducativa(null);
                     saliente.setFechaModificacion(LocalDateTime.now());
                     saliente.setUsuarioModificacion(dto.getUsuarioUbm());
@@ -336,7 +405,80 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
         ue.setUsuarioModificacion(dto.getUsuarioUbm());
         ue.setFechaModificacion(LocalDateTime.now());
         UnidadEducativa guardada = unidadEducativaRepository.save(ue);
+
+        String nombreEntrante = formatearNombreUsuario(nuevoDirector);
+        StringBuilder detalleDir = new StringBuilder();
+        detalleDir.append("Designación de Director Titular en ")
+                .append(guardada.getNombreColegio())
+                .append(" (SIE Académico: ").append(guardada.getCodigoSieAcademico()).append("): ")
+                .append(nombreEntrante).append(" (CI: ").append(nuevoDirector.getCarnetIdentidad() != null ? nuevoDirector.getCarnetIdentidad() : "N/D").append(")");
+        if (saliente != null) {
+            detalleDir.append(" en reemplazo de ").append(formatearNombreUsuario(saliente))
+                    .append(" (CI: ").append(saliente.getCarnetIdentidad() != null ? saliente.getCarnetIdentidad() : "N/D").append(")");
+        }
+        if (relevoGuardado != null) {
+            detalleDir.append(". Se abrió Relevo de Custodia #").append(relevoGuardado.getIdRelevo());
+        }
+        detalleDir.append(".");
+        if (dto.getObservaciones() != null && !dto.getObservaciones().isBlank()) {
+            detalleDir.append(" Observaciones: ").append(dto.getObservaciones().trim()).append(".");
+        }
+        registrarBitacora(
+                dto.getUsuarioUbm(),
+                "DESIGNACION_DIRECTOR_TITULAR",
+                guardada.getIdUe(),
+                detalleDir.toString()
+        );
+
         return mapToDTO(guardada);
+    }
+
+    private void registrarBitacora(Integer idUsuario, String accion, Integer idRegistro, String detalle) {
+        if (bitacoraAuditoriaService == null) {
+            return;
+        }
+        try {
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(idUsuario != null ? idUsuario : 1)
+                    .accionRealizada(accion)
+                    .tablaAfectada("unidades_educativas")
+                    .idRegistroAfectado(idRegistro)
+                    .detalleCambio(detalle)
+                    .codigoUuidRespaldo(UUID.randomUUID().toString())
+                    .build());
+        } catch (Exception e) {
+            log.warn("Aviso al registrar bitácora ({}) para UE ID {}: {}", accion, idRegistro, e.getMessage());
+        }
+    }
+
+    private String formatearNombreUsuario(Usuario u) {
+        if (u == null) return "N/D";
+        String n = ((u.getNombres() != null ? u.getNombres() : "") + " "
+                + (u.getApellidos() != null ? u.getApellidos() : "")).trim();
+        return n.isEmpty() ? ("Usuario #" + u.getIdUsuario()) : n;
+    }
+
+    private String formatearTurno(Integer turno) {
+        if (turno == null) return "Sin especificar";
+        return switch (turno) {
+            case 1 -> "Mañana";
+            case 2 -> "Tarde";
+            case 3 -> "Noche";
+            case 4 -> "Continuo";
+            default -> "Turno " + turno;
+        };
+    }
+
+    private String formatearNivel(Integer nivel) {
+        if (nivel == null) return "Sin especificar";
+        return switch (nivel) {
+            case 1 -> "Inicial";
+            case 2 -> "Primaria";
+            case 3 -> "Secundaria";
+            case 4 -> "Educación Especial";
+            case 5 -> "Educación Alternativa (CEA)";
+            default -> "Nivel " + nivel;
+        };
     }
 
     private void validarRolUbm(Integer idUsuario) {
@@ -344,8 +486,8 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
             throw new SecurityException("Operación no autorizada: Se requiere autenticación como Administrador UBM (Rol 1)");
         }
         Usuario usuario = usuarioRepository.findById(idUsuario).orElse(null);
-        if (usuario == null || usuario.getRol() == null || usuario.getRol() != 1) {
-            throw new SecurityException("Operación no autorizada: Exclusivo para Administrador UBM (Rol 1)");
+        if (usuario == null || Boolean.TRUE.equals(usuario.getMarcaBaja()) || usuario.getRol() == null || usuario.getRol() != 1) {
+            throw new SecurityException("Operación no autorizada: Exclusivo para Administrador UBM (Rol 1) activo");
         }
     }
 
@@ -354,8 +496,8 @@ public class UnidadEducativaServiceImpl implements UnidadEducativaService {
             throw new SecurityException("Operación no autorizada: Se requiere autenticación como Director DME (Rol 3)");
         }
         Usuario usuario = usuarioRepository.findById(idUsuario).orElse(null);
-        if (usuario == null || usuario.getRol() == null || usuario.getRol() != 3) {
-            throw new SecurityException("Operación no autorizada: Exclusivo para Dirección de Mantenimiento Edilicio - DME (Rol 3)");
+        if (usuario == null || Boolean.TRUE.equals(usuario.getMarcaBaja()) || usuario.getRol() == null || usuario.getRol() != 3) {
+            throw new SecurityException("Operación no autorizada: Exclusivo para Dirección de Mantenimiento Edilicio - DME (Rol 3) activo");
         }
     }
 

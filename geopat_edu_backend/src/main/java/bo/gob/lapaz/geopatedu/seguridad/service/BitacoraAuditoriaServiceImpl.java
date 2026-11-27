@@ -112,9 +112,15 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
         String accionNormalizada = entity.getAccionRealizada();
         if (accionNormalizada != null) {
             String actUpper = accionNormalizada.toUpperCase();
-            if (actUpper.contains("PERSONAL_APOYO") || actUpper.contains("_USUARIO")) {
-                // Conservar la acción descriptiva del módulo de usuarios y personal de apoyo
-                // (evita reclasificar TRASLADO_PERSONAL_APOYO como TRASLADO_AULA o BAJA_USUARIO como SOLICITUD_BAJA)
+            if (actUpper.contains("PERSONAL_APOYO")
+                    || actUpper.contains("_USUARIO")
+                    || actUpper.endsWith("_EDIFICIO")
+                    || actUpper.endsWith("_UE")
+                    || actUpper.endsWith("_AMBIENTE")
+                    || actUpper.equals("DESIGNACION_UE_RESPONSABLE")
+                    || actUpper.equals("DESIGNACION_DIRECTOR_TITULAR")) {
+                // Conservar la acción descriptiva de los módulos de usuarios, personal de apoyo e infraestructura/ambientes
+                // (evita reclasificar TRASLADO_PERSONAL_APOYO como TRASLADO_AULA o BAJA_AMBIENTE como SOLICITUD_BAJA)
                 accionNormalizada = actUpper;
             } else if (actUpper.contains("CREAC") || actUpper.contains("ALTA") || actUpper.contains("REGISTRO")) accionNormalizada = "CREACION";
             else if (actUpper.contains("ESTADO") || actUpper.contains("ACTUALIZA") || actUpper.contains("MODIFICAC")) accionNormalizada = "ACTUALIZACION_ESTADO";

@@ -10,16 +10,20 @@ import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.SieInfraestructuraRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -31,6 +35,7 @@ public class AmbienteServiceImpl implements AmbienteService {
     private final UnidadEducativaRepository unidadEducativaRepository;
     private final UsuarioRepository usuarioRepository;
     private final ActivoFijoRepository activoFijoRepository;
+    private final BitacoraAuditoriaService bitacoraAuditoriaService;
 
     @Override
     @Transactional
@@ -45,7 +50,7 @@ public class AmbienteServiceImpl implements AmbienteService {
         SieInfraestructura infra = sieInfraestructuraRepository.findById(dto.getIdSieInfraestructura())
                 .orElseThrow(() -> new IllegalArgumentException("Infraestructura no encontrada con ID: " + dto.getIdSieInfraestructura()));
 
-        validarAutorizacionEscrituraAmbiente(dto.getUsuarioCreacion(), dto.getIdSieInfraestructura(), dto.getTipoUso(), dto.getIdUe());
+        validarAutorizacionEscrituraAmbiente(dto.getUsuarioCreacion(), infra, dto.getTipoUso(), dto.getIdUe());
 
         Ambiente amb = new Ambiente();
         amb.setSieInfraestructura(infra);
@@ -88,6 +93,16 @@ public class AmbienteServiceImpl implements AmbienteService {
         Ambiente guardado = ambienteRepository.save(amb);
         log.info("Ambiente creado exitosamente con ID: {}", guardado.getIdAmbiente());
 
+        registrarBitacora(
+                dto.getUsuarioCreacion(),
+                "CREACION_AMBIENTE",
+                guardado.getIdAmbiente(),
+                "Creación de ambiente: " + guardado.getNombreAmbiente()
+                        + " (" + formatearRegimen(guardado.getTipoUso(), guardado.getUnidadEducativa())
+                        + ", Aforo: " + (guardado.getCapacidadAlumnos() != null ? guardado.getCapacidadAlumnos() : 0) + " alumnos"
+                        + ", Edificio: " + infra.getNombreEdificio() + ")."
+        );
+
         return mapToDTO(guardado);
     }
 
@@ -102,30 +117,21 @@ public class AmbienteServiceImpl implements AmbienteService {
 
         validarAutorizacionEscrituraAmbiente(
                 dto != null ? dto.getUsuarioModificacion() : null,
-                amb.getSieInfraestructura() != null ? amb.getSieInfraestructura().getIdSieInfraestructura() : null,
+                amb.getSieInfraestructura(),
                 amb.getTipoUso(),
                 amb.getUnidadEducativa() != null ? amb.getUnidadEducativa().getIdUe() : null
         );
 
+        List<String> cambios = new ArrayList<>();
         if (dto != null) {
-            if (dto.getNombreAmbiente() != null && !dto.getNombreAmbiente().isBlank()) {
-                amb.setNombreAmbiente(dto.getNombreAmbiente().trim());
-            }
-            if (dto.getCategoriaEspacio() != null) {
-                amb.setCategoriaEspacio(dto.getCategoriaEspacio());
-            }
-            if (dto.getNivelEscolar() != null) {
-                amb.setNivelEscolar(dto.getNivelEscolar());
-            }
-            if (dto.getCapacidadAlumnos() != null) {
-                if (dto.getCapacidadAlumnos() < 0) {
-                    throw new IllegalArgumentException("La capacidad de alumnos debe ser un número entero mayor o igual a cero");
-                }
-                amb.setCapacidadAlumnos(dto.getCapacidadAlumnos());
-            }
+            String nombreAnterior = amb.getNombreAmbiente();
+            Integer tipoUsoAnterior = amb.getTipoUso();
+            Integer idUeAnterior = amb.getUnidadEducativa() != null ? amb.getUnidadEducativa().getIdUe() : null;
+            Integer capacidadAnterior = amb.getCapacidadAlumnos();
 
-            Integer nuevoTipoUso = dto.getTipoUso() != null ? dto.getTipoUso() : amb.getTipoUso();
-            amb.setTipoUso(nuevoTipoUso);
+            Integer nuevoTipoUso = dto.getTipoUso() != null ? dto.getTipoUso() : tipoUsoAnterior;
+            Integer idUeDestino = null;
+            UnidadEducativa ueDestino = null;
 
             if (nuevoTipoUso != null && nuevoTipoUso == 1) {
                 Usuario operador = usuarioRepository.findById(dto.getUsuarioModificacion()).orElse(null);
@@ -144,18 +150,77 @@ public class AmbienteServiceImpl implements AmbienteService {
                 if (idUeOperador != null && !Objects.equals(idUe, idUeOperador)) {
                     throw new SecurityException("Operación no autorizada: No puede asignar ambientes exclusivos a otra Unidad Educativa");
                 }
+                idUeDestino = idUe;
+            } else if (nuevoTipoUso != null && nuevoTipoUso == 2) {
+                idUeDestino = null;
+                if (!Objects.equals(tipoUsoAnterior, 2)) {
+                    validarAutorizacionEscrituraAmbiente(
+                            dto.getUsuarioModificacion(),
+                            amb.getSieInfraestructura(),
+                            2,
+                            null
+                    );
+                }
+            }
 
-                final Integer targetIdUe = idUe;
-                UnidadEducativa ue = unidadEducativaRepository.findById(targetIdUe)
+            boolean cambiaRegimen = !Objects.equals(tipoUsoAnterior, nuevoTipoUso);
+            boolean cambiaUe = !Objects.equals(idUeAnterior, idUeDestino);
+            if (cambiaRegimen || cambiaUe) {
+                long activosVigentes = activoFijoRepository != null
+                        ? activoFijoRepository.countByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente)
+                        : 0L;
+                if (activosVigentes > 0) {
+                    throw new IllegalStateException(
+                            "No se puede cambiar el régimen de uso ni la Unidad Educativa asignada del ambiente '"
+                                    + amb.getNombreAmbiente() + "' porque registra " + activosVigentes
+                                    + " activo(s) vigente(s). Traslade primero los activos del aula antes de cambiar su régimen o pertenencia.");
+                }
+            }
+
+            if (nuevoTipoUso != null && nuevoTipoUso == 1) {
+                final Integer targetIdUe = idUeDestino;
+                ueDestino = unidadEducativaRepository.findById(targetIdUe)
                         .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada con ID: " + targetIdUe));
 
-                if (amb.getSieInfraestructura() != null && ue.getSieInfraestructura() != null
-                        && !Objects.equals(amb.getSieInfraestructura().getIdSieInfraestructura(), ue.getSieInfraestructura().getIdSieInfraestructura())) {
-                    throw new IllegalArgumentException("La Unidad Educativa seleccionada (" + ue.getNombreColegio()
+                if (amb.getSieInfraestructura() != null && ueDestino.getSieInfraestructura() != null
+                        && !Objects.equals(amb.getSieInfraestructura().getIdSieInfraestructura(), ueDestino.getSieInfraestructura().getIdSieInfraestructura())) {
+                    throw new IllegalArgumentException("La Unidad Educativa seleccionada (" + ueDestino.getNombreColegio()
                             + ") no pertenece a la infraestructura del ambiente (Edificio ID: "
                             + amb.getSieInfraestructura().getIdSieInfraestructura() + ")");
                 }
-                amb.setUnidadEducativa(ue);
+            }
+
+            if (dto.getNombreAmbiente() != null && !dto.getNombreAmbiente().isBlank()) {
+                String nuevoNombre = dto.getNombreAmbiente().trim();
+                if (!Objects.equals(nombreAnterior, nuevoNombre)) {
+                    cambios.add("nombre '" + nombreAnterior + "' → '" + nuevoNombre + "'");
+                }
+                amb.setNombreAmbiente(nuevoNombre);
+            }
+            if (dto.getCategoriaEspacio() != null) {
+                amb.setCategoriaEspacio(dto.getCategoriaEspacio());
+            }
+            if (dto.getNivelEscolar() != null) {
+                amb.setNivelEscolar(dto.getNivelEscolar());
+            }
+            if (dto.getCapacidadAlumnos() != null) {
+                if (dto.getCapacidadAlumnos() < 0) {
+                    throw new IllegalArgumentException("La capacidad de alumnos debe ser un número entero mayor o igual a cero");
+                }
+                if (!Objects.equals(capacidadAnterior, dto.getCapacidadAlumnos())) {
+                    cambios.add("aforo " + capacidadAnterior + " → " + dto.getCapacidadAlumnos() + " alumnos");
+                }
+                amb.setCapacidadAlumnos(dto.getCapacidadAlumnos());
+            }
+
+            if (cambiaRegimen) {
+                cambios.add("régimen " + (Objects.equals(tipoUsoAnterior, 2) ? "Compartido" : "Exclusivo")
+                        + " → " + (Objects.equals(nuevoTipoUso, 2) ? "Compartido" : "Exclusivo"));
+            }
+            amb.setTipoUso(nuevoTipoUso);
+
+            if (nuevoTipoUso != null && nuevoTipoUso == 1) {
+                amb.setUnidadEducativa(ueDestino);
             } else if (nuevoTipoUso != null && nuevoTipoUso == 2) {
                 amb.setUnidadEducativa(null);
             }
@@ -166,6 +231,18 @@ public class AmbienteServiceImpl implements AmbienteService {
 
         Ambiente actualizado = ambienteRepository.save(amb);
         log.info("Ambiente ID: {} actualizado exitosamente", actualizado.getIdAmbiente());
+
+        String nombreEdificio = actualizado.getSieInfraestructura() != null ? actualizado.getSieInfraestructura().getNombreEdificio() : "N/D";
+        String resumenCambios = cambios.isEmpty() ? "actualización de ficha" : String.join("; ", cambios);
+        registrarBitacora(
+                dto != null ? dto.getUsuarioModificacion() : null,
+                "EDICION_AMBIENTE",
+                actualizado.getIdAmbiente(),
+                "Edición de ambiente: " + actualizado.getNombreAmbiente()
+                        + " (" + formatearRegimen(actualizado.getTipoUso(), actualizado.getUnidadEducativa())
+                        + ", Edificio: " + nombreEdificio + "). Cambios: " + resumenCambios + "."
+        );
+
         return mapToDTO(actualizado);
     }
 
@@ -180,7 +257,7 @@ public class AmbienteServiceImpl implements AmbienteService {
 
         validarAutorizacionEscrituraAmbiente(
                 usuarioModificacion,
-                amb.getSieInfraestructura() != null ? amb.getSieInfraestructura().getIdSieInfraestructura() : null,
+                amb.getSieInfraestructura(),
                 amb.getTipoUso(),
                 amb.getUnidadEducativa() != null ? amb.getUnidadEducativa().getIdUe() : null
         );
@@ -196,6 +273,16 @@ public class AmbienteServiceImpl implements AmbienteService {
 
         ambienteRepository.save(amb);
         log.info("Baja lógica completada para ambiente ID: {}", idAmbiente);
+
+        String nombreEdificio = amb.getSieInfraestructura() != null ? amb.getSieInfraestructura().getNombreEdificio() : "N/D";
+        registrarBitacora(
+                usuarioModificacion,
+                "BAJA_AMBIENTE",
+                amb.getIdAmbiente(),
+                "Baja lógica de ambiente: " + amb.getNombreAmbiente()
+                        + " (" + formatearRegimen(amb.getTipoUso(), amb.getUnidadEducativa())
+                        + ", Edificio: " + nombreEdificio + ")."
+        );
     }
 
     private Integer obtenerIdUeOperador(Usuario operador) {
@@ -212,12 +299,16 @@ public class AmbienteServiceImpl implements AmbienteService {
         return null;
     }
 
-    private void validarAutorizacionEscrituraAmbiente(Integer idUsuario, Integer idSieInfraestructura, Integer tipoUso, Integer idUeAmbiente) {
+    private void validarAutorizacionEscrituraAmbiente(Integer idUsuario, SieInfraestructura infra, Integer tipoUso, Integer idUeAmbiente) {
         if (idUsuario == null) {
             throw new SecurityException("Operación no autorizada: Se requiere autenticación de Director o Secretaría");
         }
         Usuario operador = usuarioRepository.findById(idUsuario)
                 .orElseThrow(() -> new SecurityException("Operación no autorizada: Usuario no encontrado con ID: " + idUsuario));
+
+        if (Boolean.TRUE.equals(operador.getMarcaBaja())) {
+            throw new SecurityException("Operación no autorizada: El usuario operador se encuentra dado de baja");
+        }
 
         Integer rol = operador.getRol();
         if (rol == null || (rol != 4 && rol != 5)) {
@@ -245,6 +336,7 @@ public class AmbienteServiceImpl implements AmbienteService {
             throw new SecurityException("Operación no autorizada: La Unidad Educativa no tiene infraestructura física asociada");
         }
 
+        Integer idSieInfraestructura = infra != null ? infra.getIdSieInfraestructura() : null;
         if (idSieInfraestructura != null && !Objects.equals(idSieInfraestructura, ue.getSieInfraestructura().getIdSieInfraestructura())) {
             throw new SecurityException("Operación no autorizada: No tiene jurisdicción sobre ambientes de otra infraestructura física");
         }
@@ -252,6 +344,43 @@ public class AmbienteServiceImpl implements AmbienteService {
         if (tipoUso != null && tipoUso == 1 && idUeAmbiente != null && !Objects.equals(idUeAmbiente, ue.getIdUe())) {
             throw new SecurityException("Operación no autorizada: El ambiente es de uso exclusivo de otra Unidad Educativa");
         }
+
+        if (tipoUso != null && tipoUso == 2) {
+            SieInfraestructura infraRef = infra != null ? infra : ue.getSieInfraestructura();
+            UnidadEducativa ueResponsable = infraRef != null ? infraRef.getUeResponsable() : null;
+            if (ueResponsable == null) {
+                throw new SecurityException("Operación no autorizada: El edificio aún no tiene una Unidad Educativa responsable de lo compartido. La UBM debe designar primero a la U.E. responsable.");
+            }
+            if (!Objects.equals(ueResponsable.getIdUe(), ue.getIdUe())) {
+                throw new SecurityException("Operación no autorizada: Solo el Director o Secretaría de la Unidad Educativa responsable de lo compartido ("
+                        + ueResponsable.getNombreColegio() + ") puede gestionar ambientes compartidos en este predio.");
+            }
+        }
+    }
+
+    private void registrarBitacora(Integer idUsuario, String accion, Integer idRegistro, String detalle) {
+        if (bitacoraAuditoriaService == null) {
+            return;
+        }
+        try {
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(idUsuario != null ? idUsuario : 1)
+                    .accionRealizada(accion)
+                    .tablaAfectada("ambientes")
+                    .idRegistroAfectado(idRegistro)
+                    .detalleCambio(detalle)
+                    .codigoUuidRespaldo(UUID.randomUUID().toString())
+                    .build());
+        } catch (Exception e) {
+            log.warn("Aviso al registrar bitácora ({}) para ambiente ID {}: {}", accion, idRegistro, e.getMessage());
+        }
+    }
+
+    private String formatearRegimen(Integer tipoUso, UnidadEducativa ue) {
+        if (Objects.equals(tipoUso, 2)) {
+            return "Uso Compartido";
+        }
+        return "Uso Exclusivo - " + (ue != null && ue.getNombreColegio() != null ? ue.getNombreColegio() : "U.E.");
     }
 
     @Override
@@ -325,6 +454,9 @@ public class AmbienteServiceImpl implements AmbienteService {
     private AmbienteDTO mapToDTO(Ambiente amb) {
         SieInfraestructura infra = amb.getSieInfraestructura();
         UnidadEducativa ue = amb.getUnidadEducativa();
+        long totalActivos = (amb.getIdAmbiente() != null && activoFijoRepository != null)
+                ? activoFijoRepository.countByAmbiente_IdAmbienteAndMarcaBajaFalse(amb.getIdAmbiente())
+                : 0L;
         return AmbienteDTO.builder()
                 .idAmbiente(amb.getIdAmbiente())
                 .idSieInfraestructura(infra != null ? infra.getIdSieInfraestructura() : null)
@@ -337,6 +469,7 @@ public class AmbienteServiceImpl implements AmbienteService {
                 .nivelEscolar(amb.getNivelEscolar())
                 .capacidadAlumnos(amb.getCapacidadAlumnos())
                 .marcaBaja(amb.getMarcaBaja())
+                .totalActivos(totalActivos)
                 .build();
     }
 }

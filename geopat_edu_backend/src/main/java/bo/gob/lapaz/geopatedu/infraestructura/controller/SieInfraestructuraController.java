@@ -53,7 +53,7 @@ public class SieInfraestructuraController {
     }
 
     @PostMapping
-    @Operation(summary = "Registrar nueva infraestructura física", description = "Crea un nuevo edificio escolar vinculado a un distrito municipal con su polígono georreferenciado")
+    @Operation(summary = "Registrar nueva infraestructura física", description = "Crea un nuevo edificio escolar vinculado a un distrito municipal con su polígono georreferenciado (Exclusivo DME Rol 3)")
     public ResponseEntity<SieInfraestructuraDTO> registrar(@RequestBody SieInfraestructuraCreateDTO dto) {
         log.info("REST: Solicitud para registrar infraestructura con código SIE: {}", dto.getCodigoSieInfraestructura());
         SieInfraestructuraDTO creada = sieInfraestructuraService.registrarInfraestructura(dto);
@@ -92,7 +92,7 @@ public class SieInfraestructuraController {
     }
 
     @PutMapping("/{idSieInfraestructura}/responsable-compartido")
-    @Operation(summary = "Designar Unidad Educativa responsable de bienes compartidos", description = "Asigna la UE titular de espacios compartidos y transfiere la custodia de los activos compartidos al nuevo director titular (Regla 1, 2, 4)")
+    @Operation(summary = "Designar Unidad Educativa responsable de bienes compartidos", description = "Asigna la UE titular de espacios compartidos y transfiere la custodia de los activos compartidos al nuevo director titular (Exclusivo UBM Rol 1)")
     public ResponseEntity<SieInfraestructuraDTO> designarResponsableCompartido(
             @Parameter(description = "ID del edificio de infraestructura", example = "1")
             @PathVariable Integer idSieInfraestructura,
@@ -102,7 +102,7 @@ public class SieInfraestructuraController {
     }
 
     @PutMapping("/{idSieInfraestructura}")
-    @Operation(summary = "Actualizar infraestructura física y predio escolar", description = "Actualiza nombre de edificio, código SIE, polígono geográfico y/o UE responsable (UBM Rol 1 o DME Rol 3)")
+    @Operation(summary = "Actualizar infraestructura física y predio escolar", description = "Actualiza nombre de edificio, código SIE, distrito y/o polígono geográfico del predio escolar (Exclusivo DME Rol 3)")
     public ResponseEntity<SieInfraestructuraDTO> actualizar(
             @Parameter(description = "ID del edificio de infraestructura", example = "1")
             @PathVariable Integer idSieInfraestructura,

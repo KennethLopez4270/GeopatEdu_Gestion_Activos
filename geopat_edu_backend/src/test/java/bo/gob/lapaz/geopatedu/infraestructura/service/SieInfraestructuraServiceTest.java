@@ -109,7 +109,7 @@ class SieInfraestructuraServiceTest {
                 dme.setRol(3); // DME Rol 3
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(dme));
 
-                when(sieInfraestructuraRepository.findByCodigoSieInfraestructuraAndMarcaBajaFalse("SIE-001"))
+                when(sieInfraestructuraRepository.findByCodigoSieInfraestructura("SIE-001"))
                                 .thenReturn(Optional.empty());
                 when(distritoMunicipalRepository.findById(1)).thenReturn(Optional.of(d));
                 when(sieInfraestructuraRepository.save(any(SieInfraestructura.class))).thenAnswer(invocation -> {
@@ -139,7 +139,7 @@ class SieInfraestructuraServiceTest {
                 dme.setRol(3); // DME Rol 3
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(dme));
 
-                when(sieInfraestructuraRepository.findByCodigoSieInfraestructuraAndMarcaBajaFalse("SIE-001"))
+                when(sieInfraestructuraRepository.findByCodigoSieInfraestructura("SIE-001"))
                                 .thenReturn(Optional.of(new SieInfraestructura()));
 
                 assertThrows(IllegalArgumentException.class,
@@ -407,7 +407,7 @@ class SieInfraestructuraServiceTest {
                 when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
                 when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
                 when(sieInfraestructuraRepository
-                                .findByCodigoSieInfraestructuraAndIdSieInfraestructuraNotAndMarcaBajaFalse(
+                                .findByCodigoSieInfraestructuraAndIdSieInfraestructuraNot(
                                                 "INFRA-001-MOD", 1))
                                 .thenReturn(Optional.empty());
                 when(distritoMunicipalRepository.findById(2)).thenReturn(Optional.of(distrito));
