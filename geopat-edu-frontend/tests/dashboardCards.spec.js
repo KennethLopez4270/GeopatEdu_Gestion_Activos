@@ -96,4 +96,48 @@ describe('DashboardView - Verificación de Tarjetas de Acción por Rol y RBAC', 
     expect(relevoCard).toBeDefined()
     expect(relevoCard.title).toBe('Relevo de Custodia')
   })
+
+  it('en Modo Director Saliente debe mostrar exactamente las 3 tarjetas permitidas y el nombre de ueActiva', () => {
+    authStore.usuario = {
+      idUsuario: 4,
+      rol: 4,
+      idUe: 10,
+      nombreColegio: 'Colegio Titular Nuevo'
+    }
+    authStore.seleccionarContexto(
+      'SALIENTE',
+      { idUe: 22, nombreColegio: 'U.E. Saliente Norte' },
+      { diasTranscurridos: 12, diasRestantes: 78, activosPendientes: 14, nivelAlerta: 'NORMAL' }
+    )
+
+    const wrapper = mount(DashboardView, {
+      global: {
+        plugins: [pinia, router]
+      }
+    })
+
+    expect(wrapper.find('[data-testid="dashboard-ambito-operacion"]').text()).toContain('U.E. Saliente Norte')
+    expect(wrapper.find('[data-testid="dashboard-badge-saliente"]').exists()).toBe(true)
+
+    const cards = wrapper.vm.actionCards
+    expect(cards.map((c) => c.route)).toEqual(['/inventario', '/relevo-custodia', '/inspeccion-perimetral'])
+  })
+
+  it('debe usar la ruta canónica /inspeccion-perimetral en la tarjeta GPS del Rol 6 (Conserje)', () => {
+    authStore.usuario = {
+      idUsuario: 6,
+      rol: 6,
+      nombreColegio: 'U.E. Conserje Test'
+    }
+
+    const wrapper = mount(DashboardView, {
+      global: {
+        plugins: [pinia, router]
+      }
+    })
+
+    const routes = wrapper.vm.actionCards.map((c) => c.route)
+    expect(routes).toContain('/inspeccion-perimetral')
+    expect(routes).not.toContain('/auditoria')
+  })
 })

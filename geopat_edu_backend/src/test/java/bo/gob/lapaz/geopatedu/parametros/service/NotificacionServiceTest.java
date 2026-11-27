@@ -4,6 +4,7 @@ import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionDTO;
 import bo.gob.lapaz.geopatedu.parametros.entity.Notificacion;
 import bo.gob.lapaz.geopatedu.parametros.repository.NotificacionRepository;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,12 +20,18 @@ import java.lang.reflect.Method;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyIterable;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -136,6 +143,89 @@ class NotificacionServiceTest {
         Transactional tx = metodo.getAnnotation(Transactional.class);
         assertNotNull(tx);
         assertEquals(Propagation.REQUIRES_NEW, tx.propagation());
+    }
+
+    @Test
+    void testContarNoLeidas_UsaConsultaDirecta() {
+        when(notificacionRepository.countAlertasParaUsuarioYRol(5, 4)).thenReturn(7L);
+
+        long total = notificacionService.contarNoLeidas(5, 4);
+
+        assertEquals(7L, total);
+        verify(notificacionRepository).countAlertasParaUsuarioYRol(5, 4);
+    }
+
+    @Test
+    void testMarcarTodasComoLeidas_EnLoteUnico() {
+        when(notificacionRepository.marcarTodasComoLeidasParaUsuarioYRol(eq(5), eq(4), any(LocalDateTime.class)))
+                .thenReturn(3);
+
+        int marcadas = notificacionService.marcarTodasComoLeidas(5, 4);
+
+        assertEquals(3, marcadas);
+        verify(notificacionRepository).marcarTodasComoLeidasParaUsuarioYRol(eq(5), eq(4), any(LocalDateTime.class));
+    }
+
+    @Test
+    void testMarcarComoLeida_RechazaIdorNotificacionNominalAjena() {
+        when(notificacionRepository.findById(1)).thenReturn(Optional.of(notif1)); // usuarioDestino = 5
+
+        assertThrows(SecurityException.class, () -> notificacionService.marcarComoLeida(1, 99, 4));
+
+        assertFalse(notif1.getLeido());
+        verify(notificacionRepository, never()).save(any());
+    }
+
+    @Test
+    void testMarcarComoLeida_RechazaIdorNotificacionRolGlobalDeOtroRol() {
+        Notificacion alertaUbm = new Notificacion(10, null, 1, 1, "Alerta UBM", "Solo UBM", false, LocalDateTime.now(), null);
+        when(notificacionRepository.findById(10)).thenReturn(Optional.of(alertaUbm));
+
+        assertThrows(SecurityException.class, () -> notificacionService.marcarComoLeida(10, 44, 4));
+
+        assertFalse(alertaUbm.getLeido());
+        verify(notificacionRepository, never()).save(any());
+    }
+
+    @Test
+    void testMarcarComoLeida_PermiteNotificacionRolGlobalMismoRol() {
+        Notificacion alertaUbm = new Notificacion(11, null, 1, 1, "Alerta UBM", "Compartida UBM", false, LocalDateTime.now(), null);
+        when(notificacionRepository.findById(11)).thenReturn(Optional.of(alertaUbm));
+
+        notificacionService.marcarComoLeida(11, 2, 1);
+
+        assertTrue(alertaUbm.getLeido());
+        assertNotNull(alertaUbm.getFechaLeido());
+        verify(notificacionRepository).save(alertaUbm);
+    }
+
+    @Test
+    void testObtenerAlertasPorUsuario_PrecargaNombresEnBloqueSinNMasUno() {
+        Notificacion nA = new Notificacion(101, 5, 4, 1, "A", "Msg A", false, LocalDateTime.now().minusMinutes(5), null);
+        Notificacion nB = new Notificacion(102, 8, 4, 1, "B", "Msg B", false, LocalDateTime.now(), null);
+        Notificacion nC = new Notificacion(103, 5, 4, 1, "C", "Msg C", false, LocalDateTime.now().minusMinutes(2), null);
+
+        Usuario u5 = new Usuario();
+        u5.setIdUsuario(5);
+        u5.setNombres("Elena");
+        u5.setApellidos("Quispe");
+
+        Usuario u8 = new Usuario();
+        u8.setIdUsuario(8);
+        u8.setNombres("Carlos");
+        u8.setApellidos("Mamani");
+
+        when(notificacionRepository.findAlertasParaUsuarioYRol(5, 4)).thenReturn(List.of(nA, nB, nC));
+        when(usuarioRepository.findAllById(Set.of(5, 8))).thenReturn(List.of(u5, u8));
+
+        List<NotificacionDTO> resultado = notificacionService.obtenerAlertasPorUsuario(5, 4);
+
+        assertEquals(3, resultado.size());
+        assertEquals("Carlos Mamani", resultado.get(0).getNombreUsuarioDestino());
+        assertEquals("Elena Quispe", resultado.get(1).getNombreUsuarioDestino());
+        assertEquals("Elena Quispe", resultado.get(2).getNombreUsuarioDestino());
+        verify(usuarioRepository, times(1)).findAllById(anyIterable());
+        verify(usuarioRepository, never()).findById(any());
     }
 }
 
