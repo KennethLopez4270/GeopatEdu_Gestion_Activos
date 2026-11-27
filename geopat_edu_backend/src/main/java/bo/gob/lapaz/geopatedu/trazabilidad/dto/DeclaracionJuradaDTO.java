@@ -22,6 +22,12 @@ public class DeclaracionJuradaDTO {
     @Schema(description = "Código de verificación UUID inmutable para autenticación y control social", example = "550e8400-e29b-41d4-a716-446655440000")
     private String codigoVerificacionUuid;
 
+    @Schema(description = "Huella digital criptográfica SHA-256 determinística del padrón congelado en la declaración", example = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+    private String hashSha256Padron;
+
+    @Schema(description = "Indica si la declaración jurada fue emitida de forma asistida por la Unidad de Bienes Muebles (UBM)", example = "false")
+    private Boolean emisionAsistidaUbm;
+
     @Schema(description = "Código del tipo de acta", example = "1001")
     private Integer tipoActa;
 

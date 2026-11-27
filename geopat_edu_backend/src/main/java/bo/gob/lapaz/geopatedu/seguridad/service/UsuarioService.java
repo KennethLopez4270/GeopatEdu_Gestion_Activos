@@ -1,6 +1,7 @@
 package bo.gob.lapaz.geopatedu.seguridad.service;
 
 import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.CambioContrasenaDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoUpdateDTO;
@@ -47,6 +48,8 @@ public interface UsuarioService {
     TokenValidacionDTO validarToken(String token);
 
     String generarHashPassword(String password);
+
+    void cambiarMiContrasena(Integer idUsuarioAutenticado, CambioContrasenaDTO dto);
 
     List<UsuarioDemostracionDTO> listarUsuariosDemostracion();
 }

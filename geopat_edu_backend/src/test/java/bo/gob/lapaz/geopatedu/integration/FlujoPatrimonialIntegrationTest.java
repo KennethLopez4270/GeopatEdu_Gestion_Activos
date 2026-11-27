@@ -598,6 +598,24 @@ public class FlujoPatrimonialIntegrationTest {
         assertEquals(usuarioDirector.getIdUsuario(), activoCompActualizado.getUsuarioCustodio(),
                 "La custodia del activo compartido debe transferirse al Director Titular de la UE responsable");
 
+        // 4B. Cerrar/consolidar cualquier baja pendiente dejada por PI-06 sobre ueBase
+        // (la regla patrimonial exige que no existan trámites de baja abiertos antes de emitir el Cierre Anual)
+        activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(infraBase.getIdSieInfraestructura())
+                .stream()
+                .filter(a -> Integer.valueOf(3).equals(a.getEstadoLegal()))
+                .forEach(a -> {
+                    a.setMarcaBaja(true);
+                    a.setEstadoLegal(4);
+                    activoFijoRepository.save(a);
+                });
+        historialMovimientoRepository.findByTipoMovimientoOrderByFechaHoraMovimientoDesc(6)
+                .stream()
+                .filter(m -> m.getEstadoMovimiento() != null && List.of(1, 3, 5).contains(m.getEstadoMovimiento()))
+                .forEach(m -> {
+                    m.setEstadoMovimiento(4);
+                    historialMovimientoRepository.save(m);
+                });
+
         // 5. Emisión de Acta de Cierre Anual Completa (Alcance 3)
         bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO cierreReq =
                 bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO.builder()

@@ -23,11 +23,16 @@ import bo.gob.lapaz.geopatedu.trazabilidad.dto.DetalleDeclaracionActivoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ValidacionUbmDeclaracionDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DeclaracionJurada;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DetalleDeclaracionActivo;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.TransferenciaCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.DeclaracionJuradaRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.DetalleDeclaracionActivoRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.TransferenciaCustodiaRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.util.DeclaracionHashUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,6 +67,12 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
     private final GeneradorPdfService generadorPdfService;
     private final RelevoCustodiaRepository relevoCustodiaRepository;
+
+    @Autowired(required = false)
+    private HistorialMovimientoRepository historialMovimientoRepository;
+
+    @Autowired(required = false)
+    private TransferenciaCustodiaRepository transferenciaCustodiaRepository;
 
     private void validarPdfDeclaracion(byte[] bytes) {
         if (bytes == null || bytes.length == 0) {
@@ -310,19 +321,57 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         UnidadEducativa ue = unidadEducativaRepository.findById(idUe)
                 .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada con ID: " + idUe));
 
-        Usuario director = usuarioRepository.findById(dto.getUsuarioDirector()).orElse(null);
-        if (director == null || Boolean.TRUE.equals(director.getMarcaBaja()) || !Objects.equals(director.getRol(), 4)) {
-            throw new SecurityException("Acceso denegado: el emisor debe ser un Director de Unidad Educativa activo (Rol 4).");
+        Usuario operador = usuarioRepository.findById(dto.getUsuarioDirector()).orElse(null);
+        if (operador == null || Boolean.TRUE.equals(operador.getMarcaBaja())) {
+            throw new SecurityException("Acceso denegado: el emisor debe ser un Director de Unidad Educativa activo (Rol 4) o un Administrador UBM activo (Rol 1).");
         }
 
-        if (ue.getUsuarioDirectorTitularActual() == null
-                || !Objects.equals(ue.getUsuarioDirectorTitularActual(), dto.getUsuarioDirector())) {
-            throw new SecurityException("Acceso denegado: Únicamente el Director Titular en ejercicio de la Unidad Educativa puede emitir la Declaración Jurada y Cierre de Gestión Anual.");
+        Usuario director;
+        Usuario operadorUbm = null;
+        boolean esEmisionAsistida = false;
+        String motivoAsistida = null;
+
+        if (Objects.equals(operador.getRol(), 4)) {
+            if (ue.getUsuarioDirectorTitularActual() == null
+                    || !Objects.equals(ue.getUsuarioDirectorTitularActual(), dto.getUsuarioDirector())) {
+                throw new SecurityException("Acceso denegado: Únicamente el Director Titular en ejercicio de la Unidad Educativa puede emitir la Declaración Jurada y Cierre de Gestión Anual.");
+            }
+            director = operador;
+        } else if (Objects.equals(operador.getRol(), 1)) {
+            if (!Boolean.TRUE.equals(dto.getEmisionAsistidaUbm())) {
+                throw new SecurityException("Acceso denegado: la emisión por Administrador UBM requiere confirmación expresa de emisión asistida (emisionAsistidaUbm=true).");
+            }
+            motivoAsistida = dto.getMotivoEmisionAsistida() != null ? dto.getMotivoEmisionAsistida().trim() : "";
+            if (motivoAsistida.isEmpty()) {
+                throw new IllegalArgumentException("Debe especificar el motivo de emisión asistida por UBM.");
+            }
+            Integer idTitularActual = ue.getUsuarioDirectorTitularActual();
+            Usuario titular = idTitularActual != null ? usuarioRepository.findById(idTitularActual).orElse(null) : null;
+            if (titular == null || Boolean.TRUE.equals(titular.getMarcaBaja()) || !Objects.equals(titular.getRol(), 4)) {
+                throw new IllegalStateException("No se puede emitir la Declaración Jurada asistida: la Unidad Educativa no cuenta con un Director Titular activo (Rol 4) al cual atribuir la custodia.");
+            }
+            director = titular;
+            operadorUbm = operador;
+            esEmisionAsistida = true;
+        } else {
+            throw new SecurityException("Acceso denegado: únicamente el Director Titular de la U.E. (Rol 4) o el Administrador UBM en modo asistido (Rol 1) pueden emitir la Declaración Jurada y Cierre de Gestión Anual.");
         }
 
         if (relevoCustodiaRepository != null
                 && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(idUe, ESTADOS_RELEVO_ABIERTO)) {
             throw new IllegalStateException("No se puede emitir el Cierre de Gestión Anual mientras la Unidad Educativa tenga un proceso de Relevo de Custodia abierto.");
+        }
+
+        if (transferenciaCustodiaRepository != null) {
+            List<TransferenciaCustodia> transferenciasUe = transferenciaCustodiaRepository
+                    .findByMarcaBajaFalseAndUeOrigen_IdUeOrMarcaBajaFalseAndUeDestino_IdUeOrderByFechaCreacionDesc(idUe, idUe);
+            List<String> pendientes = transferenciasUe == null ? List.of() : transferenciasUe.stream()
+                    .filter(t -> t != null && "PENDIENTE_FIRMA".equalsIgnoreCase(t.getEstadoActa()))
+                    .map(t -> t.getCodigoActa() != null ? t.getCodigoActa() : ("#" + t.getIdTransferencia()))
+                    .toList();
+            if (!pendientes.isEmpty()) {
+                throw new IllegalStateException("No se puede emitir el Cierre de Gestión Anual mientras la Unidad Educativa tenga transferencias entre U.E. pendientes de firma: " + String.join(", ", pendientes) + ".");
+            }
         }
 
         SieInfraestructura infra = ue.getSieInfraestructura();
@@ -407,6 +456,37 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
             throw new IllegalStateException("No se registran activos vigentes en el alcance seleccionado para emitir la Declaración Jurada Anual.");
         }
 
+        // Validaciones patrimoniales previas obligatorias sobre los activos del alcance
+        long activosTransitorios = activos.stream()
+                .filter(a -> Objects.equals(a.getEstadoLegal(), 2))
+                .count();
+        if (activosTransitorios > 0) {
+            throw new IllegalStateException("No se puede emitir el Cierre de Gestión Anual: existen " + activosTransitorios
+                    + " activo(s) en estado legal transitorio (pendientes de consolidación de dotación o incorporación).");
+        }
+
+        long activosEnBajaCongelados = activos.stream()
+                .filter(a -> Objects.equals(a.getEstadoLegal(), 3))
+                .count();
+        if (activosEnBajaCongelados > 0) {
+            throw new IllegalStateException("No se puede emitir el Cierre de Gestión Anual: existen " + activosEnBajaCongelados
+                    + " activo(s) congelados en trámite de baja patrimonial.");
+        }
+
+        if (historialMovimientoRepository != null) {
+            List<Integer> idsActivosAlcance = activos.stream()
+                    .map(ActivoFijo::getIdActivo)
+                    .filter(Objects::nonNull)
+                    .toList();
+            if (!idsActivosAlcance.isEmpty()) {
+                List<Integer> idsConBajaAbierta = historialMovimientoRepository.findIdsActivosConTramiteBajaAbierto(idsActivosAlcance);
+                if (idsConBajaAbierta != null && !idsConBajaAbierta.isEmpty()) {
+                    throw new IllegalStateException("No se puede emitir el Cierre de Gestión Anual: existen " + idsConBajaAbierta.size()
+                            + " activo(s) con trámites de baja o reporte de daño abiertos en curso.");
+                }
+            }
+        }
+
         // Regla 5: NINGÚN activo puede figurar en dos actas para la misma gestión (solo contar actas no rechazadas ni anuladas)
         List<DeclaracionJurada> actasEdificio = declaracionJuradaRepository.findBySieInfraestructura_IdSieInfraestructuraAndGestion(infra.getIdSieInfraestructura(), gestion)
                 .stream()
@@ -438,11 +518,23 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         int totalNoOp = totalVigentes - totalOp;
         long totalBajasCount = contarBajasPorAlcance(idUe, infra.getIdSieInfraestructura(), tipoAlcance);
 
+        String observacionFinal = dto.getObservacion() != null ? dto.getObservacion().trim() : "";
+        if (esEmisionAsistida && operadorUbm != null) {
+            String nombreUbm = ((operadorUbm.getNombres() != null ? operadorUbm.getNombres() : "") + " "
+                    + (operadorUbm.getApellidos() != null ? operadorUbm.getApellidos() : "")).trim();
+            String ciUbm = operadorUbm.getCarnetIdentidad() != null ? operadorUbm.getCarnetIdentidad() : "S/N";
+            String nombreDir = ((director.getNombres() != null ? director.getNombres() : "") + " "
+                    + (director.getApellidos() != null ? director.getApellidos() : "")).trim();
+            String constancia = "[EMISIÓN ASISTIDA POR UBM — Operador: " + nombreUbm + " (CI: " + ciUbm
+                    + ") con autorización del Director Titular " + nombreDir + " | Motivo: " + motivoAsistida + "]";
+            observacionFinal = observacionFinal.isEmpty() ? constancia : constancia + "\n" + observacionFinal;
+        }
+
         String uuid = UUID.randomUUID().toString();
         DeclaracionJurada declaracion = new DeclaracionJurada();
         declaracion.setSieInfraestructura(infra);
         declaracion.setUnidadEducativa(ue);
-        declaracion.setUsuarioDirector(dto.getUsuarioDirector());
+        declaracion.setUsuarioDirector(director.getIdUsuario());
         declaracion.setTipoActa(1003); // Cierre de Gestión Anual
         declaracion.setTipoAlcance(tipoAlcance);
         declaracion.setEstaSellado(false);
@@ -453,7 +545,7 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         declaracion.setFechaFirmaDigital(LocalDateTime.now());
         declaracion.setGestion(gestion);
         declaracion.setEstadoDeclaracion(1); // GENERADA_PENDIENTE_FIRMA
-        declaracion.setObservacion(dto.getObservacion());
+        declaracion.setObservacion(observacionFinal);
         declaracion.setTotalOperativos(totalOp);
         declaracion.setTotalNoOperativos(totalNoOp);
         declaracion.setTotalBajas((int) totalBajasCount);
@@ -473,16 +565,49 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
             detallesGuardados.add(detalleDeclaracionActivoRepository.save(det));
         }
 
-        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
-                .idUsuario(dto.getUsuarioDirector())
-                .accionRealizada("GENERACION_CIERRE_GESTION")
-                .tablaAfectada("declaraciones_juradas")
-                .idRegistroAfectado(guardada.getIdDeclaracion())
-                .detalleCambio("Generación de Cierre de Gestión " + guardada.getGestion()
-                        + " (Alcance " + tipoAlcance + ") para U.E. " + ue.getNombreColegio()
-                        + " (SIE: " + ue.getCodigoSieAcademico() + ") con " + totalVigentes + " activos.")
-                .codigoUuidRespaldo(uuid)
-                .build());
+        if (esEmisionAsistida && operadorUbm != null) {
+            String nombreDir = ((director.getNombres() != null ? director.getNombres() : "") + " "
+                    + (director.getApellidos() != null ? director.getApellidos() : "")).trim();
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(operadorUbm.getIdUsuario())
+                    .accionRealizada("GENERACION_CIERRE_GESTION_ASISTIDA_UBM")
+                    .tablaAfectada("declaraciones_juradas")
+                    .idRegistroAfectado(guardada.getIdDeclaracion())
+                    .detalleCambio("Emisión asistida por UBM del Cierre de Gestión " + guardada.getGestion()
+                            + " (Alcance " + tipoAlcance + ") para U.E. " + ue.getNombreColegio()
+                            + " (SIE: " + ue.getCodigoSieAcademico() + ") atribuido al Director Titular "
+                            + nombreDir + " con " + totalVigentes + " activos. Motivo: " + motivoAsistida)
+                    .codigoUuidRespaldo(uuid)
+                    .build());
+
+            try {
+                if (notificacionService != null) {
+                    notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                            .tituloAlerta("Declaración Jurada Anual " + guardada.getGestion() + " emitida de forma asistida por UBM")
+                            .mensajeAlerta("La Unidad de Bienes Muebles (UBM) generó el borrador de Cierre de Gestión "
+                                    + guardada.getGestion() + " (Alcance " + tipoAlcance + ") para " + ue.getNombreColegio()
+                                    + " (UUID: " + uuid + "). Motivo: " + motivoAsistida
+                                    + ". Por favor descargue, firme, selle y cargue el PDF oficial en Cierre de Gestión.")
+                            .tipoNotificacion(1)
+                            .usuarioDestino(director.getIdUsuario())
+                            .rolDestino(4)
+                            .build());
+                }
+            } catch (Exception e) {
+                log.warn("Aviso al notificar Director Titular sobre emisión asistida UBM: {}", e.getMessage());
+            }
+        } else {
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(director.getIdUsuario())
+                    .accionRealizada("GENERACION_CIERRE_GESTION")
+                    .tablaAfectada("declaraciones_juradas")
+                    .idRegistroAfectado(guardada.getIdDeclaracion())
+                    .detalleCambio("Generación de Cierre de Gestión " + guardada.getGestion()
+                            + " (Alcance " + tipoAlcance + ") para U.E. " + ue.getNombreColegio()
+                            + " (SIE: " + ue.getCodigoSieAcademico() + ") con " + totalVigentes + " activos.")
+                    .codigoUuidRespaldo(uuid)
+                    .build());
+        }
 
         log.info("Cierre de gestión anual generado exitosamente con ID: {}, Alcance: {} y UUID: {}",
                 guardada.getIdDeclaracion(), tipoAlcance, uuid);
@@ -746,9 +871,14 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
             default -> "Solo Bienes Exclusivos";
         };
 
+        String hashSha256 = DeclaracionHashUtil.calcularSha256PadronDesdeDetalles(d, detalles);
+        boolean asistidaUbm = DeclaracionHashUtil.esEmisionAsistidaUbm(d.getObservacion());
+
         return DeclaracionJuradaDTO.builder()
                 .idDeclaracion(d.getIdDeclaracion())
                 .codigoVerificacionUuid(d.getCodigoVerificacionUuid())
+                .hashSha256Padron(hashSha256)
+                .emisionAsistidaUbm(asistidaUbm)
                 .tipoActa(d.getTipoActa())
                 .tipoAlcance(tipoAlc)
                 .nombreAlcance(nomAlc)

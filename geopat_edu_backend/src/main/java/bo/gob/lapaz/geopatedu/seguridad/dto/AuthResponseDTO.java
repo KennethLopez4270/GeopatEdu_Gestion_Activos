@@ -36,4 +36,7 @@ public class AuthResponseDTO {
 
     @Schema(description = "Token de sesión generado", example = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d")
     private String token;
+
+    @Schema(description = "Indica si el usuario ingresó con la contraseña por defecto (123456) y se recomienda cambiarla", example = "true")
+    private Boolean requiereCambioPassword;
 }

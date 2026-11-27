@@ -2,6 +2,7 @@ package bo.gob.lapaz.geopatedu.seguridad.controller;
 
 import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.CambioContrasenaDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoUpdateDTO;
@@ -143,7 +144,8 @@ public class UsuarioController {
             @Parameter(description = "Incluir también usuarios dados de baja lógica (default false)") @RequestParam(required = false, defaultValue = "false") boolean incluirInactivos,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         JwtService jwt = jwtServiceProvider != null ? jwtServiceProvider.getIfAvailable() : null;
-        Integer idEfectivo = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwt, authHeader, idUsuarioSolicitante);
+        Integer idEfectivo = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwt, authHeader,
+                idUsuarioSolicitante);
         Integer rolEfectivo = OperadorAutenticadoResolver.resolverRolEstatico(jwt, authHeader, rolSolicitante);
         Integer ueEfectiva = OperadorAutenticadoResolver.resolverIdUeEstatico(jwt, authHeader, idUeSolicitante);
         log.info("REST: Petición GET /api/seguridad/usuarios con rolSolicitante={}, incluirInactivos={}",
@@ -205,6 +207,22 @@ public class UsuarioController {
         log.info("REST: Petición GET /api/seguridad/usuarios/validar-token");
         TokenValidacionDTO respuesta = usuarioService.validarToken(token);
         return ResponseEntity.ok(respuesta);
+    }
+
+    @Operation(summary = "Cambiar mi contraseña", description = "Permite al funcionario autenticado actualizar su propia contraseña validando la actual")
+    @PatchMapping("/mi-contrasena")
+    public ResponseEntity<Map<String, String>> cambiarMiContrasena(
+            @RequestBody CambioContrasenaDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        JwtService jwt = jwtServiceProvider != null ? jwtServiceProvider.getIfAvailable() : null;
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwt, authHeader, null);
+        if (idOperador == null) {
+            throw new SecurityException(
+                    "Acceso denegado: debe autenticarse con un token JWT válido para cambiar su contraseña.");
+        }
+        log.info("REST: Petición PATCH /api/seguridad/usuarios/mi-contrasena por usuario ID: {}", idOperador);
+        usuarioService.cambiarMiContrasena(idOperador, dto);
+        return ResponseEntity.ok(Map.of("mensaje", "Contraseña actualizada exitosamente."));
     }
 
     @Operation(summary = "Generar hash BCrypt (exclusivo Admin UBM)", description = "Genera el hash BCrypt de una contraseña únicamente para Administrador UBM (Rol 1) sin devolver el texto plano")

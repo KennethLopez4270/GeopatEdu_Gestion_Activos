@@ -6,6 +6,7 @@ import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaReposito
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.CambioContrasenaDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoUpdateDTO;
@@ -88,6 +89,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         String token = jwtService.generarToken(usuario);
+        boolean requiereCambioPassword = "123456".equals(dto.getPassword());
         log.info("Inicio de sesión exitoso para usuario ID: {} (rol: {}) con JWT generado", usuario.getIdUsuario(),
                 usuario.getRol());
 
@@ -101,7 +103,61 @@ public class UsuarioServiceImpl implements UsuarioService {
                 .nombreColegio(
                         usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getNombreColegio() : null)
                 .token(token)
+                .requiereCambioPassword(requiereCambioPassword)
                 .build();
+    }
+
+    @Override
+    @Transactional
+    public void cambiarMiContrasena(Integer idUsuarioAutenticado, CambioContrasenaDTO dto) {
+        if (idUsuarioAutenticado == null) {
+            throw new SecurityException("Acceso denegado: operador autenticado requerido para cambiar la contraseña.");
+        }
+        if (dto == null) {
+            throw new IllegalArgumentException("Debe proporcionar la contraseña actual, la nueva contraseña y su confirmación.");
+        }
+
+        Usuario usuario = usuarioRepository.findById(idUsuarioAutenticado)
+                .orElseThrow(() -> new EntityNotFoundException("Usuario no encontrado con ID: " + idUsuarioAutenticado));
+        if (Boolean.TRUE.equals(usuario.getMarcaBaja())) {
+            throw new SecurityException("La cuenta de usuario se encuentra inactiva y no puede modificar su contraseña.");
+        }
+
+        String actual = dto.getPasswordActual();
+        String nueva = dto.getPasswordNueva();
+        String confirmacion = dto.getConfirmacionPassword();
+
+        if (actual == null || actual.isBlank() || !passwordEncoder.matches(actual, usuario.getContrasenaHash())) {
+            throw new IllegalArgumentException("La contraseña actual es incorrecta");
+        }
+        if (nueva == null || nueva.isBlank() || nueva.length() < 6 || nueva.length() > 100) {
+            throw new IllegalArgumentException("La nueva contraseña debe tener entre 6 y 100 caracteres.");
+        }
+        if (confirmacion == null || confirmacion.isBlank() || !nueva.equals(confirmacion)) {
+            throw new IllegalArgumentException("La confirmación de contraseña no coincide con la nueva contraseña.");
+        }
+        if (nueva.equals(actual)) {
+            throw new IllegalArgumentException("La nueva contraseña debe ser distinta a la contraseña actual.");
+        }
+        if ("123456".equals(nueva)) {
+            throw new IllegalArgumentException("La nueva contraseña no puede ser la clave por defecto (123456).");
+        }
+
+        usuario.setContrasenaHash(passwordEncoder.encode(nueva));
+        usuario.setFechaModificacion(LocalDateTime.now());
+        usuario.setUsuarioModificacion(idUsuarioAutenticado);
+        usuarioRepository.save(usuario);
+
+        if (bitacoraAuditoriaService != null) {
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(usuario.getIdUsuario())
+                    .accionRealizada("CAMBIO_CONTRASENA_PROPIA")
+                    .tablaAfectada("usuarios")
+                    .idRegistroAfectado(usuario.getIdUsuario())
+                    .detalleCambio("Cambio de contraseña propia realizado por " + formatearNombreCiRol(usuario) + ".")
+                    .build());
+        }
+        log.info("Cambio de contraseña propia completado para usuario ID: {}", usuario.getIdUsuario());
     }
 
     private void registrarIntentoLoginFallido(Usuario usuario, String ci, String ipRegistro, String motivo) {

@@ -9,6 +9,7 @@ import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.entity.DetalleActivoIncorporacion;
 import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion;
 import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudIncorporacion;
+import bo.gob.lapaz.geopatedu.trazabilidad.util.DeclaracionHashUtil;
 import bo.gob.lapaz.geopatedu.trazabilidad.util.EncabezadoOficialPdfHelper;
 import bo.gob.lapaz.geopatedu.trazabilidad.util.PiePaginaOficialPdfEvent;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
@@ -714,6 +715,9 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
             String uuid = declaracion != null && declaracion.getCodigoVerificacionUuid() != null
                     ? declaracion.getCodigoVerificacionUuid() : "N/A";
+            String hashSha256 = DeclaracionHashUtil.calcularSha256PadronDesdeActivos(declaracion, activos);
+            boolean esAsistidaUbm = DeclaracionHashUtil.esEmisionAsistidaUbm(
+                    declaracion != null ? declaracion.getObservacion() : null);
             String gestion = String.valueOf(gestionActual);
             String fechaEmision = declaracion != null && declaracion.getFechaFirmaDigital() != null
                     ? declaracion.getFechaFirmaDigital().format(DATE_TIME_FORMATTER) : LocalDateTime.now().format(DATE_TIME_FORMATTER);
@@ -747,6 +751,34 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             agregarCeldaMeta(metaTable, "Activos de Uso Exclusivo:", String.valueOf(totalExclusivos), fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Activos de Uso Compartido:", String.valueOf(totalCompartidos), fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Total Inventario Declarado:", String.valueOf(totalExclusivos + totalCompartidos), fontBold, fontRegular);
+
+            PdfPCell cHashLabel = new PdfPCell(new Phrase("Huella Digital SHA-256:", fontBold));
+            cHashLabel.setBackgroundColor(COLOR_GRIS_FONDO);
+            cHashLabel.setBorderColor(COLOR_BORDE);
+            cHashLabel.setPadding(4f);
+            metaTable.addCell(cHashLabel);
+
+            PdfPCell cHashValor = new PdfPCell(new Phrase(hashSha256, FontFactory.getFont(FontFactory.COURIER_BOLD, 7, COLOR_PRIMARIO)));
+            cHashValor.setColspan(3);
+            cHashValor.setBorderColor(COLOR_BORDE);
+            cHashValor.setPadding(4f);
+            metaTable.addCell(cHashValor);
+
+            if (esAsistidaUbm) {
+                PdfPCell cAsistidaLabel = new PdfPCell(new Phrase("Modalidad de Emisión:", fontBold));
+                cAsistidaLabel.setBackgroundColor(new Color(254, 243, 199));
+                cAsistidaLabel.setBorderColor(COLOR_BORDE);
+                cAsistidaLabel.setPadding(4f);
+                metaTable.addCell(cAsistidaLabel);
+
+                String textoConstancia = declaracion.getObservacion() != null ? declaracion.getObservacion().trim() : "EMISIÓN ASISTIDA POR UBM";
+                PdfPCell cAsistidaValor = new PdfPCell(new Phrase("EMISIÓN ASISTIDA UBM — " + textoConstancia, fontBold));
+                cAsistidaValor.setColspan(3);
+                cAsistidaValor.setBackgroundColor(new Color(255, 251, 235));
+                cAsistidaValor.setBorderColor(COLOR_BORDE);
+                cAsistidaValor.setPadding(4f);
+                metaTable.addCell(cAsistidaValor);
+            }
 
             document.add(metaTable);
 
@@ -869,7 +901,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             document.add(firmasTable);
 
             // 7. Pie Legal
-            Paragraph pPie = new Paragraph("\nEl presente documento constituye Declaración Jurada formal conforme al Art. 148° del Decreto Supremo N° 0181 (NB-SABS), la Ley N° 1178 (SAFCO) y la normativa de administración de bienes muebles del GAMLP. Código de verificación UUID: " + uuid, fontFooter);
+            Paragraph pPie = new Paragraph("\nEl presente documento constituye Declaración Jurada formal conforme al Art. 148° del Decreto Supremo N° 0181 (NB-SABS), la Ley N° 1178 (SAFCO) y la normativa de administración de bienes muebles del GAMLP. Código de verificación UUID: " + uuid + " | Huella Digital SHA-256 del Padrón: " + hashSha256, fontFooter);
             pPie.setAlignment(Element.ALIGN_CENTER);
             document.add(pPie);
 

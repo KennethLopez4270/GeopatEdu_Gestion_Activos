@@ -27,5 +27,11 @@ public class DeclaracionCierreAnualCreateDTO {
 
     @Schema(description = "Glosa o declaración de conformidad institucional")
     private String observacion;
+
+    @Schema(description = "Indica si la emisión es realizada de forma asistida por un Administrador UBM (Rol 1)", example = "false")
+    private Boolean emisionAsistidaUbm;
+
+    @Schema(description = "Motivo técnico o administrativo obligatorio cuando la emisión es asistida por UBM")
+    private String motivoEmisionAsistida;
 }
 
