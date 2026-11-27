@@ -13,7 +13,9 @@ import bo.gob.lapaz.geopatedu.inspeccion.dto.RegistrarInspeccionAmbienteRequestD
 import bo.gob.lapaz.geopatedu.inspeccion.dto.ResultadoInspeccionAmbienteDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.ValidarUbicacionRequestDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.ValidarUbicacionResponseDTO;
+import bo.gob.lapaz.geopatedu.inspeccion.dto.VerificacionPerimetralHistorialDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.entity.VerificacionPerimetral;
+import jakarta.persistence.EntityNotFoundException;
 import bo.gob.lapaz.geopatedu.inspeccion.repository.VerificacionPerimetralRepository;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
@@ -52,6 +54,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -373,6 +377,222 @@ class InspeccionPerimetralModulo13ServiceTest {
             assertTrue(texto.contains("0181") && texto.contains("1178"), "Debe incluir normativa D.S. 0181 y Ley 1178");
             assertTrue(texto.contains("VERIFICADOR") && texto.contains("DIRECTOR"), "Debe incluir bloque de firmas");
         }
+    }
+
+    @Test
+    void testListarHistorialPorActivo_RetornaOrdenDescendenteMapeoCompletoEnUnaSolaConsultaSinNPlus1() {
+        Usuario verificador1 = new Usuario();
+        verificador1.setIdUsuario(50);
+        verificador1.setNombres("Elena");
+        verificador1.setApellidos("Mamani");
+
+        Usuario verificador2 = new Usuario();
+        verificador2.setIdUsuario(51);
+        verificador2.setNombres("Jorge");
+        verificador2.setApellidos("Condori");
+
+        LocalDateTime fechaReciente = LocalDateTime.of(2026, 11, 27, 10, 30);
+        LocalDateTime fechaAnterior = LocalDateTime.of(2026, 11, 20, 8, 15);
+
+        VerificacionPerimetral vReciente = VerificacionPerimetral.builder()
+                .idVerificacion(902)
+                .activo(activoPredio1)
+                .sieInfraestructura(predio1)
+                .unidadEducativaContexto(ueManana)
+                .ambienteEscaneado(aulaExclusivaTarde)
+                .ambienteRegistrado(aulaExclusivaManana)
+                .usuarioVerificador(verificador1)
+                .modoEscaneo("LIBRE")
+                .latitud(-16.5011)
+                .longitud(-68.1211)
+                .precisionGpsM(7.5)
+                .distanciaPerimetroM(82.4)
+                .dentroPerimetro(false)
+                .coincideAmbiente(false)
+                .perteneceUe(false)
+                .tipoDiscrepancia("FUERA_PERIMETRO_GPS")
+                .lugarHallazgo("Exterior del predio escolar")
+                .observacion("Detectado fuera de perímetro")
+                .fechaVerificacion(fechaReciente)
+                .build();
+
+        VerificacionPerimetral vAnterior = VerificacionPerimetral.builder()
+                .idVerificacion(901)
+                .activo(activoPredio1)
+                .sieInfraestructura(predio1)
+                .unidadEducativaContexto(ueManana)
+                .ambienteEscaneado(aulaExclusivaManana)
+                .ambienteRegistrado(aulaExclusivaManana)
+                .usuarioVerificador(verificador2)
+                .modoEscaneo("AMBIENTE")
+                .latitud(-16.4957)
+                .longitud(-68.1190)
+                .precisionGpsM(4.0)
+                .distanciaPerimetroM(2.1)
+                .dentroPerimetro(true)
+                .coincideAmbiente(true)
+                .perteneceUe(true)
+                .tipoDiscrepancia(null)
+                .lugarHallazgo(null)
+                .observacion("Verificación rutinaria conforme")
+                .fechaVerificacion(fechaAnterior)
+                .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(activoFijoRepository.findById(501)).thenReturn(Optional.of(activoPredio1));
+        when(verificacionRepository.findHistorialCompletoByActivoId(501))
+                .thenReturn(List.of(vReciente, vAnterior));
+
+        List<VerificacionPerimetralHistorialDTO> resultado = service.listarHistorialPorActivo(501, 1);
+
+        assertEquals(2, resultado.size());
+
+        VerificacionPerimetralHistorialDTO primero = resultado.get(0);
+        assertEquals(902, primero.getIdVerificacion());
+        assertEquals(fechaReciente, primero.getFechaVerificacion());
+        assertEquals("LIBRE", primero.getModoEscaneo());
+        assertEquals(50, primero.getIdUsuarioVerificador());
+        assertEquals("Elena Mamani", primero.getNombreVerificador());
+        assertFalse(primero.getDentroPerimetro());
+        assertEquals(82.4, primero.getDistanciaPerimetroM());
+        assertEquals(7.5, primero.getPrecisionGpsM());
+        assertEquals(-16.5011, primero.getLatitud());
+        assertEquals(-68.1211, primero.getLongitud());
+        assertFalse(primero.getCoincideAmbiente());
+        assertFalse(primero.getPerteneceUe());
+        assertEquals("FUERA_PERIMETRO_GPS", primero.getTipoDiscrepancia());
+        assertEquals("Exterior del predio escolar", primero.getLugarHallazgo());
+        assertEquals("Dirección Turno Tarde", primero.getAmbienteEscaneado());
+        assertEquals("Dirección Turno Mañana", primero.getAmbienteRegistrado());
+        assertEquals("Módulo Escolar Copacabana", primero.getEdificioSie());
+        assertEquals("U.E. Copacabana Mañana", primero.getUnidadEducativaContexto());
+        assertEquals("Detectado fuera de perímetro", primero.getObservacion());
+
+        VerificacionPerimetralHistorialDTO segundo = resultado.get(1);
+        assertEquals(901, segundo.getIdVerificacion());
+        assertEquals(fechaAnterior, segundo.getFechaVerificacion());
+        assertEquals("Jorge Condori", segundo.getNombreVerificador());
+        assertTrue(segundo.getDentroPerimetro());
+        assertTrue(primero.getFechaVerificacion().isAfter(segundo.getFechaVerificacion()));
+
+        // 1 sola llamada JPQL con LEFT JOIN FETCH, sin consultas extra por verificador (cero N+1)
+        verify(verificacionRepository, times(1)).findHistorialCompletoByActivoId(501);
+        verify(usuarioRepository, never()).findById(50);
+        verify(usuarioRepository, never()).findById(51);
+    }
+
+    @Test
+    void testListarHistorialPorActivo_AutorizaRolesGlobalesTerritorialesSalienteYCustodioDirecto() {
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3);
+        dme.setNombres("Director");
+        dme.setApellidos("DME");
+        dme.setMarcaBaja(false);
+
+        Usuario secretaria = new Usuario();
+        secretaria.setIdUsuario(5);
+        secretaria.setRol(5);
+        secretaria.setNombres("Ana");
+        secretaria.setApellidos("Secretaria");
+        secretaria.setMarcaBaja(false);
+        secretaria.setUnidadEducativa(ueManana);
+
+        Usuario conserje = new Usuario();
+        conserje.setIdUsuario(6);
+        conserje.setRol(6);
+        conserje.setNombres("Luis");
+        conserje.setApellidos("Conserje");
+        conserje.setMarcaBaja(false);
+        conserje.setUnidadEducativa(ueManana);
+
+        Usuario directorSaliente = new Usuario();
+        directorSaliente.setIdUsuario(44);
+        directorSaliente.setRol(4);
+        directorSaliente.setNombres("Mario");
+        directorSaliente.setApellidos("Saliente");
+        directorSaliente.setMarcaBaja(false);
+        directorSaliente.setUnidadEducativa(uePredio2);
+
+        RelevoCustodia relevoAbierto = new RelevoCustodia();
+        relevoAbierto.setDirectorSaliente(directorSaliente);
+        relevoAbierto.setUnidadEducativa(ueManana);
+        relevoAbierto.setEstadoRelevo("PENDIENTE_FIRMA");
+
+        Usuario custodioDirecto = new Usuario();
+        custodioDirecto.setIdUsuario(77);
+        custodioDirecto.setRol(4);
+        custodioDirecto.setNombres("Rosa");
+        custodioDirecto.setApellidos("Custodia");
+        custodioDirecto.setMarcaBaja(false);
+        custodioDirecto.setUnidadEducativa(uePredio2);
+
+        activoPredio1.setUsuarioCustodio(77);
+
+        when(activoFijoRepository.findById(501)).thenReturn(Optional.of(activoPredio1));
+        when(verificacionRepository.findHistorialCompletoByActivoId(501)).thenReturn(Collections.emptyList());
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorManana));
+        when(usuarioRepository.findById(5)).thenReturn(Optional.of(secretaria));
+        when(usuarioRepository.findById(6)).thenReturn(Optional.of(conserje));
+        when(usuarioRepository.findById(44)).thenReturn(Optional.of(directorSaliente));
+        when(relevoCustodiaRepository.findByUsuarioParticipante(44)).thenReturn(List.of(relevoAbierto));
+        when(usuarioRepository.findById(77)).thenReturn(Optional.of(custodioDirecto));
+
+        assertNotNull(service.listarHistorialPorActivo(501, 1));  // Rol 1 UBM global
+        assertNotNull(service.listarHistorialPorActivo(501, 3));  // Rol 3 DME global
+        assertNotNull(service.listarHistorialPorActivo(501, 4));  // Rol 4 Titular misma U.E.
+        assertNotNull(service.listarHistorialPorActivo(501, 5));  // Rol 5 Secretaría misma U.E.
+        assertNotNull(service.listarHistorialPorActivo(501, 6));  // Rol 6 Conserje misma U.E.
+        assertNotNull(service.listarHistorialPorActivo(501, 44)); // Rol 4 Saliente con relevo abierto
+        assertNotNull(service.listarHistorialPorActivo(501, 77)); // Custodio directo del activo
+
+        verify(verificacionRepository, times(7)).findHistorialCompletoByActivoId(501);
+    }
+
+    @Test
+    void testListarHistorialPorActivo_RechazaIdorUsuarioInactivoRol2YActivoInexistente() {
+        Usuario directorTarde = new Usuario();
+        directorTarde.setIdUsuario(14);
+        directorTarde.setRol(4);
+        directorTarde.setMarcaBaja(false);
+        directorTarde.setUnidadEducativa(ueTarde);
+
+        Usuario inactivo = new Usuario();
+        inactivo.setIdUsuario(99);
+        inactivo.setRol(4);
+        inactivo.setMarcaBaja(true);
+        inactivo.setUnidadEducativa(ueManana);
+
+        Usuario rol2 = new Usuario();
+        rol2.setIdUsuario(2);
+        rol2.setRol(2);
+        rol2.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(24)).thenReturn(Optional.of(directorPredio2));
+        when(usuarioRepository.findById(14)).thenReturn(Optional.of(directorTarde));
+        when(usuarioRepository.findById(99)).thenReturn(Optional.of(inactivo));
+        when(usuarioRepository.findById(2)).thenReturn(Optional.of(rol2));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(relevoCustodiaRepository.findByUsuarioParticipante(24)).thenReturn(Collections.emptyList());
+        when(relevoCustodiaRepository.findByUsuarioParticipante(14)).thenReturn(Collections.emptyList());
+        when(activoFijoRepository.findById(501)).thenReturn(Optional.of(activoPredio1));
+        when(activoFijoRepository.findById(9999)).thenReturn(Optional.empty());
+
+        // IDOR: Director de otro predio
+        assertThrows(SecurityException.class, () -> service.listarHistorialPorActivo(501, 24));
+        // IDOR: Director de otro turno intentando ver activo en aula exclusiva de Turno Mañana
+        assertThrows(SecurityException.class, () -> service.listarHistorialPorActivo(501, 14));
+        // Usuario inactivo (marcaBaja = true)
+        assertThrows(SecurityException.class, () -> service.listarHistorialPorActivo(501, 99));
+        // Rol 2 legado no autorizado
+        assertThrows(SecurityException.class, () -> service.listarHistorialPorActivo(501, 2));
+        // Activo inexistente -> EntityNotFoundException (HTTP 404)
+        assertThrows(EntityNotFoundException.class, () -> service.listarHistorialPorActivo(9999, 1));
+
+        verify(verificacionRepository, never()).findHistorialCompletoByActivoId(any());
     }
 
     private int contarImagenes(PdfReader reader, int pageNum) {
