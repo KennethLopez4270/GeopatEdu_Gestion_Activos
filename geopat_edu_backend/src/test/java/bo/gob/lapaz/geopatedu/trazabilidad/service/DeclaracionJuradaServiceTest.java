@@ -8,6 +8,7 @@ import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.CierreSelladoDeclaracionDTO;
@@ -17,6 +18,7 @@ import bo.gob.lapaz.geopatedu.trazabilidad.entity.DeclaracionJurada;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DetalleDeclaracionActivo;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.DeclaracionJuradaRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.DetalleDeclaracionActivoRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -69,8 +71,21 @@ class DeclaracionJuradaServiceTest {
     @Mock
     private bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository ambienteRepository;
 
+    @Mock
+    private RelevoCustodiaRepository relevoCustodiaRepository;
+
     @InjectMocks
     private DeclaracionJuradaServiceImpl declaracionJuradaService;
+
+    private Usuario crearUsuarioActivo(Integer idUsuario, Integer idRol) {
+        Usuario u = new Usuario();
+        u.setIdUsuario(idUsuario);
+        u.setNombres("Director");
+        u.setApellidos("Titular");
+        u.setMarcaBaja(false);
+        u.setRol(idRol);
+        return u;
+    }
 
     @Test
     void testEmitirDeclaracionJurada() {
@@ -161,10 +176,11 @@ class DeclaracionJuradaServiceTest {
 
         CierreSelladoDeclaracionDTO dto = CierreSelladoDeclaracionDTO.builder()
                 .usuarioEjecutor(5)
-                .documentoSellado("PDF sellado bytes".getBytes())
+                .documentoSellado("%PDF-1.4 sellado bytes".getBytes())
                 .build();
 
         when(declaracionJuradaRepository.findById(1)).thenReturn(Optional.of(d));
+        when(usuarioRepository.findById(5)).thenReturn(Optional.of(crearUsuarioActivo(5, 4)));
         when(declaracionJuradaRepository.save(any(DeclaracionJurada.class))).thenAnswer(i -> i.getArgument(0));
         when(detalleDeclaracionActivoRepository.findByDeclaracionJurada_IdDeclaracion(1)).thenReturn(List.of());
 
@@ -300,6 +316,7 @@ class DeclaracionJuradaServiceTest {
         ue.setIdUe(10);
         ue.setNombreColegio("Colegio Tarde");
         ue.setSieInfraestructura(infra);
+        ue.setUsuarioDirectorTitularActual(4);
 
         Ambiente ambExclusivo = new Ambiente();
         ambExclusivo.setIdAmbiente(1);
@@ -322,6 +339,7 @@ class DeclaracionJuradaServiceTest {
                 .build();
 
         when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioActivo(4, 4)));
         when(declaracionJuradaRepository.findByUnidadEducativa_IdUeAndGestion(10, 2026)).thenReturn(List.of());
         when(activoFijoRepository.findActivosExclusivosPorUe(10)).thenReturn(List.of(activoExclusivo));
         when(declaracionJuradaRepository.findBySieInfraestructura_IdSieInfraestructuraAndGestion(1, 2026)).thenReturn(List.of());
@@ -354,6 +372,7 @@ class DeclaracionJuradaServiceTest {
         bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
         ue.setIdUe(10);
         ue.setSieInfraestructura(infra);
+        ue.setUsuarioDirectorTitularActual(4);
 
         bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO.builder()
                 .idUe(10)
@@ -363,6 +382,7 @@ class DeclaracionJuradaServiceTest {
                 .build();
 
         when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioActivo(4, 4)));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> declaracionJuradaService.generarCierreGestionAnual(dto));
@@ -381,6 +401,7 @@ class DeclaracionJuradaServiceTest {
         bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
         ue.setIdUe(10);
         ue.setSieInfraestructura(infra);
+        ue.setUsuarioDirectorTitularActual(4);
 
         bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO dto = bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO.builder()
                 .idUe(10)
@@ -390,6 +411,7 @@ class DeclaracionJuradaServiceTest {
                 .build();
 
         when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioActivo(4, 4)));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> declaracionJuradaService.generarCierreGestionAnual(dto));
@@ -405,6 +427,7 @@ class DeclaracionJuradaServiceTest {
         bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
         ue.setIdUe(10);
         ue.setSieInfraestructura(infra);
+        ue.setUsuarioDirectorTitularActual(4);
         infra.setUeResponsable(ue); // Es la responsable
 
         DeclaracionJurada actaPrevia = new DeclaracionJurada();
@@ -420,6 +443,7 @@ class DeclaracionJuradaServiceTest {
                 .build();
 
         when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioActivo(4, 4)));
         when(declaracionJuradaRepository.findByUnidadEducativa_IdUeAndGestion(10, 2026))
                 .thenReturn(List.of(actaPrevia));
 
@@ -436,6 +460,7 @@ class DeclaracionJuradaServiceTest {
         bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
         ue.setIdUe(10);
         ue.setSieInfraestructura(infra);
+        ue.setUsuarioDirectorTitularActual(4);
         infra.setUeResponsable(ue);
 
         Ambiente ambExclusivo = new Ambiente();
@@ -463,6 +488,7 @@ class DeclaracionJuradaServiceTest {
                 .build();
 
         when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioActivo(4, 4)));
         when(declaracionJuradaRepository.findByUnidadEducativa_IdUeAndGestion(10, 2026)).thenReturn(List.of());
         when(activoFijoRepository.findActivosExclusivosPorUe(10)).thenReturn(List.of(activoSolapado));
         when(declaracionJuradaRepository.findBySieInfraestructura_IdSieInfraestructuraAndGestion(1, 2026))
@@ -555,6 +581,7 @@ class DeclaracionJuradaServiceTest {
                         .build();
 
         when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioActivo(4, 4)));
 
         SecurityException ex = assertThrows(SecurityException.class, () ->
                 declaracionJuradaService.generarCierreGestionAnual(dto)

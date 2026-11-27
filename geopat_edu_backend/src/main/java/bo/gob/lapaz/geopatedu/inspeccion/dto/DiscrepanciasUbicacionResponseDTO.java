@@ -27,6 +27,7 @@ public class DiscrepanciasUbicacionResponseDTO {
     @AllArgsConstructor
     public static class DiscrepanciaUbicacionItemDTO {
         private Integer idVerificacion;
+        private Integer idActivo;
         private LocalDateTime fechaVerificacion;
         private String codigoPatrimonial;
         private String nombreBien;

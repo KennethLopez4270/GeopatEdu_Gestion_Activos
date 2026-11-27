@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.controller;
 
+import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionJuradaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ValidacionUbmDeclaracionDTO;
@@ -9,6 +10,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -34,6 +37,9 @@ import java.util.List;
 public class CierreGestionController {
 
     private final DeclaracionJuradaService declaracionJuradaService;
+
+    @Autowired(required = false)
+    private JwtService jwtService;
 
     @GetMapping
     @Operation(summary = "Listar declaraciones juradas anuales", description = "Retorna el histórico de declaraciones enriquecidas con balances de activos y estados de aprobación")
@@ -71,12 +77,14 @@ public class CierreGestionController {
             @Parameter(description = "ID de la declaración jurada", example = "1")
             @PathVariable Integer idDeclaracion,
             @RequestParam("archivoSellado") MultipartFile archivoSellado,
-            @RequestParam(value = "idUsuario", required = false) Integer idUsuario) throws IOException {
+            @RequestParam(value = "idUsuario", required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
         log.info("REST: Subiendo PDF sellado para declaración ID: {}", idDeclaracion);
+        Integer idOperador = resolverIdUsuario(authHeader, idUsuario);
         DeclaracionJuradaDTO actualizada = declaracionJuradaService.subirPdfSelladoCierre(
                 idDeclaracion,
-                archivoSellado.getBytes(),
-                idUsuario != null ? idUsuario : 4
+                archivoSellado != null ? archivoSellado.getBytes() : null,
+                idOperador
         );
         return ResponseEntity.ok(actualizada);
     }
@@ -105,15 +113,32 @@ public class CierreGestionController {
         return ResponseEntity.ok(resultado);
     }
 
-    @GetMapping({"/edificio/{idSie}/cuadre", "/api/trazabilidad/declaraciones/edificio/{idSie}/cuadre"})
+    @GetMapping("/edificio/{idSie}/cuadre")
     @Operation(summary = "Cuadre de inventario físico vs actas del edificio", description = "Verifica si todos los activos físicos del edificio están amparados en actas anuales de esa gestión sin solapamientos")
     public ResponseEntity<bo.gob.lapaz.geopatedu.trazabilidad.dto.CuadreInventarioEdificioDTO> obtenerCuadre(
             @Parameter(description = "ID del edificio escolar (SIE)", example = "1")
             @PathVariable Integer idSie,
-            @Parameter(description = "Gestión fiscal a evaluar", example = "2026")
-            @RequestParam(required = false, defaultValue = "2026") Integer gestion) {
+            @Parameter(description = "Gestión fiscal a evaluar (por defecto gestión actual)")
+            @RequestParam(required = false) Integer gestion) {
         log.info("REST: Solicitud de cuadre de inventario para edificio ID: {}, gestión: {}", idSie, gestion);
         return ResponseEntity.ok(declaracionJuradaService.obtenerCuadreInventarioEdificio(idSie, gestion));
+    }
+
+    private Integer resolverIdUsuario(String authHeader, Integer idUsuarioParam) {
+        if (authHeader != null && authHeader.startsWith("Bearer ") && jwtService != null) {
+            try {
+                var claims = jwtService.extraerClaims(authHeader.substring(7).trim());
+                Object idObj = claims.get("idUsuario");
+                if (idObj instanceof Number num) {
+                    return num.intValue();
+                } else if (idObj != null) {
+                    return Integer.valueOf(idObj.toString());
+                }
+            } catch (Exception ex) {
+                log.debug("No se pudo extraer idUsuario del token en CierreGestionController: {}", ex.getMessage());
+            }
+        }
+        return idUsuarioParam;
     }
 }
 

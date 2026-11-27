@@ -124,13 +124,13 @@ public class DeclaracionJuradaController {
         return ResponseEntity.ok(sellada);
     }
 
-    @GetMapping({"/edificio/{idSie}/cuadre", "/api/trazabilidad/declaraciones/edificio/{idSie}/cuadre"})
+    @GetMapping("/edificio/{idSie}/cuadre")
     @Operation(summary = "Cuadre de inventario físico vs actas del edificio", description = "Verifica si todos los activos físicos del edificio están amparados en actas anuales de esa gestión sin solapamientos")
     public ResponseEntity<bo.gob.lapaz.geopatedu.trazabilidad.dto.CuadreInventarioEdificioDTO> obtenerCuadre(
             @Parameter(description = "ID del edificio escolar (SIE)", example = "1")
             @PathVariable Integer idSie,
-            @Parameter(description = "Gestión fiscal a evaluar", example = "2026")
-            @RequestParam(required = false, defaultValue = "2026") Integer gestion) {
+            @Parameter(description = "Gestión fiscal a evaluar (por defecto gestión actual)")
+            @RequestParam(required = false) Integer gestion) {
         log.info("REST: Solicitud de cuadre de inventario para edificio ID: {}, gestión: {}", idSie, gestion);
         return ResponseEntity.ok(declaracionJuradaService.obtenerCuadreInventarioEdificio(idSie, gestion));
     }

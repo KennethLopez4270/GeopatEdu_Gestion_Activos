@@ -26,8 +26,10 @@ import bo.gob.lapaz.geopatedu.parametros.entity.Concepto;
 import bo.gob.lapaz.geopatedu.parametros.repository.ConceptoRepository;
 import bo.gob.lapaz.geopatedu.parametros.repository.NotificacionRepository;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
+import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import com.lowagie.text.Document;
@@ -76,10 +78,11 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
 
     public static final double TOLERANCIA_PERIMETRO_METROS = 25.0;
     private static final double RADIO_TIERRA_METROS = 6371000.0;
-    private static final Set<Integer> ROLES_ESCANEO = Set.of(1, 2, 4, 5, 6);
-    private static final Set<Integer> ROLES_CONSULTA = Set.of(1, 2, 3, 4, 5, 6);
-    private static final Set<Integer> ROLES_GLOBALES = Set.of(1, 2, 3);
-    private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of("PENDIENTE_FIRMA", "PENDIENTE_UBM", "OBSERVADO");
+    private static final Set<Integer> ROLES_ESCANEO = Set.of(1, 4, 5, 6);
+    private static final Set<Integer> ROLES_CONSULTA = Set.of(1, 3, 4, 5, 6);
+    private static final Set<Integer> ROLES_GLOBALES = Set.of(1, 3);
+    private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of(
+            "PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO");
     private static final DateTimeFormatter FMT_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     static final String TITULO_ALERTA_UBICACION = "Alerta de Ubicación: Activo hallado fuera de su U.E.";
     static final String TITULO_ALERTA_UBM_UBICACION = "Alerta UBM: Activo hallado fuera de su U.E.";
@@ -98,6 +101,7 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
     private final ConceptoRepository conceptoRepository;
     private final NotificacionService notificacionService;
     private final NotificacionRepository notificacionRepository;
+    private final BitacoraAuditoriaService bitacoraAuditoriaService;
 
     @Autowired(required = false)
     private DataSource dataSource;
@@ -167,8 +171,18 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
         UnidadEducativa ue = amb != null ? amb.getUnidadEducativa() : null;
         CatalogoBien cat = activo.getCatalogoBien();
 
-        if (predio != null) {
-            validarAlcanceTerritorial(operador, predio.getIdSieInfraestructura(), ue != null ? ue.getIdUe() : null);
+        // Validar alcance territorial solo sobre el edificio desde el que se realiza la inspección (si se informó),
+        // permitiendo detectar bienes extraviados de otra U.E./edificio como discrepancia OTRA_UE_EDIFICIO.
+        SieInfraestructura predioInspeccion = null;
+        if (request.getIdSieInfraestructuraInspeccion() != null) {
+            predioInspeccion = sieInfraestructuraRepository
+                    .findById(request.getIdSieInfraestructuraInspeccion())
+                    .orElse(null);
+            if (predioInspeccion != null) {
+                validarAlcanceTerritorial(operador, predioInspeccion.getIdSieInfraestructura(), null, false);
+            }
+        } else if (operador.getUnidadEducativa() != null) {
+            predioInspeccion = operador.getUnidadEducativa().getSieInfraestructura();
         }
 
         ValidarUbicacionResponseDTO gps = predio != null
@@ -191,14 +205,6 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
 
         VerificacionPerimetral registrada = null;
         LocalDateTime ahoraLibre = LocalDateTime.now();
-        SieInfraestructura predioInspeccion = null;
-        if (request.getIdSieInfraestructuraInspeccion() != null) {
-            predioInspeccion = sieInfraestructuraRepository
-                    .findById(request.getIdSieInfraestructuraInspeccion())
-                    .orElse(null);
-        } else if (operador.getUnidadEducativa() != null) {
-            predioInspeccion = operador.getUnidadEducativa().getSieInfraestructura();
-        }
 
         EvaluacionDiscrepancia evalLibre = evaluarDiscrepanciaUbicacion(
                 activo, predioInspeccion, null, request.getLatitud(), request.getLongitud(), gps);
@@ -286,7 +292,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
         UnidadEducativa ue = ambiente.getUnidadEducativa();
 
         if (predio != null) {
-            validarAlcanceTerritorial(operador, predio.getIdSieInfraestructura(), ue != null ? ue.getIdUe() : null);
+            boolean esExclusivo = ue != null && !Objects.equals(ambiente.getTipoUso(), 2);
+            validarAlcanceTerritorial(operador, predio.getIdSieInfraestructura(), ue != null ? ue.getIdUe() : null, esExclusivo);
         }
 
         List<ActivoFijo> activos = activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente);
@@ -340,7 +347,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
             throw new IllegalArgumentException("El ambiente no está asociado a un predio escolar válido.");
         }
         UnidadEducativa ue = ambiente.getUnidadEducativa();
-        validarAlcanceTerritorial(operador, predio.getIdSieInfraestructura(), ue != null ? ue.getIdUe() : null);
+        boolean esAmbienteExclusivo = ue != null && !Objects.equals(ambiente.getTipoUso(), 2);
+        validarAlcanceTerritorial(operador, predio.getIdSieInfraestructura(), ue != null ? ue.getIdUe() : null, esAmbienteExclusivo);
 
         Double lat = request != null ? request.getLatitud() : null;
         Double lon = request != null ? request.getLongitud() : null;
@@ -375,6 +383,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
         Map<String, Long> detallePorCategoria = new LinkedHashMap<>();
         List<String> alertasUbicacionResumen = new ArrayList<>();
         ResultadoAlertaUbicacion primeraAlerta = ResultadoAlertaUbicacion.conforme();
+        Integer primerIdVerif = null;
+        int totalDiscrepancias = 0;
 
         for (String cod : codigosUnicos) {
             ActivoFijo activo = mapaEsperados.get(cod);
@@ -414,10 +424,14 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                     .observacion(obs)
                     .fechaVerificacion(ahora)
                     .build();
-            verificacionRepository.save(verif);
+            VerificacionPerimetral verifGuardada = verificacionRepository.save(verif);
+            if (primerIdVerif == null && verifGuardada != null) {
+                primerIdVerif = verifGuardada.getIdVerificacion();
+            }
 
             ResultadoAlertaUbicacion alertaItem = emitirAlertasDiscrepancia(activo, evalItem, operador, ahora);
             if (!evalItem.perteneceUe()) {
+                totalDiscrepancias++;
                 if (primeraAlerta.perteneceUe()) {
                     primeraAlerta = alertaItem;
                 }
@@ -485,6 +499,26 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
         double porcentaje = totalEsperados > 0
                 ? Math.round((totalVerif * 10000.0) / totalEsperados) / 100.0
                 : 100.0;
+
+        if (bitacoraAuditoriaService != null) {
+            try {
+                bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                        .idUsuario(operador.getIdUsuario())
+                        .accionRealizada("INSPECCION_PERIMETRAL_AMBIENTE")
+                        .tablaAfectada("verificaciones_perimetrales")
+                        .idRegistroAfectado(primerIdVerif != null ? primerIdVerif : ambiente.getIdAmbiente())
+                        .coordenadasGps(lat != null && lon != null ? String.format(Locale.US, "%.6f,%.6f", lat, lon) : null)
+                        .detalleCambio("Inspección perimetral en " + (ue != null ? ue.getNombreColegio() : predio.getNombreEdificio())
+                                + " — Ambiente: " + ambiente.getNombreAmbiente()
+                                + " | Verificados: " + totalVerif + "/" + totalEsperados
+                                + ", Otro ambiente: " + deOtroAmbiente.size()
+                                + ", Faltantes: " + faltantes.size()
+                                + ", Discrepancias U.E./GPS: " + totalDiscrepancias)
+                        .build());
+            } catch (Exception exBit) {
+                log.warn("Aviso al registrar bitácora de inspección perimetral: {}", exBit.getMessage());
+            }
+        }
 
         return ResultadoInspeccionAmbienteDTO.builder()
                 .idAmbiente(ambiente.getIdAmbiente())
@@ -589,10 +623,21 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                     .build());
         }
 
-        List<VerificacionPerimetral> historial = idSie != null
+        List<VerificacionPerimetral> historialPredio = idSie != null
                 ? verificacionRepository
                         .findTop50BySieInfraestructura_IdSieInfraestructuraOrderByFechaVerificacionDesc(idSie)
                 : Collections.emptyList();
+
+        List<VerificacionPerimetral> historial = historialPredio == null
+                ? Collections.emptyList()
+                : historialPredio.stream()
+                        .filter(v -> (v.getUnidadEducativaContexto() != null
+                                        && Objects.equals(v.getUnidadEducativaContexto().getIdUe(), idUe))
+                                || (v.getAmbienteEscaneado() != null
+                                        && idsAmbientesVisibles.contains(v.getAmbienteEscaneado().getIdAmbiente()))
+                                || (v.getAmbienteRegistrado() != null
+                                        && idsAmbientesVisibles.contains(v.getAmbienteRegistrado().getIdAmbiente())))
+                        .toList();
 
         VerificacionPerimetral ultimaGlobal = !historial.isEmpty() ? historial.get(0) : null;
 
@@ -657,7 +702,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
         UnidadEducativa ue = ambiente.getUnidadEducativa();
 
         if (predio != null) {
-            validarAlcanceTerritorial(operador, predio.getIdSieInfraestructura(), ue != null ? ue.getIdUe() : null);
+            boolean esExclusivo = ue != null && !Objects.equals(ambiente.getTipoUso(), 2);
+            validarAlcanceTerritorial(operador, predio.getIdSieInfraestructura(), ue != null ? ue.getIdUe() : null, esExclusivo);
         }
 
         List<ActivoFijo> activosEsperados = activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente);
@@ -689,7 +735,7 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
             Font fontBold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.5f, new Color(15, 23, 42));
 
             doc.add(bo.gob.lapaz.geopatedu.trazabilidad.util.EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
-                    "UNIDAD DE BIENES MUEBLES (UBM) · SISTEMA GEOPAT-EDU",
+                    "UNIDAD DE BIENES MUEBLES (UBM) — DIRECCIÓN DE ADMINISTRACIÓN GENERAL",
                     "CONSTANCIA DE INSPECCIÓN PERIMETRAL GEORREFERENCIADA"));
 
             // Sello de estado GPS
@@ -718,25 +764,32 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
             meta.setSpacingAfter(10f);
             agregarFilaMeta(meta, "Predio / Infraestructura:", predio != null ? predio.getNombreEdificio() : "-",
                     fontBold, fontNormal);
+            agregarFilaMeta(meta, "Código SIE Infraestructura:",
+                    predio != null && predio.getCodigoSieInfraestructura() != null ? predio.getCodigoSieInfraestructura() : "N/A",
+                    fontBold, fontNormal);
             agregarFilaMeta(meta, "Unidad Educativa:", ue != null ? ue.getNombreColegio() : "Ambiente Compartido",
                     fontBold, fontNormal);
+            agregarFilaMeta(meta, "Código SIE Académico:",
+                    ue != null && ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "N/A",
+                    fontBold, fontNormal);
             agregarFilaMeta(meta, "Ambiente Inspeccionado:", ambiente.getNombreAmbiente(), fontBold, fontNormal);
-            agregarFilaMeta(meta, "Verificador:", ultimaSesion != null && ultimaSesion.getUsuarioVerificador() != null
-                    ? formatearNombreUsuario(ultimaSesion.getUsuarioVerificador())
-                    : formatearNombreUsuario(operador), fontBold, fontNormal);
+            Usuario usuarioFirma = ultimaSesion != null && ultimaSesion.getUsuarioVerificador() != null
+                    ? ultimaSesion.getUsuarioVerificador()
+                    : operador;
+            agregarFilaMeta(meta, "Verificador:", formatearNombreUsuario(usuarioFirma), fontBold, fontNormal);
             agregarFilaMeta(meta, "Fecha y Hora:", ultimaSesion != null
                     ? ultimaSesion.getFechaVerificacion().format(FMT_FECHA)
                     : LocalDateTime.now().format(FMT_FECHA), fontBold, fontNormal);
             agregarFilaMeta(meta, "Coordenadas GPS:", ultimaSesion != null && ultimaSesion.getLatitud() != null
-                    ? String.format("%.6f, %.6f (Precisión: %s m)", ultimaSesion.getLatitud(),
+                    ? String.format(Locale.US, "%.6f, %.6f (Precisión: %s m)", ultimaSesion.getLatitud(),
                             ultimaSesion.getLongitud(),
                             ultimaSesion.getPrecisionGpsM() != null
-                                    ? String.format("%.1f", ultimaSesion.getPrecisionGpsM())
+                                    ? String.format(Locale.US, "%.1f", ultimaSesion.getPrecisionGpsM())
                                     : "N/D")
                     : "Sin señal GPS", fontBold, fontNormal);
             agregarFilaMeta(meta, "Distancia al Perímetro:",
                     ultimaSesion != null && ultimaSesion.getDistanciaPerimetroM() != null
-                            ? String.format("%.1f metros (Tolerancia: 25.0 m)", ultimaSesion.getDistanciaPerimetroM())
+                            ? String.format(Locale.US, "%.1f metros (Tolerancia: 25.0 m)", ultimaSesion.getDistanciaPerimetroM())
                             : "No calculada",
                     fontBold, fontNormal);
             doc.add(meta);
@@ -825,12 +878,40 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
             doc.add(tPend);
 
             Paragraph pie = new Paragraph(
-                    "NOTA INFORMATIVA: Esta constancia certifica únicamente la verificación física georreferenciada de bienes muebles "
-                            + "en la fecha indicada y tiene carácter estrictamente informativo; no modifica asignaciones de ambiente, "
+                    "MARCO NORMATIVO Y NOTA INFORMATIVA: Emitida en el marco de verificación y control físico de activos "
+                            + "fijos conforme al Decreto Supremo N° 0181 (NB-SABS) y la Ley N° 1178 (SAFCO). Esta constancia "
+                            + "certifica únicamente la verificación física georreferenciada de bienes muebles en la fecha "
+                            + "indicada y tiene carácter estrictamente informativo; no modifica asignaciones de ambiente, "
                             + "custodia nominal ni estados patrimoniales en el sistema GEOPAT-EDU.",
                     fontSub);
-            pie.setSpacingBefore(12f);
+            pie.setSpacingBefore(10f);
+            pie.setSpacingAfter(14f);
             doc.add(pie);
+
+            // Bloque de firmas (Verificador + V°B° Director)
+            PdfPTable firmas = new PdfPTable(2);
+            firmas.setWidthPercentage(100);
+            firmas.setWidths(new float[] { 50f, 50f });
+            String ciVerif = usuarioFirma != null && usuarioFirma.getCarnetIdentidad() != null
+                    ? usuarioFirma.getCarnetIdentidad()
+                    : "N/A";
+            PdfPCell cVerif = new PdfPCell(new Phrase(
+                    "\n\n_____________________________\nVERIFICADOR / RESPONSABLE DE INSPECCIÓN\n"
+                            + formatearNombreUsuario(usuarioFirma) + "\nCI: " + ciVerif,
+                    fontBold));
+            cVerif.setBorder(PdfPCell.NO_BORDER);
+            cVerif.setHorizontalAlignment(Element.ALIGN_CENTER);
+            firmas.addCell(cVerif);
+
+            PdfPCell cDir = new PdfPCell(new Phrase(
+                    "\n\n_____________________________\nV°B° DIRECTOR(A) UNIDAD EDUCATIVA\n"
+                            + (ue != null ? ue.getNombreColegio() : (predio != null ? predio.getNombreEdificio() : "Predio Escolar"))
+                            + "\nSello y Firma",
+                    fontBold));
+            cDir.setBorder(PdfPCell.NO_BORDER);
+            cDir.setHorizontalAlignment(Element.ALIGN_CENTER);
+            firmas.addCell(cDir);
+            doc.add(firmas);
 
             doc.close();
             return baos.toByteArray();
@@ -1014,6 +1095,9 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
         }
         Usuario operador = usuarioRepository.findById(idUsuarioOperador)
                 .orElseThrow(() -> new SecurityException("Acceso denegado: usuario operador no encontrado."));
+        if (Boolean.TRUE.equals(operador.getMarcaBaja())) {
+            throw new SecurityException("Acceso denegado: el usuario operador se encuentra inactivo.");
+        }
         Integer rol = operador.getRol();
         if (rol == null) {
             throw new SecurityException("Acceso denegado: el usuario no tiene un rol asignado.");
@@ -1029,6 +1113,11 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
     }
 
     private void validarAlcanceTerritorial(Usuario operador, Integer idSieObjetivo, Integer idUeObjetivo) {
+        validarAlcanceTerritorial(operador, idSieObjetivo, idUeObjetivo, false);
+    }
+
+    private void validarAlcanceTerritorial(
+            Usuario operador, Integer idSieObjetivo, Integer idUeObjetivo, boolean esAmbienteExclusivo) {
         if (ROLES_GLOBALES.contains(operador.getRol())) {
             return;
         }
@@ -1041,12 +1130,13 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
         if (idUeObjetivo != null && Objects.equals(idUeOp, idUeObjetivo)) {
             return;
         }
-        if (idSieObjetivo != null && Objects.equals(idSieOp, idSieObjetivo)) {
+        // Solo conceder acceso por edificio SIE cuando NO se trata de un aula exclusiva de otra U.E.
+        if (!(esAmbienteExclusivo && idUeObjetivo != null)
+                && idSieObjetivo != null && Objects.equals(idSieOp, idSieObjetivo)) {
             return;
         }
 
-        // Permitir a Director Saliente (Rol 4) verificar bienes de su U.E. en relevo
-        // abierto
+        // Permitir a Director Saliente (Rol 4) verificar bienes de su U.E. en relevo abierto
         if (operador.getRol() == 4 && relevoCustodiaRepository != null) {
             List<RelevoCustodia> relevosParticipante = relevoCustodiaRepository
                     .findByUsuarioParticipante(operador.getIdUsuario());
@@ -1064,7 +1154,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                     if (idUeObjetivo != null && Objects.equals(ueRel.getIdUe(), idUeObjetivo)) {
                         return;
                     }
-                    if (idSieObjetivo != null && ueRel.getSieInfraestructura() != null
+                    if (!(esAmbienteExclusivo && idUeObjetivo != null)
+                            && idSieObjetivo != null && ueRel.getSieInfraestructura() != null
                             && Objects.equals(ueRel.getSieInfraestructura().getIdSieInfraestructura(), idSieObjetivo)) {
                         return;
                     }
@@ -1173,6 +1264,7 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
 
             items.add(DiscrepanciasUbicacionResponseDTO.DiscrepanciaUbicacionItemDTO.builder()
                     .idVerificacion(v.getIdVerificacion())
+                    .idActivo(act != null ? act.getIdActivo() : null)
                     .fechaVerificacion(v.getFechaVerificacion())
                     .codigoPatrimonial(codigo)
                     .nombreBien(nombreBien)
@@ -1639,6 +1731,7 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
     private PdfPTable crearTablaBienes(String[] columnas, Font fontHeader) {
         PdfPTable table = new PdfPTable(columnas.length);
         table.setWidthPercentage(100);
+        table.setHeaderRows(1);
         for (String col : columnas) {
             PdfPCell cell = new PdfPCell(new Phrase(col, fontHeader));
             cell.setBackgroundColor(new Color(241, 245, 249));

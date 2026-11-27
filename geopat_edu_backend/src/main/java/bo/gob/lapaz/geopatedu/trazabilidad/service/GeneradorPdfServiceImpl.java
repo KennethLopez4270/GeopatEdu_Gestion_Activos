@@ -70,7 +70,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
             // 1. Encabezado Institucional con Logos Oficiales GAMLP
             document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
-                    "UNIDAD DE BIENES MUEBLES (UBM) · SISTEMA GEOPAT-EDU",
+                    "UNIDAD DE BIENES MUEBLES (UBM) — DIRECCIÓN DE ADMINISTRACIÓN GENERAL",
                     "ACTA DE DECLARACIÓN JURADA DE INVENTARIO Y CUSTODIA ESCOLAR"));
 
             // 2. Metadatos de la Declaración
@@ -120,6 +120,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             PdfPTable tablaActivos = new PdfPTable(7);
             tablaActivos.setWidthPercentage(100f);
             tablaActivos.setWidths(new float[]{4f, 16f, 26f, 16f, 14f, 12f, 12f});
+            tablaActivos.setHeaderRows(1);
             tablaActivos.setSpacingAfter(15f);
 
             String[] headers = {"N°", "Código Patrimonial", "Nombre del Bien", "Ambiente", "Régimen de Uso", "Estado Físico", "En Uso / Operativo"};
@@ -174,19 +175,34 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
             document.add(tablaActivos);
 
-            // 4. Recuadros de Firma y Sello Físico
+            // 4. Cláusula normativa Art. 148° D.S. N° 0181 (NB-SABS) y Ley N° 1178 (SAFCO)
+            Paragraph pClausula = new Paragraph(
+                    "DECLARACIÓN DE RESPONSABILIDAD PATRIMONIAL: En cumplimiento del Art. 148° del Decreto Supremo N° 0181 "
+                            + "(Normas Básicas del Sistema de Administración de Bienes y Servicios — NB-SABS) y la Ley N° 1178 "
+                            + "(SAFCO), el funcionario suscrito asume la custodia, conservación y salvaguarda de los bienes muebles "
+                            + "declarados en la presente acta.\n"
+                            + "CLÁUSULA DE DEVOLUCIÓN OBLIGATORIA POR CESACIÓN O TRASLADO: En caso de cesación de funciones, "
+                            + "rotación o traslado, la autoridad custodio se obliga a efectuar la entrega formal mediante Acta de "
+                            + "Relevo de Custodia homologada por la Unidad de Bienes Muebles (UBM).",
+                    fontRegular);
+            pClausula.setAlignment(Element.ALIGN_JUSTIFIED);
+            pClausula.setSpacingAfter(10f);
+            document.add(pClausula);
+
+            // 5. Recuadros de Firma y Sello Físico
             PdfPTable firmasTable = new PdfPTable(2);
             firmasTable.setWidthPercentage(100f);
             firmasTable.setWidths(new float[]{50f, 50f});
-            firmasTable.setSpacingBefore(15f);
-            firmasTable.setSpacingAfter(15f);
+            firmasTable.setSpacingBefore(10f);
+            firmasTable.setSpacingAfter(12f);
 
             PdfPCell cellFirmaDirector = new PdfPCell();
             cellFirmaDirector.setBorder(PdfPCell.NO_BORDER);
             cellFirmaDirector.setHorizontalAlignment(Element.ALIGN_CENTER);
             Paragraph pFirmaDir = new Paragraph("\n\n\n_________________________________________\n" +
                     "FIRMA Y SELLO REDONDO\n" +
-                    "DIRECCIÓN UNIDAD EDUCATIVA (CUSTODIO)", fontBold);
+                    "DIRECTOR(A) UNIDAD EDUCATIVA (CUSTODIO)\n" +
+                    director, fontBold);
             pFirmaDir.setAlignment(Element.ALIGN_CENTER);
             cellFirmaDirector.addElement(pFirmaDir);
             firmasTable.addCell(cellFirmaDirector);
@@ -196,15 +212,16 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             cellFirmaUbm.setHorizontalAlignment(Element.ALIGN_CENTER);
             Paragraph pFirmaUbm = new Paragraph("\n\n\n_________________________________________\n" +
                     "FIRMA Y SELLO DE RECEPCIÓN\n" +
-                    "UNIDAD DE BIENES MUEBLES (GAMLP)", fontBold);
+                    "UNIDAD DE BIENES MUEBLES (UBM)\n" +
+                    "DIRECCIÓN DE ADMINISTRACIÓN GENERAL — GAMLP", fontBold);
             pFirmaUbm.setAlignment(Element.ALIGN_CENTER);
             cellFirmaUbm.addElement(pFirmaUbm);
             firmasTable.addCell(cellFirmaUbm);
 
             document.add(firmasTable);
 
-            // 5. Leyenda legal de verificación
-            Paragraph pLegal = new Paragraph("Documento oficial emitido conforme a las Normas Básicas del Sistema de Administración de Bienes y Servicios (D.S. 0181) y validado electrónicamente en la plataforma GEOPAT-EDU del GAMLP mediante código de verificación UUID: " + uuid, fontFooter);
+            // 6. Leyenda legal de verificación
+            Paragraph pLegal = new Paragraph("Documento oficial emitido conforme al Art. 148° del Decreto Supremo N° 0181 (NB-SABS) y la Ley N° 1178 (SAFCO), validado electrónicamente en la plataforma GEOPAT-EDU del GAMLP mediante código de verificación UUID: " + uuid, fontFooter);
             pLegal.setAlignment(Element.ALIGN_CENTER);
             document.add(pLegal);
 
@@ -649,7 +666,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
             Document document = new Document(PageSize.LETTER, 36, 36, 36, 54);
             PdfWriter writer = PdfWriter.getInstance(document, baos);
-            String refAnual = "DJ-ANUAL-" + (declaracion != null && declaracion.getGestion() != null ? declaracion.getGestion() : "2026");
+            int gestionActual = (declaracion != null && declaracion.getGestion() != null && declaracion.getGestion() > 0)
+                    ? declaracion.getGestion()
+                    : java.time.Year.now().getValue();
+            String refAnual = "DJ-ANUAL-" + gestionActual;
             String elabAnual = director != null
                     ? ((director.getNombres() != null ? director.getNombres() : "") + " " + (director.getApellidos() != null ? director.getApellidos() : "")).trim()
                     : "Director Titular";
@@ -665,7 +685,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
             // 1. Membrete Institucional con Logos Oficiales GAMLP
             document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
-                    "DIRECCIÓN DE BIENES MUNICIPALES (UBM) · SISTEMA GEOPAT-EDU",
+                    "UNIDAD DE BIENES MUEBLES (UBM) — DIRECCIÓN DE ADMINISTRACIÓN GENERAL",
                     "DECLARACIÓN JURADA ANUAL DE INVENTARIO Y CIERRE DE GESTIÓN PATRIMONIAL"));
 
             // 2. Metadatos de la Unidad Educativa y Cierre
@@ -676,7 +696,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
             String nombreColegio = ue != null && ue.getNombreColegio() != null ? ue.getNombreColegio() : "Unidad Educativa";
             String codigoSie = ue != null && ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "N/A";
-            String turno = ue != null && ue.getTurno() != null ? (ue.getTurno() == 1 ? "Mañana" : (ue.getTurno() == 2 ? "Tarde" : "Noche")) : "Mañana";
+            String turno = ue != null && ue.getTurno() != null ? formatearTurno(ue.getTurno()) : "Mañana";
 
             SieInfraestructura infra = declaracion != null ? declaracion.getSieInfraestructura() : null;
             if (infra == null && ue != null) infra = ue.getSieInfraestructura();
@@ -685,13 +705,16 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                     " (" + (infra.getCodigoSieInfraestructura() != null ? infra.getCodigoSieInfraestructura() : "N/A") + ")"
                     : "Predio Escolar";
 
-            String nombreDir = director != null
-                    ? director.getNombres() + " " + director.getApellidos() + " (CI: " + director.getCarnetIdentidad() + ")"
+            String nombreDirSolo = director != null
+                    ? ((director.getNombres() != null ? director.getNombres() : "") + " "
+                            + (director.getApellidos() != null ? director.getApellidos() : "")).trim()
                     : "Director Titular";
+            String ciDir = director != null && director.getCarnetIdentidad() != null ? director.getCarnetIdentidad() : "N/A";
+            String nombreDir = nombreDirSolo + " (CI: " + ciDir + ")";
 
             String uuid = declaracion != null && declaracion.getCodigoVerificacionUuid() != null
                     ? declaracion.getCodigoVerificacionUuid() : "N/A";
-            String gestion = String.valueOf(declaracion != null && declaracion.getGestion() != null ? declaracion.getGestion() : 2026);
+            String gestion = String.valueOf(gestionActual);
             String fechaEmision = declaracion != null && declaracion.getFechaFirmaDigital() != null
                     ? declaracion.getFechaFirmaDigital().format(DATE_TIME_FORMATTER) : LocalDateTime.now().format(DATE_TIME_FORMATTER);
 
@@ -749,7 +772,8 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             PdfPTable tablaActivos = new PdfPTable(7);
             tablaActivos.setWidthPercentage(100f);
             tablaActivos.setWidths(new float[]{4f, 16f, 26f, 16f, 14f, 12f, 12f});
-            tablaActivos.setSpacingAfter(15f);
+            tablaActivos.setHeaderRows(1);
+            tablaActivos.setSpacingAfter(12f);
 
             String[] headers = {"N°", "Código Patrimonial", "Descripción del Bien", "Aula / Ubicación", "Régimen de Uso", "Estado Físico", "Condición"};
             for (String h : headers) {
@@ -797,19 +821,36 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
             document.add(tablaActivos);
 
-            // 5. Recuadros de Firma y Sello
+            // 5. Cláusulas Normativas Obligatorias (Art. 148° D.S. N° 0181 NB-SABS, Ley N° 1178 SAFCO y Devolución Obligatoria)
+            Paragraph pNormativa = new Paragraph(
+                    "DECLARACIÓN JURADA DE CUSTODIA Y SALVAGUARDA: En estricto cumplimiento del Art. 148° del Decreto "
+                            + "Supremo N° 0181 (Normas Básicas del Sistema de Administración de Bienes y Servicios — NB-SABS) y "
+                            + "la Ley N° 1178 (SAFCO), la autoridad educativa suscrita declara bajo juramento que los bienes muebles "
+                            + "detallados en el presente cierre de gestión existen físicamente y se encuentran bajo su custodia "
+                            + "administrativa y patrimonial.\n"
+                            + "CLÁUSULA DE DEVOLUCIÓN OBLIGATORIA POR CESACIÓN O TRASLADO: Al cesar en funciones, rotar o ser "
+                            + "trasladado(a) de Unidad Educativa, el(la) Director(a) custodio queda obligado(a) a efectuar la "
+                            + "entrega física total del inventario mediante Acta de Relevo de Custodia homologada por la Unidad "
+                            + "de Bienes Muebles (UBM).",
+                    fontRegular);
+            pNormativa.setAlignment(Element.ALIGN_JUSTIFIED);
+            pNormativa.setSpacingAfter(10f);
+            document.add(pNormativa);
+
+            // 6. Recuadros de Firma y Sello
             PdfPTable firmasTable = new PdfPTable(2);
             firmasTable.setWidthPercentage(100f);
             firmasTable.setWidths(new float[]{50f, 50f});
-            firmasTable.setSpacingBefore(15f);
+            firmasTable.setSpacingBefore(10f);
 
             PdfPCell cellDirector = new PdfPCell();
             cellDirector.setBorder(PdfPCell.NO_BORDER);
             cellDirector.setHorizontalAlignment(Element.ALIGN_CENTER);
             Paragraph pFirma1 = new Paragraph("\n\n_________________________________________\n" +
                     "FIRMA Y SELLO DEL DIRECTOR(A)\n" +
-                    nombreColegio.toUpperCase() + "\n" +
-                    "Responsable de Custodia Patrimonial", fontBold);
+                    nombreDirSolo + "\n" +
+                    "CI: " + ciDir + "\n" +
+                    nombreColegio.toUpperCase(), fontBold);
             pFirma1.setAlignment(Element.ALIGN_CENTER);
             cellDirector.addElement(pFirma1);
             firmasTable.addCell(cellDirector);
@@ -819,16 +860,16 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             cellUbm.setHorizontalAlignment(Element.ALIGN_CENTER);
             Paragraph pFirma2 = new Paragraph("\n\n_________________________________________\n" +
                     "SELLO DE RECEPCIÓN Y ARCHIVO UBM\n" +
-                    "UNIDAD DE BIENES MUNICIPALES\n" +
-                    "Gobierno Autónomo Municipal de La Paz", fontBold);
+                    "UNIDAD DE BIENES MUEBLES (UBM)\n" +
+                    "DIRECCIÓN DE ADMINISTRACIÓN GENERAL — GAMLP", fontBold);
             pFirma2.setAlignment(Element.ALIGN_CENTER);
             cellUbm.addElement(pFirma2);
             firmasTable.addCell(cellUbm);
 
             document.add(firmasTable);
 
-            // 6. Pie Legal
-            Paragraph pPie = new Paragraph("\nEl presente documento constituye Declaración Jurada formal conforme a la Ley N° 1178 (SAFCO) y normativa de administración de bienes muebles del GAMLP. Verificación criptográfica con UUID: " + uuid, fontFooter);
+            // 7. Pie Legal
+            Paragraph pPie = new Paragraph("\nEl presente documento constituye Declaración Jurada formal conforme al Art. 148° del Decreto Supremo N° 0181 (NB-SABS), la Ley N° 1178 (SAFCO) y la normativa de administración de bienes muebles del GAMLP. Código de verificación UUID: " + uuid, fontFooter);
             pPie.setAlignment(Element.ALIGN_CENTER);
             document.add(pPie);
 
