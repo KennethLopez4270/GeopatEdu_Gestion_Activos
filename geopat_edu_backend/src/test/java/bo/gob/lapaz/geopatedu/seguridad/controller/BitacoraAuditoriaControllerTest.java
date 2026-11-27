@@ -1,10 +1,13 @@
 package bo.gob.lapaz.geopatedu.seguridad.controller;
 
+import bo.gob.lapaz.geopatedu.common.config.GlobalExceptionHandler;
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraDTO;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -17,6 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(BitacoraAuditoriaController.class)
+@Import(GlobalExceptionHandler.class)
 class BitacoraAuditoriaControllerTest {
 
     @Autowired
@@ -76,6 +80,24 @@ class BitacoraAuditoriaControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.codigoUuidRespaldo").value("uuid-xyz"))
                 .andExpect(jsonPath("$.accionRealizada").value("REGISTRO_ACTIVO"));
+    }
+
+    @Test
+    void testBitacora_RechazaNoUbmCon403() throws Exception {
+        mockMvc.perform(get("/api/seguridad/bitacora")
+                        .requestAttr(OperadorAutenticadoResolver.ATTR_ROL, 4))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        mockMvc.perform(get("/api/seguridad/bitacora/usuario/10")
+                        .requestAttr(OperadorAutenticadoResolver.ATTR_ROL, 3))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+
+        mockMvc.perform(get("/api/seguridad/bitacora/uuid/uuid-xyz")
+                        .requestAttr(OperadorAutenticadoResolver.ATTR_ROL, 5))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
     }
 }
 

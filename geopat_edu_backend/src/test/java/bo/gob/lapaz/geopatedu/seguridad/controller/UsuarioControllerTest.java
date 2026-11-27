@@ -269,6 +269,15 @@ class UsuarioControllerTest {
         }
 
         @Test
+        void testGenerarHash_RechazaNoUbmCon403() throws Exception {
+                mockMvc.perform(get("/api/seguridad/usuarios/generar-hash")
+                                .requestAttr(OperadorAutenticadoResolver.ATTR_ROL, 4)
+                                .param("password", "admin123"))
+                                .andExpect(status().isForbidden())
+                                .andExpect(jsonPath("$.status").value(403));
+        }
+
+        @Test
         void testActualizar_ExitosoSinPassword_Retorna200() throws Exception {
                 UsuarioUpdateDTO req = UsuarioUpdateDTO.builder()
                                 .carnetIdentidad("7654321")

@@ -247,5 +247,15 @@ describe('router - Guardianes de Navegación y RBAC (Roles 1 a 6)', () => {
     expect(router.currentRoute.value.name).toBe('login')
     expect(authStore.token).toBeNull()
   })
+
+  it('debe evitar bucle infinito y cerrar sesión si un rol no habilitado intenta acceder a /dashboard', async () => {
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = { idUsuario: 2, rol: 2, idUe: null }
+
+    await router.push('/dashboard')
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(authStore.token).toBeNull()
+    expect(authStore.usuario).toBeNull()
+  })
 })
 

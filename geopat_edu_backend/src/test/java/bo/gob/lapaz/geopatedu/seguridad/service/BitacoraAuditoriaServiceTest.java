@@ -334,5 +334,22 @@ class BitacoraAuditoriaServiceTest {
                     "La acción " + accionesModulos13y14.get(i) + " debe preservarse sin colapsarse en CIERRE_GESTION");
         }
     }
+
+    @Test
+    void testNormalizacionAccion_Modulo1IntentoLoginFallidoYUsuarioNulo() {
+        BitacoraAuditoria fallido = new BitacoraAuditoria(
+                701, null, "INTENTO_LOGIN_FALLIDO", "190.181.10.20", null, null, LocalDateTime.now());
+        fallido.setTablaAfectada("usuarios");
+        fallido.setDetalleCambio("Intento de inicio de sesión fallido para CI: 9999999 desde IP 190.181.10.20.");
+
+        when(bitacoraAuditoriaRepository.findAllByOrderByFechaHoraDesc()).thenReturn(List.of(fallido));
+
+        List<BitacoraDTO> resultado = bitacoraAuditoriaService.listarTodo();
+
+        assertEquals(1, resultado.size());
+        assertEquals("INTENTO_LOGIN_FALLIDO", resultado.get(0).getAccion());
+        assertEquals("usuarios", resultado.get(0).getTablaAfectada());
+        assertEquals("Acceso No Identificado", resultado.get(0).getNombreUsuario());
+    }
 }
 

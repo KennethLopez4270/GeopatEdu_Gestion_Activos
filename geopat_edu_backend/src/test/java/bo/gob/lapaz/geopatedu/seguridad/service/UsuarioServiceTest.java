@@ -1419,4 +1419,97 @@ class UsuarioServiceTest {
         org.junit.jupiter.api.Assertions.assertNull(resp.getNombreColegio());
         assertEquals("jwt.sin.ue", resp.getToken());
     }
+
+    @Test
+    void testAutenticarPasswordInvalido_Retorna401YRegistraIntentoFallidoSinPassword() {
+        LoginRequestDTO dto = LoginRequestDTO.builder()
+                .carnetIdentidad("1234567")
+                .password("ClaveSecretaIncorrecta!")
+                .build();
+
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("1234567")).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("ClaveSecretaIncorrecta!", "$2a$10$hashedPassword")).thenReturn(false);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> usuarioService.autenticar(dto, "190.181.20.30"));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
+        assertEquals("Credenciales inválidas", ex.getReason());
+
+        ArgumentCaptor<BitacoraCreateDTO> captor = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService).registrarEvento(captor.capture());
+        BitacoraCreateDTO evento = captor.getValue();
+        assertEquals("INTENTO_LOGIN_FALLIDO", evento.getAccionRealizada());
+        assertEquals("usuarios", evento.getTablaAfectada());
+        assertEquals("190.181.20.30", evento.getIpOrigen());
+        assertEquals(1, evento.getIdUsuario());
+        assertTrue(evento.getDetalleCambio().contains("1234567"));
+        assertFalse(evento.getDetalleCambio().contains("ClaveSecretaIncorrecta!"));
+    }
+
+    @Test
+    void testAutenticarUsuarioInexistenteOInactivo_Retorna401YRegistraIntentoFallido() {
+        LoginRequestDTO dto = LoginRequestDTO.builder()
+                .carnetIdentidad("9999999")
+                .password("CualquierClave123")
+                .build();
+
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("9999999")).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> usuarioService.autenticar(dto, "10.10.10.55"));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
+        assertEquals("Credenciales inválidas", ex.getReason());
+
+        ArgumentCaptor<BitacoraCreateDTO> captor = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService).registrarEvento(captor.capture());
+        BitacoraCreateDTO evento = captor.getValue();
+        assertEquals("INTENTO_LOGIN_FALLIDO", evento.getAccionRealizada());
+        assertEquals("usuarios", evento.getTablaAfectada());
+        org.junit.jupiter.api.Assertions.assertNull(evento.getIdUsuario());
+        assertEquals("10.10.10.55", evento.getIpOrigen());
+        assertTrue(evento.getDetalleCambio().contains("9999999"));
+        assertFalse(evento.getDetalleCambio().contains("CualquierClave123"));
+    }
+
+    @Test
+    void testAutenticarExitoso_RegistraBitacoraConTablaUsuariosYDetalleLegible() {
+        LoginRequestDTO dto = LoginRequestDTO.builder()
+                .carnetIdentidad("1234567")
+                .password("password123")
+                .build();
+
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("1234567")).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("password123", "$2a$10$hashedPassword")).thenReturn(true);
+        when(jwtService.generarToken(usuario)).thenReturn("jwt.ok");
+
+        usuarioService.autenticar(dto, "190.181.1.10");
+
+        ArgumentCaptor<BitacoraCreateDTO> captor = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService).registrarEvento(captor.capture());
+        BitacoraCreateDTO evento = captor.getValue();
+        assertEquals("INICIO_SESION", evento.getAccionRealizada());
+        assertEquals("usuarios", evento.getTablaAfectada());
+        assertEquals(1, evento.getIdRegistroAfectado());
+        assertEquals("190.181.1.10", evento.getIpOrigen());
+        assertTrue(evento.getDetalleCambio().contains("1234567"));
+    }
+
+    @Test
+    void testValidarToken_UsuarioDadoDeBaja_RetornaInvalido() {
+        usuario.setMarcaBaja(true);
+        Claims claims = mock(Claims.class);
+        when(claims.get("idUsuario", Integer.class)).thenReturn(1);
+
+        when(jwtService.validarToken("token.baja")).thenReturn(true);
+        when(jwtService.extraerClaims("token.baja")).thenReturn(claims);
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuario));
+
+        TokenValidacionDTO result = usuarioService.validarToken("token.baja");
+
+        assertFalse(result.isValido());
+        assertTrue(result.getMensaje().toLowerCase().contains("inactivo")
+                || result.getMensaje().toLowerCase().contains("baja"));
+    }
 }
