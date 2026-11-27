@@ -9,6 +9,30 @@
  * - idUe (unidad educativa destino)
  */
 
+export const MAX_CANTIDAD_DOTACION = 5000
+
+/**
+ * Valida que la cantidad de dotación sea un entero estrictamente entre 1 y 5000.
+ * @param {number|string} valor
+ * @returns {{ valido: boolean, mensaje?: string }}
+ */
+export function validarCantidadDotacion(valor) {
+  const n = Number(valor)
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1) {
+    return {
+      valido: false,
+      mensaje: 'La cantidad de dotación debe ser un número entero mayor o igual a 1.'
+    }
+  }
+  if (n > MAX_CANTIDAD_DOTACION) {
+    return {
+      valido: false,
+      mensaje: `La cantidad de dotación no puede exceder el límite máximo de ${MAX_CANTIDAD_DOTACION} unidades por solicitud.`
+    }
+  }
+  return { valido: true }
+}
+
 /**
  * Construye el payload para registro de dotación de oficio por la DME
  * @param {object} form - Formulario reactivo con datos de oficio

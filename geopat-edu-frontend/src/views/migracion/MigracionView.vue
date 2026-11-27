@@ -79,6 +79,10 @@
           </div>
         </div>
 
+        <div v-if="errorCarga" class="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium" role="alert">
+          {{ errorCarga }}
+        </div>
+
         <button
           type="submit"
           :disabled="!archivoSeleccionado || subiendo"
@@ -121,6 +125,7 @@ import { ref, reactive } from 'vue'
 import { FileSpreadsheet, Loader2 } from 'lucide-vue-next'
 import migracionService from '@/services/migracionService'
 import { useAuthStore } from '@/store/authStore'
+import { notifyError, notifyExito } from '@/utils/notify'
 
 const authStore = useAuthStore()
 
@@ -128,6 +133,7 @@ const descargando = ref(false)
 const subiendo = ref(false)
 const archivoSeleccionado = ref(null)
 const resultadoCarga = ref(null)
+const errorCarga = ref(null)
 
 const formMeta = reactive({
   codigoSie: '80730091',
@@ -144,6 +150,7 @@ async function descargarPlantilla() {
     await migracionService.descargarPlantillaExcel()
   } catch (err) {
     console.warn('Error al descargar plantilla:', err)
+    notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'No se pudo descargar la plantilla Excel.')
   } finally {
     descargando.value = false
   }
@@ -152,6 +159,7 @@ async function descargarPlantilla() {
 function handleFileChange(e) {
   if (e.target.files && e.target.files[0]) {
     archivoSeleccionado.value = e.target.files[0]
+    errorCarga.value = null
   }
 }
 
@@ -159,14 +167,21 @@ async function handleImportar() {
   if (!archivoSeleccionado.value) return
   subiendo.value = true
   resultadoCarga.value = null
+  errorCarga.value = null
   try {
     const res = await migracionService.importarPlanillaExcel(archivoSeleccionado.value, {
       ...formMeta,
       usuarioRegistro: authStore.usuario?.idUsuario || 1
     })
     resultadoCarga.value = res
+    notifyExito(`Planilla procesada correctamente (Lote #${res.idHistoricoCustodio}).`)
   } catch (err) {
     console.warn('Error al procesar planilla Excel:', err)
+    const msg = err?.response?.data?.mensaje
+      || err?.response?.data?.message
+      || 'Error al procesar la planilla Excel. Verifique que sea un archivo .xlsx válido y contenga filas de bienes.'
+    errorCarga.value = msg
+    notifyError(msg)
   } finally {
     subiendo.value = false
   }

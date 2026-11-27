@@ -1118,6 +1118,7 @@
                   <option :value="1">Mañana</option>
                   <option :value="2">Tarde</option>
                   <option :value="3">Noche</option>
+                  <option :value="4">Continuo</option>
                 </select>
               </div>
 
@@ -1137,7 +1138,7 @@
                 <input
                   v-model.number="formUnidad.cantidadEstudiantes"
                   type="number"
-                  min="1"
+                  min="0"
                   required
                   placeholder="Ej. 450"
                   class="gp-input"
@@ -2157,6 +2158,24 @@ function abrirModalNuevaUnidad() {
 async function guardarNuevaUnidad() {
   if (!formUnidad.idSieInfraestructura) {
     errorModalUnidad.value = 'Debe seleccionar un Edificio Escolar.'
+    return
+  }
+  if (!String(formUnidad.codigoSieAcademico || '').trim()) {
+    errorModalUnidad.value = 'El código SIE académico es obligatorio.'
+    return
+  }
+  if (!String(formUnidad.nombreColegio || '').trim()) {
+    errorModalUnidad.value = 'El nombre de la Unidad Educativa es obligatorio.'
+    return
+  }
+  const turnoNum = Number(formUnidad.turno)
+  if (![1, 2, 3, 4].includes(turnoNum)) {
+    errorModalUnidad.value = 'El turno escolar debe ser Mañana (1), Tarde (2), Noche (3) o Continuo (4).'
+    return
+  }
+  const cantEst = Number(formUnidad.cantidadEstudiantes)
+  if (!Number.isFinite(cantEst) || !Number.isInteger(cantEst) || cantEst < 0) {
+    errorModalUnidad.value = 'La cantidad de estudiantes debe ser un número entero mayor o igual a cero.'
     return
   }
   guardandoUnidad.value = true

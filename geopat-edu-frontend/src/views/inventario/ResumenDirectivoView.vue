@@ -750,7 +750,7 @@
               v-model.number="formSolicitud.cantidadSolicitada"
               type="number"
               min="1"
-              max="500"
+              max="5000"
               required
               class="gp-input"
               placeholder="Ej. 35"
@@ -823,7 +823,7 @@
               v-model.number="formOficio.cantidadSolicitada"
               type="number"
               min="1"
-              max="1000"
+              max="5000"
               required
               class="gp-input"
               placeholder="Ej. 60"
@@ -1047,7 +1047,7 @@
                 v-model.number="formAprobacion.cantidad"
                 type="number"
                 min="1"
-                max="500"
+                max="5000"
                 required
                 class="gp-input font-bold text-slate-900"
               />
@@ -1490,7 +1490,8 @@ import {
 } from '@/utils/deficitMobiliario'
 import {
   construirPayloadDotacionOficio,
-  construirPayloadSolicitudDotacion
+  construirPayloadSolicitudDotacion,
+  validarCantidadDotacion
 } from '@/utils/dotacionesPayload'
 import {
   BarChart3,
@@ -1947,6 +1948,11 @@ function abrirModalOficioParaEdificio(ed) {
 
 async function enviarSolicitudDirector() {
   if (!formSolicitud.value.idCatalogo) return
+  const validacionCant = validarCantidadDotacion(formSolicitud.value.cantidadSolicitada)
+  if (!validacionCant.valido) {
+    notifyError(validacionCant.mensaje)
+    return
+  }
   const idUe = ueActivaId.value
   const idUsuario = authStore.usuario?.idUsuario ?? null
   if (!idUe || !idUsuario) {
@@ -1972,6 +1978,11 @@ async function enviarSolicitudDirector() {
 
 async function enviarDotacionOficio() {
   if (!formOficio.value.idUe || !formOficio.value.idCatalogo) return
+  const validacionCant = validarCantidadDotacion(formOficio.value.cantidadSolicitada)
+  if (!validacionCant.valido) {
+    notifyError(validacionCant.mensaje)
+    return
+  }
   const idUsuario = authStore.usuario?.idUsuario ?? null
   if (!idUsuario) {
     notifyError('Sesión de usuario no válida para registrar una dotación de oficio.')
@@ -2149,6 +2160,11 @@ function procesarArchivoExcel(event) {
 
 async function ejecutarAprobacionUbm() {
   if (!dotacionSeleccionada.value || !formAprobacion.value.idAmbienteDestino) return
+  const validacionCant = validarCantidadDotacion(formAprobacion.value.cantidad)
+  if (!validacionCant.valido) {
+    notifyError(validacionCant.mensaje)
+    return
+  }
   const idUsuario = authStore.usuario?.idUsuario ?? null
   if (!idUsuario) {
     notifyError('Sesión de usuario no válida para aprobar la dotación.')

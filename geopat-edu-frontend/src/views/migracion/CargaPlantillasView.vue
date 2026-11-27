@@ -1497,7 +1497,7 @@ async function guardarPlanillaHomologada() {
     etapaActiva.value = 2 // Cambiar a etapa 2 para Director
   } catch (err) {
     console.error('Error al guardar planilla homologada:', err)
-    await notifyError('Ocurrió un error al persistir el lote histórico.')
+    await notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'Ocurrió un error al persistir el lote histórico.')
   } finally {
     guardandoLote.value = false
   }
@@ -1514,7 +1514,7 @@ async function darVistoBueno(lote) {
     await cargarDatos()
   } catch (err) {
     console.error('Error al otorgar visto bueno de director:', err)
-    await notifyError('Error al otorgar visto bueno del director.')
+    await notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'Error al otorgar visto bueno del director.')
   } finally {
     procesandoLoteId.value = null
   }
@@ -1571,7 +1571,7 @@ async function ejecutarObservacionDirector() {
     await cargarDatos()
   } catch (err) {
     console.error('Error al observar lote:', err)
-    await notifyError('Error al devolver el lote a Secretaría.')
+    await notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'Error al devolver el lote a Secretaría.')
   } finally {
     procesandoObservacion.value = false
   }
