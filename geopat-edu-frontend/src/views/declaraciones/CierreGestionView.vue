@@ -112,7 +112,7 @@
           <div>
             <h4 class="font-bold text-xs uppercase tracking-wider text-slate-900">Etapa 3: Dictamen UBM</h4>
             <p class="text-[11px] text-slate-500 mt-1">
-              Bandeja de fiscalización, evaluación y archivado definitivo por la Unidad de Bienes Municipales.
+              Bandeja de fiscalización, evaluación y archivado definitivo por la Unidad de Bienes Muebles (UBM).
             </p>
           </div>
         </button>
@@ -183,7 +183,7 @@
           <div>
             <span class="text-slate-500 font-bold uppercase text-[10px] block">Director Custodio Responsable:</span>
             <span class="font-bold text-slate-900 text-sm">
-              Prof. {{ directorActual.nombres }} {{ directorActual.apellidos }}
+              {{ directorActual.nombres }} {{ directorActual.apellidos }}
             </span>
             <span class="text-slate-600 text-xs ml-1 font-mono">
               (CI: {{ directorActual.carnetIdentidad || 'S/N' }})
@@ -475,7 +475,7 @@
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 pb-3">
             <div>
               <span class="gp-badge gp-badge-info text-[10px] mb-1">
-                Gestión Escolar {{ declaracionActual.gestion || 2026 }}
+                Gestión Escolar {{ declaracionActual.gestion || anioActual }}
               </span>
               <h3 class="text-base font-bold text-slate-900">
                 Declaración Jurada Anual: {{ declaracionActual.nombreColegio || 'Unidad Educativa' }}
@@ -555,23 +555,45 @@
                 Una vez impreso el documento en tamaño Carta y recabadas las firmas y sellos institucionales, escanee el archivo en formato PDF y cárguelo para remitir el expediente formal a la UBM.
               </p>
 
+              <!-- Aviso de bloqueo si ya fue remitida (3) o aprobada/archivada (4) -->
+              <div
+                v-if="!puedeSubirPdfSellado"
+                data-testid="aviso-bloqueo-carga-pdf"
+                class="mt-4 p-3 rounded-xl border text-xs flex items-start gap-2"
+                :class="declaracionActual.estadoDeclaracion === 4
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-amber-50 border-amber-200 text-amber-900'"
+              >
+                <Lock class="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  {{ declaracionActual.estadoDeclaracion === 4
+                    ? 'Esta Declaración Jurada ya fue aprobada y archivada definitivamente por la UBM. No se permite volver a cargar ni sobrescribir el documento sellado.'
+                    : 'El acta firmada y sellada ya fue remitida y se encuentra pendiente de dictamen UBM. Solo podrá recargarse si la UBM la devuelve con observaciones.' }}
+                </span>
+              </div>
+
               <!-- Zona de Carga de Archivo -->
               <div class="mt-4">
                 <label
-                  class="border-2 border-dashed border-slate-300 hover:border-sky-500 rounded-xl p-4 text-center cursor-pointer block transition-colors bg-white"
+                  class="border-2 border-dashed rounded-xl p-4 text-center block transition-colors"
+                  :class="puedeSubirPdfSellado
+                    ? 'border-slate-300 hover:border-sky-500 cursor-pointer bg-white'
+                    : 'border-slate-200 bg-slate-50 opacity-50 cursor-not-allowed'"
                 >
                   <FileText class="w-8 h-8 text-slate-400 mx-auto mb-2" />
                   <span v-if="!archivoPdfSeleccionado" class="text-xs text-slate-700 font-semibold block">
-                    Haga clic para seleccionar el PDF escaneado con sellos
+                    {{ puedeSubirPdfSellado ? 'Haga clic para seleccionar el PDF escaneado con sellos' : 'Carga de PDF bloqueada en el estado actual' }}
                   </span>
                   <span v-else class="text-xs font-mono font-bold text-emerald-700 block truncate">
                     {{ archivoPdfSeleccionado.name }} ({{ (archivoPdfSeleccionado.size / 1024).toFixed(1) }} KB)
                   </span>
                   <span class="text-[10px] text-slate-400 block mt-1">Solo formato PDF (máximo 15 MB)</span>
                   <input
+                    data-testid="input-pdf-sellado-cierre"
                     type="file"
                     accept="application/pdf"
                     class="hidden"
+                    :disabled="!puedeSubirPdfSellado"
                     @change="alSeleccionarArchivoPdf"
                   />
                 </label>
@@ -580,9 +602,10 @@
 
             <div class="pt-6">
               <button
+                data-testid="btn-subir-pdf-sellado-cierre"
                 type="button"
                 @click="subirActaFirmada"
-                :disabled="subiendoPdf || !archivoPdfSeleccionado"
+                :disabled="!puedeSubirPdfSellado || subiendoPdf || !archivoPdfSeleccionado"
                 class="gp-btn gp-btn-primary !text-xs w-full justify-center font-bold flex items-center gap-1.5"
               >
                 <Loader2 v-if="subiendoPdf" class="w-4 h-4 animate-spin" />
@@ -667,18 +690,18 @@
               <tr v-for="dec in declaracionesPaginadas" :key="dec.idDeclaracion" class="hover:bg-slate-50/80 transition-colors">
                 <!-- Gestión -->
                 <td class="p-3.5 font-bold text-slate-900 text-sm font-mono">
-                  {{ dec.gestion || 2026 }}
+                  {{ dec.gestion || anioActual }}
                 </td>
 
                 <!-- Unidad Educativa -->
                 <td class="p-3.5">
                   <span class="font-bold text-slate-900 block">{{ dec.nombreColegio || 'Unidad Educativa' }}</span>
-                  <span class="text-[11px] text-slate-500 font-mono">{{ dec.codigoSieUe || 'SIE: 80730099' }}</span>
+                  <span class="text-[11px] text-slate-500 font-mono">{{ dec.codigoSieUe ? `SIE: ${dec.codigoSieUe}` : 'Sin código SIE' }}</span>
                 </td>
 
                 <!-- Director -->
                 <td class="p-3.5">
-                  <span class="font-semibold text-slate-800 block">{{ dec.nombreDirector || 'Víctor Hugo Morales' }}</span>
+                  <span class="font-semibold text-slate-800 block">{{ dec.nombreDirector || 'No asignado' }}</span>
                   <span class="text-[10px] text-slate-500 uppercase tracking-wider">Dirección Escolar</span>
                 </td>
 
@@ -903,14 +926,14 @@
           <p class="text-xs">Auditando padrón físico vs actas declaradas...</p>
         </div>
 
-        <div v-else-if="cuadreData" class="space-y-4 text-xs">
-          <div class="p-4 rounded-xl border" :class="cuadreData.cuadreCorrecto ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'">
+        <div v-else-if="cuadreData" data-testid="modal-cuadre-edificio" class="space-y-4 text-xs">
+          <div class="p-4 rounded-xl border" :class="cuadreData.estaCuadrado ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'">
             <div class="flex items-center justify-between">
               <span class="font-bold uppercase tracking-wider text-xs">
-                {{ cuadreData.cuadreCorrecto ? 'Cuadre Perfecto: Inventario Consistente' : 'Inconsistencia Detectada en Cierre Fiscal' }}
+                {{ cuadreData.estaCuadrado ? 'Cuadre Perfecto: Inventario Consistente' : 'Inconsistencia Detectada en Cierre Fiscal' }}
               </span>
-              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase" :class="cuadreData.cuadreCorrecto ? 'bg-emerald-200 text-emerald-900' : 'bg-rose-200 text-rose-900'">
-                Diferencia: {{ cuadreData.diferencia }} bienes
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase" :class="cuadreData.estaCuadrado ? 'bg-emerald-200 text-emerald-900' : 'bg-rose-200 text-rose-900'">
+                Diferencia: {{ cuadreData.diferencia ?? 0 }} bienes
               </span>
             </div>
             <p class="text-xs mt-1">
@@ -918,76 +941,44 @@
             </p>
           </div>
 
-          <!-- Métricas de Cuadre -->
+          <!-- Métricas de Cuadre (Contrato exacto CuadreInventarioEdificioDTO) -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
             <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
               <span class="text-[10px] text-slate-500 uppercase font-bold block">Físico Total</span>
-              <strong class="text-base text-slate-900 font-mono">{{ cuadreData.totalActivosFisicosEdificio }}</strong>
-            </div>
-            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-              <span class="text-[10px] text-slate-500 uppercase font-bold block">Exclusivos</span>
-              <strong class="text-base text-sky-700 font-mono">{{ cuadreData.totalActivosExclusivos }}</strong>
-            </div>
-            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-              <span class="text-[10px] text-slate-500 uppercase font-bold block">Compartidos</span>
-              <strong class="text-base text-amber-700 font-mono">{{ cuadreData.totalActivosCompartidos }}</strong>
+              <strong data-testid="cuadre-fisicos" class="text-base text-slate-900 font-mono">{{ cuadreData.totalActivosFisicos ?? 0 }}</strong>
             </div>
             <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
               <span class="text-[10px] text-slate-500 uppercase font-bold block">Declarados</span>
-              <strong class="text-base text-emerald-700 font-mono">{{ cuadreData.totalActivosDeclarados }}</strong>
+              <strong data-testid="cuadre-declarados" class="text-base text-emerald-700 font-mono">{{ cuadreData.totalActivosDeclarados ?? 0 }}</strong>
+            </div>
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <span class="text-[10px] text-slate-500 uppercase font-bold block">Diferencia</span>
+              <strong data-testid="cuadre-diferencia" class="text-base font-mono" :class="(cuadreData.diferencia ?? 0) === 0 ? 'text-emerald-700' : 'text-rose-700'">{{ cuadreData.diferencia ?? 0 }}</strong>
+            </div>
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <span class="text-[10px] text-slate-500 uppercase font-bold block">Actas Evaluadas</span>
+              <strong data-testid="cuadre-cantidad-actas" class="text-base text-sky-700 font-mono">{{ cuadreData.cantidadActas ?? 0 }}</strong>
             </div>
           </div>
 
-          <!-- Actas Emitidas en el Edificio -->
-          <div>
-            <h4 class="font-bold text-slate-900 text-xs mb-2 uppercase tracking-wider">Actas Emitidas por las U.E. del Edificio</h4>
-            <div class="border border-slate-200 rounded-xl overflow-hidden">
-              <table class="w-full text-xs text-left">
-                <thead class="bg-slate-100 text-slate-700 uppercase text-[10px] font-bold border-b border-slate-200">
-                  <tr>
-                    <th class="p-2.5">ID Acta</th>
-                    <th class="p-2.5">Unidad Educativa</th>
-                    <th class="p-2.5">Alcance</th>
-                    <th class="p-2.5 text-center">Bienes</th>
-                    <th class="p-2.5 text-center">Estado</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-200">
-                  <tr v-if="!cuadreData.declaraciones || cuadreData.declaraciones.length === 0">
-                    <td colspan="5" class="p-4 text-center text-slate-400">Sin declaraciones emitidas aún para esta gestión.</td>
-                  </tr>
-                  <tr v-for="d in cuadreData.declaraciones" :key="d.idDeclaracion">
-                    <td class="p-2.5 font-mono font-bold text-sky-700">#{{ d.idDeclaracion }}</td>
-                    <td class="p-2.5 font-medium text-slate-800">{{ d.nombreUe }}</td>
-                    <td class="p-2.5">
-                      <span class="gp-badge gp-badge-info text-[10px]">
-                        Alcance {{ d.tipoAlcance }}: {{ labelsAlcance[d.tipoAlcance] || 'Completa' }}
-                      </span>
-                    </td>
-                    <td class="p-2.5 text-center font-mono font-bold">{{ d.totalActivos }}</td>
-                    <td class="p-2.5 text-center">
-                      <span class="gp-badge gp-badge-neutral text-[10px]">{{ d.estado }}</span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
+            Se evaluaron <strong>{{ cuadreData.cantidadActas ?? 0 }}</strong> declaración(es) jurada(s) vigente(s) de la gestión <strong>{{ cuadreData.gestion }}</strong> frente al padrón físico activo del edificio.
           </div>
 
-          <!-- Alertas de Faltantes o Duplicados -->
-          <div v-if="cuadreData.codigosFaltantes && cuadreData.codigosFaltantes.length > 0" class="p-3 bg-amber-50 border border-amber-200 rounded-xl">
-            <span class="text-amber-800 font-bold block mb-1">Bienes Físicos No Incluidos en Ninguna Acta:</span>
+          <!-- Alertas de Faltantes o Sobrantes/Duplicados -->
+          <div v-if="cuadreData.activosFaltantes && cuadreData.activosFaltantes.length > 0" data-testid="cuadre-faltantes" class="p-3 bg-amber-50 border border-amber-200 rounded-xl">
+            <span class="text-amber-800 font-bold block mb-1">Bienes Físicos No Incluidos en Ninguna Acta ({{ cuadreData.activosFaltantes.length }}):</span>
             <div class="flex flex-wrap gap-1">
-              <span v-for="c in cuadreData.codigosFaltantes" :key="c" class="font-mono text-[10px] bg-white px-2 py-0.5 rounded border border-amber-300 text-amber-900">
+              <span v-for="c in cuadreData.activosFaltantes" :key="c" class="font-mono text-[10px] bg-white px-2 py-0.5 rounded border border-amber-300 text-amber-900">
                 {{ c }}
               </span>
             </div>
           </div>
 
-          <div v-if="cuadreData.codigosDuplicados && cuadreData.codigosDuplicados.length > 0" class="p-3 bg-rose-50 border border-rose-200 rounded-xl">
-            <span class="text-rose-800 font-bold block mb-1">Bienes Duplicados (Declarados en más de un acta):</span>
+          <div v-if="cuadreData.activosSobrantes && cuadreData.activosSobrantes.length > 0" data-testid="cuadre-sobrantes" class="p-3 bg-rose-50 border border-rose-200 rounded-xl">
+            <span class="text-rose-800 font-bold block mb-1">Bienes Sobrantes / Declarados en Más de un Acta ({{ cuadreData.activosSobrantes.length }}):</span>
             <div class="flex flex-wrap gap-1">
-              <span v-for="c in cuadreData.codigosDuplicados" :key="c" class="font-mono text-[10px] bg-white px-2 py-0.5 rounded border border-rose-300 text-rose-900">
+              <span v-for="c in cuadreData.activosSobrantes" :key="c" class="font-mono text-[10px] bg-white px-2 py-0.5 rounded border border-rose-300 text-rose-900">
                 {{ c }}
               </span>
             </div>
@@ -1066,8 +1057,9 @@ const declaracionesHistoricas = ref([])
 const activosDeLaUe = ref([])
 
 // Selecciones en Etapa 1
-const idUeSeleccionada = ref(1)
-const gestionSeleccionada = ref(2026)
+const anioActual = new Date().getFullYear()
+const idUeSeleccionada = ref(null)
+const gestionSeleccionada = ref(anioActual)
 const tipoAlcanceSeleccionado = ref(ALCANCES.COMPLETA)
 const labelsAlcance = LABELS_ALCANCE
 const observacionCierre = ref('Declaración Jurada y balance anual de bienes muebles de la gestión escolar correspondiente.')
@@ -1097,11 +1089,11 @@ const esAdminUbm = computed(() => authStore.usuario?.rol === 1)
 const esNivelCentral = computed(() => [1, 3].includes(authStore.usuario?.rol))
 const isDirector = computed(() => authStore.usuario?.rol === 4 || authStore.isDirector)
 
-// Opciones de Gestiones
+// Opciones de Gestiones dinámicas
 const opcionesGestiones = [
-  { value: 2026, label: 'Gestión 2026 (En Curso)' },
-  { value: 2025, label: 'Gestión 2025 (Concluida)' },
-  { value: 2024, label: 'Gestión 2024 (Histórica)' }
+  { value: anioActual, label: `Gestión ${anioActual} (En Curso)` },
+  { value: anioActual - 1, label: `Gestión ${anioActual - 1} (Concluida)` },
+  { value: anioActual - 2, label: `Gestión ${anioActual - 2} (Histórica)` }
 ]
 
 // Identificación del Director Custodio actual según la UE seleccionada
@@ -1186,12 +1178,13 @@ const opcionesUesConDirector = computed(() => {
   }
   return listaUes.map(u => {
     const dir = usuarios.value.find(usr => usr.rol === 4 && (usr.idUe === u.idUe || usr.unidadEducativa?.idUe === u.idUe))
-    const directorTexto = dir ? `Prof. ${dir.nombres} ${dir.apellidos} (CI: ${dir.carnetIdentidad || 'S/N'})` : 'Director Escolar'
+    const directorTexto = dir ? `${dir.nombres} ${dir.apellidos} (CI: ${dir.carnetIdentidad || 'S/N'})` : 'Director Escolar'
+    const turnoTexto = u.turnoDesc || (u.turno === 1 ? 'Mañana' : (u.turno === 2 ? 'Tarde' : (u.turno === 3 ? 'Noche' : (u.turno === 4 ? 'Continuo' : 'N/D'))))
     return {
       value: u.idUe,
       label: `${u.nombreColegio} — ${directorTexto}`,
-      sublabel: `Código SIE: ${u.codigoSieAcademico || u.codigoSie || 'N/A'} • Turno: ${u.turnoDesc || (u.turno === 1 ? 'Mañana' : 'Tarde')}`,
-      badge: u.turnoDesc || 'Escolar'
+      sublabel: `Código SIE: ${u.codigoSieAcademico || u.codigoSie || 'N/A'} • Turno: ${turnoTexto}`,
+      badge: turnoTexto
     }
   })
 })
@@ -1200,7 +1193,7 @@ const opcionesUesConDirector = computed(() => {
 const opcionesDeclaracionesTramite = computed(() => {
   return declaracionesHistoricas.value.map(d => ({
     value: d.idDeclaracion,
-    label: `Gestión ${d.gestion || 2026} - ${d.nombreColegio || 'UE'} (UUID: ${d.codigoVerificacionUuid ? d.codigoVerificacionUuid.substring(0, 8) + '...' : 'ID ' + d.idDeclaracion})`,
+    label: `Gestión ${d.gestion || anioActual} - ${d.nombreColegio || 'UE'} (UUID: ${d.codigoVerificacionUuid ? d.codigoVerificacionUuid.substring(0, 8) + '...' : 'ID ' + d.idDeclaracion})`,
     badge: obtenerTextoEstado(d.estadoDeclaracion)
   }))
 })
@@ -1208,6 +1201,12 @@ const opcionesDeclaracionesTramite = computed(() => {
 // Declaración actualmente seleccionada en Etapa 2
 const declaracionActual = computed(() => {
   return declaracionesHistoricas.value.find(d => d.idDeclaracion === idDeclaracionSeleccionada.value) || null
+})
+
+// Bloquear carga de PDF sellado si la declaración ya está Enviada (3) o Aprobada/Archivada (4)
+const puedeSubirPdfSellado = computed(() => {
+  if (!declaracionActual.value) return false
+  return ![3, 4].includes(Number(declaracionActual.value.estadoDeclaracion))
 })
 
 // Helper: Determina si un activo es de uso compartido
@@ -1285,16 +1284,12 @@ function obtenerClaseNumeroPaso(paso) {
 function obtenerClaseEstadoFisico(est) {
   switch (est) {
     case 1:
-    case 701:
       return 'bg-emerald-50 border-emerald-300 text-emerald-800 font-bold'
     case 2:
-    case 702:
       return 'bg-amber-50 border-amber-300 text-amber-800 font-bold'
     case 3:
-    case 703:
       return 'bg-rose-50 border-rose-300 text-rose-800 font-bold'
     case 4:
-    case 704:
       return 'bg-rose-100 border-rose-400 text-rose-900 font-bold'
     default:
       return 'bg-slate-100 border-slate-200 text-slate-700'
@@ -1304,16 +1299,12 @@ function obtenerClaseEstadoFisico(est) {
 function obtenerDescEstadoFisico(est) {
   switch (est) {
     case 1:
-    case 701:
       return 'Bueno'
     case 2:
-    case 702:
       return 'Regular'
     case 3:
-    case 703:
       return 'Malo'
     case 4:
-    case 704:
       return 'Irreparable'
     default:
       return 'Bueno'
@@ -1443,15 +1434,20 @@ function alCambiarDeclaracionTramite() {
   archivoPdfSeleccionado.value = null
 }
 
-// Impresión Directa para Director Escolar
+// Impresión Directa para Director Escolar (coincidiendo exactamente con UE, gestión y alcance seleccionados)
 async function imprimirInventarioAnualDirecto() {
-  if (declaracionesHistoricas.value.length > 0) {
-    const dec = declaracionesHistoricas.value[0]
-    await descargarPdfBorrador(dec.idDeclaracion)
+  const idUeObjetivo = (!esNivelCentral.value && authStore.usuario?.idUe) ? authStore.usuario.idUe : idUeSeleccionada.value
+  const decCoincidente = declaracionesHistoricas.value.find(d =>
+    (d.idUe === idUeObjetivo || d.unidadEducativa?.idUe === idUeObjetivo) &&
+    Number(d.gestion) === Number(gestionSeleccionada.value) &&
+    Number(d.tipoAlcance) === Number(tipoAlcanceSeleccionado.value)
+  )
+  if (decCoincidente) {
+    await descargarPdfBorrador(decCoincidente.idDeclaracion)
     return
   }
 
-  // Si aún no se generó el cierre, generar y descargar
+  // Si aún no se generó el cierre para esta gestión y alcance, generar y descargar
   await ejecutarGeneracionCierre()
   if (declaracionActual.value) {
     await descargarPdfCarta()
@@ -1492,12 +1488,17 @@ async function ejecutarGeneracionCierre() {
     return
   }
 
+  if (!authStore.usuario?.idUsuario) {
+    await notifyError('Sesión inválida: no se pudo identificar al usuario autenticado.')
+    return
+  }
+
   generandoCierre.value = true
   try {
     const idUeEmision = (!esNivelCentral.value && authStore.usuario?.idUe) ? authStore.usuario.idUe : idUeSeleccionada.value
     const payload = {
       idUe: idUeEmision,
-      usuarioDirector: authStore.usuario?.idUsuario || 4,
+      usuarioDirector: authStore.usuario.idUsuario,
       gestion: gestionSeleccionada.value,
       tipoAlcance: tipoAlcanceSeleccionado.value,
       observacion: observacionCierre.value
@@ -1537,11 +1538,24 @@ async function descargarPdfCarta() {
   }
 }
 
+const MAX_PDF_BYTES = 15 * 1024 * 1024
+
 function alSeleccionarArchivoPdf(e) {
-  const file = e.target.files[0]
+  if (!puedeSubirPdfSellado.value) {
+    e.target.value = ''
+    return
+  }
+  const file = e.target.files?.[0]
   if (file) {
-    if (file.type !== 'application/pdf') {
+    const esPdf = file.type === 'application/pdf' || String(file.name || '').toLowerCase().endsWith('.pdf')
+    if (!esPdf) {
       notifyAdvertencia('Solo se permiten documentos en formato PDF.', 'Formato no Válido')
+      e.target.value = ''
+      return
+    }
+    if (file.size > MAX_PDF_BYTES) {
+      notifyAdvertencia('El archivo PDF excede el tamaño máximo permitido de 15 MB.', 'Archivo Demasiado Grande')
+      e.target.value = ''
       return
     }
     archivoPdfSeleccionado.value = file
@@ -1549,8 +1563,16 @@ function alSeleccionarArchivoPdf(e) {
 }
 
 async function subirActaFirmada() {
+  if (!puedeSubirPdfSellado.value) {
+    await notifyAdvertencia('Esta Declaración Jurada no admite la carga de un nuevo PDF en su estado actual.', 'Carga Bloqueada')
+    return
+  }
   if (!declaracionActual.value?.idDeclaracion || !archivoPdfSeleccionado.value) {
     await notifyAdvertencia('Seleccione el archivo PDF con firmas y sellos.', 'Archivo Requerido')
+    return
+  }
+  if (!authStore.usuario?.idUsuario) {
+    await notifyError('Sesión inválida: no se pudo identificar al usuario autenticado.')
     return
   }
 
@@ -1559,7 +1581,7 @@ async function subirActaFirmada() {
     const res = await declaracionService.subirPdfSelladoCierre(
       declaracionActual.value.idDeclaracion,
       archivoPdfSeleccionado.value,
-      authStore.usuario?.idUsuario || 4
+      authStore.usuario.idUsuario
     )
 
     // Actualizar registro en lista
@@ -1568,7 +1590,7 @@ async function subirActaFirmada() {
       declaracionesHistoricas.value[idx] = res
     }
 
-    await notifyExito('Acta firmada y sellada remitida exitosamente a la Unidad de Bienes Municipales (UBM) para su validación final.', 'Remisión Exitosa')
+    await notifyExito('Acta firmada y sellada remitida exitosamente a la Unidad de Bienes Muebles (UBM) para su validación final.', 'Remisión Exitosa')
     archivoPdfSeleccionado.value = null
 
     // Pasar a Etapa 3 si es UBM o quedarse en Etapa 2
@@ -1595,11 +1617,15 @@ function abrirModalEvaluacionUbm(dec) {
 
 async function ejecutarResolucionUbm() {
   if (!declaracionAValidar.value) return
+  if (!authStore.usuario?.idUsuario) {
+    await notifyError('Sesión inválida: no se pudo identificar al usuario UBM autenticado.')
+    return
+  }
 
   enviandoDictamenUbm.value = true
   try {
     const payload = {
-      idUsuarioUbm: authStore.usuario?.idUsuario || 1,
+      idUsuarioUbm: authStore.usuario.idUsuario,
       aprobado: decisionUbmAprobada.value,
       dictamenUbm: dictamenUbmTexto.value
     }

@@ -38,7 +38,6 @@ import InspeccionPerimetralView from '@/views/trazabilidad/InspeccionPerimetralV
 
 // Vistas de Declaraciones Juradas y Seguridad
 import CierreGestionView from '@/views/declaraciones/CierreGestionView.vue'
-import DeclaracionesView from '@/views/declaraciones/DeclaracionesView.vue'
 import BitacoraLogsView from '@/views/seguridad/BitacoraLogsView.vue'
 import ReasignacionDirectoresView from '@/views/ubm/ReasignacionDirectoresView.vue'
 import MiPersonalView from '@/views/usuarios/MiPersonalView.vue'
@@ -196,7 +195,7 @@ const routes = [
         alias: 'auditoria',
         name: 'inspeccion-perimetral',
         component: InspeccionPerimetralView,
-        meta: { requiresAuth: true, title: 'Inspección Perimetral GPS', rolesPermitidos: [1, 2, 3, 4, 5, 6] }
+        meta: { requiresAuth: true, title: 'Inspección Perimetral GPS', rolesPermitidos: [1, 3, 4, 5, 6] }
       },
       {
         path: 'cierre-gestion',
@@ -303,6 +302,7 @@ router.beforeEach((to, from, next) => {
         '/carga-plantillas',
         '/movimiento-interno',
         '/gestion-ambientes',
+        '/visor',
         '/reporte-danos',
         '/visto-bueno',
         '/usuarios',

@@ -260,6 +260,7 @@ function elegirContextoSaliente(item) {
     '/carga-plantillas',
     '/movimiento-interno',
     '/gestion-ambientes',
+    '/visor',
     '/reporte-danos',
     '/visto-bueno',
     '/usuarios',

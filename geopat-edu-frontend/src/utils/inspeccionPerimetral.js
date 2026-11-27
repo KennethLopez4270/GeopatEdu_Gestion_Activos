@@ -2,8 +2,8 @@
  * Helpers puros para el Módulo de Inspección Perimetral GPS.
  */
 
-export const ROLES_ESCANEO_PERIMETRAL = [1, 2, 4, 5, 6]
-export const ROLES_ACCESO_PERIMETRAL = [1, 2, 3, 4, 5, 6]
+export const ROLES_ESCANEO_PERIMETRAL = [1, 4, 5, 6]
+export const ROLES_ACCESO_PERIMETRAL = [1, 3, 4, 5, 6]
 
 export function puedeOperarEscaneo(rol) {
   return ROLES_ESCANEO_PERIMETRAL.includes(Number(rol))

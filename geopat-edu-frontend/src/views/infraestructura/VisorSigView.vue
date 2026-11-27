@@ -90,7 +90,7 @@
     </div>
 
     <!-- Barra de Filtros (Visible solo para Administración UBM y DME) -->
-    <div v-if="authStore.isAdminUbm || authStore.isDme" class="gp-card mb-6">
+    <div v-if="authStore.isAdmin || authStore.isDme" class="gp-card mb-6">
       <div class="flex items-center gap-2 mb-3 pb-2 border-b border-slate-100">
         <Filter class="w-4 h-4 text-sky-600" />
         <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Filtros de Territorialidad y Balance</h4>
@@ -99,16 +99,16 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <!-- Macrodistrito / Distrito -->
         <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1">Macrodistrito / Distrito</label>
-          <select v-model="filtroMacrodistrito" class="gp-select text-xs">
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Macrodistrito / Subalcaldía</label>
+          <select v-model="filtroMacrodistrito" data-testid="filtro-macrodistrito-sig" class="gp-select text-xs">
             <option value="">Todos los Macrodistritos</option>
-            <option value="Centro">Centro (Distritos 1, 2)</option>
-            <option value="Cotahuma">Cotahuma (Distritos 3, 4, 5)</option>
-            <option value="Max Paredes">Max Paredes (Distritos 6, 7, 8)</option>
-            <option value="Periférica">Periférica (Distritos 9, 10)</option>
-            <option value="San Antonio">San Antonio (Distritos 11, 12, 13)</option>
-            <option value="Sur">Sur (Distritos 14, 15, 16, 17)</option>
-            <option value="Mallasa">Mallasa (Distrito 18)</option>
+            <option
+              v-for="sub in opcionesSubalcaldias"
+              :key="sub.value"
+              :value="sub.value"
+            >
+              {{ sub.label }}
+            </option>
           </select>
         </div>
 
@@ -426,7 +426,7 @@
               Gobierno Autónomo Municipal de La Paz &bull; GAMLP
             </div>
             <div class="text-xs font-bold text-slate-700 uppercase">
-              Dirección Municipal de Educación &bull; Unidad de Bienes Municipales (UBM)
+              Dirección Municipal de Educación &bull; Unidad de Bienes Muebles (UBM)
             </div>
             <h2 class="text-base font-extrabold text-slate-900 uppercase mt-1">
               Informe Técnico de Capacidad y Balance de Mobiliario Escolar
@@ -578,6 +578,7 @@ import 'leaflet/dist/leaflet.css'
 import { useAuthStore } from '@/store/authStore'
 import infraestructuraService from '@/services/infraestructuraService'
 import inventarioService from '@/services/inventarioService'
+import { notifyError } from '@/utils/notify'
 import {
   MapPin,
   Building2,
@@ -585,6 +586,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Crosshair,
+  Compass,
   RefreshCw,
   XCircle,
   Filter,
@@ -604,7 +606,22 @@ const mostrarModalReporte = ref(false)
 const edificios = ref([])
 const unidadesEducativas = ref([])
 const activos = ref([])
+const subalcaldias = ref([])
 const balancesPorEdificio = ref(new Map())
+
+const opcionesSubalcaldias = computed(() => {
+  const desdeApi = (subalcaldias.value || [])
+    .map(s => (typeof s === 'string' ? s : s?.nombreSubalcaldia || s?.nombre || '').trim())
+    .filter(Boolean)
+
+  const nombres = desdeApi.length > 0
+    ? [...new Set(desdeApi)]
+    : [...new Set((edificios.value || []).map(ed => (ed.nombreSubalcaldia || '').trim()).filter(Boolean))]
+
+  return nombres
+    .sort((a, b) => a.localeCompare(b, 'es'))
+    .map(nombre => ({ value: nombre, label: nombre }))
+})
 
 // Predio seleccionado para la columna derecha
 const edificioSeleccionado = ref(null)
@@ -788,6 +805,7 @@ function formatearTurno(t) {
   if (t === 1 || t === 101) return 'Mañana'
   if (t === 2 || t === 102) return 'Tarde'
   if (t === 3 || t === 103) return 'Noche'
+  if (t === 4) return 'Continuo'
   return 'Mañana'
 }
 
@@ -841,15 +859,19 @@ function computeCentroid(latlngs) {
 async function recargarTodo() {
   cargando.value = true
   try {
-    const [eds, ues, acts] = await Promise.all([
+    const [eds, ues, acts, subs] = await Promise.all([
       infraestructuraService.listarEdificios(),
       infraestructuraService.listarTodasUnidades(),
-      inventarioService.listarTodosActivos()
+      inventarioService.listarTodosActivos(),
+      typeof infraestructuraService.listarSubalcaldias === 'function'
+        ? infraestructuraService.listarSubalcaldias().catch(() => [])
+        : Promise.resolve([])
     ])
 
     edificios.value = eds || []
     unidadesEducativas.value = ues || []
     activos.value = acts || []
+    subalcaldias.value = Array.isArray(subs) ? subs : []
 
     // Cargar balances de déficit para cada edificio
     const balancesMap = new Map()
@@ -898,6 +920,7 @@ async function recargarTodo() {
     }
   } catch (err) {
     console.error('Error al recargar datos en Visor GIS:', err)
+    await notifyError(err?.response?.data?.mensaje || 'No se pudieron cargar los datos del Visor Geográfico SIG.')
   } finally {
     cargando.value = false
   }

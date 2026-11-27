@@ -1016,8 +1016,8 @@ function irATransferirDiscrepancia(d) {
 
 // Roles y pestañas
 const puedeEscanear = computed(() => puedeOperarEscaneo(authStore.userRole))
-const esRolGlobal = computed(() => [1, 2, 3].includes(authStore.userRole))
-const esAdminOInspector = computed(() => [1, 2].includes(authStore.userRole))
+const esRolGlobal = computed(() => [1, 3].includes(authStore.userRole))
+const esAdminOInspector = computed(() => authStore.userRole === 1)
 const idUeActual = computed(() => authStore.ueActiva?.idUe || authStore.usuario?.idUe || null)
 const pestanaActiva = ref(obtenerPestanaInicialInspeccion(authStore.userRole))
 
@@ -1397,8 +1397,9 @@ async function onCambioEdificio() {
   if (idEdificioSeleccionado.value) {
     try {
       ambientesDisponibles.value = await infraestructuraService.listarAmbientesPorEdificio(idEdificioSeleccionado.value)
-    } catch {
+    } catch (err) {
       ambientesDisponibles.value = []
+      await notifyError(extraerMensajeErrorServidor(err) || 'No se pudieron cargar los ambientes del edificio.')
     }
     await validarGpsContraPredioActual(true)
     if (mostrarMiniMapa.value) {
@@ -1555,6 +1556,7 @@ async function cargarResumenUe() {
       resumenUe.value = await inspeccionPerimetralService.obtenerResumenUe(idUeTarget)
     } catch (err) {
       console.error('Error al cargar resumen de inspecciones:', err)
+      await notifyError(extraerMensajeErrorServidor(err) || 'No se pudo cargar el resumen de inspecciones de la U.E.')
     } finally {
       cargandoResumen.value = false
     }
@@ -1583,6 +1585,7 @@ async function cargarDiscrepanciasGlobales() {
     }
   } catch (err) {
     console.error('Error al cargar discrepancias globales:', err)
+    await notifyError(extraerMensajeErrorServidor(err) || 'No se pudo cargar el registro global de discrepancias.')
   } finally {
     cargandoDiscrepancias.value = false
   }

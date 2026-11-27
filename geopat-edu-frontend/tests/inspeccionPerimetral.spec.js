@@ -107,17 +107,18 @@ describe('inspeccionPerimetral.spec.js - Escaneo por Ambiente, Estado GPS y Ruta
     expect(sinSenal.texto).toBe('Sin señal GPS')
   })
 
-  it('restringe escaneo operativo a Roles 1, 2, 4, 5, 6 y deja a Rol 3 (DME) en pestaña Historial solo lectura', () => {
-    for (const r of [1, 2, 4, 5, 6]) {
+  it('restringe escaneo operativo a Roles 1, 4, 5, 6, bloquea Rol 2 legado y deja a Rol 3 (DME) en pestaña Historial solo lectura', () => {
+    for (const r of [1, 4, 5, 6]) {
       expect(puedeOperarEscaneo(r)).toBe(true)
       expect(obtenerPestanaInicialInspeccion(r)).toBe('libre')
     }
+    expect(puedeOperarEscaneo(2)).toBe(false)
     expect(puedeOperarEscaneo(3)).toBe(false)
     expect(obtenerPestanaInicialInspeccion(3)).toBe('historial')
   })
 
-  it('permite navegar a /inspeccion-perimetral para todos los roles 1..6 y también en Modo Director Saliente', async () => {
-    for (const r of [1, 2, 3, 4, 5, 6]) {
+  it('permite navegar a /inspeccion-perimetral para roles activos (1, 3, 4, 5, 6) y también en Modo Director Saliente', async () => {
+    for (const r of [1, 3, 4, 5, 6]) {
       authStore.token = null
       authStore.usuario = null
       await router.push('/login')
