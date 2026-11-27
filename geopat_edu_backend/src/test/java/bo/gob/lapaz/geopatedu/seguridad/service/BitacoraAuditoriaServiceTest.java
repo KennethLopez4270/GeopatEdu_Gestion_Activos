@@ -241,5 +241,38 @@ class BitacoraAuditoriaServiceTest {
                     "La acción " + accionesModulos9y10.get(i) + " no debe reclasificarse como TRASLADO_AULA ni RESOLUCION_UBM");
         }
     }
+
+    @Test
+    void testNormalizacionAccion_Modulo11BajasYAdjuntosNoSeReclasificanErroneamente() {
+        List<String> accionesModulo11 = List.of(
+                "REPORTE_DANO_ACTIVO",
+                "VOBO_DIRECTOR_BAJA",
+                "REPARACION_INTERNA_ACTIVO",
+                "APROBACION_BAJA_UBM",
+                "OBSERVACION_BAJA_UBM",
+                "RECHAZO_BAJA_UBM",
+                "CARGA_ADJUNTO_TRAMITE",
+                "ELIMINACION_ADJUNTO_TRAMITE"
+        );
+
+        List<BitacoraAuditoria> registros = new java.util.ArrayList<>();
+        int id = 400;
+        for (String accion : accionesModulo11) {
+            BitacoraAuditoria item = new BitacoraAuditoria(id++, 1, accion, "INTERNAL", null, null, LocalDateTime.now());
+            item.setTablaAfectada(accion.contains("ADJUNTO") ? "documentos_adjuntos_tramite" : "historial_movimientos");
+            item.setDetalleCambio("Detalle legible de " + accion);
+            registros.add(item);
+        }
+
+        when(bitacoraAuditoriaRepository.findAllByOrderByFechaHoraDesc()).thenReturn(registros);
+
+        List<BitacoraDTO> resultado = bitacoraAuditoriaService.listarTodo();
+        assertEquals(accionesModulo11.size(), resultado.size());
+
+        for (int i = 0; i < accionesModulo11.size(); i++) {
+            assertEquals(accionesModulo11.get(i), resultado.get(i).getAccion(),
+                    "La acción " + accionesModulo11.get(i) + " debe preservarse exactamente sin reclasificarse a SOLICITUD_BAJA");
+        }
+    }
 }
 

@@ -8,6 +8,7 @@ import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudIncorporacion;
 import bo.gob.lapaz.geopatedu.inventario.repository.SolicitudIncorporacionRepository;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.DocumentoAdjuntoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DocumentoAdjuntoTramite;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
@@ -41,6 +42,8 @@ class DocumentoAdjuntoServiceTest {
     private SolicitudIncorporacionRepository solicitudIncorporacionRepository;
     @Mock
     private UsuarioRepository usuarioRepository;
+    @Mock
+    private BitacoraAuditoriaService bitacoraAuditoriaService;
 
     @InjectMocks
     private DocumentoAdjuntoServiceImpl service;
@@ -271,5 +274,67 @@ class DocumentoAdjuntoServiceTest {
         DocumentoAdjuntoService.DescargaAdjuntoResult descarga = service.descargarAdjuntoBaja(300, 12L, 7);
         assertEquals("image/jpeg", descarga.contentType());
         assertArrayEquals(jpg, descarga.bytes());
+    }
+
+    @Test
+    void testOperadorInactivoBloqueado403_BitacoraCargaYEliminacion_YEstado7Cerrado() {
+        // 1. Usuario inactivo (marcaBaja = true) rechazado con SecurityException
+        Usuario inactivo = new Usuario();
+        inactivo.setIdUsuario(99);
+        inactivo.setRol(4);
+        inactivo.setUnidadEducativa(ue1);
+        inactivo.setMarcaBaja(true);
+        when(usuarioRepository.findById(99)).thenReturn(Optional.of(inactivo));
+
+        byte[] pdfBytes = "%PDF-1.4 respaldo".getBytes(StandardCharsets.ISO_8859_1);
+        assertThrows(SecurityException.class, () -> service.listarAdjuntosBaja(100, 99));
+        assertThrows(SecurityException.class, () -> service.subirAdjuntoBaja(
+                100, pdfBytes, "doc.pdf", "INFORME_TECNICO", null, 99));
+
+        // 2. Rol 3 (DME) tiene acceso de lectura; estado 7 bloquea escritura
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3);
+        dme.setMarcaBaja(false);
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+        when(historialMovimientoRepository.findById(100)).thenReturn(Optional.of(bajaAbierta));
+        when(adjuntoRepository.findByHistorialMovimiento_IdMovimientoAndMarcaBajaFalseOrderByFechaSubidaAsc(100))
+                .thenReturn(Collections.emptyList());
+        assertTrue(service.listarAdjuntosBaja(100, 3).isEmpty());
+
+        // 3. Carga y eliminación auditan CARGA_ADJUNTO_TRAMITE y ELIMINACION_ADJUNTO_TRAMITE
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorUe1));
+        when(adjuntoRepository.countByHistorialMovimiento_IdMovimientoAndMarcaBajaFalse(100)).thenReturn(0L);
+        when(adjuntoRepository.save(any(DocumentoAdjuntoTramite.class))).thenAnswer(inv -> {
+            DocumentoAdjuntoTramite d = inv.getArgument(0);
+            if (d.getIdAdjunto() == null) d.setIdAdjunto(77L);
+            return d;
+        });
+
+        service.subirAdjuntoBaja(100, pdfBytes, "resolucion.pdf", "RESOLUCION_ADMINISTRATIVA", "Resolución", 4);
+        verify(bitacoraAuditoriaService).registrarEvento(argThat(b ->
+                "CARGA_ADJUNTO_TRAMITE".equals(b.getAccionRealizada())
+                        && "documentos_adjuntos_tramite".equals(b.getTablaAfectada())
+                        && Integer.valueOf(77).equals(b.getIdRegistroAfectado())));
+
+        DocumentoAdjuntoTramite adj = DocumentoAdjuntoTramite.builder()
+                .idAdjunto(77L)
+                .historialMovimiento(bajaAbierta)
+                .nombreArchivo("resolucion.pdf")
+                .tipoDocumento("RESOLUCION_ADMINISTRATIVA")
+                .marcaBaja(false)
+                .build();
+        when(adjuntoRepository.findById(77L)).thenReturn(Optional.of(adj));
+
+        service.eliminarAdjuntoBaja(100, 77L, 4);
+        verify(bitacoraAuditoriaService).registrarEvento(argThat(b ->
+                "ELIMINACION_ADJUNTO_TRAMITE".equals(b.getAccionRealizada())
+                        && "documentos_adjuntos_tramite".equals(b.getTablaAfectada())
+                        && Integer.valueOf(77).equals(b.getIdRegistroAfectado())));
+
+        // 4. Estado 7 (Cerrado - Reparación en Colegio) bloquea escritura de adjuntos
+        bajaAbierta.setEstadoMovimiento(7);
+        assertThrows(IllegalArgumentException.class, () -> service.subirAdjuntoBaja(
+                100, pdfBytes, "tarde.pdf", "OTRO_RESPALDO", null, 4));
     }
 }

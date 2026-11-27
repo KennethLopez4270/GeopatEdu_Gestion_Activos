@@ -668,4 +668,97 @@ class GeneradorPdfServiceTest {
             assertTrue(texto.contains("Art. 148°") && texto.contains("D.S. 181") && texto.contains("Ley N° 1178"));
         }
     }
+
+    @Test
+    void testGenerarPdfActaBajaDefinitivaYInformeBajasDeterioro_LogosPaginacionYNormativaRA002_2008() throws Exception {
+        Subalcaldia sub = new Subalcaldia();
+        sub.setNombreSubalcaldia("Subalcaldía Centro");
+        DistritoMunicipal dm = new DistritoMunicipal();
+        dm.setSubalcaldia(sub);
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setCodigoSieInfraestructura("80730001");
+        infra.setNombreEdificio("Módulo Educativo Central");
+        infra.setDistritoMunicipal(dm);
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setNombreColegio("U.E. Copacabana");
+        ue.setCodigoSieAcademico("80730001");
+        ue.setSieInfraestructura(infra);
+
+        Ambiente aula = new Ambiente();
+        aula.setNombreAmbiente("Aula 2do A");
+        aula.setUnidadEducativa(ue);
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setCodigoClasificador("43110");
+        cat.setNombreBien("Pupitre Escolar Metálico");
+
+        ActivoFijo act = new ActivoFijo();
+        act.setIdActivo(501);
+        act.setCodigoPatrimonial("100000000000501");
+        act.setCatalogoBien(cat);
+        act.setAmbiente(aula);
+        act.setEstadoFisico(4);
+        act.setEsOperativo(false);
+        act.setMarcaBaja(true);
+        act.setEstadoLegal(4);
+
+        Usuario dir = new Usuario();
+        dir.setIdUsuario(4);
+        dir.setNombres("Víctor Hugo");
+        dir.setApellidos("Morales Mamani");
+        dir.setCarnetIdentidad("4892110 LP");
+
+        Usuario ubm = new Usuario();
+        ubm.setIdUsuario(1);
+        ubm.setNombres("Elena");
+        ubm.setApellidos("Paredes Quispe");
+        ubm.setCarnetIdentidad("1009001 LP");
+
+        HistorialMovimiento movBaja = new HistorialMovimiento();
+        movBaja.setIdMovimiento(701);
+        movBaja.setTipoMovimiento(6);
+        movBaja.setEstadoMovimiento(4);
+        movBaja.setActivoFijo(act);
+        movBaja.setAmbienteOrigen(aula);
+        movBaja.setNroResolucionRespaldo("RES-UBM-BAJA-2026-0701");
+        movBaja.setObservaciones("Deterioro estructural severo e irreparable.");
+        movBaja.setDictamenUbm("Se aprueba la baja definitiva del activo tras verificación técnica.");
+        movBaja.setTipoBaja(1);
+        movBaja.setFechaHoraMovimiento(LocalDateTime.of(2026, 11, 20, 10, 0));
+        movBaja.setFechaAutorizacion(LocalDateTime.of(2026, 11, 27, 15, 30));
+
+        // 1. Acta / Resolución Oficial de Baja Definitiva
+        byte[] pdfActa = generadorPdfService.generarPdfActaBajaDefinitiva(movBaja, dir, ubm);
+        assertNotNull(pdfActa);
+        try (PdfReader reader = new PdfReader(pdfActa)) {
+            assertEquals(1, reader.getNumberOfPages());
+            assertEquals(2, contarImagenesEnPagina(reader, 1), "Debe incrustar ambos logos GAMLP");
+            assertPaginacionExacta(reader, 1, 1);
+
+            String texto = new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " ");
+            assertTrue(texto.contains("ACTA Y RESOLUCIÓN OFICIAL DE BAJA DEFINITIVA DE BIEN MUEBLE ESCOLAR"));
+            assertTrue(texto.contains("RES-UBM-BAJA-2026-0701"));
+            assertTrue(texto.contains("100000000000501"));
+            assertTrue(texto.contains("Decreto Supremo N° 0181") && texto.contains("NB-SABS"));
+            assertTrue(texto.contains("Ley N° 1178"));
+            assertTrue(texto.contains("Resolución Administrativa N° 002/2008 D.A.G."));
+            assertTrue(texto.contains("Víctor Hugo Morales Mamani"));
+            assertTrue(texto.contains("Elena Paredes Quispe"));
+        }
+
+        // 2. Informe Consolidado de Bajas y Deterioro (logos, UBM y R.A. 002/2008 D.A.G.)
+        byte[] pdfInforme = generadorPdfService.generarPdfInformeBajasDeterioro(ue, List.of(act));
+        assertNotNull(pdfInforme);
+        try (PdfReader reader = new PdfReader(pdfInforme)) {
+            assertEquals(2, contarImagenesEnPagina(reader, 1));
+            assertPaginacionExacta(reader, 1, reader.getNumberOfPages());
+
+            String texto = new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " ");
+            assertTrue(texto.contains("UNIDAD DE BIENES MUEBLES (UBM)"));
+            assertTrue(texto.contains("D.S. 181") && texto.contains("Ley N° 1178"));
+            assertTrue(texto.contains("002/2008 D.A.G."));
+        }
+    }
 }

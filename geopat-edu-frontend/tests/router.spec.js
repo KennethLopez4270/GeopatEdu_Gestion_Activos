@@ -206,5 +206,25 @@ describe('router - Guardianes de Navegación y RBAC (Roles 1 a 6)', () => {
     expect(authStore.isAuthenticated).toBe(true)
     expect(router.currentRoute.value.path).toBe('/inventario')
   })
+
+  it('debe bloquear /reporte-danos y /visto-bueno en Modo Director Saliente redirigiendo a /inventario', async () => {
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = { idUsuario: 4, rol: 4, idUe: 10 }
+    authStore.seleccionarContexto('SALIENTE', { idUe: 10, nombreColegio: 'U.E. Saliente' }, { diasRestantes: 20 })
+
+    await router.push('/reporte-danos')
+    expect(router.currentRoute.value.path).toBe('/inventario')
+
+    await router.push('/visto-bueno')
+    expect(router.currentRoute.value.path).toBe('/inventario')
+
+    // En modo TITULAR el Director sí puede ingresar a ambas rutas
+    authStore.seleccionarContexto('TITULAR', { idUe: 10, nombreColegio: 'U.E. Titular' }, null)
+    await router.push('/reporte-danos')
+    expect(router.currentRoute.value.path).toBe('/reporte-danos')
+
+    await router.push('/visto-bueno')
+    expect(router.currentRoute.value.path).toBe('/visto-bueno')
+  })
 })
 

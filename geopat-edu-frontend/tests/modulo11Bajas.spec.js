@@ -1,0 +1,288 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
+import { useAuthStore } from '@/store/authStore'
+
+const mockListarAdjuntos = vi.fn()
+const mockSubirAdjunto = vi.fn()
+const mockSubirAdjuntosMultiples = vi.fn()
+const mockEliminarAdjunto = vi.fn()
+const mockListarBajas = vi.fn()
+const mockReportarDano = vi.fn()
+const mockVistoBuenoDirector = vi.fn()
+const mockResolverBajaUbm = vi.fn()
+const mockDescargarActaOficialBajaPdf = vi.fn()
+const mockDescargarInformeBajasDeterioroPdf = vi.fn()
+const mockNotifyAdvertencia = vi.fn()
+const mockNotifyExito = vi.fn()
+const mockNotifyError = vi.fn()
+
+vi.mock('@/services/documentoAdjuntoService', () => ({
+  default: {
+    listarAdjuntos: (...args) => mockListarAdjuntos(...args),
+    subirAdjunto: (...args) => mockSubirAdjunto(...args),
+    subirAdjuntosMultiples: (...args) => mockSubirAdjuntosMultiples(...args),
+    descargarAdjunto: vi.fn(),
+    eliminarAdjunto: (...args) => mockEliminarAdjunto(...args)
+  }
+}))
+
+vi.mock('@/services/trazabilidadService', () => ({
+  trazabilidadService: {
+    listarBajas: (...args) => mockListarBajas(...args),
+    reportarDano: (...args) => mockReportarDano(...args),
+    vistoBuenoDirector: (...args) => mockVistoBuenoDirector(...args),
+    resolverBajaUbm: (...args) => mockResolverBajaUbm(...args),
+    descargarActaOficialBajaPdf: (...args) => mockDescargarActaOficialBajaPdf(...args),
+    descargarInformeBajasDeterioroPdf: (...args) => mockDescargarInformeBajasDeterioroPdf(...args),
+    descargarExpedientePdf: vi.fn(),
+    descargarDocumentoSelladoMovimiento: vi.fn()
+  }
+}))
+
+vi.mock('@/services/infraestructuraService', () => ({
+  infraestructuraService: {
+    listarTodasUnidades: vi.fn().mockResolvedValue([
+      { idUe: 10, idSieInfraestructura: 1, nombreColegio: 'U.E. Copacabana', codigoSieAcademico: '80730001' }
+    ]),
+    listarAmbientesVisiblesPorUnidadEducativa: vi.fn().mockResolvedValue([
+      { idAmbiente: 15, nombreAmbiente: 'Aula 101', tipoUso: 1 }
+    ])
+  }
+}))
+
+vi.mock('@/services/inventarioService', () => ({
+  inventarioService: {
+    listarActivosPorUnidadEducativa: vi.fn().mockResolvedValue([
+      {
+        idActivo: 77,
+        idAmbiente: 15,
+        codigoPatrimonial: '100000000000077',
+        nombreBien: 'Pupitre Escolar',
+        usuarioCustodio: 4,
+        estadoFisico: 1,
+        esOperativo: true
+      }
+    ])
+  }
+}))
+
+vi.mock('@/services/parametrosService', () => ({
+  default: {
+    listarTiposBaja: vi.fn().mockResolvedValue([
+      { conceptoId: 84, codigo: 1, descripcion: 'Deterioro o Desgaste Irreparable' }
+    ])
+  }
+}))
+
+vi.mock('@/utils/notify', () => ({
+  toast: vi.fn(),
+  notifyExito: (...args) => mockNotifyExito(...args),
+  notifyAdvertencia: (...args) => mockNotifyAdvertencia(...args),
+  notifyError: (...args) => mockNotifyError(...args),
+  confirmar: vi.fn().mockResolvedValue(true)
+}))
+
+import MultiDocumentoAdjuntos from '@/components/common/MultiDocumentoAdjuntos.vue'
+import VistoBuenoBajasView from '@/views/trazabilidad/VistoBuenoBajasView.vue'
+import BandejaBajasView from '@/views/trazabilidad/BandejaBajasView.vue'
+import ReporteDanosView from '@/views/trazabilidad/ReporteDanosView.vue'
+
+describe('modulo11Bajas.spec.js - Módulo 11 (Cargador PDF, Estado 7, Bandeja UBM y PDFs Oficiales)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    sessionStorage.clear()
+    vi.clearAllMocks()
+  })
+
+  it('MultiDocumentoAdjuntos emite un único payload { adjuntos, tienePdf: true, total } al subir PDF y habilita inmediatamente "Confirmar y Remitir a UBM" en VistoBuenoBajasView', async () => {
+    const authStore = useAuthStore()
+    authStore.token = 'jwt-dir'
+    authStore.usuario = { idUsuario: 4, rol: 4, idUe: 10, nombreColegio: 'U.E. Copacabana' }
+
+    const expPendiente = {
+      idMovimiento: 501,
+      idActivo: 77,
+      codigoPatrimonial: '100000000000077',
+      nombreBien: 'Pupitre Escolar',
+      usuarioCustodio: 4,
+      nombreUsuarioCustodio: 'Director Gómez',
+      estadoFisico: 4,
+      esOperativo: false,
+      estadoMovimiento: 1,
+      estadoTramite: 1,
+      tieneExpedientePdf: false,
+      observaciones: 'Estructura metálica fracturada en dos puntos'
+    }
+
+    const expReparacion = {
+      idMovimiento: 502,
+      idActivo: 78,
+      codigoPatrimonial: '100000000000078',
+      nombreBien: 'Silla Docente',
+      usuarioCustodio: 4,
+      estadoFisico: 2,
+      esOperativo: true,
+      estadoMovimiento: 7,
+      estadoTramite: 7,
+      observaciones: 'Soldadura menor en taller escolar'
+    }
+
+    mockListarBajas.mockResolvedValue([expPendiente, expReparacion])
+    mockListarAdjuntos
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          idAdjunto: 91,
+          tipoDocumento: 'INFORME_TECNICO',
+          nombreArchivo: 'informe_pericial.pdf',
+          contentType: 'application/pdf',
+          tamanoBytes: 120000,
+          esLegado: false
+        }
+      ])
+    mockSubirAdjunto.mockResolvedValue({ idAdjunto: 91 })
+
+    const wrapper = mount(VistoBuenoBajasView, {
+      global: { stubs: { SearchableSelect: true } }
+    })
+    await flushPromises()
+
+    // Estado 7 se muestra como "Reparación en Colegio" y NO ofrece "Subsanar y Reenviar a UBM"
+    expect(wrapper.text()).toContain('Reparación en Colegio')
+    expect(wrapper.text()).not.toContain('Subsanar y Reenviar a UBM')
+
+    // Abrir modal Visto Bueno del expediente 501 (sin PDF todavía)
+    const btnSolicitar = wrapper.findAll('button').find(b => b.text().includes('Solicitar Baja UBM'))
+    await btnSolicitar.trigger('click')
+    await flushPromises()
+
+    const textarea = wrapper.find('[data-testid="modal-visto-bueno-baja"] textarea')
+    await textarea.setValue('Justificación técnica directiva para baja definitiva del mobiliario.')
+    await flushPromises()
+
+    const btnConfirmar = wrapper.findAll('[data-testid="modal-visto-bueno-baja"] button')
+      .find(b => b.text().includes('Confirmar y Remitir a UBM'))
+    expect(btnConfirmar.attributes('disabled')).toBeDefined()
+
+    // Subir PDF en MultiDocumentoAdjuntos
+    const uploader = wrapper.findComponent(MultiDocumentoAdjuntos)
+    const input = uploader.get('[data-testid="input-archivo-adjunto"]')
+    const pdfFile = new File(['%PDF-1.4 informe'], 'informe_pericial.pdf', { type: 'application/pdf' })
+    Object.defineProperty(input.element, 'files', { value: [pdfFile], configurable: true })
+    await input.trigger('change')
+    await flushPromises()
+
+    // Verificar que MultiDocumentoAdjuntos emitió payloads objeto { adjuntos, tienePdf, total } y NUNCA un Array crudo
+    const emisiones = uploader.emitted('actualizado')
+    expect(emisiones.length).toBe(2) // 1 carga inicial + 1 tras subir (sin doble emit)
+    const ultimoPayload = emisiones[emisiones.length - 1][0]
+    expect(Array.isArray(ultimoPayload)).toBe(false)
+    expect(ultimoPayload.tienePdf).toBe(true)
+    expect(ultimoPayload.total).toBe(1)
+
+    // El botón "Confirmar y Remitir a UBM" queda habilitado inmediatamente
+    expect(btnConfirmar.attributes('disabled')).toBeUndefined()
+  })
+
+  it('BandejaBajasView separa observaciones del Director vs dictamenUbm, muestra botón Acta Oficial de Baja (PDF) en aprobadas e Informe de Bajas y Deterioro (PDF) en cabecera', async () => {
+    const authStore = useAuthStore()
+    authStore.token = 'jwt-ubm'
+    authStore.usuario = { idUsuario: 1, rol: 1, nombres: 'Admin', apellidos: 'UBM' }
+
+    mockListarBajas.mockResolvedValue([
+      {
+        idMovimiento: 601,
+        idActivo: 90,
+        idUe: 10,
+        codigoPatrimonial: '100000000000090',
+        nombreBien: 'Impresora Láser',
+        nombreColegio: 'U.E. Copacabana',
+        estadoFisico: 4,
+        esOperativo: false,
+        estadoMovimiento: 4,
+        estadoTramite: 4,
+        nroResolucionRespaldo: 'RES-UBM-BAJA-2026-099',
+        observaciones: 'Justificación exclusiva del Director escolar sobre fusor quemado.',
+        dictamenUbm: 'Dictamen oficial UBM aprobando baja conforme a R.A. 002/2008.'
+      }
+    ])
+    mockDescargarActaOficialBajaPdf.mockResolvedValue(new Blob(['%PDF-1.4']))
+    mockDescargarInformeBajasDeterioroPdf.mockResolvedValue(new Blob(['%PDF-1.4']))
+
+    const wrapper = mount(BandejaBajasView, {
+      global: { stubs: { SearchableSelect: true, MultiDocumentoAdjuntos: true } }
+    })
+    await flushPromises()
+
+    // Botón de cabecera para Informe de Bajas y Deterioro (PDF)
+    const btnInforme = wrapper.get('[data-testid="btn-informe-bajas-pdf"]')
+    await btnInforme.trigger('click')
+    expect(mockDescargarInformeBajasDeterioroPdf).toHaveBeenCalledWith(null)
+
+    // Botón Acta Oficial de Baja (PDF) en fila aprobada (estado 4)
+    const btnActa = wrapper.get('[data-testid="btn-acta-oficial-baja"]')
+    await btnActa.trigger('click')
+    expect(mockDescargarActaOficialBajaPdf).toHaveBeenCalledWith(601)
+
+    // Abrir modal de detalle y verificar separación de bloques Director vs UBM
+    const btnVer = wrapper.findAll('button').find(b => b.text().includes('Ver Expediente'))
+    await btnVer.trigger('click')
+    await flushPromises()
+
+    const bloqueDir = wrapper.get('[data-testid="bloque-justificacion-director"]')
+    const bloqueUbm = wrapper.get('[data-testid="bloque-dictamen-ubm"]')
+    expect(bloqueDir.text()).toContain('Justificación exclusiva del Director escolar sobre fusor quemado.')
+    expect(bloqueDir.text()).not.toContain('Dictamen oficial UBM')
+    expect(bloqueUbm.text()).toContain('Dictamen oficial UBM aprobando baja conforme a R.A. 002/2008.')
+    expect(wrapper.find('[data-testid="btn-acta-oficial-baja-detalle"]').exists()).toBe(true)
+  })
+
+  it('ReporteDanosView limpia el formulario y advierte sin duplicar reporte si falla subirPendientes() tras registrar el daño', async () => {
+    const authStore = useAuthStore()
+    authStore.token = 'jwt-dir'
+    authStore.usuario = { idUsuario: 4, rol: 4, idUe: 10, nombreColegio: 'U.E. Copacabana' }
+
+    mockListarBajas.mockResolvedValue([])
+    mockReportarDano.mockResolvedValue({ idMovimiento: 808 })
+    mockSubirAdjuntosMultiples.mockRejectedValueOnce(new Error('Fallo de red al subir adjunto'))
+
+    const wrapper = mount(ReporteDanosView, {
+      global: {
+        stubs: {
+          SearchableSelect: true,
+          Code128Barcode: true,
+          BarcodeCameraScannerModal: true
+        }
+      }
+    })
+    await flushPromises()
+
+    // Encolar un archivo pendiente
+    const inputAdj = wrapper.get('[data-testid="input-archivo-adjunto"]')
+    const file = new File(['%PDF-1.4 extra'], 'extra.pdf', { type: 'application/pdf' })
+    Object.defineProperty(inputAdj.element, 'files', { value: [file], configurable: true })
+    await inputAdj.trigger('change')
+    await flushPromises()
+
+    wrapper.vm.idActivoSeleccionado = 77
+    wrapper.vm.nuevoEstadoFisico = 4
+    wrapper.vm.tipoBajaReporte = 1
+    wrapper.vm.descripcionDano = 'Deterioro estructural total del pupitre escolar.'
+    wrapper.vm.evidenciaFotoBase64 = 'data:image/png;base64,iVBORw0KGgo='
+    await flushPromises()
+
+    await wrapper.vm.enviarReporteDano()
+    await flushPromises()
+
+    expect(mockReportarDano).toHaveBeenCalledTimes(1)
+    expect(wrapper.vm.idActivoSeleccionado).toBeNull()
+    expect(wrapper.vm.descripcionDano).toBe('')
+    expect(mockNotifyAdvertencia).toHaveBeenCalledWith(
+      expect.stringContaining('ya fue registrado'),
+      expect.any(String)
+    )
+    expect(mockNotifyError).not.toHaveBeenCalled()
+  })
+})
