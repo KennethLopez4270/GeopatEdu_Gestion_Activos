@@ -147,10 +147,16 @@ export const seguridadService = {
   },
 
   /**
-   * Lista todos los eventos registrados en la bitácora de auditoría
+   * Lista todos los eventos registrados en la bitácora de auditoría, con filtro opcional por fechas (YYYY-MM-DD)
+   * @param {{ fechaDesde?: string, fechaHasta?: string }} [filtros]
    */
-  async listarBitacoraGeneral() {
-    const response = await api.get('/seguridad/bitacora')
+  async listarBitacoraGeneral(filtros = {}) {
+    const params = {}
+    if (filtros?.fechaDesde) params.fechaDesde = filtros.fechaDesde
+    if (filtros?.fechaHasta) params.fechaHasta = filtros.fechaHasta
+    const response = Object.keys(params).length > 0
+      ? await api.get('/seguridad/bitacora', { params })
+      : await api.get('/seguridad/bitacora')
     return response.data
   },
 

@@ -151,11 +151,11 @@
           class="text-xs text-sky-600 hover:text-sky-800 font-medium flex items-center gap-1"
         >
           <X class="w-3.5 h-3.5" />
-          <span>Restablecer Filtros</span>
+          <span>Limpiar filtros</span>
         </button>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
         <!-- Filtro 1: Rol de Usuario con SearchableSelect -->
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">
@@ -198,7 +198,37 @@
           />
         </div>
 
-        <!-- Filtro 4: Búsqueda Texto Libre -->
+        <!-- Filtro 4: Fecha Desde -->
+        <div>
+          <label for="filtro-fecha-desde" class="block text-xs font-bold text-slate-700 mb-1">
+            Fecha Desde
+          </label>
+          <input
+            id="filtro-fecha-desde"
+            v-model="filtroFechaDesde"
+            type="date"
+            :max="filtroFechaHasta || undefined"
+            @change="onCambioFecha"
+            class="gp-input text-xs py-2 w-full"
+          />
+        </div>
+
+        <!-- Filtro 5: Fecha Hasta -->
+        <div>
+          <label for="filtro-fecha-hasta" class="block text-xs font-bold text-slate-700 mb-1">
+            Fecha Hasta
+          </label>
+          <input
+            id="filtro-fecha-hasta"
+            v-model="filtroFechaHasta"
+            type="date"
+            :min="filtroFechaDesde || undefined"
+            @change="onCambioFecha"
+            class="gp-input text-xs py-2 w-full"
+          />
+        </div>
+
+        <!-- Filtro 6: Búsqueda Texto Libre -->
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">
             Búsqueda por Texto Libre
@@ -259,12 +289,12 @@
           <tbody>
             <tr
               v-for="log in bitacoraPaginada"
-              :key="log.idBitacora || log.id"
+              :key="log.idLog ?? log.idBitacora ?? log.id"
               class="hover:bg-slate-50/80 transition-colors"
             >
               <!-- ID -->
               <td class="font-mono font-bold text-slate-700">
-                #{{ log.idBitacora || log.id }}
+                #{{ log.idLog ?? log.idBitacora ?? log.id }}
               </td>
 
               <!-- Fecha y Hora -->
@@ -399,7 +429,7 @@
             <div>
               <h3 class="text-sm font-bold text-white flex items-center gap-2">
                 <span>Inspección Forense de Transacción</span>
-                <span class="font-mono text-sky-400 text-xs">#{{ logSeleccionado.idBitacora || logSeleccionado.id }}</span>
+                <span class="font-mono text-sky-400 text-xs">#{{ logSeleccionado.idLog ?? logSeleccionado.idBitacora ?? logSeleccionado.id }}</span>
               </h3>
               <p class="text-[11px] text-slate-400">
                 Registro inmutable auditado bajo estándares de seguridad GAMLP
@@ -506,7 +536,7 @@
           <div class="p-3 rounded-xl bg-slate-900 text-white font-mono text-xs">
             <div class="flex items-center justify-between mb-1">
               <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                Código Criptográfico UUID de Respaldo
+                CÓDIGO ÚNICO UUID DE RESPALDO (v4)
               </span>
               <button
                 v-if="logSeleccionado.codigoUuid || logSeleccionado.codigoUuidRespaldo"
@@ -585,6 +615,8 @@ const bitacoraEventos = ref([])
 const filtroRol = ref(0)
 const filtroTabla = ref('')
 const filtroAccion = ref('')
+const filtroFechaDesde = ref('')
+const filtroFechaHasta = ref('')
 const busquedaTexto = ref('')
 
 // Modal Detalle
@@ -641,6 +673,8 @@ const hayFiltrosActivos = computed(() => {
     (filtroRol.value !== 0 && filtroRol.value !== null) ||
     Boolean(filtroTabla.value) ||
     Boolean(filtroAccion.value) ||
+    Boolean(filtroFechaDesde.value) ||
+    Boolean(filtroFechaHasta.value) ||
     Boolean(busquedaTexto.value)
   )
 })
@@ -707,7 +741,7 @@ const bitacoraFiltrada = computed(() => {
     if (busquedaTexto.value) {
       const q = busquedaTexto.value.toLowerCase()
       const campos = [
-        String(log.idBitacora || log.id || ''),
+        String(log.idLog ?? log.idBitacora ?? log.id ?? ''),
         log.accion || log.accionRealizada || '',
         log.nombreUsuario || log.nombres || log.usuarioCreacion || '',
         log.ipOrigen || '',
@@ -740,9 +774,19 @@ onMounted(async () => {
 })
 
 async function cargarBitacora() {
+  if (filtroFechaDesde.value && filtroFechaHasta.value && filtroFechaDesde.value > filtroFechaHasta.value) {
+    notifyError('La fecha inicial no puede ser posterior a la fecha final.')
+    return
+  }
+
   cargando.value = true
   try {
-    const resp = await seguridadService.listarBitacoraGeneral()
+    const filtrosFecha = {}
+    if (filtroFechaDesde.value) filtrosFecha.fechaDesde = filtroFechaDesde.value
+    if (filtroFechaHasta.value) filtrosFecha.fechaHasta = filtroFechaHasta.value
+    const resp = Object.keys(filtrosFecha).length > 0
+      ? await seguridadService.listarBitacoraGeneral(filtrosFecha)
+      : await seguridadService.listarBitacoraGeneral()
     bitacoraEventos.value = Array.isArray(resp) ? resp : []
   } catch (error) {
     console.error('Error al cargar la bitácora:', error)
@@ -753,11 +797,27 @@ async function cargarBitacora() {
   }
 }
 
-function limpiarFiltros() {
+async function onCambioFecha() {
+  irAPaginaBitacora(1)
+  if (filtroFechaDesde.value && filtroFechaHasta.value && filtroFechaDesde.value > filtroFechaHasta.value) {
+    notifyError('La fecha inicial no puede ser posterior a la fecha final.')
+    return
+  }
+  await cargarBitacora()
+}
+
+async function limpiarFiltros() {
+  const habiaFechas = Boolean(filtroFechaDesde.value || filtroFechaHasta.value)
   filtroRol.value = 0
   filtroTabla.value = ''
   filtroAccion.value = ''
+  filtroFechaDesde.value = ''
+  filtroFechaHasta.value = ''
   busquedaTexto.value = ''
+  irAPaginaBitacora(1)
+  if (habiaFechas) {
+    await cargarBitacora()
+  }
 }
 
 function abrirDetalleTecnico(log) {
@@ -789,7 +849,7 @@ function exportarCsv() {
   ]
 
   const filas = bitacoraFiltrada.value.map(log => [
-    log.idBitacora || log.id || '',
+    log.idLog ?? log.idBitacora ?? log.id ?? '',
     formatearFechaHora(log.fechaHora || log.fechaCreacion),
     `"${(log.nombreUsuario || log.nombres || log.usuarioCreacion || 'Sistema').replace(/"/g, '""')}"`,
     `"${(log.rolDescripcion || obtenerNombreRol(log.rolUsuario || log.rol)).replace(/"/g, '""')}"`,
