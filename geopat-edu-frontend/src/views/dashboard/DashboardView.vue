@@ -29,9 +29,16 @@
           </div>
           <div>
             <p class="text-slate-300 text-[11px] font-medium">Ámbito de Operación</p>
-            <p class="font-bold text-white text-sm mt-0.5">
-              {{ authStore.usuario?.nombreColegio || 'Nivel Central GAMLP' }}
+            <p data-testid="dashboard-ambito-operacion" class="font-bold text-white text-sm mt-0.5">
+              {{ ambitoOperacion }}
             </p>
+            <span
+              v-if="authStore.isModoSaliente"
+              data-testid="dashboard-badge-saliente"
+              class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-200 border border-amber-300/40 uppercase tracking-wide mt-1"
+            >
+              Modo Director Saliente
+            </span>
           </div>
         </div>
       </div>
@@ -122,6 +129,10 @@ import {
 } from 'lucide-vue-next'
 
 const authStore = useAuthStore()
+
+const ambitoOperacion = computed(() => {
+  return authStore.ueActiva?.nombreColegio || authStore.usuario?.nombreColegio || 'Nivel Central GAMLP'
+})
 
 // 1. Configuración de Banner e Insignia según Rol Oficial
 const roleBadgeLabel = computed(() => {
@@ -283,6 +294,37 @@ const actionCards = computed(() => {
       ]
 
     case 4: // Director U.E.
+      if (authStore.isModoSaliente) {
+        return [
+          {
+            title: 'Padrón de Activos en Custodia',
+            description: 'Consultar en modo lectura los bienes asignados bajo su custodia saliente pendientes de entrega.',
+            route: '/inventario',
+            icon: Package,
+            iconBgClass: 'bg-emerald-100 text-emerald-700',
+            badgeText: 'Consulta Saliente',
+            badgeClass: 'gp-badge-success'
+          },
+          {
+            title: 'Relevo de Custodia',
+            description: 'Generar, firmar y entregar actas de traspaso de inventario hacia el Director Entrante.',
+            route: '/relevo-custodia',
+            icon: UserCheck,
+            iconBgClass: 'bg-sky-100 text-sky-700',
+            badgeText: 'Relevo Directivo',
+            badgeClass: 'gp-badge-info'
+          },
+          {
+            title: 'Inspección Física con GPS',
+            description: 'Verificar la ubicación física de activos en custodia dentro del polígono del predio escolar.',
+            route: '/inspeccion-perimetral',
+            icon: MapPin,
+            iconBgClass: 'bg-amber-100 text-amber-700',
+            badgeText: 'Verificación GPS',
+            badgeClass: 'gp-badge-warning'
+          }
+        ]
+      }
       return [
         {
           title: 'Mi Inventario y Aulas',
@@ -402,8 +444,8 @@ const actionCards = computed(() => {
         },
         {
           title: 'Inspección Física con GPS',
-          description: `Validar la presencia física de activos dentro del predio escolar ${authStore.usuario?.nombreColegio || 'asignado'} con geolocalización.`,
-          route: '/auditoria',
+          description: `Validar la presencia física de activos dentro del predio escolar ${authStore.ueActiva?.nombreColegio || authStore.usuario?.nombreColegio || 'asignado'} con geolocalización.`,
+          route: '/inspeccion-perimetral',
           icon: MapPin,
           iconBgClass: 'bg-sky-100 text-sky-700',
           badgeText: 'Inspección in situ',

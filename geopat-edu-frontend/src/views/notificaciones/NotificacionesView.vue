@@ -153,12 +153,18 @@
                 {{ extraerCuerpoAlerta(notif) }}
               </p>
 
-              <!-- Metadatos de Trámite / Contexto -->
-              <div v-if="notif.idTramite || notif.rolDestino" class="text-[11px] text-slate-400 flex items-center gap-3 pt-0.5">
-                <span v-if="notif.idTramite" class="font-mono">
-                  Ref. Trámite #{{ notif.idTramite }}
-                </span>
-                <span v-if="notif.rolDestino">
+              <!-- Aviso discreto para alertas compartidas de rol global -->
+              <p
+                v-if="!notif.usuarioDestino"
+                data-testid="aviso-alerta-compartida"
+                class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1 mt-1"
+              >
+                Alerta compartida de la unidad: al marcarla como leída se cierra para todos los operadores del área.
+              </p>
+
+              <!-- Metadatos de Destino -->
+              <div v-if="notif.rolDestino" class="text-[11px] text-slate-400 flex items-center gap-3 pt-0.5">
+                <span>
                   Destino: Rol {{ formatearRol(notif.rolDestino) }}
                 </span>
               </div>
@@ -273,6 +279,13 @@
                 No leída
               </span>
             </div>
+
+            <p
+              v-if="!notifSeleccionada.usuarioDestino"
+              class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1.5"
+            >
+              Esta es una alerta compartida de la unidad: su lectura aplica a la bandeja institucional del área.
+            </p>
           </div>
 
           <!-- Mensaje Completo Formateado -->
@@ -311,7 +324,9 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
+import { useNotificacionStore } from '@/stores/notificacionStore'
 import parametrosService from '@/services/parametrosService'
+import { notifyError } from '@/utils/notify'
 import {
   Bell,
   Check,
@@ -332,6 +347,7 @@ import {
 
 const router = useRouter()
 const authStore = useAuthStore()
+const notificacionStore = useNotificacionStore()
 
 // 1. Estado
 const cargando = ref(false)
@@ -395,16 +411,15 @@ const notificacionesFiltradas = computed(() => {
   })
 })
 
-// 4. Carga de Notificaciones desde Spring Boot
+// 4. Carga de Notificaciones desde Spring Boot (identidad estricta desde JWT)
 async function cargarNotificaciones() {
   cargando.value = true
   try {
-    const idUsuario = authStore.usuario?.idUsuario || 0
-    const rol = authStore.userRole || 0
-    const res = await parametrosService.listarNotificacionesUsuario(idUsuario, rol)
+    const res = await parametrosService.listarMisNotificaciones()
     notificaciones.value = Array.isArray(res) ? res : []
+    notificacionStore.sincronizarConLista(notificaciones.value)
   } catch (err) {
-    console.warn('Error al cargar notificaciones:', err)
+    notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'No se pudieron cargar las notificaciones.')
   } finally {
     cargando.value = false
   }
@@ -416,11 +431,14 @@ async function marcarLeida(idNotificacion) {
   try {
     await parametrosService.marcarNotificacionLeida(idNotificacion)
     const target = notificaciones.value.find(n => n.idNotificacion === idNotificacion)
-    if (target) {
+    if (target && !target.leido) {
       target.leido = true
+      notificacionStore.decrementar(1)
+    } else {
+      notificacionStore.sincronizarConLista(notificaciones.value)
     }
   } catch (err) {
-    console.warn('Error al marcar notificación como leída:', err)
+    notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'No se pudo marcar la notificación como leída.')
   } finally {
     marcandoId.value = null
   }
@@ -429,41 +447,103 @@ async function marcarLeida(idNotificacion) {
 async function marcarTodasComoLeidas() {
   procesandoTodas.value = true
   try {
-    const noLeidas = notificaciones.value.filter(n => !n.leido)
-    for (const item of noLeidas) {
-      try {
-        await parametrosService.marcarNotificacionLeida(item.idNotificacion)
-        item.leido = true
-      } catch (e) {
-        // Ignorar fallo puntual para no frenar la cola
-      }
-    }
+    await parametrosService.marcarTodasLeidas()
+    notificaciones.value.forEach((item) => {
+      item.leido = true
+    })
+    notificacionStore.resetear()
+  } catch (err) {
+    notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'No se pudieron marcar todas las notificaciones como leídas.')
   } finally {
     procesandoTodas.value = false
   }
 }
 
-// 6. Navegación Inteligente al Módulo según el Contexto del Mensaje
-function navegarAlModulo(mensaje) {
-  const m = (mensaje || '').toLowerCase()
-  if (m.includes('compartid') || m.includes('ambiente') || m.includes('aula') || m.includes('traslado')) {
-    if ([1, 3].includes(authStore.userRole)) router.push('/infraestructura-catastro')
-    else router.push('/gestion-ambientes')
-  } else if (m.includes('baja') || m.includes('descarte')) {
-    if (authStore.isAdmin) router.push('/bajas')
-    else router.push('/visto-bueno')
-  } else if (m.includes('alta') || m.includes('incorpor') || m.includes('donac')) {
-    if (authStore.isAdmin) router.push('/bandeja-incorporaciones')
-    else router.push('/altas')
-  } else if (m.includes('dañ') || m.includes('deterior')) {
-    router.push('/reporte-danos')
+// 6. Navegación Inteligente al Módulo según el Contexto del Mensaje, Rol y Modo Saliente
+const ROLES_POR_RUTA = {
+  '/resumen-directivo': [1, 3, 4],
+  '/inspeccion-perimetral': [1, 3, 4, 5, 6],
+  '/movimiento-interno': [4, 5],
+  '/carga-plantillas': [1, 4, 5],
+  '/bajas': [1],
+  '/visto-bueno': [4],
+  '/reporte-danos': [4, 5, 6],
+  '/bandeja-incorporaciones': [1],
+  '/altas': [4, 5],
+  '/relevo-custodia': [1, 3, 4],
+  '/cierre-gestion': [1, 3, 4],
+  '/infraestructura-catastro': [1, 3],
+  '/gestion-ambientes': [1, 3, 4, 5],
+  '/inventario': [1, 3, 4, 5, 6],
+  '/dashboard': [1, 3, 4, 5, 6]
+}
+
+const RUTAS_BLOQUEADAS_SALIENTE = new Set([
+  '/cierre-gestion',
+  '/declaraciones',
+  '/resumen-directivo',
+  '/altas',
+  '/carga-plantillas',
+  '/movimiento-interno',
+  '/gestion-ambientes',
+  '/visor',
+  '/reporte-danos',
+  '/visto-bueno',
+  '/usuarios',
+  '/mi-personal'
+])
+
+function puedeAccederRuta(ruta, rol, esSaliente) {
+  const roles = ROLES_POR_RUTA[ruta]
+  if (!roles || !roles.includes(rol)) return false
+  if (rol === 4 && esSaliente && RUTAS_BLOQUEADAS_SALIENTE.has(ruta)) return false
+  return true
+}
+
+function resolverRutaModulo(notifOrMensaje) {
+  const rol = Number(authStore.userRole ?? authStore.rol ?? authStore.usuario?.rol ?? 0)
+  const esSaliente = Boolean(authStore.isModoSaliente)
+  const texto = typeof notifOrMensaje === 'string'
+    ? notifOrMensaje
+    : `${notifOrMensaje?.tituloAlerta || ''} ${notifOrMensaje?.mensajeAlerta || notifOrMensaje?.mensaje || ''}`
+  const m = texto.toLowerCase()
+
+  let destino = null
+
+  if (m.includes('dotaci')) {
+    destino = '/resumen-directivo'
+  } else if (m.includes('inspecc') || m.includes('perimetral') || m.includes('fuera de')) {
+    destino = '/inspeccion-perimetral'
+  } else if (m.includes('traslado')) {
+    destino = '/movimiento-interno'
+  } else if (m.includes('migrac') || m.includes('lote')) {
+    destino = '/carga-plantillas'
   } else if (m.includes('relevo') || m.includes('custodia')) {
-    router.push('/relevo-custodia')
+    destino = '/relevo-custodia'
   } else if (m.includes('cierre') || m.includes('anual') || m.includes('declaraci')) {
-    router.push('/cierre-gestion')
-  } else {
-    router.push('/dashboard')
+    destino = '/cierre-gestion'
+  } else if (m.includes('baja') || m.includes('descarte') || m.includes('dañ') || m.includes('deterior')) {
+    if (rol === 1) destino = '/bajas'
+    else if (rol === 4) destino = '/visto-bueno'
+    else if (rol === 5 || rol === 6) destino = '/reporte-danos'
+  } else if (m.includes('alta') || m.includes('incorpor') || m.includes('donac')) {
+    if (rol === 1) destino = '/bandeja-incorporaciones'
+    else if (rol === 4 || rol === 5) destino = '/altas'
+  } else if (m.includes('compartid') || m.includes('ambiente') || m.includes('aula')) {
+    if (rol === 1 || rol === 3) destino = '/infraestructura-catastro'
+    else if (rol === 4 || rol === 5) destino = '/gestion-ambientes'
   }
+
+  if (destino && puedeAccederRuta(destino, rol, esSaliente)) {
+    return destino
+  }
+  return puedeAccederRuta('/inventario', rol, esSaliente) ? '/inventario' : '/dashboard'
+}
+
+function navegarAlModulo(notifOrMensaje) {
+  const rutaDestino = resolverRutaModulo(notifOrMensaje)
+  router.push(rutaDestino)
+  return rutaDestino
 }
 
 // 7. Helpers de Clasificación Visual (Iconos, Estilos, Badges)
@@ -494,9 +574,9 @@ function abrirModalDetalle(notif) {
 
 function irAlModuloDesdeDetalle() {
   if (!notifSeleccionada.value) return
-  const msg = notifSeleccionada.value.mensajeAlerta || notifSeleccionada.value.mensaje || ''
+  const notif = notifSeleccionada.value
   mostrarModalDetalle.value = false
-  navegarAlModulo(msg)
+  navegarAlModulo(notif)
 }
 
 function formatearFechaLarga(f) {
@@ -595,6 +675,14 @@ function formatearRol(r) {
 
 onMounted(() => {
   cargarNotificaciones()
+})
+
+defineExpose({
+  cargarNotificaciones,
+  marcarLeida,
+  marcarTodasComoLeidas,
+  resolverRutaModulo,
+  navegarAlModulo
 })
 </script>
 

@@ -68,14 +68,21 @@
               <span>{{ permisoEtiqueta }}</span>
             </div>
 
-            <!-- Botón de Notificaciones con Contador SVG -->
+            <!-- Botón de Notificaciones con Contador Reactivo -->
             <router-link
               to="/notificaciones"
+              data-testid="navbar-notificaciones-link"
               class="relative p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
               title="Buzón de notificaciones del sistema"
             >
               <Bell :size="18" stroke-width="2" />
-              <span class="absolute top-1.5 right-1.5 w-2 h-2 bg-sky-500 rounded-full ring-2 ring-white"></span>
+              <span
+                v-if="notificacionStore.noLeidasCount > 0"
+                data-testid="navbar-notificaciones-badge"
+                class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white leading-none"
+              >
+                {{ badgeNotificaciones }}
+              </span>
             </router-link>
 
             <!-- Separador -->
@@ -169,9 +176,10 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
+import { useNotificacionStore } from '@/stores/notificacionStore'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import SelectorContextoDirectivo from '@/components/SelectorContextoDirectivo.vue'
 import { Bell, ArrowLeftRight, Clock, School } from 'lucide-vue-next'
@@ -181,6 +189,21 @@ import { toast } from '@/utils/notify'
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const notificacionStore = useNotificacionStore()
+
+const badgeNotificaciones = computed(() =>
+  notificacionStore.noLeidasCount > 99 ? '99+' : String(notificacionStore.noLeidasCount)
+)
+
+let intervaloNotificaciones = null
+
+function refrescarContadorNotificaciones() {
+  if (authStore.isAuthenticated) {
+    notificacionStore.cargarContador()
+  } else {
+    notificacionStore.resetear()
+  }
+}
 
 const contextoDirectivo = ref(null)
 const mostrarSelectorContexto = ref(authStore.userRole === 4 && !sessionStorage.getItem('contextoSeleccionado'))
@@ -208,12 +231,46 @@ async function cargarContextoDirectivo() {
 
 onMounted(() => {
   cargarContextoDirectivo()
+  refrescarContadorNotificaciones()
+  intervaloNotificaciones = setInterval(() => {
+    refrescarContadorNotificaciones()
+  }, 60000)
+})
+
+onUnmounted(() => {
+  if (intervaloNotificaciones) {
+    clearInterval(intervaloNotificaciones)
+    intervaloNotificaciones = null
+  }
 })
 
 watch(
-  () => authStore.usuario?.idUsuario,
+  () => route.fullPath,
   () => {
+    refrescarContadorNotificaciones()
+  }
+)
+
+watch(
+  () => authStore.isAuthenticated,
+  (autenticado) => {
+    if (!autenticado) {
+      notificacionStore.resetear()
+    } else {
+      refrescarContadorNotificaciones()
+    }
+  }
+)
+
+watch(
+  () => authStore.usuario?.idUsuario,
+  (nuevoId) => {
     cargarContextoDirectivo()
+    if (!nuevoId) {
+      notificacionStore.resetear()
+    } else {
+      refrescarContadorNotificaciones()
+    }
   }
 )
 

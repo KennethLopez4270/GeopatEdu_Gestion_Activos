@@ -78,6 +78,30 @@ export const parametrosService = {
   },
 
   /**
+   * Obtiene las alertas activas no leídas del operador autenticado según su JWT
+   */
+  async listarMisNotificaciones() {
+    const response = await api.get('/parametros/notificaciones/mias')
+    return response.data
+  },
+
+  /**
+   * Obtiene el conteo de alertas no leídas del operador autenticado según su JWT
+   */
+  async contarNoLeidas() {
+    const response = await api.get('/parametros/notificaciones/mias/no-leidas/count')
+    return response.data
+  },
+
+  /**
+   * Marca en lote todas las notificaciones no leídas del operador autenticado
+   */
+  async marcarTodasLeidas() {
+    const response = await api.patch('/parametros/notificaciones/leer-todas')
+    return response.data
+  },
+
+  /**
    * Obtiene las alertas activas no leídas para un usuario y su rol
    * @param {number} idUsuario ID del usuario autenticado
    * @param {number} rol ID del rol del usuario (opcional, default 0)

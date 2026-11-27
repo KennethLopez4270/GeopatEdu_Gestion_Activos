@@ -641,14 +641,19 @@
 
       <!-- VISTA DIRECTOR / COLEGIO: TARJETAS DINÁMICAS DEL ESTABLECIMIENTO -->
       <div v-else class="space-y-4">
-        <div class="gp-card bg-slate-50/60 border border-slate-200 p-4">
+        <div class="gp-card bg-slate-50/60 border border-slate-200 p-4 space-y-2">
           <div class="flex items-center gap-3">
-            <School class="w-5 h-5 text-sky-600" />
+            <School class="w-5 h-5 text-sky-600 shrink-0" />
             <div>
               <span class="text-xs font-bold text-slate-800">Establecimiento Educativo Asignado:</span>
-              <p class="text-xs text-slate-600">{{ authStore.usuario?.nombreColegio || 'Unidad Educativa' }} &bull; Turno: {{ authStore.usuario?.turno || 'Regular' }}</p>
+              <p data-testid="resumen-ue-asignada" class="text-xs text-slate-600">
+                {{ ueActivaNombre }} &bull; Turno: {{ turnoUeActivaFormateado }}
+              </p>
             </div>
           </div>
+          <p data-testid="aviso-alcance-edificio" class="text-[11px] text-sky-800 bg-sky-50 border border-sky-200/80 rounded-lg px-3 py-1.5">
+            Nota metodológica: el balance de mobiliario del Semáforo de Cobertura corresponde al <strong>edificio escolar completo (predio compartido entre turnos)</strong> y puede diferir del inventario filtrado exclusivamente por su Unidad Educativa.
+          </p>
         </div>
 
         <div v-if="deficitData" class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -661,19 +666,19 @@
                 <School class="w-5 h-5" />
               </div>
             </div>
-            <p class="text-[11px] text-slate-500 mt-2">Estudiantes simultáneos según registro SIE oficial</p>
+            <p class="text-[11px] text-slate-500 mt-2">Estudiantes simultáneos máximos entre los turnos del predio SIE</p>
           </div>
 
           <!-- 2. Mobiliario Pedagógico Operativo -->
           <div class="gp-card">
-            <span class="text-xs text-slate-500 font-semibold block uppercase tracking-wider">Mobiliario Operativo en Aula</span>
+            <span class="text-xs text-slate-500 font-semibold block uppercase tracking-wider">Mobiliario Operativo del Edificio</span>
             <div class="flex items-center justify-between mt-2">
               <span class="text-3xl font-black text-emerald-600">{{ Number(deficitData.totalMobiliarioOperativo) || 0 }}</span>
               <div class="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600 border border-emerald-100">
                 <CheckCircle2 class="w-5 h-5" />
               </div>
             </div>
-            <p class="text-[11px] text-emerald-700 mt-2">Pupitres y mesas en estado Bueno / Regular con operatividad activa</p>
+            <p class="text-[11px] text-emerald-700 mt-2">Pupitres y mesas consolidados en estado operativo del edificio escolar completo</p>
           </div>
 
           <!-- 3. Balance Neto / Semáforo -->
@@ -1611,11 +1616,28 @@ const archivoExcelSeleccionado = ref(null)
 const itemsExcelCargados = ref([])
 const cargandoExcel = ref(false)
 
+const anioActual = new Date().getFullYear()
+const modeloEstandarAnio = `Estándar ${anioActual}`
+
+const ueActivaId = computed(() => authStore.ueActiva?.idUe ?? authStore.usuario?.idUe ?? null)
+const ueActivaNombre = computed(() => authStore.ueActiva?.nombreColegio || authStore.usuario?.nombreColegio || 'Unidad Educativa')
+const ueActivaRegistro = computed(() => {
+  if (authStore.ueActiva?.turno !== undefined && authStore.ueActiva?.turno !== null) {
+    return authStore.ueActiva
+  }
+  const idUe = ueActivaId.value
+  if (!idUe) return authStore.ueActiva || null
+  return (todasUnidades.value || []).find(u => Number(u.idUe) === Number(idUe)) || authStore.ueActiva || null
+})
+const turnoUeActivaFormateado = computed(() =>
+  formatearTurnoValor(ueActivaRegistro.value?.turno ?? authStore.usuario?.turno)
+)
+
 const formAprobacion = ref({
   idAmbienteDestino: null,
   cantidad: 30,
   marca: 'GAMLP Oficial',
-  modelo: 'Estándar 2026',
+  modelo: modeloEstandarAnio,
   color: 'Madera / Azul Institucional',
   observaciones: ''
 })
@@ -1852,7 +1874,13 @@ async function cargarDatos() {
       dotaciones.value = todasDot || []
       await cargarDeficitTodosEdificios()
     } else {
-      const idUe = authStore.usuario?.idUe || 1
+      const idUe = ueActivaId.value
+      if (!idUe) {
+        dotaciones.value = []
+        deficitData.value = null
+        notifyError('No se identificó una Unidad Educativa activa en la sesión para cargar las dotaciones y el semáforo.')
+        return
+      }
       const [miDot, ues] = await Promise.all([
         inventarioService.listarDotacionesPorUe(idUe),
         infraestructuraService.listarTodasUnidades()
@@ -1860,13 +1888,19 @@ async function cargarDatos() {
       dotaciones.value = miDot || []
       todasUnidades.value = ues || []
 
-      // Obtener el edificio dinámico de la UE del Director
-      const miUe = (ues || []).find(u => u.idUe === idUe)
-      const idEdificio = miUe?.idSieInfraestructura || authStore.usuario?.idSieInfraestructura || 1
-      deficitData.value = await inventarioService.calcularDeficitEdificio(idEdificio)
+      // Obtener el edificio dinámico de la UE activa del Director
+      const miUe = (ues || []).find(u => Number(u.idUe) === Number(idUe))
+      const idEdificio = miUe?.idSieInfraestructura ?? authStore.ueActiva?.idSieInfraestructura ?? authStore.usuario?.idSieInfraestructura ?? null
+      if (idEdificio) {
+        deficitData.value = await inventarioService.calcularDeficitEdificio(idEdificio)
+      } else {
+        deficitData.value = null
+        notifyError('No se encontró un edificio escolar SIE asociado a la Unidad Educativa activa.')
+      }
     }
   } catch (err) {
     console.error('Error al cargar datos del módulo de dotaciones:', err)
+    notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'Error al cargar los datos del módulo de dotaciones.')
   } finally {
     cargando.value = false
   }
@@ -1883,6 +1917,7 @@ async function cargarDeficitTodosEdificios() {
     }))
   } catch (err) {
     console.warn('Error al consultar déficit consolidado de todos los edificios:', err)
+    notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'Error al consultar el déficit consolidado de edificios escolares.')
   } finally {
     cargandoDeficitConsolidado.value = false
   }
@@ -1912,9 +1947,13 @@ function abrirModalOficioParaEdificio(ed) {
 
 async function enviarSolicitudDirector() {
   if (!formSolicitud.value.idCatalogo) return
+  const idUe = ueActivaId.value
+  const idUsuario = authStore.usuario?.idUsuario ?? null
+  if (!idUe || !idUsuario) {
+    notifyError('No se cuenta con un contexto de sesión y Unidad Educativa válido para remitir la solicitud.')
+    return
+  }
   enviando.value = true
-  const idUe = authStore.usuario?.idUe || 1
-  const idUsuario = authStore.usuario?.idUsuario || 4
 
   try {
     const payload = construirPayloadSolicitudDotacion(formSolicitud.value, idUe, idUsuario)
@@ -1933,8 +1972,12 @@ async function enviarSolicitudDirector() {
 
 async function enviarDotacionOficio() {
   if (!formOficio.value.idUe || !formOficio.value.idCatalogo) return
+  const idUsuario = authStore.usuario?.idUsuario ?? null
+  if (!idUsuario) {
+    notifyError('Sesión de usuario no válida para registrar una dotación de oficio.')
+    return
+  }
   enviandoOficio.value = true
-  const idUsuario = authStore.usuario?.idUsuario || 3
 
   try {
     const payload = construirPayloadDotacionOficio(formOficio.value, idUsuario)
@@ -1952,13 +1995,17 @@ async function enviarDotacionOficio() {
 }
 
 async function derivarAUbm(d) {
+  const idUsuario = authStore.usuario?.idUsuario ?? null
+  if (!idUsuario) {
+    notifyError('Sesión de usuario no válida para derivar el trámite.')
+    return
+  }
   procesandoId.value = d.idSolicitudDotacion
-  const idUsuario = authStore.usuario?.idUsuario || 3
 
   try {
     const resp = await inventarioService.derivarDotacionAUbm(d.idSolicitudDotacion, idUsuario)
     d.estadoFlujo = resp.estadoFlujo || 2
-    notifyExito(`Trámite #DOT-${d.idSolicitudDotacion} derivado exitosamente a la Unidad de Bienes Municipales (UBM).`)
+    notifyExito(`Trámite #DOT-${d.idSolicitudDotacion} derivado exitosamente a la Unidad de Bienes Muebles (UBM).`)
   } catch (err) {
     console.error('Error al derivar dotación a UBM:', err)
     notifyError(err.response?.data?.mensaje || 'Error al derivar el trámite a UBM.')
@@ -1975,8 +2022,12 @@ function abrirModalRechazoUbm(d) {
 
 async function ejecutarRechazoUbm() {
   if (!dotacionSeleccionada.value || !motivoRechazoTexto.value.trim()) return
+  const idUsuario = authStore.usuario?.idUsuario ?? null
+  if (!idUsuario) {
+    notifyError('Sesión de usuario no válida para rechazar el trámite.')
+    return
+  }
   procesandoRechazo.value = true
-  const idUsuario = authStore.usuario?.idUsuario || (isDme.value ? 3 : 1)
 
   try {
     const resp = await inventarioService.rechazarDotacion(dotacionSeleccionada.value.idSolicitudDotacion, {
@@ -2011,7 +2062,7 @@ async function abrirModalAprobacionUbm(d) {
     idAmbienteDestino: null,
     cantidad: d.cantidadSolicitada || 30,
     marca: 'GAMLP Oficial',
-    modelo: 'Estándar 2026',
+    modelo: modeloEstandarAnio,
     color: 'Madera / Azul Institucional',
     observaciones: `Dotación conforme a requerimiento #DOT-${d.idSolicitudDotacion}`
   }
@@ -2041,6 +2092,7 @@ async function abrirModalAprobacionUbm(d) {
     console.warn('Error al cargar ambientes del predio escolar:', err)
     ambientesBeneficiaria.value = []
     formAprobacion.value.idAmbienteDestino = null
+    notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'Error al cargar los ambientes del predio escolar.')
   }
 
   mostrarModalAprobacion.value = true
@@ -2049,9 +2101,9 @@ async function abrirModalAprobacionUbm(d) {
 function descargarPlantillaExcel() {
   const wb = XLSX.utils.book_new()
   const rows = [
-    { Nro: 1, Marca: 'GAMLP Oficial', Modelo: 'Estándar 2026', Color: 'Madera / Azul', Observaciones: 'Lote pedagógico 1' },
-    { Nro: 2, Marca: 'GAMLP Oficial', Modelo: 'Estándar 2026', Color: 'Madera / Azul', Observaciones: 'Lote pedagógico 2' },
-    { Nro: 3, Marca: 'GAMLP Oficial', Modelo: 'Estándar 2026', Color: 'Madera / Azul', Observaciones: 'Lote pedagógico 3' }
+    { Nro: 1, Marca: 'GAMLP Oficial', Modelo: modeloEstandarAnio, Color: 'Madera / Azul', Observaciones: 'Lote pedagógico 1' },
+    { Nro: 2, Marca: 'GAMLP Oficial', Modelo: modeloEstandarAnio, Color: 'Madera / Azul', Observaciones: 'Lote pedagógico 2' },
+    { Nro: 3, Marca: 'GAMLP Oficial', Modelo: modeloEstandarAnio, Color: 'Madera / Azul', Observaciones: 'Lote pedagógico 3' }
   ]
   const ws = XLSX.utils.json_to_sheet(rows)
   XLSX.utils.book_append_sheet(wb, ws, 'Detalle_Activos')
@@ -2097,8 +2149,12 @@ function procesarArchivoExcel(event) {
 
 async function ejecutarAprobacionUbm() {
   if (!dotacionSeleccionada.value || !formAprobacion.value.idAmbienteDestino) return
+  const idUsuario = authStore.usuario?.idUsuario ?? null
+  if (!idUsuario) {
+    notifyError('Sesión de usuario no válida para aprobar la dotación.')
+    return
+  }
   procesandoAprobacion.value = true
-  const idUsuario = authStore.usuario?.idUsuario || 1
 
   const payload = {
     usuarioUbm: idUsuario,
@@ -2154,8 +2210,12 @@ function onArchivoActaFirmadaSeleccionado(e) {
 
 async function ejecutarFirmaDirector() {
   if (!dotacionSeleccionada.value || !actaFirmadaBase64.value) return
+  const idUsuario = authStore.usuario?.idUsuario ?? null
+  if (!idUsuario) {
+    notifyError('Sesión de usuario no válida para confirmar la recepción.')
+    return
+  }
   procesandoFirma.value = true
-  const idUsuario = authStore.usuario?.idUsuario || 4
 
   try {
     const resp = await inventarioService.confirmarRecepcionDirector(dotacionSeleccionada.value.idSolicitudDotacion, {
@@ -2193,9 +2253,13 @@ async function ejecutarValidacionUbm() {
     return
   }
 
-  procesandoValidacion.value = true
   const idDotacion = dotacionSeleccionada.value.idSolicitudDotacion
-  const usuarioUbm = authStore.usuario?.idUsuario || 1
+  const usuarioUbm = authStore.usuario?.idUsuario ?? null
+  if (!usuarioUbm) {
+    notifyError('Sesión de usuario no válida para validar el acta UBM.')
+    return
+  }
+  procesandoValidacion.value = true
 
   try {
     await inventarioService.validarActaUbm(idDotacion, {
