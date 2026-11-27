@@ -113,7 +113,7 @@
         <!-- Filtro por Estado (Activo / Baja) -->
         <div :class="authStore.isAdmin ? 'sm:col-span-3' : 'sm:col-span-4'">
           <label class="gp-label">Estado de Cuenta</label>
-          <select v-model="filtroEstado" class="gp-select">
+          <select v-model="filtroEstado" data-testid="select-filtro-estado" class="gp-select">
             <option value="todos">Todos los Estados</option>
             <option value="activos">Solo Funcionarios Activos</option>
             <option value="bajas">Solo Bajas / Inactivos</option>
@@ -210,9 +210,15 @@
                   <button
                     v-if="puedeGestionarEstado(u)"
                     type="button"
+                    :data-testid="`btn-estado-usuario-${u.idUsuario}`"
+                    :disabled="Boolean(motivoBloqueoBajaDirector(u))"
+                    :title="motivoBloqueoBajaDirector(u) || (u.marcaBaja ? 'Reactivar funcionario' : 'Aplicar baja lógica')"
                     @click="toggleEstadoUsuario(u)"
                     class="gp-btn text-xs py-1 px-2.5"
-                    :class="u.marcaBaja ? 'gp-btn-primary' : 'gp-btn-danger'"
+                    :class="[
+                      u.marcaBaja ? 'gp-btn-primary' : 'gp-btn-danger',
+                      motivoBloqueoBajaDirector(u) ? 'opacity-50 cursor-not-allowed' : ''
+                    ]"
                   >
                     {{ u.marcaBaja ? 'Reactivar' : 'Baja Lógica' }}
                   </button>
@@ -358,19 +364,36 @@
                   </span>
                 </td>
                 <td class="text-right">
-                  <button
-                    v-if="!p.marcaBaja"
-                    type="button"
-                    :data-testid="`btn-editar-apoyo-${p.idUsuario}`"
-                    @click="abrirModalEditarApoyo(p)"
-                    class="gp-btn gp-btn-secondary text-xs py-1 px-2.5 inline-flex items-center gap-1"
-                  >
-                    <Pencil :size="13" />
-                    <span>Editar</span>
-                  </button>
-                  <span v-else class="text-xs text-slate-400 font-mono">
-                    Inactivo
-                  </span>
+                  <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                    <button
+                      v-if="!p.marcaBaja"
+                      type="button"
+                      :data-testid="`btn-editar-apoyo-${p.idUsuario}`"
+                      @click="abrirModalEditarApoyo(p)"
+                      class="gp-btn gp-btn-secondary text-xs py-1 px-2.5 inline-flex items-center gap-1"
+                    >
+                      <Pencil :size="13" />
+                      <span>Editar</span>
+                    </button>
+                    <button
+                      v-if="!p.marcaBaja"
+                      type="button"
+                      :data-testid="`btn-baja-apoyo-${p.idUsuario}`"
+                      @click="toggleEstadoPersonalApoyo(p)"
+                      class="gp-btn gp-btn-danger text-xs py-1 px-2.5"
+                    >
+                      Baja Lógica
+                    </button>
+                    <button
+                      v-else
+                      type="button"
+                      :data-testid="`btn-reactivar-apoyo-${p.idUsuario}`"
+                      @click="toggleEstadoPersonalApoyo(p)"
+                      class="gp-btn gp-btn-primary text-xs py-1 px-2.5"
+                    >
+                      Reactivar
+                    </button>
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -1174,6 +1197,11 @@ function puedeEditarUsuario(u) {
 }
 
 function puedeGestionarEstado(u) {
+  if (!u) return false
+  // Bloquear auto-baja lógica sobre la propia cuenta autenticada
+  if (u.idUsuario && authStore.usuario?.idUsuario === u.idUsuario) {
+    return false
+  }
   if (authStore.isAdmin) {
     return u.rol === 1 || u.rol === 4
   }
@@ -1185,6 +1213,20 @@ function puedeGestionarEstado(u) {
     return (u.rol === 5 || u.rol === 6) && u.idUe === authStore.usuario?.idUe
   }
   return false
+}
+
+function motivoBloqueoBajaDirector(u) {
+  if (!u || u.marcaBaja || u.rol !== 4) return null
+  if (u.esTitularActual) {
+    return 'No se puede dar de baja a un Director Titular activo. Utilice Reasignación de Directores o Relevo de Custodia primero.'
+  }
+  if (u.tieneActivosEnCustodia) {
+    return 'No se puede dar de baja porque mantiene activos fijos bajo su custodia vigente. Ejecute primero un Relevo de Custodia.'
+  }
+  if (u.esSalienteEnRelevo || u.esEntranteEnRelevo) {
+    return 'No se puede dar de baja porque participa en un Relevo de Custodia abierto.'
+  }
+  return null
 }
 
 function formatearRol(rol) {
@@ -1215,11 +1257,16 @@ async function cargarDatos() {
     const params = {
       idUsuarioSolicitante: authStore.usuario?.idUsuario,
       rolSolicitante: authStore.usuario?.rol,
-      idUeSolicitante: authStore.usuario?.idUe
+      idUeSolicitante: authStore.usuario?.idUe,
+      incluirInactivos: true
     }
+    const promesaUes = authStore.isDme
+      ? Promise.resolve([])
+      : infraestructuraService.listarTodasLasUnidadesEducativas()
+
     const [dataUsers, dataUes] = await Promise.all([
       seguridadService.listarUsuarios(params),
-      infraestructuraService.listarTodasLasUnidadesEducativas()
+      promesaUes
     ])
     usuarios.value = dataUsers || []
     listaUnidades.value = dataUes || []
@@ -1329,6 +1376,34 @@ async function guardarEdicionApoyo() {
     errorModalApoyo.value = err.response?.data?.mensaje || err.message || 'No se pudo actualizar al funcionario de apoyo.'
   } finally {
     guardandoApoyo.value = false
+  }
+}
+
+async function toggleEstadoPersonalApoyo(persona) {
+  if (!persona) return
+  const esReactivacion = Boolean(persona.marcaBaja)
+  const accion = esReactivacion ? 'reactivar' : 'dar de baja lógica'
+  const ok = await confirmar({
+    titulo: esReactivacion ? 'Confirmar Reactivación de Personal de Apoyo' : 'Confirmar Baja Lógica de Personal de Apoyo',
+    mensaje: `¿Está seguro de ${accion} a ${persona.nombres} ${persona.apellidos} (CI: ${persona.carnetIdentidad})?`,
+    textoConfirmar: esReactivacion ? 'Reactivar' : 'Dar de Baja',
+    peligro: !esReactivacion
+  })
+  if (!ok) return
+
+  try {
+    const idOperador = authStore.usuario?.idUsuario || 1
+    if (esReactivacion) {
+      await seguridadService.reactivarPersonalApoyo(persona.idUsuario, idOperador)
+      toast('Personal de apoyo reactivado correctamente.', 'success')
+    } else {
+      await seguridadService.darBajaPersonalApoyo(persona.idUsuario, idOperador)
+      toast('Baja lógica aplicada al personal de apoyo.', 'success')
+    }
+    await cargarPersonalApoyo()
+  } catch (err) {
+    const errorMsg = err.response?.data?.mensaje || err.message || 'No se pudo cambiar el estado del funcionario de apoyo.'
+    await notifyError(errorMsg)
   }
 }
 
@@ -1509,6 +1584,12 @@ async function guardarNuevoUsuario() {
 }
 
 async function toggleEstadoUsuario(u) {
+  const motivoBloqueo = motivoBloqueoBajaDirector(u)
+  if (motivoBloqueo) {
+    await notifyError(motivoBloqueo)
+    return
+  }
+
   // Si es Director activo y el usuario actual es Admin UBM, abrir modal formal con advertencia
   if (!u.marcaBaja && u.rol === 4 && authStore.isAdmin) {
     directorABajar.value = u

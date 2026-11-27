@@ -61,6 +61,30 @@ export const seguridadService = {
   },
 
   /**
+   * Aplica baja lógica a un funcionario de Personal de Apoyo (Rol 5 o 6) desde UBM
+   */
+  async darBajaPersonalApoyo(idUsuario, usuarioModificacion = 1) {
+    const response = await api.patch(
+      `/seguridad/usuarios/personal-apoyo/${idUsuario}/baja`,
+      null,
+      { params: { usuarioModificacion } }
+    )
+    return response.data
+  },
+
+  /**
+   * Reactiva a un funcionario de Personal de Apoyo (Rol 5 o 6) desde UBM validando cupo
+   */
+  async reactivarPersonalApoyo(idUsuario, usuarioModificacion = 1) {
+    const response = await api.patch(
+      `/seguridad/usuarios/personal-apoyo/${idUsuario}/reactivar`,
+      null,
+      { params: { usuarioModificacion } }
+    )
+    return response.data
+  },
+
+  /**
    * Ejecuta la baja lógica o reactivación de un usuario
    * @param {number} idUsuario ID del usuario
    * @param {boolean} marcaBaja Indicador de estado (true: dar de baja, false: reactivar)
