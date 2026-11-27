@@ -3,6 +3,7 @@ package bo.gob.lapaz.geopatedu.seguridad.controller;
 import bo.gob.lapaz.geopatedu.common.config.GlobalExceptionHandler;
 import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
+import bo.gob.lapaz.geopatedu.seguridad.dto.CambioContrasenaDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoUpdateDTO;
@@ -441,5 +442,37 @@ class UsuarioControllerTest {
                                 .param("usuarioModificacion", "1"))
                                 .andExpect(status().isOk());
                 verify(usuarioService).reactivarPersonalApoyoParaUbm(eq(51), eq(1));
+        }
+
+        @Test
+        void testCambiarMiContrasena_ConJwtRetorna200YDelegaConIdAutenticado() throws Exception {
+                CambioContrasenaDTO req = CambioContrasenaDTO.builder()
+                                .passwordActual("123456")
+                                .passwordNueva("NuevaClave#2026")
+                                .confirmacionPassword("NuevaClave#2026")
+                                .build();
+
+                mockMvc.perform(patch("/api/seguridad/usuarios/mi-contrasena")
+                                .requestAttr(OperadorAutenticadoResolver.ATTR_ID_USUARIO, 15)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(req)))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.mensaje").value("Contraseña actualizada exitosamente."));
+
+                verify(usuarioService).cambiarMiContrasena(eq(15), any(CambioContrasenaDTO.class));
+        }
+
+        @Test
+        void testCambiarMiContrasena_SinJwtRetorna403() throws Exception {
+                CambioContrasenaDTO req = CambioContrasenaDTO.builder()
+                                .passwordActual("123456")
+                                .passwordNueva("NuevaClave#2026")
+                                .confirmacionPassword("NuevaClave#2026")
+                                .build();
+
+                mockMvc.perform(patch("/api/seguridad/usuarios/mi-contrasena")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(req)))
+                                .andExpect(status().isForbidden());
         }
 }

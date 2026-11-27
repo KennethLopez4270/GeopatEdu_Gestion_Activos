@@ -1,10 +1,14 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.service;
 
+import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.SieInfraestructuraRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
+import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
@@ -14,9 +18,15 @@ import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionJuradaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ValidacionUbmDeclaracionDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DeclaracionJurada;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.DetalleDeclaracionActivo;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.TransferenciaCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.DeclaracionJuradaRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.DetalleDeclaracionActivoRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.TransferenciaCustodiaRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.util.DeclaracionHashUtil;
+import com.lowagie.text.pdf.PdfReader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,12 +34,14 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -61,6 +73,10 @@ class DeclaracionJuradaModulo14ServiceTest {
     private GeneradorPdfService generadorPdfService;
     @Mock
     private RelevoCustodiaRepository relevoCustodiaRepository;
+    @Mock
+    private HistorialMovimientoRepository historialMovimientoRepository;
+    @Mock
+    private TransferenciaCustodiaRepository transferenciaCustodiaRepository;
 
     @InjectMocks
     private DeclaracionJuradaServiceImpl service;
@@ -97,9 +113,13 @@ class DeclaracionJuradaModulo14ServiceTest {
         adminUbm = new Usuario();
         adminUbm.setIdUsuario(1);
         adminUbm.setRol(1);
+        adminUbm.setCarnetIdentidad("1000001");
         adminUbm.setNombres("Admin");
         adminUbm.setApellidos("UBM");
         adminUbm.setMarcaBaja(false);
+
+        ReflectionTestUtils.setField(service, "historialMovimientoRepository", historialMovimientoRepository);
+        ReflectionTestUtils.setField(service, "transferenciaCustodiaRepository", transferenciaCustodiaRepository);
     }
 
     @Test
@@ -260,5 +280,206 @@ class DeclaracionJuradaModulo14ServiceTest {
         verify(bitacoraAuditoriaService, org.mockito.Mockito.times(2)).registrarEvento(captor.capture());
         assertEquals("APROBACION_CIERRE_UBM", captor.getAllValues().get(0).getAccionRealizada());
         assertEquals("OBSERVACION_CIERRE_UBM", captor.getAllValues().get(1).getAccionRealizada());
+    }
+
+    private ActivoFijo crearActivoConsolidado(int id, String codigo, int estadoLegal) {
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(100);
+        amb.setNombreAmbiente("Aula 1A");
+        amb.setTipoUso(1);
+        amb.setUnidadEducativa(ue);
+        amb.setSieInfraestructura(infra);
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(1);
+        cat.setNombreBien("Pupitre Bipersonal");
+
+        ActivoFijo a = new ActivoFijo();
+        a.setIdActivo(id);
+        a.setCodigoPatrimonial(codigo);
+        a.setEstadoFisico(1);
+        a.setEstadoLegal(estadoLegal);
+        a.setEsOperativo(true);
+        a.setMarcaBaja(false);
+        a.setAmbiente(amb);
+        a.setCatalogoBien(cat);
+        return a;
+    }
+
+    @Test
+    void testGenerarCierreGestionAnual_EmisionAsistidaPorUbm_ExitoNotificacionBitacoraYHash() {
+        ActivoFijo act1 = crearActivoConsolidado(101, "100000000000101", 1);
+        ActivoFijo act2 = crearActivoConsolidado(102, "100000000000102", 1);
+
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorTitular));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(eq(10), any())).thenReturn(false);
+        when(transferenciaCustodiaRepository
+                .findByMarcaBajaFalseAndUeOrigen_IdUeOrMarcaBajaFalseAndUeDestino_IdUeOrderByFechaCreacionDesc(10, 10))
+                .thenReturn(List.of());
+        when(declaracionJuradaRepository.findByUnidadEducativa_IdUeAndGestion(10, 2026)).thenReturn(List.of());
+        when(declaracionJuradaRepository.findBySieInfraestructura_IdSieInfraestructuraAndGestion(1, 2026)).thenReturn(List.of());
+        when(activoFijoRepository.findActivosExclusivosPorUe(10)).thenReturn(List.of(act1, act2));
+        when(historialMovimientoRepository.findIdsActivosConTramiteBajaAbierto(List.of(101, 102))).thenReturn(List.of());
+        when(generadorPdfService.generarPdfDeclaracionJuradaAnual(any(), eq(ue), eq(directorTitular), any()))
+                .thenReturn("%PDF-1.4 asistido".getBytes(StandardCharsets.US_ASCII));
+        when(declaracionJuradaRepository.save(any(DeclaracionJurada.class))).thenAnswer(inv -> {
+            DeclaracionJurada d = inv.getArgument(0);
+            d.setIdDeclaracion(77);
+            return d;
+        });
+        when(detalleDeclaracionActivoRepository.save(any(DetalleDeclaracionActivo.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        DeclaracionCierreAnualCreateDTO dto = DeclaracionCierreAnualCreateDTO.builder()
+                .idUe(10)
+                .usuarioDirector(1)
+                .gestion(2026)
+                .tipoAlcance(1)
+                .emisionAsistidaUbm(true)
+                .motivoEmisionAsistida("Asistencia presencial en oficina UBM por corte de red")
+                .observacion("Conformidad general.")
+                .build();
+
+        DeclaracionJuradaDTO res = service.generarCierreGestionAnual(dto);
+
+        assertEquals(77, res.getIdDeclaracion());
+        assertEquals(4, res.getUsuarioDirector());
+        assertEquals(Boolean.TRUE, res.getEmisionAsistidaUbm());
+        assertTrue(res.getObservacion().startsWith("[EMISIÓN ASISTIDA POR UBM"));
+        assertTrue(res.getObservacion().contains("Asistencia presencial en oficina UBM"));
+        assertNotNull(res.getHashSha256Padron());
+        assertEquals(64, res.getHashSha256Padron().length());
+
+        // Notificación enviada al Director Titular
+        ArgumentCaptor<NotificacionCreateDTO> notifCaptor = ArgumentCaptor.forClass(NotificacionCreateDTO.class);
+        verify(notificacionService).crearNotificacion(notifCaptor.capture());
+        assertEquals(4, notifCaptor.getValue().getUsuarioDestino());
+
+        // Bitácora registrada con operador UBM y acción específica
+        ArgumentCaptor<BitacoraCreateDTO> bitCaptor = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService).registrarEvento(bitCaptor.capture());
+        assertEquals(1, bitCaptor.getValue().getIdUsuario());
+        assertEquals("GENERACION_CIERRE_GESTION_ASISTIDA_UBM", bitCaptor.getValue().getAccionRealizada());
+        assertEquals("declaraciones_juradas", bitCaptor.getValue().getTablaAfectada());
+    }
+
+    @Test
+    void testGenerarCierreGestionAnual_RechazaUbmSinConfirmacionOMotivoYRechazaRol3Dme() {
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+
+        // 1. Admin UBM sin emisionAsistidaUbm=true -> SecurityException
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        assertThrows(SecurityException.class, () -> service.generarCierreGestionAnual(
+                DeclaracionCierreAnualCreateDTO.builder()
+                        .idUe(10).usuarioDirector(1).gestion(2026).tipoAlcance(1)
+                        .emisionAsistidaUbm(false).motivoEmisionAsistida("Motivo").build()));
+
+        // 2. Admin UBM con emisionAsistidaUbm=true pero motivo vacío -> IllegalArgumentException
+        assertThrows(IllegalArgumentException.class, () -> service.generarCierreGestionAnual(
+                DeclaracionCierreAnualCreateDTO.builder()
+                        .idUe(10).usuarioDirector(1).gestion(2026).tipoAlcance(1)
+                        .emisionAsistidaUbm(true).motivoEmisionAsistida("   ").build()));
+
+        // 3. Rol 3 DME -> SecurityException
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3);
+        dme.setMarcaBaja(false);
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+        assertThrows(SecurityException.class, () -> service.generarCierreGestionAnual(
+                DeclaracionCierreAnualCreateDTO.builder()
+                        .idUe(10).usuarioDirector(3).gestion(2026).tipoAlcance(1).build()));
+    }
+
+    @Test
+    void testGenerarCierreGestionAnual_BloqueaTransferenciaPendienteEstadoLegal2y3YBajaAbierta() {
+        DeclaracionCierreAnualCreateDTO dto = DeclaracionCierreAnualCreateDTO.builder()
+                .idUe(10).usuarioDirector(4).gestion(2026).tipoAlcance(1).build();
+
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorTitular));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(eq(10), any())).thenReturn(false);
+
+        // 1. Transferencia entre U.E. en PENDIENTE_FIRMA
+        TransferenciaCustodia trfPendiente = new TransferenciaCustodia();
+        trfPendiente.setIdTransferencia(9);
+        trfPendiente.setCodigoActa("TRF-2026-0009");
+        trfPendiente.setEstadoActa("PENDIENTE_FIRMA");
+        when(transferenciaCustodiaRepository
+                .findByMarcaBajaFalseAndUeOrigen_IdUeOrMarcaBajaFalseAndUeDestino_IdUeOrderByFechaCreacionDesc(10, 10))
+                .thenReturn(List.of(trfPendiente));
+        assertThrows(IllegalStateException.class, () -> service.generarCierreGestionAnual(dto));
+
+        // 2. Activo con estadoLegal = 2 (transitorio)
+        when(transferenciaCustodiaRepository
+                .findByMarcaBajaFalseAndUeOrigen_IdUeOrMarcaBajaFalseAndUeDestino_IdUeOrderByFechaCreacionDesc(10, 10))
+                .thenReturn(List.of());
+        when(declaracionJuradaRepository.findByUnidadEducativa_IdUeAndGestion(10, 2026)).thenReturn(List.of());
+        when(activoFijoRepository.findActivosExclusivosPorUe(10))
+                .thenReturn(List.of(crearActivoConsolidado(201, "100000000000201", 2)));
+        assertThrows(IllegalStateException.class, () -> service.generarCierreGestionAnual(dto));
+
+        // 3. Activo con estadoLegal = 3 (congelado en baja)
+        when(activoFijoRepository.findActivosExclusivosPorUe(10))
+                .thenReturn(List.of(crearActivoConsolidado(202, "100000000000202", 3)));
+        assertThrows(IllegalStateException.class, () -> service.generarCierreGestionAnual(dto));
+
+        // 4. Activo consolidado pero con trámite de baja abierto en historial_movimientos
+        when(activoFijoRepository.findActivosExclusivosPorUe(10))
+                .thenReturn(List.of(crearActivoConsolidado(203, "100000000000203", 1)));
+        when(historialMovimientoRepository.findIdsActivosConTramiteBajaAbierto(List.of(203)))
+                .thenReturn(List.of(203));
+        assertThrows(IllegalStateException.class, () -> service.generarCierreGestionAnual(dto));
+    }
+
+    @Test
+    void testHashSha256Deterministico_EmisionVerificarUuidYPdfImpreso() throws Exception {
+        ActivoFijo a1 = crearActivoConsolidado(301, "100000000000301", 1);
+        ActivoFijo a2 = crearActivoConsolidado(302, "100000000000302", 1);
+
+        DeclaracionJurada decl = new DeclaracionJurada();
+        decl.setIdDeclaracion(88);
+        decl.setUnidadEducativa(ue);
+        decl.setSieInfraestructura(infra);
+        decl.setUsuarioDirector(4);
+        decl.setGestion(2026);
+        decl.setTipoAlcance(1);
+        decl.setTotalActivosValidados(2);
+        decl.setCodigoVerificacionUuid("550e8400-e29b-41d4-a716-446655440088");
+        decl.setObservacion("[EMISIÓN ASISTIDA POR UBM — Operador: Admin UBM | Motivo: Prueba]");
+
+        String hashDesdeActivos = DeclaracionHashUtil.calcularSha256PadronDesdeActivos(decl, List.of(a2, a1));
+
+        DetalleDeclaracionActivo d1 = new DetalleDeclaracionActivo();
+        d1.setActivoFijo(a1);
+        d1.setEstadoFisicoAlFirmar(1);
+        d1.setEsOperativoAlFirmar(true);
+        DetalleDeclaracionActivo d2 = new DetalleDeclaracionActivo();
+        d2.setActivoFijo(a2);
+        d2.setEstadoFisicoAlFirmar(1);
+        d2.setEsOperativoAlFirmar(true);
+
+        when(declaracionJuradaRepository.findByCodigoVerificacionUuid("550e8400-e29b-41d4-a716-446655440088"))
+                .thenReturn(Optional.of(decl));
+        when(detalleDeclaracionActivoRepository.findByDeclaracionJurada_IdDeclaracion(88))
+                .thenReturn(List.of(d1, d2));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorTitular));
+
+        DeclaracionJuradaDTO verificado = service.verificarPorUuid("550e8400-e29b-41d4-a716-446655440088");
+        assertEquals(hashDesdeActivos, verificado.getHashSha256Padron());
+        assertEquals(Boolean.TRUE, verificado.getEmisionAsistidaUbm());
+
+        // Verificar impresión física del SHA-256 en el PDF real generado por OpenPDF
+        GeneradorPdfServiceImpl generadorReal = new GeneradorPdfServiceImpl();
+        byte[] pdfBytes = generadorReal.generarPdfDeclaracionJuradaAnual(decl, ue, directorTitular, List.of(a1, a2));
+        PdfReader reader = new PdfReader(pdfBytes);
+        String contenidoPdf = new String(reader.getPageContent(1), StandardCharsets.ISO_8859_1);
+        reader.close();
+
+        assertTrue(contenidoPdf.contains(hashDesdeActivos), "El PDF oficial debe imprimir la huella SHA-256 exacta");
+        assertTrue(contenidoPdf.contains("EMIS") && contenidoPdf.contains("ASISTIDA UBM"),
+                "El PDF oficial debe señalar la modalidad de emisión asistida UBM");
     }
 }

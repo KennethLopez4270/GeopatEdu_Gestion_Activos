@@ -351,5 +351,27 @@ class BitacoraAuditoriaServiceTest {
         assertEquals("usuarios", resultado.get(0).getTablaAfectada());
         assertEquals("Acceso No Identificado", resultado.get(0).getNombreUsuario());
     }
+
+    @Test
+    void testNormalizacionAccion_Puntos14y164PreservanAccionesSinColapsar() {
+        BitacoraAuditoria cambioClave = new BitacoraAuditoria(
+                801, 5, "CAMBIO_CONTRASENA_PROPIA", "127.0.0.1", null, null, LocalDateTime.now());
+        cambioClave.setTablaAfectada("usuarios");
+        cambioClave.setDetalleCambio("Cambio de contraseña propia.");
+
+        BitacoraAuditoria cierreAsistido = new BitacoraAuditoria(
+                802, 1, "GENERACION_CIERRE_GESTION_ASISTIDA_UBM", "127.0.0.1", null, "uuid-asist", LocalDateTime.now());
+        cierreAsistido.setTablaAfectada("declaraciones_juradas");
+        cierreAsistido.setDetalleCambio("Emisión asistida por UBM.");
+
+        when(bitacoraAuditoriaRepository.findAllByOrderByFechaHoraDesc())
+                .thenReturn(List.of(cambioClave, cierreAsistido));
+
+        List<BitacoraDTO> resultado = bitacoraAuditoriaService.listarTodo();
+
+        assertEquals(2, resultado.size());
+        assertEquals("CAMBIO_CONTRASENA_PROPIA", resultado.get(0).getAccion());
+        assertEquals("GENERACION_CIERRE_GESTION_ASISTIDA_UBM", resultado.get(1).getAccion());
+    }
 }
 
