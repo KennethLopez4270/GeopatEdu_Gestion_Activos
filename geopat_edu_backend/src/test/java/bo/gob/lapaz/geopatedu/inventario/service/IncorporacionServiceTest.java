@@ -639,4 +639,212 @@ class IncorporacionServiceTest {
         assertTrue(mov.getObservaciones().contains("Donación"));
         assertTrue(mov.getObservaciones().contains("#44"));
     }
+
+    @Test
+    void testEvaluarSolicitudUbm_BloqueaDobleAprobacionYRechazoPostDictamen() {
+        Usuario ubm = crearUsuario(1, 1, null);
+        SolicitudIncorporacion yaAprobada = new SolicitudIncorporacion();
+        yaAprobada.setIdSolicitudInc(77);
+        yaAprobada.setEstadoTramite(2); // Ya aprobada
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+        when(solicitudIncorporacionRepository.findById(77)).thenReturn(Optional.of(yaAprobada));
+
+        EvaluacionIncorporacionDTO evalAprobar = EvaluacionIncorporacionDTO.builder()
+                .usuarioEvaluadorUbm(1).aprobado(true).observacion("Intento doble").build();
+        EvaluacionIncorporacionDTO evalRechazar = EvaluacionIncorporacionDTO.builder()
+                .usuarioEvaluadorUbm(1).aprobado(false).observacion("Intento revertir").build();
+
+        assertThrows(IllegalStateException.class, () -> incorporacionService.evaluarSolicitudUbm(77, evalAprobar));
+        assertThrows(IllegalStateException.class, () -> incorporacionService.evaluarSolicitudUbm(77, evalRechazar));
+    }
+
+    @Test
+    void testAprobarIncorporacion_RegistradaPorSecretaria_AsignaCustodioDirectorTitularYNotificaAmbos() {
+        UnidadEducativa ue = crearUe(1, 40);
+        Usuario ubm = crearUsuario(1, 1, null);
+        Usuario dirTitular = crearUsuario(40, 4, ue);
+        Ambiente amb = crearAmbiente(5, ue, 1);
+
+        SolicitudIncorporacion sol = new SolicitudIncorporacion();
+        sol.setIdSolicitudInc(55);
+        sol.setUnidadEducativa(ue);
+        sol.setUsuarioDirector(55); // Registrada por Secretaría (Rol 5)
+        sol.setOrigenIncorporacion(3); // Recursos Propios
+        sol.setDocumentoActa(PDF_VALIDO);
+        sol.setEstadoTramite(1);
+
+        DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
+        det.setIdDetalleInc(501);
+        det.setAmbiente(amb);
+        det.setNombreBien("Impresora Láser");
+        det.setEstadoFisico(1);
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(30);
+        cat.setNombreBien("Impresora");
+        cat.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+        when(usuarioRepository.findById(40)).thenReturn(Optional.of(dirTitular));
+        when(solicitudIncorporacionRepository.findById(55)).thenReturn(Optional.of(sol));
+        when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(55)).thenReturn(List.of(det));
+        when(catalogoBienRepository.findById(30)).thenReturn(Optional.of(cat));
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 40)).thenReturn(40);
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> i.getArgument(0));
+
+        EvaluacionIncorporacionDTO eval = EvaluacionIncorporacionDTO.builder()
+                .usuarioEvaluadorUbm(1)
+                .aprobado(true)
+                .observacion("Aprobada compra con recursos propios")
+                .catalogaciones(List.of(CatalogacionDetalleDTO.builder().idDetalleInc(501).idCatalogo(30).build()))
+                .build();
+
+        incorporacionService.evaluarSolicitudUbm(55, eval);
+
+        // Custodio asignado es Director Titular (40), NUNCA Secretaría (55)
+        verify(resolutorCustodioService).resolverCustodioPorAmbiente(amb, 40);
+        verify(activoFijoRepository).save(argThat(a -> Integer.valueOf(40).equals(a.getUsuarioCustodio())));
+
+        // Notifica tanto a Secretaría (55) como al Director Titular (40)
+        org.mockito.ArgumentCaptor<NotificacionCreateDTO> notifCaptor =
+                org.mockito.ArgumentCaptor.forClass(NotificacionCreateDTO.class);
+        verify(notificacionService, org.mockito.Mockito.times(2)).crearNotificacion(notifCaptor.capture());
+        List<Integer> destinos = notifCaptor.getAllValues().stream().map(NotificacionCreateDTO::getUsuarioDestino).toList();
+        assertTrue(destinos.contains(55) && destinos.contains(40));
+
+        // Bitácora legible con acción APROBACION_INCORPORACION y tabla solicitudes_incorporacion
+        org.mockito.ArgumentCaptor<BitacoraCreateDTO> logCaptor =
+                org.mockito.ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService).registrarEvento(logCaptor.capture());
+        assertEquals("APROBACION_INCORPORACION", logCaptor.getValue().getAccionRealizada());
+        assertEquals("solicitudes_incorporacion", logCaptor.getValue().getTablaAfectada());
+        assertEquals(55, logCaptor.getValue().getIdRegistroAfectado());
+        assertTrue(logCaptor.getValue().getDetalleCambio().contains("Recursos Propios"));
+    }
+
+    @Test
+    void testCrearYAprobarIncorporacion_BloqueaPorRelevoAbiertoYAmbienteDeOtraUe() {
+        UnidadEducativa ue1 = crearUe(1, 10);
+        UnidadEducativa ue2 = crearUe(2, 20);
+        ue2.setSieInfraestructura(ue1.getSieInfraestructura()); // Mismo edificio pero otra UE
+
+        Usuario secUe1 = crearUsuario(50, 5, ue1);
+        Usuario dirUe1 = crearUsuario(10, 4, ue1);
+        Usuario ubm = crearUsuario(1, 1, null);
+        Ambiente ambExclusivoOtraUe = crearAmbiente(99, ue2, 1);
+
+        DetalleIncorporacionCreateDTO det = DetalleIncorporacionCreateDTO.builder()
+                .idAmbiente(99).nombreBien("Silla").estadoFisico(1)
+                .descripcionCaracteristicas("Madera").costoAdquisicion(BigDecimal.TEN)
+                .fotoEvidencia(new byte[]{1, 2}).build();
+        SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
+                .idUe(1).usuarioDirector(50).origenIncorporacion(2)
+                .documentoActa(PDF_VALIDO).detalles(List.of(det)).build();
+
+        // 1. Bloqueo por relevo abierto incluso cuando registra Secretaría (Rol 5)
+        when(usuarioRepository.findById(50)).thenReturn(Optional.of(secUe1));
+        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue1));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(eq(1), any())).thenReturn(true);
+
+        assertThrows(IllegalStateException.class, () -> incorporacionService.crearSolicitudIncorporacion(dto));
+
+        // 2. Sin relevo abierto, bloquea ambiente exclusivo perteneciente a otra U.E.
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(eq(1), any())).thenReturn(false);
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(dirUe1));
+        when(ambienteRepository.findById(99)).thenReturn(Optional.of(ambExclusivoOtraUe));
+
+        IllegalArgumentException exAmb = assertThrows(IllegalArgumentException.class,
+                () -> incorporacionService.crearSolicitudIncorporacion(dto));
+        assertTrue(exAmb.getMessage().contains("exclusivo de otra Unidad Educativa"));
+
+        // 3. Bloqueo al aprobar si la U.E. abrió relevo
+        SolicitudIncorporacion solPend = new SolicitudIncorporacion();
+        solPend.setIdSolicitudInc(66);
+        solPend.setUnidadEducativa(ue1);
+        solPend.setUsuarioDirector(10);
+        solPend.setEstadoTramite(1);
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+        when(solicitudIncorporacionRepository.findById(66)).thenReturn(Optional.of(solPend));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(eq(1), any())).thenReturn(true);
+
+        EvaluacionIncorporacionDTO eval = EvaluacionIncorporacionDTO.builder()
+                .usuarioEvaluadorUbm(1).aprobado(true).observacion("OK").build();
+        assertThrows(IllegalStateException.class, () -> incorporacionService.evaluarSolicitudUbm(66, eval));
+    }
+
+    @Test
+    void testAprobarIncorporacion_GeneraCode128SinColisionesYRegistraBitacoraRechazo() {
+        UnidadEducativa ue = crearUe(1, 10);
+        Usuario ubm = crearUsuario(1, 1, null);
+        Usuario dir = crearUsuario(10, 4, ue);
+        Ambiente amb = crearAmbiente(3, ue, 1);
+
+        SolicitudIncorporacion sol = new SolicitudIncorporacion();
+        sol.setIdSolicitudInc(88);
+        sol.setUnidadEducativa(ue);
+        sol.setUsuarioDirector(10);
+        sol.setOrigenIncorporacion(2);
+        sol.setDocumentoActa(PDF_VALIDO);
+        sol.setEstadoTramite(1);
+
+        DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
+        det.setIdDetalleInc(10);
+        det.setAmbiente(amb);
+        det.setNombreBien("Pizarra");
+        det.setEstadoFisico(1);
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(5);
+        cat.setMarcaBaja(false);
+
+        String colisionado = bo.gob.lapaz.geopatedu.inventario.util.CodigoPatrimonialGenerator.generarCodigo15Digitos(10);
+        String libreEsperado = bo.gob.lapaz.geopatedu.inventario.util.CodigoPatrimonialGenerator.generarCodigo15Digitos(11);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+        when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
+        when(solicitudIncorporacionRepository.findById(88)).thenReturn(Optional.of(sol));
+        when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(88)).thenReturn(List.of(det));
+        when(catalogoBienRepository.findById(5)).thenReturn(Optional.of(cat));
+        when(activoFijoRepository.count()).thenReturn(1L);
+        when(activoFijoRepository.existsByCodigoPatrimonial(colisionado)).thenReturn(true);
+        when(activoFijoRepository.existsByCodigoPatrimonial(libreEsperado)).thenReturn(false);
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 10)).thenReturn(10);
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> i.getArgument(0));
+
+        EvaluacionIncorporacionDTO eval = EvaluacionIncorporacionDTO.builder()
+                .usuarioEvaluadorUbm(1).aprobado(true).observacion("OK")
+                .catalogaciones(List.of(CatalogacionDetalleDTO.builder().idDetalleInc(10).idCatalogo(5).build()))
+                .build();
+
+        incorporacionService.evaluarSolicitudUbm(88, eval);
+
+        verify(activoFijoRepository).save(argThat(a -> libreEsperado.equals(a.getCodigoPatrimonial())));
+
+        // También verificar rechazo con motivo vacío -> bloqueado; y con motivo -> registra RECHAZO_INCORPORACION
+        SolicitudIncorporacion solRech = new SolicitudIncorporacion();
+        solRech.setIdSolicitudInc(89);
+        solRech.setUnidadEducativa(ue);
+        solRech.setUsuarioDirector(10);
+        solRech.setOrigenIncorporacion(2);
+        solRech.setEstadoTramite(1);
+        when(solicitudIncorporacionRepository.findById(89)).thenReturn(Optional.of(solRech));
+
+        assertThrows(IllegalArgumentException.class, () -> incorporacionService.evaluarSolicitudUbm(89,
+                EvaluacionIncorporacionDTO.builder().usuarioEvaluadorUbm(1).aprobado(false).observacion("   ").build()));
+
+        incorporacionService.evaluarSolicitudUbm(89,
+                EvaluacionIncorporacionDTO.builder().usuarioEvaluadorUbm(1).aprobado(false).observacion("Factura ilegible").build());
+
+        org.mockito.ArgumentCaptor<BitacoraCreateDTO> logCaptor =
+                org.mockito.ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService, org.mockito.Mockito.atLeast(2)).registrarEvento(logCaptor.capture());
+        BitacoraCreateDTO ultimo = logCaptor.getAllValues().get(logCaptor.getAllValues().size() - 1);
+        assertEquals("RECHAZO_INCORPORACION", ultimo.getAccionRealizada());
+        assertEquals("solicitudes_incorporacion", ultimo.getTablaAfectada());
+        assertEquals(89, ultimo.getIdRegistroAfectado());
+        assertTrue(ultimo.getDetalleCambio().contains("Factura ilegible"));
+    }
 }

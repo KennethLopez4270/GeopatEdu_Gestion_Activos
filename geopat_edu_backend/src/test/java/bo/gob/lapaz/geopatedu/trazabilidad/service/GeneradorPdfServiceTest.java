@@ -8,7 +8,9 @@ import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.inventario.dto.ReporteAsignacionesFuncionarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
+import bo.gob.lapaz.geopatedu.inventario.entity.DetalleActivoIncorporacion;
 import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion;
+import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudIncorporacion;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DeclaracionJurada;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DetalleDeclaracionActivo;
@@ -430,7 +432,8 @@ class GeneradorPdfServiceTest {
             }
         }
 
-        // Datos mínimos para invocar el resto de los generadores y verificar 2 logos embebidos en pág. 1
+        // Datos mínimos para invocar el resto de los generadores y verificar 2 logos
+        // embebidos en pág. 1
         SieInfraestructura infra = new SieInfraestructura();
         infra.setIdSieInfraestructura(1);
         infra.setCodigoSieInfraestructura("80730001");
@@ -492,8 +495,7 @@ class GeneradorPdfServiceTest {
                 generadorPdfService.generarPdfInformeBajasDeterioro(ue, List.of()),
                 generadorPdfService.generarPdfActaDotacion(dot, List.of()),
                 generadorPdfService.generarPdfReporteAsignacionesFuncionario(repDto),
-                generadorPdfService.generarPdfActaTransferenciaEntreUe(trf, List.of())
-        );
+                generadorPdfService.generarPdfActaTransferenciaEntreUe(trf, List.of()));
 
         for (int i = 0; i < todosLosPdfs.size(); i++) {
             byte[] pdfBytes = todosLosPdfs.get(i);
@@ -501,9 +503,99 @@ class GeneradorPdfServiceTest {
             try (PdfReader reader = new PdfReader(pdfBytes)) {
                 assertTrue(reader.getNumberOfPages() >= 1);
                 assertEquals(2, contarImagenesEnPagina(reader, 1),
-                        "El generador PDF #" + (i + 1) + " debe incrustar ambos logos oficiales (Escudo GAMLP + Logo La Paz) en la página 1");
+                        "El generador PDF #" + (i + 1)
+                                + " debe incrustar ambos logos oficiales (Escudo GAMLP + Logo La Paz) en la página 1");
                 assertPaginacionExacta(reader, 1, reader.getNumberOfPages());
             }
+        }
+    }
+
+    @Test
+    void testGenerarPdfActaIncorporacion_ConLogosPaginacionYClausulasNormativas() throws Exception {
+        Subalcaldia sub = new Subalcaldia();
+        sub.setNombreSubalcaldia("Subalcaldía Centro");
+        DistritoMunicipal dm = new DistritoMunicipal();
+        dm.setSubalcaldia(sub);
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setCodigoSieInfraestructura("80730001");
+        infra.setNombreEdificio("Módulo Educativo Central");
+        infra.setDistritoMunicipal(dm);
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(1);
+        ue.setNombreColegio("U.E. Simón Bolívar");
+        ue.setCodigoSieAcademico("80730001");
+        ue.setSieInfraestructura(infra);
+
+        Usuario dir = new Usuario();
+        dir.setIdUsuario(4);
+        dir.setCarnetIdentidad("4892110 LP");
+        dir.setNombres("Víctor Hugo");
+        dir.setApellidos("Morales Mamani");
+
+        Usuario ubm = new Usuario();
+        ubm.setIdUsuario(1);
+        ubm.setNombres("Elena");
+        ubm.setApellidos("Quispe");
+
+        SolicitudIncorporacion sol = new SolicitudIncorporacion();
+        sol.setIdSolicitudInc(12);
+        sol.setUnidadEducativa(ue);
+        sol.setOrigenIncorporacion(2);
+        sol.setFechaRegistro(LocalDateTime.of(2026, 11, 26, 10, 0));
+        sol.setObservacion("[Donante/Proveedor: Fundación Suyana | Fecha Acta: 2026-11-20] Donación de mobiliario");
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setCodigoClasificador("43110");
+        cat.setNombreBien("Pupitre Unipersonal");
+
+        Ambiente aula = new Ambiente();
+        aula.setNombreAmbiente("Aula 101");
+
+        DetalleActivoIncorporacion d1 = new DetalleActivoIncorporacion();
+        d1.setNombreBien("Pupitre Unipersonal");
+        d1.setDescripcionCaracteristicas("Madera y metal");
+        d1.setCatalogoBien(cat);
+        d1.setAmbiente(aula);
+        d1.setEstadoFisico(1);
+        d1.setCostoAdquisicion(java.math.BigDecimal.valueOf(350));
+
+        DetalleActivoIncorporacion d2 = new DetalleActivoIncorporacion();
+        d2.setNombreBien("Pupitre Unipersonal");
+        d2.setDescripcionCaracteristicas("Madera y metal");
+        d2.setCatalogoBien(cat);
+        d2.setAmbiente(aula);
+        d2.setEstadoFisico(1);
+        d2.setCostoAdquisicion(java.math.BigDecimal.valueOf(350));
+
+        ActivoFijo a1 = new ActivoFijo();
+        a1.setCodigoPatrimonial("100000000000101");
+        a1.setCatalogoBien(cat);
+        a1.setAmbiente(aula);
+        a1.setEstadoFisico(1);
+
+        ActivoFijo a2 = new ActivoFijo();
+        a2.setCodigoPatrimonial("100000000000102");
+        a2.setCatalogoBien(cat);
+        a2.setAmbiente(aula);
+        a2.setEstadoFisico(1);
+
+        byte[] pdf = generadorPdfService.generarPdfActaIncorporacion(sol, List.of(d1, d2), List.of(a1, a2), dir, ubm);
+        assertNotNull(pdf);
+
+        try (PdfReader reader = new PdfReader(pdf)) {
+            assertEquals(1, reader.getNumberOfPages());
+            assertEquals(2, contarImagenesEnPagina(reader, 1), "Debe incrustar ambos logos GAMLP");
+            assertPaginacionExacta(reader, 1, 1);
+
+            String texto = new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " ");
+            assertTrue(texto.contains("FORMULARIO I — ACTA DE INCORPORACIÓN DE BIENES DE USO"));
+            assertTrue(texto.contains("ACTA-INC-2026-0012"));
+            assertTrue(texto.contains("Donación Externa / ONG"));
+            assertTrue(texto.contains("TOTAL BIENES INCORPORADOS: 2"));
+            assertTrue(texto.contains("100000000000101") && texto.contains("100000000000102"));
+            assertTrue(texto.contains("Art. 148°") && texto.contains("D.S. 181") && texto.contains("Ley N° 1178"));
+            assertTrue(texto.contains("ADVERTENCIA DE DEVOLUCIÓN OBLIGATORIA POR CESACIÓN O TRASLADO"));
         }
     }
 }

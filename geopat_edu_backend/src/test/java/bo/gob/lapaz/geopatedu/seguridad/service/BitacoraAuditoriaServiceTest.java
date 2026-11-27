@@ -185,7 +185,10 @@ class BitacoraAuditoriaServiceTest {
                 "VISTO_BUENO_DIRECTOR_MIGRACION",
                 "OBSERVACION_DIRECTOR_MIGRACION",
                 "RECHAZAR_SOLICITUD_DOTACION_DME",
-                "REPORTE_ASIGNACIONES_FUNCIONARIO"
+                "REPORTE_ASIGNACIONES_FUNCIONARIO",
+                "CREACION_INCORPORACION",
+                "APROBACION_INCORPORACION",
+                "RECHAZO_INCORPORACION"
         );
 
         List<BitacoraAuditoria> registros = new java.util.ArrayList<>();
