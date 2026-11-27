@@ -679,4 +679,151 @@ class UnidadEducativaServiceTest {
                 assertEquals(true, bitCaptor.getValue().getDetalleCambio().contains("Noche"));
                 assertEquals(true, bitCaptor.getValue().getDetalleCambio().contains("Educación Alternativa (CEA)"));
         }
+
+        @Test
+        void testRegistrarUnidadEducativa_CantidadEstudiantesNegativa_Rechaza400() {
+                Usuario dme = new Usuario();
+                dme.setIdUsuario(3);
+                dme.setRol(3);
+                dme.setMarcaBaja(false);
+
+                UnidadEducativaCreateDTO dto = UnidadEducativaCreateDTO.builder()
+                                .idSieInfraestructura(1)
+                                .nombreColegio("Colegio Negativo")
+                                .codigoSieAcademico("80730901")
+                                .turno(1)
+                                .cantidadEstudiantes(-5)
+                                .usuarioCreacion(3)
+                                .build();
+
+                when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+                when(unidadEducativaRepository.findByCodigoSieAcademico("80730901")).thenReturn(Optional.empty());
+                when(unidadEducativaRepository.findByCodigoSieAcademicoIgnoreCase("80730901")).thenReturn(Optional.empty());
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> unidadEducativaService.registrarUnidadEducativa(dto));
+        }
+
+        @Test
+        void testRegistrarUnidadEducativa_TurnoFueraDeRango99_Rechaza400() {
+                Usuario dme = new Usuario();
+                dme.setIdUsuario(3);
+                dme.setRol(3);
+                dme.setMarcaBaja(false);
+
+                SieInfraestructura infra = new SieInfraestructura();
+                infra.setIdSieInfraestructura(1);
+                infra.setMarcaBaja(false);
+
+                UnidadEducativaCreateDTO dto = UnidadEducativaCreateDTO.builder()
+                                .idSieInfraestructura(1)
+                                .nombreColegio("Colegio Turno Raro")
+                                .codigoSieAcademico("80730902")
+                                .turno(99)
+                                .cantidadEstudiantes(120)
+                                .usuarioCreacion(3)
+                                .build();
+
+                when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+                when(unidadEducativaRepository.findByCodigoSieAcademico("80730902")).thenReturn(Optional.empty());
+                when(unidadEducativaRepository.findByCodigoSieAcademicoIgnoreCase("80730902")).thenReturn(Optional.empty());
+                when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> unidadEducativaService.registrarUnidadEducativa(dto));
+        }
+
+        @Test
+        void testRegistrarUnidadEducativa_SieDuplicadoIgnoreCase_Rechaza400() {
+                Usuario dme = new Usuario();
+                dme.setIdUsuario(3);
+                dme.setRol(3);
+                dme.setMarcaBaja(false);
+
+                UnidadEducativaCreateDTO dto = UnidadEducativaCreateDTO.builder()
+                                .idSieInfraestructura(1)
+                                .nombreColegio("Colegio Duplicado Case")
+                                .codigoSieAcademico("sie-case-01")
+                                .turno(1)
+                                .cantidadEstudiantes(100)
+                                .usuarioCreacion(3)
+                                .build();
+
+                when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+                when(unidadEducativaRepository.findByCodigoSieAcademico("sie-case-01")).thenReturn(Optional.empty());
+                when(unidadEducativaRepository.findByCodigoSieAcademicoIgnoreCase("sie-case-01"))
+                                .thenReturn(Optional.of(new UnidadEducativa()));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> unidadEducativaService.registrarUnidadEducativa(dto));
+        }
+
+        @Test
+        void testRegistrarUnidadEducativa_EdificioInactivoONulo_Rechaza400() {
+                Usuario dme = new Usuario();
+                dme.setIdUsuario(3);
+                dme.setRol(3);
+                dme.setMarcaBaja(false);
+
+                when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+
+                UnidadEducativaCreateDTO dtoSinEdificio = UnidadEducativaCreateDTO.builder()
+                                .idSieInfraestructura(null)
+                                .nombreColegio("Colegio Sin Edificio")
+                                .codigoSieAcademico("80730903")
+                                .turno(1)
+                                .cantidadEstudiantes(10)
+                                .usuarioCreacion(3)
+                                .build();
+                when(unidadEducativaRepository.findByCodigoSieAcademico("80730903")).thenReturn(Optional.empty());
+                when(unidadEducativaRepository.findByCodigoSieAcademicoIgnoreCase("80730903")).thenReturn(Optional.empty());
+                assertThrows(IllegalArgumentException.class,
+                                () -> unidadEducativaService.registrarUnidadEducativa(dtoSinEdificio));
+
+                SieInfraestructura infraBaja = new SieInfraestructura();
+                infraBaja.setIdSieInfraestructura(9);
+                infraBaja.setMarcaBaja(true);
+
+                UnidadEducativaCreateDTO dtoEdificioBaja = UnidadEducativaCreateDTO.builder()
+                                .idSieInfraestructura(9)
+                                .nombreColegio("Colegio Edificio Baja")
+                                .codigoSieAcademico("80730904")
+                                .turno(1)
+                                .cantidadEstudiantes(10)
+                                .usuarioCreacion(3)
+                                .build();
+                when(unidadEducativaRepository.findByCodigoSieAcademico("80730904")).thenReturn(Optional.empty());
+                when(unidadEducativaRepository.findByCodigoSieAcademicoIgnoreCase("80730904")).thenReturn(Optional.empty());
+                when(sieInfraestructuraRepository.findById(9)).thenReturn(Optional.of(infraBaja));
+                assertThrows(IllegalArgumentException.class,
+                                () -> unidadEducativaService.registrarUnidadEducativa(dtoEdificioBaja));
+        }
+
+        @Test
+        void testDesignarDirectorTitular_IncluyeEstadoObservadoRechazadoEnRelevoAbierto() {
+                Usuario ubm = new Usuario();
+                ubm.setIdUsuario(1);
+                ubm.setRol(1);
+                ubm.setMarcaBaja(false);
+
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(15);
+                ue.setNombreColegio("Colegio Relevo Observado");
+                ue.setMarcaBaja(false);
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+                when(unidadEducativaRepository.findById(15)).thenReturn(Optional.of(ue));
+                when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                                15, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO")))
+                                .thenReturn(true);
+
+                bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarDirectorTitularDTO dto =
+                                bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarDirectorTitularDTO.builder()
+                                                .idDirectorTitular(7)
+                                                .usuarioUbm(1)
+                                                .build();
+
+                assertThrows(IllegalStateException.class,
+                                () -> unidadEducativaService.designarDirectorTitular(15, dto));
+        }
 }

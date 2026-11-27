@@ -105,5 +105,47 @@ class LectorExcelServiceTest {
                 emptyFile, 1, "Centro", "80730001", "Colegio", "Tarde", "Dir", "123", LocalDateTime.now()
         ));
     }
+
+    @Test
+    void testProcesarPdfRenombradoAXlsx_LanzaIllegalArgumentException400() {
+        byte[] pdfBytes = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        MockMultipartFile fakeXlsx = new MockMultipartFile(
+                "archivoExcel",
+                "falso_inventario.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                pdfBytes
+        );
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> lectorExcelService.procesarPlanillaExcel(
+                fakeXlsx, 1, "Centro", "80730001", "Colegio", "Mañana", "Dir", "123", LocalDateTime.now()
+        ));
+        assertNotNull(ex.getMessage());
+        assertTrue(!ex.getMessage().isBlank());
+    }
+
+    @Test
+    void testProcesarExcelSoloCabecerasSinFilas_LanzaIllegalArgumentException400() throws Exception {
+        byte[] soloCabeceras;
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook();
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            org.apache.poi.ss.usermodel.Sheet sheet = wb.createSheet("Inventario");
+            org.apache.poi.ss.usermodel.Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("DESCRIPCION DEL BIEN");
+            header.createCell(1).setCellValue("ESTADO");
+            wb.write(out);
+            soloCabeceras = out.toByteArray();
+        }
+
+        MockMultipartFile fileSoloHeader = new MockMultipartFile(
+                "archivoExcel",
+                "solo_cabeceras.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                soloCabeceras
+        );
+
+        assertThrows(IllegalArgumentException.class, () -> lectorExcelService.procesarPlanillaExcel(
+                fileSoloHeader, 1, "Centro", "80730001", "Colegio", "Mañana", "Dir", "123", LocalDateTime.now()
+        ));
+    }
 }
 

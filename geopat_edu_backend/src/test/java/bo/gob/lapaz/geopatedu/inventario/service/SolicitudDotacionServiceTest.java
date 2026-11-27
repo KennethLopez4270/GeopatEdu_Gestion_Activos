@@ -1527,4 +1527,218 @@ class SolicitudDotacionServiceTest {
                 assertEquals("Equipamiento Deportivo y Educación Física", lista.get(0).getNombreCategoria());
                 assertEquals("Equipamiento de Educación Musical", lista.get(1).getNombreCategoria());
         }
+
+        @Test
+        void testCrearSolicitudDotacion_CantidadMayorA5000OBienInactivo_Rechaza() {
+                SolicitudDotacionCreateDTO exceso = SolicitudDotacionCreateDTO.builder()
+                                .idUe(1)
+                                .idCatalogo(1)
+                                .cantidad(5001)
+                                .usuarioSolicitante(10)
+                                .build();
+                assertThrows(IllegalArgumentException.class,
+                                () -> solicitudDotacionService.crearSolicitudDotacion(exceso));
+
+                CatalogoBien catBaja = new CatalogoBien();
+                catBaja.setIdCatalogo(9);
+                catBaja.setMarcaBaja(true);
+
+                SolicitudDotacionCreateDTO bienInactivo = SolicitudDotacionCreateDTO.builder()
+                                .idUe(1)
+                                .idCatalogo(9)
+                                .cantidad(10)
+                                .usuarioSolicitante(10)
+                                .build();
+                when(catalogoBienRepository.findById(9)).thenReturn(Optional.of(catBaja));
+                assertThrows(IllegalStateException.class,
+                                () -> solicitudDotacionService.crearSolicitudDotacion(bienInactivo));
+        }
+
+        @Test
+        void testCrearDotacionOficio_RolNoAutorizadoDirectorOSecretaria_Rechaza403() {
+                SolicitudDotacionCreateDTO dtoDir = SolicitudDotacionCreateDTO.builder()
+                                .idUe(1)
+                                .idCatalogo(1)
+                                .cantidad(10)
+                                .usuarioSolicitante(4)
+                                .build();
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioConRol(4, 4)));
+                assertThrows(SecurityException.class, () -> solicitudDotacionService.crearDotacionOficio(dtoDir));
+
+                SolicitudDotacionCreateDTO dtoSec = SolicitudDotacionCreateDTO.builder()
+                                .idUe(1)
+                                .idCatalogo(1)
+                                .cantidad(10)
+                                .usuarioSolicitante(5)
+                                .build();
+                when(usuarioRepository.findById(5)).thenReturn(Optional.of(crearUsuarioConRol(5, 5)));
+                assertThrows(SecurityException.class, () -> solicitudDotacionService.crearDotacionOficio(dtoSec));
+        }
+
+        @Test
+        void testDictaminarPorUbm_RolNoUbmOEstadoDistintoDe2_Rechaza() {
+                when(usuarioRepository.findById(3)).thenReturn(Optional.of(crearUsuarioConRol(3, 3)));
+                assertThrows(SecurityException.class, () -> solicitudDotacionService.dictaminarPorUbm(1, 3, true));
+
+                SolicitudDotacion enEstado1 = new SolicitudDotacion();
+                enEstado1.setIdSolicitudDotacion(1);
+                enEstado1.setEstadoFlujo(1);
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(solicitudDotacionRepository.findById(1)).thenReturn(Optional.of(enEstado1));
+                assertThrows(IllegalStateException.class, () -> solicitudDotacionService.dictaminarPorUbm(1, 1, true));
+        }
+
+        @Test
+        void testConfirmarRecepcionDirector_Base64InvalidoOMagicBytesFalsosOExceso15MB_Rechaza400() {
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(1);
+                ue.setNombreColegio("Colegio Prueba");
+                ue.setUsuarioDirectorTitularActual(10);
+
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(300);
+                sol.setUnidadEducativa(ue);
+                sol.setUsuarioDirector(10);
+                sol.setEstadoFlujo(3);
+
+                when(solicitudDotacionRepository.findById(300)).thenReturn(Optional.of(sol));
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(crearUsuarioDirector(10, "Dir", "Prueba")));
+
+                // 1. Base64 corrupto
+                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO corrupto =
+                                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO.builder()
+                                                .usuarioDirector(10)
+                                                .actaFirmadaBase64("@@@NO-ES-BASE64@@@")
+                                                .build();
+                assertThrows(IllegalArgumentException.class,
+                                () -> solicitudDotacionService.confirmarRecepcionDirector(300, corrupto));
+
+                // 2. Base64 válido pero texto plano (sin magic bytes PDF/PNG/JPEG)
+                String textoPlanoB64 = java.util.Base64.getEncoder()
+                                .encodeToString("esto no es un pdf ni imagen".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO textoPlano =
+                                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO.builder()
+                                                .usuarioDirector(10)
+                                                .actaFirmadaBase64(textoPlanoB64)
+                                                .build();
+                assertThrows(IllegalArgumentException.class,
+                                () -> solicitudDotacionService.confirmarRecepcionDirector(300, textoPlano));
+
+                // 3. Payload PDF > 15 MB
+                byte[] gigante = new byte[(15 * 1024 * 1024) + 10];
+                gigante[0] = '%';
+                gigante[1] = 'P';
+                gigante[2] = 'D';
+                gigante[3] = 'F';
+                gigante[4] = '-';
+                String giganteB64 = java.util.Base64.getEncoder().encodeToString(gigante);
+                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO exceso =
+                                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO.builder()
+                                                .usuarioDirector(10)
+                                                .actaFirmadaBase64(giganteB64)
+                                                .build();
+                assertThrows(IllegalArgumentException.class,
+                                () -> solicitudDotacionService.confirmarRecepcionDirector(300, exceso));
+        }
+
+        @Test
+        void testConfirmarRecepcionDirector_DirectorAjenoOSecretaria_Rechaza403() {
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(1);
+                ue.setNombreColegio("Colegio Prueba");
+                ue.setUsuarioDirectorTitularActual(10);
+
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(301);
+                sol.setUnidadEducativa(ue);
+                sol.setEstadoFlujo(3);
+
+                when(solicitudDotacionRepository.findById(301)).thenReturn(Optional.of(sol));
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(crearUsuarioDirector(10, "Titular", "UE1")));
+                when(usuarioRepository.findById(99)).thenReturn(Optional.of(crearUsuarioDirector(99, "Ajeno", "UE2")));
+                when(usuarioRepository.findById(5)).thenReturn(Optional.of(crearUsuarioConRol(5, 5)));
+
+                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO dirAjeno =
+                                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO.builder()
+                                                .usuarioDirector(99)
+                                                .actaFirmadaBase64("JVBERi0xLjQK")
+                                                .build();
+                assertThrows(SecurityException.class,
+                                () -> solicitudDotacionService.confirmarRecepcionDirector(301, dirAjeno));
+
+                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO secretaria =
+                                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO.builder()
+                                                .usuarioDirector(5)
+                                                .actaFirmadaBase64("JVBERi0xLjQK")
+                                                .build();
+                assertThrows(SecurityException.class,
+                                () -> solicitudDotacionService.confirmarRecepcionDirector(301, secretaria));
+        }
+
+        @Test
+        void testValidarActaUbm_RolNoUbm_Rechaza403() {
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioDirector(4, "Dir", "NoUbm")));
+                DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                                .usuarioUbm(4)
+                                .decision("APROBAR")
+                                .build();
+                assertThrows(SecurityException.class, () -> solicitudDotacionService.validarActaUbm(100, dto));
+        }
+
+        @Test
+        void testAntiIdorLecturasYDescargas_DirectorAjenoBloqueado403() {
+                UnidadEducativa uePropia = new UnidadEducativa();
+                uePropia.setIdUe(1);
+                UnidadEducativa ueAjena = new UnidadEducativa();
+                ueAjena.setIdUe(2);
+                ueAjena.setUsuarioDirectorTitularActual(20);
+
+                Usuario dirUe1 = crearUsuarioDirector(10, "Director", "UE1");
+                dirUe1.setUnidadEducativa(uePropia);
+
+                SolicitudDotacion dotUe2 = new SolicitudDotacion();
+                dotUe2.setIdSolicitudDotacion(400);
+                dotUe2.setUnidadEducativa(ueAjena);
+                dotUe2.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0xLjQK");
+
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(dirUe1));
+                when(unidadEducativaRepository.findById(2)).thenReturn(Optional.of(ueAjena));
+                when(solicitudDotacionRepository.findById(400)).thenReturn(Optional.of(dotUe2));
+
+                assertThrows(SecurityException.class, () -> solicitudDotacionService.listarPorUnidadEducativa(2, 10));
+                assertThrows(SecurityException.class, () -> solicitudDotacionService.obtenerActaFirmada(400, 10));
+                assertThrows(SecurityException.class, () -> solicitudDotacionService.generarPdfActaDotacion(400, 10));
+                assertThrows(SecurityException.class, () -> solicitudDotacionService.listarPorEstado(1, 10));
+                assertThrows(SecurityException.class,
+                                () -> solicitudDotacionService.listarConFiltros(null, null, null, null, null, null, null, 10));
+        }
+
+        @Test
+        void testRelevoObservadoRechazado_BloqueaConfirmacionRecepcionDotacion() {
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(8);
+                ue.setNombreColegio("Colegio Relevo Observado");
+                ue.setUsuarioDirectorTitularActual(10);
+
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(401);
+                sol.setUnidadEducativa(ue);
+                sol.setEstadoFlujo(3);
+
+                when(solicitudDotacionRepository.findById(401)).thenReturn(Optional.of(sol));
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(crearUsuarioDirector(10, "Dir", "Obs")));
+                when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                                8, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO")))
+                                .thenReturn(true);
+
+                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO dto =
+                                bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO.builder()
+                                                .usuarioDirector(10)
+                                                .actaFirmadaBase64("JVBERi0xLjQK")
+                                                .build();
+
+                assertThrows(IllegalStateException.class,
+                                () -> solicitudDotacionService.confirmarRecepcionDirector(401, dto));
+        }
 }

@@ -753,4 +753,156 @@ class MigracionHistoricaServiceTest {
                 assertEquals(3, resumen.getTotalInsertados());
                 assertEquals(0, resumen.getTotalDescartadosPorAnomalia());
         }
+
+        @Test
+        void testProcesarLoteHistorico_CamposCabeceraNulosOLoteVacio_Rechaza400() {
+                LoteHistoricoCreateDTO sinSie = LoteHistoricoCreateDTO.builder()
+                                .usuarioRegistro(1)
+                                .codigoSie(null)
+                                .centroEducativo("Colegio")
+                                .macrodistrito("Centro")
+                                .turno("Mañana")
+                                .nombreDirector("Dir")
+                                .ciDirector("123")
+                                .activos(List.of(ItemHistoricoCreateDTO.builder().descripcionOriginal("Mesa").build()))
+                                .build();
+                assertThrows(IllegalArgumentException.class, () -> migracionHistoricaService.procesarLoteHistorico(sinSie));
+
+                LoteHistoricoCreateDTO sinActivos = LoteHistoricoCreateDTO.builder()
+                                .usuarioRegistro(1)
+                                .codigoSie("80730012")
+                                .centroEducativo("Colegio")
+                                .macrodistrito("Centro")
+                                .turno("Mañana")
+                                .nombreDirector("Dir")
+                                .ciDirector("123")
+                                .activos(List.of())
+                                .build();
+                assertThrows(IllegalArgumentException.class, () -> migracionHistoricaService.procesarLoteHistorico(sinActivos));
+        }
+
+        @Test
+        void testDarVistoBuenoDirector_RolSecretariaODirectorAjeno_Rechaza403() {
+                RegistroHistoricoCustodio lote = new RegistroHistoricoCustodio();
+                lote.setIdHistoricoCustodio(90);
+                lote.setCodigoSie("80730012");
+                lote.setEstadoLote(1);
+
+                when(registroHistoricoCustodioRepository.findById(90)).thenReturn(Optional.of(lote));
+                when(usuarioRepository.findById(5)).thenReturn(Optional.of(crearUsuarioActivo(5, 5, "80730012")));
+                when(usuarioRepository.findById(49)).thenReturn(Optional.of(crearUsuarioActivo(49, 4, "80739999")));
+
+                assertThrows(SecurityException.class, () -> migracionHistoricaService.darVistoBuenoDirector(90, 5));
+                assertThrows(SecurityException.class, () -> migracionHistoricaService.darVistoBuenoDirector(90, 49));
+        }
+
+        @Test
+        void testDarVistoBuenoUbmLote_EstadoDistintoDe3ORolNoUbm_Rechaza() {
+                RegistroHistoricoCustodio loteEnEstado1 = new RegistroHistoricoCustodio();
+                loteEnEstado1.setIdHistoricoCustodio(91);
+                loteEnEstado1.setCodigoSie("80730012");
+                loteEnEstado1.setEstadoLote(1);
+
+                when(usuarioRepository.findById(5)).thenReturn(Optional.of(crearUsuarioActivo(5, 5, "80730012")));
+                assertThrows(SecurityException.class, () -> migracionHistoricaService.darVistoBuenoUbmLote(91, 5));
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(registroHistoricoCustodioRepository.findById(91)).thenReturn(Optional.of(loteEnEstado1));
+                assertThrows(IllegalStateException.class, () -> migracionHistoricaService.darVistoBuenoUbmLote(91, 1));
+        }
+
+        @Test
+        void testDarVistoBuenoUbmLote_SinCoincidenciaEnCatalogo_RechazaSinFallbackSilencioso() {
+                SieInfraestructura sie = new SieInfraestructura();
+                sie.setIdSieInfraestructura(3);
+
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(12);
+                ue.setCodigoSieAcademico("80730012");
+                ue.setNombreColegio("U.E. Ayacucho");
+                ue.setSieInfraestructura(sie);
+                ue.setUsuarioDirectorTitularActual(44);
+                ue.setMarcaBaja(false);
+
+                Ambiente amb = new Ambiente();
+                amb.setIdAmbiente(30);
+                amb.setNombreAmbiente("Aula 201");
+                amb.setTipoUso(1);
+                amb.setUnidadEducativa(ue);
+
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(1);
+                cat.setCodigoClasificador("43110");
+                cat.setNombreBien("Pupitre");
+
+                RegistroHistoricoCustodio lote = new RegistroHistoricoCustodio();
+                lote.setIdHistoricoCustodio(92);
+                lote.setCodigoSie("80730012");
+                lote.setEstadoLote(3);
+
+                RegistroHistoricoActivo reg = new RegistroHistoricoActivo();
+                reg.setIdHistoricoActivo(9201);
+                reg.setDescripcionOriginal("Objeto Desconocido XYZ");
+                reg.setUbicacionOriginal("Aula 201");
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(usuarioRepository.findById(44)).thenReturn(Optional.of(crearUsuarioActivo(44, 4, "80730012")));
+                when(registroHistoricoCustodioRepository.findById(92)).thenReturn(Optional.of(lote));
+                when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730012")).thenReturn(Optional.of(ue));
+                when(ambienteRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByNombreAmbienteAsc(3))
+                                .thenReturn(List.of(amb));
+                when(registroHistoricoActivoRepository.findByRegistroHistoricoCustodio_IdHistoricoCustodio(92)).thenReturn(List.of(reg));
+                when(catalogoBienRepository.findByMarcaBajaFalseOrderByNombreBienAsc()).thenReturn(List.of(cat));
+
+                assertThrows(IllegalArgumentException.class, () -> migracionHistoricaService.darVistoBuenoUbmLote(92, 1));
+        }
+
+        @Test
+        void testActualizarItemsLote_ItemDeOtroLote_BloqueaCrossLote403() {
+                RegistroHistoricoCustodio lote1 = new RegistroHistoricoCustodio();
+                lote1.setIdHistoricoCustodio(10);
+                lote1.setCodigoSie("80730012");
+                lote1.setEstadoLote(1);
+
+                RegistroHistoricoCustodio lote2 = new RegistroHistoricoCustodio();
+                lote2.setIdHistoricoCustodio(20);
+                lote2.setCodigoSie("80739999");
+
+                RegistroHistoricoActivo itemDeOtroLote = new RegistroHistoricoActivo();
+                itemDeOtroLote.setIdHistoricoActivo(500);
+                itemDeOtroLote.setRegistroHistoricoCustodio(lote2);
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(registroHistoricoCustodioRepository.findById(10)).thenReturn(Optional.of(lote1));
+                when(registroHistoricoActivoRepository.findById(500)).thenReturn(Optional.of(itemDeOtroLote));
+
+                RegistroHistoricoActivoDTO dtoItem = RegistroHistoricoActivoDTO.builder()
+                                .idHistoricoActivo(500)
+                                .descripcionOriginal("Intento cross-lote")
+                                .build();
+
+                assertThrows(SecurityException.class,
+                                () -> migracionHistoricaService.actualizarItemsLote(10, List.of(dtoItem), 1));
+        }
+
+        @Test
+        void testListarTodosLotes_AntiIdorPorRol() {
+                RegistroHistoricoCustodio loteA = new RegistroHistoricoCustodio();
+                loteA.setIdHistoricoCustodio(1);
+                loteA.setCodigoSie("80730001");
+                RegistroHistoricoCustodio loteB = new RegistroHistoricoCustodio();
+                loteB.setIdHistoricoCustodio(2);
+                loteB.setCodigoSie("80730002");
+
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioActivo(4, 4, "80730001")));
+                when(usuarioRepository.findById(6)).thenReturn(Optional.of(crearUsuarioActivo(6, 6, "80730001")));
+                when(registroHistoricoCustodioRepository.findAllByOrderByFechaCargaSistemaDesc()).thenReturn(List.of(loteA, loteB));
+                when(registroHistoricoActivoRepository.findByRegistroHistoricoCustodio_IdHistoricoCustodio(1)).thenReturn(List.of());
+
+                List<ResumenCargaHistoricaDTO> propios = migracionHistoricaService.listarTodosLotes(4);
+                assertEquals(1, propios.size());
+                assertEquals("80730001", propios.get(0).getCodigoSie());
+
+                assertThrows(SecurityException.class, () -> migracionHistoricaService.listarTodosLotes(6));
+        }
 }

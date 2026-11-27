@@ -1225,4 +1225,109 @@ class CatalogoActivoServiceTest {
         assertEquals(0, dtoCaptor.getValue().getTotalActivos());
         assertTrue(dtoCaptor.getValue().getBloques().isEmpty());
     }
+
+    @Test
+    void testRegistrarItemCatalogo_NombreBienDuplicadoIgnoreCase_Rechaza400() {
+        Usuario adminUbm = new Usuario();
+        adminUbm.setIdUsuario(1);
+        adminUbm.setRol(1);
+        adminUbm.setMarcaBaja(false);
+
+        CatalogoBienCreateDTO dto = CatalogoBienCreateDTO.builder()
+                .codigoClasificador("43999")
+                .nombreBien("  PUPITRE UNIPERSONAL  ")
+                .categoria(1)
+                .descripcion("Descripción técnica de pupitre")
+                .usuarioCreacion(1)
+                .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(catalogoBienRepository.existsByNombreBienIgnoreCaseAndMarcaBajaFalse("PUPITRE UNIPERSONAL")).thenReturn(true);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> catalogoActivoService.registrarItemCatalogo(dto));
+        assertTrue(ex.getMessage().contains("PUPITRE UNIPERSONAL"));
+    }
+
+    @Test
+    void testRegistrarItemCatalogo_CategoriaInvalidaNegativa_Rechaza400() {
+        CatalogoBienCreateDTO dto = CatalogoBienCreateDTO.builder()
+                .codigoClasificador("43998")
+                .nombreBien("Bien Categoria Invalida")
+                .categoria(-5)
+                .descripcion("Descripción válida")
+                .usuarioCreacion(1)
+                .build();
+
+        assertThrows(IllegalArgumentException.class, () -> catalogoActivoService.registrarItemCatalogo(dto));
+    }
+
+    @Test
+    void testDarBajaItemCatalogo_ConActivosODotacionesAbiertas_BloqueaIllegalStateException() {
+        Usuario adminUbm = new Usuario();
+        adminUbm.setIdUsuario(1);
+        adminUbm.setRol(1);
+        adminUbm.setMarcaBaja(false);
+
+        CatalogoBien bien = new CatalogoBien();
+        bien.setIdCatalogo(50);
+        bien.setNombreBien("Pupitre en Uso");
+        bien.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(catalogoBienRepository.findById(50)).thenReturn(Optional.of(bien));
+        when(activoFijoRepository.existsByCatalogoBien_IdCatalogoAndMarcaBajaFalse(50)).thenReturn(true);
+
+        assertThrows(IllegalStateException.class, () -> catalogoActivoService.darBajaItemCatalogo(50, 1));
+
+        // Sin activos vigentes pero con solicitud de dotación abierta -> también bloquea
+        bo.gob.lapaz.geopatedu.inventario.repository.SolicitudDotacionRepository solRepo =
+                org.mockito.Mockito.mock(bo.gob.lapaz.geopatedu.inventario.repository.SolicitudDotacionRepository.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(catalogoActivoService, "solicitudDotacionRepository", solRepo);
+
+        when(activoFijoRepository.existsByCatalogoBien_IdCatalogoAndMarcaBajaFalse(50)).thenReturn(false);
+        when(solRepo.existsByCatalogoBien_IdCatalogoAndEstadoFlujoIn(50, List.of(1, 2, 3, 5, 6))).thenReturn(true);
+
+        assertThrows(IllegalStateException.class, () -> catalogoActivoService.darBajaItemCatalogo(50, 1));
+    }
+
+    @Test
+    void testRegistrarActivoIndividual_SinCodigo_EvitaColisionConLoopCode128() {
+        ActivoFijoCreateDTO dto = ActivoFijoCreateDTO.builder()
+                .codigoPatrimonial(null)
+                .origenAdquisicion(1)
+                .estadoFisico(1)
+                .usuarioCustodio(10)
+                .estadoLegal(1)
+                .idAmbiente(1)
+                .idCatalogo(2)
+                .usuarioCreacion(1)
+                .build();
+
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(1);
+        amb.setNombreAmbiente("Aula 101");
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setIdCatalogo(2);
+        cat.setNombreBien("Escritorio");
+
+        String primerCandidato = bo.gob.lapaz.geopatedu.inventario.util.CodigoPatrimonialGenerator.generarCodigo15Digitos(11L);
+        String segundoCandidato = bo.gob.lapaz.geopatedu.inventario.util.CodigoPatrimonialGenerator.generarCodigo15Digitos(12L);
+
+        when(ambienteRepository.findById(1)).thenReturn(Optional.of(amb));
+        when(catalogoBienRepository.findById(2)).thenReturn(Optional.of(cat));
+        when(activoFijoRepository.count()).thenReturn(10L);
+        when(activoFijoRepository.existsByCodigoPatrimonial(primerCandidato)).thenReturn(true);
+        when(activoFijoRepository.existsByCodigoPatrimonial(segundoCandidato)).thenReturn(false);
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 10)).thenReturn(10);
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(inv -> {
+            ActivoFijo a = inv.getArgument(0);
+            a.setIdActivo(999);
+            return a;
+        });
+
+        ActivoFijoDTO creado = catalogoActivoService.registrarActivoIndividual(dto);
+        assertEquals(segundoCandidato, creado.getCodigoPatrimonial());
+    }
 }
