@@ -1,6 +1,7 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.service;
 
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
+import bo.gob.lapaz.geopatedu.inventario.dto.ReporteAsignacionesFuncionarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
@@ -88,6 +89,20 @@ public interface GeneradorPdfService {
      * @return Arreglo de bytes del PDF generado
      */
     byte[] generarPdfActaDotacion(SolicitudDotacion dotacion, List<ActivoFijo> activos);
+
+    /**
+     * Genera el Formulario I (Asignación) - Inventario Individualizado de Bienes de Uso (GAMLP)
+     * con datos completos del Director Responsable, Técnico Inventariador UBM, Ambiente Destino
+     * y cláusulas normativas oficiales (D.S. 181 Art. 148° / Ley N° 1178).
+     */
+    byte[] generarPdfActaDotacion(SolicitudDotacion dotacion, List<ActivoFijo> activos,
+                                  Usuario directorTitular, Usuario operadorUbm, String nombreAmbienteDestino);
+
+    /**
+     * Genera el Reporte Oficial GAMLP: Asignaciones por Funcionario (Detallado),
+     * agrupado por formulario/acta y fecha de asignación, con código anterior y totales jerárquicos.
+     */
+    byte[] generarPdfReporteAsignacionesFuncionario(ReporteAsignacionesFuncionarioDTO reporte);
 
     /**
      * Genera el Acta Oficial de Transferencia Parcial de Custodia entre Unidades Educativas

@@ -15,14 +15,23 @@ import bo.gob.lapaz.geopatedu.inventario.dto.ActualizarEstadoActivoDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienUpdateDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.CustodioReporteDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DeficitMobiliarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DenunciaPublicaCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.ReporteAsignacionesFuncionarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
+import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
 import bo.gob.lapaz.geopatedu.inventario.util.TrasladoActivoValidator;
+import bo.gob.lapaz.geopatedu.migracion.entity.ActivoHistorico;
+import bo.gob.lapaz.geopatedu.migracion.entity.CodigoAntiguoActivo;
+import bo.gob.lapaz.geopatedu.migracion.entity.RegistroHistoricoActivo;
+import bo.gob.lapaz.geopatedu.migracion.entity.RegistroHistoricoCustodio;
+import bo.gob.lapaz.geopatedu.migracion.repository.ActivoHistoricoRepository;
+import bo.gob.lapaz.geopatedu.migracion.repository.CodigoAntiguoActivoRepository;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.entity.Concepto;
 import bo.gob.lapaz.geopatedu.parametros.repository.ConceptoRepository;
@@ -33,6 +42,7 @@ import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.service.GeneradorPdfService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -68,6 +78,9 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     private final ResolutorCustodioService resolutorCustodioService;
     private final ConceptoRepository conceptoRepository;
     private final VerificacionPerimetralRepository verificacionPerimetralRepository;
+    private final GeneradorPdfService generadorPdfService;
+    private final ActivoHistoricoRepository activoHistoricoRepository;
+    private final CodigoAntiguoActivoRepository codigoAntiguoActivoRepository;
 
     private void validarOperadorUbmCatalogo(Integer idOperador) {
         if (idOperador == null || usuarioRepository == null) {
@@ -1244,5 +1257,363 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 .tipoBaja(activo.getTipoBaja())
                 .nombreTipoBaja(resolverNombreTipoBaja(activo.getTipoBaja()))
                 .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CustodioReporteDTO> listarCustodiosParaReporte(Integer idUsuarioSolicitante) {
+        if (idUsuarioSolicitante == null) {
+            throw new SecurityException("Debe identificarse un usuario UBM o DME activo para listar custodios.");
+        }
+        Usuario solicitante = usuarioRepository.findById(idUsuarioSolicitante).orElse(null);
+        if (solicitante == null || Boolean.TRUE.equals(solicitante.getMarcaBaja())
+                || (!Integer.valueOf(1).equals(solicitante.getRol()) && !Integer.valueOf(3).equals(solicitante.getRol()))) {
+            throw new SecurityException("Acceso denegado: solo UBM (Rol 1) y DME (Rol 3) pueden listar custodios para reporte.");
+        }
+
+        Map<Integer, Long> conteoPorCustodio = new HashMap<>();
+        List<Object[]> conteos = activoFijoRepository.contarActivosVigentesAgrupadosPorCustodio();
+        if (conteos != null) {
+            for (Object[] fila : conteos) {
+                if (fila != null && fila.length >= 2 && fila[0] instanceof Number idNum && fila[1] instanceof Number cntNum) {
+                    conteoPorCustodio.put(idNum.intValue(), cntNum.longValue());
+                }
+            }
+        }
+
+        Map<Integer, Usuario> usuariosElegibles = new java.util.LinkedHashMap<>();
+        List<Usuario> directoresActivos = usuarioRepository.findByRolAndMarcaBajaFalseOrderByApellidosAsc(4);
+        if (directoresActivos != null) {
+            for (Usuario u : directoresActivos) {
+                if (u != null && u.getIdUsuario() != null) {
+                    usuariosElegibles.put(u.getIdUsuario(), u);
+                }
+            }
+        }
+
+        List<Integer> idsFaltantes = conteoPorCustodio.keySet().stream()
+                .filter(id -> !usuariosElegibles.containsKey(id))
+                .toList();
+        if (!idsFaltantes.isEmpty()) {
+            for (Usuario u : usuarioRepository.findAllById(idsFaltantes)) {
+                if (u != null && u.getIdUsuario() != null) {
+                    usuariosElegibles.put(u.getIdUsuario(), u);
+                }
+            }
+        }
+
+        Map<Integer, UnidadEducativa> uePorDirector = new HashMap<>();
+        List<UnidadEducativa> todasUes = unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc();
+        if (todasUes != null) {
+            for (UnidadEducativa ue : todasUes) {
+                if (ue.getUsuarioDirectorTitularActual() != null) {
+                    uePorDirector.putIfAbsent(ue.getUsuarioDirectorTitularActual(), ue);
+                }
+            }
+        }
+
+        return usuariosElegibles.values().stream()
+                .map(u -> {
+                    UnidadEducativa ue = uePorDirector.getOrDefault(u.getIdUsuario(), u.getUnidadEducativa());
+                    return CustodioReporteDTO.builder()
+                            .idUsuario(u.getIdUsuario())
+                            .carnetIdentidad(u.getCarnetIdentidad())
+                            .nombres(u.getNombres())
+                            .apellidos(u.getApellidos())
+                            .rol(u.getRol())
+                            .nombreColegio(ue != null ? ue.getNombreColegio() : "Sin U.E. asignada")
+                            .codigoSieAcademico(ue != null ? ue.getCodigoSieAcademico() : null)
+                            .totalActivosCustodia(conteoPorCustodio.getOrDefault(u.getIdUsuario(), 0L))
+                            .build();
+                })
+                .sorted((a, b) -> {
+                    String apA = a.getApellidos() != null ? a.getApellidos() : "";
+                    String apB = b.getApellidos() != null ? b.getApellidos() : "";
+                    int cmp = apA.compareToIgnoreCase(apB);
+                    if (cmp != 0) return cmp;
+                    String nomA = a.getNombres() != null ? a.getNombres() : "";
+                    String nomB = b.getNombres() != null ? b.getNombres() : "";
+                    return nomA.compareToIgnoreCase(nomB);
+                })
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public byte[] generarPdfReporteAsignacionesFuncionario(Integer idUsuarioCustodio, Integer idUsuarioSolicitante) {
+        if (idUsuarioCustodio == null) {
+            throw new IllegalArgumentException("El ID del funcionario custodio es obligatorio.");
+        }
+        if (idUsuarioSolicitante == null) {
+            throw new SecurityException("Debe identificarse un usuario activo para emitir el reporte oficial.");
+        }
+
+        Usuario solicitante = usuarioRepository.findById(idUsuarioSolicitante).orElse(null);
+        if (solicitante == null || Boolean.TRUE.equals(solicitante.getMarcaBaja())) {
+            throw new SecurityException("El usuario solicitante no existe o se encuentra inactivo.");
+        }
+
+        Integer rolSol = solicitante.getRol();
+        if (Integer.valueOf(1).equals(rolSol) || Integer.valueOf(3).equals(rolSol)) {
+            // UBM y DME pueden consultar cualquier funcionario custodio
+        } else if (Integer.valueOf(4).equals(rolSol)) {
+            if (!Objects.equals(idUsuarioSolicitante, idUsuarioCustodio)) {
+                throw new SecurityException(
+                        "Acceso denegado: un Director solo puede descargar el reporte consolidado de sus propias asignaciones.");
+            }
+        } else if (Integer.valueOf(5).equals(rolSol) || Integer.valueOf(6).equals(rolSol)) {
+            UnidadEducativa ueSol = solicitante.getUnidadEducativa();
+            if (ueSol == null || ueSol.getIdUe() == null) {
+                throw new SecurityException("Acceso denegado: su cuenta no tiene una Unidad Educativa vinculada.");
+            }
+            UnidadEducativa ueFresca = unidadEducativaRepository.findById(ueSol.getIdUe()).orElse(ueSol);
+            Integer idDirTitular = ueFresca.getUsuarioDirectorTitularActual();
+            if (idDirTitular == null || !Objects.equals(idDirTitular, idUsuarioCustodio)) {
+                throw new SecurityException(
+                        "Acceso denegado: el personal de apoyo solo puede descargar el reporte del Director Titular de su propia Unidad Educativa.");
+            }
+        } else {
+            throw new SecurityException("Acceso denegado para emitir el reporte de asignaciones por funcionario.");
+        }
+
+        Usuario custodio = usuarioRepository.findById(idUsuarioCustodio)
+                .orElseThrow(() -> new IllegalArgumentException("Funcionario custodio no encontrado con ID: " + idUsuarioCustodio));
+
+        UnidadEducativa ue = unidadEducativaRepository
+                .findByUsuarioDirectorTitularActualAndMarcaBajaFalse(idUsuarioCustodio)
+                .orElse(custodio.getUnidadEducativa());
+
+        List<ActivoFijo> activos = activoFijoRepository.findActivosVigentesPorCustodioConDetalle(idUsuarioCustodio);
+        if (activos == null || activos.isEmpty()) {
+            List<ActivoFijo> fallback = activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(idUsuarioCustodio);
+            activos = fallback != null ? fallback : Collections.emptyList();
+        }
+
+        // Resolver subalcaldía / macrodistrito desde la UE del funcionario o del primer activo
+        String nombreSubalcaldia = resolverSubalcaldiaDesdeUe(ue);
+        if ((nombreSubalcaldia == null || nombreSubalcaldia.isBlank()) && !activos.isEmpty()) {
+            for (ActivoFijo a : activos) {
+                if (a.getAmbiente() != null && a.getAmbiente().getSieInfraestructura() != null
+                        && a.getAmbiente().getSieInfraestructura().getDistritoMunicipal() != null
+                        && a.getAmbiente().getSieInfraestructura().getDistritoMunicipal().getSubalcaldia() != null) {
+                    nombreSubalcaldia = a.getAmbiente().getSieInfraestructura().getDistritoMunicipal()
+                            .getSubalcaldia().getNombreSubalcaldia();
+                    break;
+                }
+            }
+        }
+        if (nombreSubalcaldia == null || nombreSubalcaldia.isBlank()) {
+            nombreSubalcaldia = "Municipio de La Paz";
+        }
+        String nombreColegio = ue != null && ue.getNombreColegio() != null
+                ? ue.getNombreColegio() : "Sin Unidad Educativa Titular";
+        String codigoSie = ue != null && ue.getCodigoSieAcademico() != null
+                ? ue.getCodigoSieAcademico() : "N/A";
+
+        // Consultas batch (0 N+1) para códigos antiguos e historial de asignación
+        Map<Integer, ActivoHistorico> historicoPorActivo = new HashMap<>();
+        Map<Integer, String> codigoAnteriorPorHistorico = new HashMap<>();
+        Map<Integer, HistorialMovimiento> ultimoMovPorActivo = new HashMap<>();
+
+        if (!activos.isEmpty()) {
+            List<Integer> idsActivos = activos.stream()
+                    .map(ActivoFijo::getIdActivo)
+                    .filter(Objects::nonNull)
+                    .toList();
+
+            if (!idsActivos.isEmpty() && activoHistoricoRepository != null) {
+                List<ActivoHistorico> enlaces = activoHistoricoRepository.findByActivoFijo_IdActivoInConDetalle(idsActivos);
+                if (enlaces != null && !enlaces.isEmpty()) {
+                    List<Integer> idsHist = new ArrayList<>();
+                    for (ActivoHistorico ah : enlaces) {
+                        if (ah.getActivoFijo() != null && ah.getActivoFijo().getIdActivo() != null) {
+                            historicoPorActivo.putIfAbsent(ah.getActivoFijo().getIdActivo(), ah);
+                        }
+                        if (ah.getRegistroHistoricoActivo() != null && ah.getRegistroHistoricoActivo().getIdHistoricoActivo() != null) {
+                            idsHist.add(ah.getRegistroHistoricoActivo().getIdHistoricoActivo());
+                        }
+                    }
+                    if (!idsHist.isEmpty() && codigoAntiguoActivoRepository != null) {
+                        List<CodigoAntiguoActivo> cods = codigoAntiguoActivoRepository
+                                .findByRegistroHistoricoActivo_IdHistoricoActivoIn(idsHist);
+                        if (cods != null) {
+                            for (CodigoAntiguoActivo c : cods) {
+                                if (c.getRegistroHistoricoActivo() == null || c.getValorCodigo() == null || c.getValorCodigo().isBlank()) {
+                                    continue;
+                                }
+                                if ("SIN_CODIGO".equalsIgnoreCase(c.getValorCodigo().trim())) {
+                                    continue;
+                                }
+                                Integer idH = c.getRegistroHistoricoActivo().getIdHistoricoActivo();
+                                codigoAnteriorPorHistorico.merge(idH, c.getValorCodigo().trim(), (prev, cur) -> prev + " / " + cur);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!idsActivos.isEmpty() && historialMovimientoRepository != null) {
+                List<HistorialMovimiento> movs = historialMovimientoRepository
+                        .findByActivoFijo_IdActivoInAndTipoMovimientoInOrderByFechaHoraMovimientoDesc(
+                                idsActivos, List.of(1, 3, 4, 5));
+                if (movs != null) {
+                    for (HistorialMovimiento m : movs) {
+                        if (m.getActivoFijo() == null || m.getActivoFijo().getIdActivo() == null) continue;
+                        Integer idA = m.getActivoFijo().getIdActivo();
+                        if (!ultimoMovPorActivo.containsKey(idA)
+                                && m.getNroResolucionRespaldo() != null && !m.getNroResolucionRespaldo().isBlank()) {
+                            ultimoMovPorActivo.put(idA, m);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Agrupar activos por bloque (Formulario / Acta + Fecha Asignación)
+        Map<String, ReporteAsignacionesFuncionarioDTO.BloqueAsignacionDTO> mapaBloques = new java.util.LinkedHashMap<>();
+
+        for (ActivoFijo a : activos) {
+            SolicitudDotacion dot = a.getSolicitudDotacion();
+            ActivoHistorico ah = historicoPorActivo.get(a.getIdActivo());
+            HistorialMovimiento movRespaldo = ultimoMovPorActivo.get(a.getIdActivo());
+
+            String formularioRespaldo;
+            LocalDateTime fechaAsignacion;
+            String origenEtiqueta;
+
+            if (dot != null) {
+                formularioRespaldo = (dot.getNumeroActaAsignacion() != null && !dot.getNumeroActaAsignacion().isBlank())
+                        ? dot.getNumeroActaAsignacion().trim()
+                        : ("ACTA-DOT-" + dot.getIdSolicitudDotacion());
+                fechaAsignacion = dot.getFechaDictamen() != null ? dot.getFechaDictamen()
+                        : (dot.getFechaSolicitud() != null ? dot.getFechaSolicitud() : a.getFechaCreacion());
+                origenEtiqueta = "Dotación Escolar GAMLP";
+            } else if (ah != null && ah.getRegistroHistoricoActivo() != null) {
+                RegistroHistoricoActivo rha = ah.getRegistroHistoricoActivo();
+                RegistroHistoricoCustodio rhc = rha.getRegistroHistoricoCustodio();
+                formularioRespaldo = rhc != null && rhc.getIdHistoricoCustodio() != null
+                        ? ("MIGRACION-LOTE-" + rhc.getIdHistoricoCustodio())
+                        : ("MIGRACION-ITEM-" + rha.getIdHistoricoActivo());
+                fechaAsignacion = ah.getFechaVinculacion() != null ? ah.getFechaVinculacion() : a.getFechaCreacion();
+                origenEtiqueta = "Migración de Inventario Histórico";
+            } else if (movRespaldo != null && movRespaldo.getNroResolucionRespaldo() != null
+                    && !movRespaldo.getNroResolucionRespaldo().isBlank()) {
+                formularioRespaldo = movRespaldo.getNroResolucionRespaldo().trim();
+                fechaAsignacion = movRespaldo.getFechaAutorizacion() != null
+                        ? movRespaldo.getFechaAutorizacion()
+                        : (movRespaldo.getFechaHoraMovimiento() != null ? movRespaldo.getFechaHoraMovimiento() : a.getFechaCreacion());
+                origenEtiqueta = Integer.valueOf(4).equals(movRespaldo.getTipoMovimiento())
+                        ? "Transferencia entre U.E."
+                        : (Integer.valueOf(3).equals(movRespaldo.getTipoMovimiento()) ? "Relevo de Custodia" : "Incorporación / Asignación Oficial");
+            } else {
+                formularioRespaldo = Integer.valueOf(2).equals(a.getOrigenAdquisicion())
+                        ? "DONACION-INCORPORACION"
+                        : (Integer.valueOf(3).equals(a.getOrigenAdquisicion()) ? "ADQUISICION-RECURSOS-PROPIOS" : "ASIGNACION-INICIAL-GAMLP");
+                fechaAsignacion = a.getFechaCreacion();
+                origenEtiqueta = formatearNombreOrigen(a.getOrigenAdquisicion());
+            }
+
+            String claveFecha = fechaAsignacion != null
+                    ? fechaAsignacion.toLocalDate().toString()
+                    : "SIN-FECHA";
+            String claveBloque = formularioRespaldo + "|" + claveFecha;
+
+            ReporteAsignacionesFuncionarioDTO.BloqueAsignacionDTO bloque = mapaBloques.computeIfAbsent(claveBloque, k ->
+                    ReporteAsignacionesFuncionarioDTO.BloqueAsignacionDTO.builder()
+                            .formularioRespaldo(formularioRespaldo)
+                            .fechaAsignacion(fechaAsignacion)
+                            .origenEtiqueta(origenEtiqueta)
+                            .items(new ArrayList<>())
+                            .build());
+
+            String codigoAnterior = "-";
+            if (ah != null && ah.getRegistroHistoricoActivo() != null) {
+                String codAnt = codigoAnteriorPorHistorico.get(ah.getRegistroHistoricoActivo().getIdHistoricoActivo());
+                if (codAnt != null && !codAnt.isBlank()) {
+                    codigoAnterior = codAnt;
+                }
+            }
+
+            String nombreAmb = a.getAmbiente() != null && a.getAmbiente().getNombreAmbiente() != null
+                    ? a.getAmbiente().getNombreAmbiente() : "Sin ambiente";
+            String estadoStr = formatearNombreEstadoFisico(a.getEstadoFisico());
+            String descBien = a.getCatalogoBien() != null
+                    ? ((a.getCatalogoBien().getNombreBien() != null ? a.getCatalogoBien().getNombreBien() : "Bien Mueble")
+                        + (a.getCatalogoBien().getDescripcion() != null && !a.getCatalogoBien().getDescripcion().isBlank()
+                            ? " — " + a.getCatalogoBien().getDescripcion() : ""))
+                    : "Bien Mueble";
+
+            bloque.getItems().add(ReporteAsignacionesFuncionarioDTO.ItemAsignacionDTO.builder()
+                    .codigoPatrimonial(a.getCodigoPatrimonial() != null ? a.getCodigoPatrimonial() : "S/C")
+                    .codigoAnterior(codigoAnterior)
+                    .ambienteEstado(nombreAmb + " (" + estadoStr + ")")
+                    .descripcion(descBien)
+                    .actaRespaldo(formularioRespaldo)
+                    .build());
+        }
+
+        List<ReporteAsignacionesFuncionarioDTO.BloqueAsignacionDTO> bloquesOrdenados = new ArrayList<>(mapaBloques.values());
+        bloquesOrdenados.sort((b1, b2) -> {
+            LocalDateTime f1 = b1.getFechaAsignacion() != null ? b1.getFechaAsignacion() : LocalDateTime.MIN;
+            LocalDateTime f2 = b2.getFechaAsignacion() != null ? b2.getFechaAsignacion() : LocalDateTime.MIN;
+            int cmp = f1.compareTo(f2);
+            if (cmp != 0) return cmp;
+            return String.valueOf(b1.getFormularioRespaldo()).compareToIgnoreCase(String.valueOf(b2.getFormularioRespaldo()));
+        });
+
+        String nombreSolicitante = ((solicitante.getNombres() != null ? solicitante.getNombres() : "") + " "
+                + (solicitante.getApellidos() != null ? solicitante.getApellidos() : "")).trim();
+        String cargoTexto = Integer.valueOf(4).equals(custodio.getRol())
+                ? "Director(a) de Unidad Educativa · SIE " + codigoSie
+                : "Funcionario Custodio · SIE " + codigoSie;
+
+        ReporteAsignacionesFuncionarioDTO reporte = ReporteAsignacionesFuncionarioDTO.builder()
+                .idUsuario(custodio.getIdUsuario())
+                .carnetIdentidad(custodio.getCarnetIdentidad() != null ? custodio.getCarnetIdentidad() : "N/D")
+                .apellidos(custodio.getApellidos() != null ? custodio.getApellidos() : "")
+                .nombres(custodio.getNombres() != null ? custodio.getNombres() : "")
+                .cargoSie(cargoTexto)
+                .subalcaldia(nombreSubalcaldia)
+                .nombreColegio(nombreColegio)
+                .codigoSieAcademico(codigoSie)
+                .ubicacionCompleta("EDUCACIÓN / " + nombreSubalcaldia + " / " + nombreColegio)
+                .elaboradoPor(nombreSolicitante.isBlank() ? "Usuario #" + idUsuarioSolicitante : nombreSolicitante)
+                .fechaEmision(LocalDateTime.now())
+                .totalActivos(activos.size())
+                .bloques(bloquesOrdenados)
+                .build();
+
+        byte[] pdfBytes = generadorPdfService.generarPdfReporteAsignacionesFuncionario(reporte);
+
+        if (bitacoraAuditoriaService != null) {
+            try {
+                String nomCustodio = ((custodio.getNombres() != null ? custodio.getNombres() : "") + " "
+                        + (custodio.getApellidos() != null ? custodio.getApellidos() : "")).trim();
+                bitacoraAuditoriaService.registrarEvento(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.builder()
+                        .idUsuario(idUsuarioSolicitante)
+                        .accion("REPORTE_ASIGNACIONES_FUNCIONARIO")
+                        .accionRealizada("REPORTE_ASIGNACIONES_FUNCIONARIO")
+                        .tablaAfectada("activos_fijos")
+                        .idRegistroAfectado(idUsuarioCustodio)
+                        .detalleCambio("Emisión de Reporte Oficial de Asignaciones por Funcionario (PDF) para "
+                                + nomCustodio + " (CI: " + reporte.getCarnetIdentidad() + ", U.E.: " + nombreColegio
+                                + "): " + activos.size() + " activo(s) vigente(s) en " + bloquesOrdenados.size() + " bloque(s).")
+                        .codigoUuidRespaldo(UUID.randomUUID().toString())
+                        .build());
+            } catch (Exception e) {
+                log.warn("Aviso al registrar bitácora de reporte por funcionario ID {}: {}", idUsuarioCustodio, e.getMessage());
+            }
+        }
+
+        return pdfBytes;
+    }
+
+    private String resolverSubalcaldiaDesdeUe(UnidadEducativa ue) {
+        if (ue == null || ue.getSieInfraestructura() == null) return null;
+        DistritoMunicipal dm = ue.getSieInfraestructura().getDistritoMunicipal();
+        if (dm != null && dm.getSubalcaldia() != null) {
+            return dm.getSubalcaldia().getNombreSubalcaldia();
+        }
+        return null;
     }
 }

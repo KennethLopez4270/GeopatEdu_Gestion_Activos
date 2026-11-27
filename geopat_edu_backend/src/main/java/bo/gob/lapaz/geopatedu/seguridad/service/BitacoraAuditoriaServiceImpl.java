@@ -124,7 +124,8 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
                     || actUpper.equals("HOMOLOGACION_OFICIAL_UBM_LOTE")
                     || actUpper.startsWith("HOMOLOGACION_OFICIAL_UBM_LOTE_")
                     || actUpper.equals("DERIVAR_DOTACION_UBM")
-                    || actUpper.contains("_DOTACION")) {
+                    || actUpper.contains("_DOTACION")
+                    || actUpper.equals("REPORTE_ASIGNACIONES_FUNCIONARIO")) {
                 // Conservar la acción descriptiva de usuarios, personal de apoyo, infraestructura, catálogo, migración y dotaciones
                 accionNormalizada = actUpper;
             } else if (actUpper.contains("CREAC") || actUpper.contains("ALTA") || actUpper.contains("REGISTRO")) accionNormalizada = "CREACION";

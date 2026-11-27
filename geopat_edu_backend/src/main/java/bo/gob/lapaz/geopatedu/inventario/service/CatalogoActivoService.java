@@ -5,6 +5,7 @@ import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienUpdateDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.CustodioReporteDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DeficitMobiliarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DenunciaPublicaCreateDTO;
 
@@ -51,5 +52,9 @@ public interface CatalogoActivoService {
     DeficitMobiliarioDTO calcularDeficitPorInfraestructura(Integer idSieInfraestructura);
 
     List<DeficitMobiliarioDTO> listarDeficitTodosEdificios();
+
+    List<CustodioReporteDTO> listarCustodiosParaReporte(Integer idUsuarioSolicitante);
+
+    byte[] generarPdfReporteAsignacionesFuncionario(Integer idUsuarioCustodio, Integer idUsuarioSolicitante);
 }
 

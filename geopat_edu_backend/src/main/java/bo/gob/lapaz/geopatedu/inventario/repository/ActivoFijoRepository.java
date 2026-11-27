@@ -115,4 +115,27 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
         ORDER BY a.codigoPatrimonial ASC
     """)
     List<ActivoFijo> findActivosParaReporte(@org.springframework.data.repository.query.Param("idUe") Integer idUe);
+
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT a FROM ActivoFijo a
+        LEFT JOIN FETCH a.catalogoBien
+        LEFT JOIN FETCH a.ambiente amb
+        LEFT JOIN FETCH amb.unidadEducativa ue
+        LEFT JOIN FETCH amb.sieInfraestructura sie
+        LEFT JOIN FETCH sie.distritoMunicipal dm
+        LEFT JOIN FETCH dm.subalcaldia
+        LEFT JOIN FETCH a.solicitudDotacion
+        WHERE a.usuarioCustodio = :idUsuario
+          AND a.marcaBaja = false
+        ORDER BY a.codigoPatrimonial ASC
+    """)
+    List<ActivoFijo> findActivosVigentesPorCustodioConDetalle(@org.springframework.data.repository.query.Param("idUsuario") Integer idUsuario);
+
+    @org.springframework.data.jpa.repository.Query("""
+        SELECT a.usuarioCustodio, COUNT(a)
+        FROM ActivoFijo a
+        WHERE a.marcaBaja = false
+        GROUP BY a.usuarioCustodio
+    """)
+    List<Object[]> contarActivosVigentesAgrupadosPorCustodio();
 }

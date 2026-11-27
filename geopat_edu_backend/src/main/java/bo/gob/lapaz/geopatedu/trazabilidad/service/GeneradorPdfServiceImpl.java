@@ -3,9 +3,11 @@ package bo.gob.lapaz.geopatedu.trazabilidad.service;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
+import bo.gob.lapaz.geopatedu.inventario.dto.ReporteAsignacionesFuncionarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion;
+import bo.gob.lapaz.geopatedu.trazabilidad.util.PiePaginaOficialPdfEvent;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DeclaracionJurada;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DetalleDeclaracionActivo;
@@ -46,8 +48,14 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                 declaracion != null ? declaracion.getCodigoVerificacionUuid() : "N/A");
 
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.LETTER, 40, 40, 40, 40);
-            PdfWriter.getInstance(document, baos);
+            Document document = new Document(PageSize.LETTER, 40, 40, 40, 54);
+            PdfWriter writer = PdfWriter.getInstance(document, baos);
+            String refDj = declaracion != null && declaracion.getCodigoVerificacionUuid() != null
+                    ? "DJ-" + declaracion.getCodigoVerificacionUuid().substring(0, Math.min(8, declaracion.getCodigoVerificacionUuid().length()))
+                    : "DJ-OFICIAL";
+            String elabDj = declaracion != null && declaracion.getUsuarioDirector() != null
+                    ? "Director ID #" + declaracion.getUsuarioDirector() : "GEOPAT-EDU";
+            writer.setPageEvent(new PiePaginaOficialPdfEvent(elabDj, refDj));
             document.open();
 
             Font fontTitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, COLOR_PRIMARIO);
@@ -218,8 +226,15 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                 movimiento != null ? movimiento.getIdMovimiento() : "N/A");
 
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.LETTER, 40, 40, 40, 40);
-            PdfWriter.getInstance(document, baos);
+            Document document = new Document(PageSize.LETTER, 40, 40, 40, 54);
+            PdfWriter writer = PdfWriter.getInstance(document, baos);
+            String refMov = movimiento != null && movimiento.getNroResolucionRespaldo() != null && !movimiento.getNroResolucionRespaldo().isBlank()
+                    ? movimiento.getNroResolucionRespaldo()
+                    : ("MOV-" + (movimiento != null && movimiento.getIdMovimiento() != null ? movimiento.getIdMovimiento() : "OFICIAL"));
+            String elabMov = movimiento != null && movimiento.getUsuarioAutorizador() != null
+                    ? "Usuario #" + movimiento.getUsuarioAutorizador()
+                    : (movimiento != null && movimiento.getUsuarioEmisor() != null ? "Usuario #" + movimiento.getUsuarioEmisor() : "UBM - GAMLP");
+            writer.setPageEvent(new PiePaginaOficialPdfEvent(elabMov, refMov));
             document.open();
 
             Font fontTitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, COLOR_PRIMARIO);
@@ -362,8 +377,15 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                 movimiento != null ? movimiento.getCodigoVerificacionUuid() : "N/A");
 
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.LETTER, 36, 36, 36, 36);
-            PdfWriter.getInstance(document, baos);
+            Document document = new Document(PageSize.LETTER, 36, 36, 36, 54);
+            PdfWriter writer = PdfWriter.getInstance(document, baos);
+            String refRel = movimiento != null && movimiento.getNroResolucionRespaldo() != null && !movimiento.getNroResolucionRespaldo().isBlank()
+                    ? movimiento.getNroResolucionRespaldo()
+                    : ("RELEVO-" + (ue != null && ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "OFICIAL"));
+            String elabRel = saliente != null
+                    ? ((saliente.getNombres() != null ? saliente.getNombres() : "") + " " + (saliente.getApellidos() != null ? saliente.getApellidos() : "")).trim()
+                    : "UBM - GAMLP";
+            writer.setPageEvent(new PiePaginaOficialPdfEvent(elabRel, refRel));
             document.open();
 
             Font fontTitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, COLOR_PRIMARIO);
@@ -607,8 +629,13 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                 declaracion != null ? declaracion.getCodigoVerificacionUuid() : "N/A");
 
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.LETTER, 36, 36, 36, 36);
-            PdfWriter.getInstance(document, baos);
+            Document document = new Document(PageSize.LETTER, 36, 36, 36, 54);
+            PdfWriter writer = PdfWriter.getInstance(document, baos);
+            String refAnual = "DJ-ANUAL-" + (declaracion != null && declaracion.getGestion() != null ? declaracion.getGestion() : "2026");
+            String elabAnual = director != null
+                    ? ((director.getNombres() != null ? director.getNombres() : "") + " " + (director.getApellidos() != null ? director.getApellidos() : "")).trim()
+                    : "Director Titular";
+            writer.setPageEvent(new PiePaginaOficialPdfEvent(elabAnual, refAnual));
             document.open();
 
             Font fontTitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, COLOR_PRIMARIO);
@@ -849,8 +876,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
     public byte[] generarPdfPadronActivos(UnidadEducativa ue, List<ActivoFijo> activos) {
         log.info("Generando Padrón Oficial de Activos en PDF Tamaño Carta para UE: {}", ue != null ? ue.getNombreColegio() : "Global");
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.LETTER, 40, 40, 40, 40);
-            PdfWriter.getInstance(document, baos);
+            Document document = new Document(PageSize.LETTER, 40, 40, 40, 54);
+            PdfWriter writer = PdfWriter.getInstance(document, baos);
+            String refPad = "PADRON-" + (ue != null && ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "GENERAL");
+            writer.setPageEvent(new PiePaginaOficialPdfEvent("UBM - GAMLP", refPad));
             document.open();
 
             Font fontTitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, COLOR_PRIMARIO);
@@ -964,8 +993,13 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
     public byte[] generarPdfActaCustodia(UnidadEducativa ue, Usuario director, List<ActivoFijo> activos) {
         log.info("Generando Acta Oficial de Custodia en PDF Tamaño Carta");
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.LETTER, 40, 40, 40, 40);
-            PdfWriter.getInstance(document, baos);
+            Document document = new Document(PageSize.LETTER, 40, 40, 40, 54);
+            PdfWriter writer = PdfWriter.getInstance(document, baos);
+            String refCust = "CUSTODIA-" + (ue != null && ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "OFICIAL");
+            String elabCust = director != null
+                    ? ((director.getNombres() != null ? director.getNombres() : "") + " " + (director.getApellidos() != null ? director.getApellidos() : "")).trim()
+                    : "UBM - GAMLP";
+            writer.setPageEvent(new PiePaginaOficialPdfEvent(elabCust, refCust));
             document.open();
 
             Font fontTitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, COLOR_PRIMARIO);
@@ -1083,8 +1117,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
     public byte[] generarPdfInformeBajasDeterioro(UnidadEducativa ue, List<ActivoFijo> activos) {
         log.info("Generando Informe Técnico de Bajas y Deterioro en PDF Tamaño Carta");
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.LETTER, 40, 40, 40, 40);
-            PdfWriter.getInstance(document, baos);
+            Document document = new Document(PageSize.LETTER, 40, 40, 40, 54);
+            PdfWriter writer = PdfWriter.getInstance(document, baos);
+            String refBaja = "INF-BAJAS-" + (ue != null && ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "GENERAL");
+            writer.setPageEvent(new PiePaginaOficialPdfEvent("UBM - GAMLP", refBaja));
             document.open();
 
             Font fontTitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, COLOR_PRIMARIO);
@@ -1244,111 +1280,250 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
     @Override
     public byte[] generarPdfActaDotacion(SolicitudDotacion dotacion, List<ActivoFijo> activos) {
-        log.info("Generando Acta Oficial de Dotación en PDF Tamaño Carta para solicitud ID: {}", dotacion.getIdSolicitudDotacion());
+        return generarPdfActaDotacion(dotacion, activos, null, null, null);
+    }
+
+    @Override
+    public byte[] generarPdfActaDotacion(SolicitudDotacion dotacion, List<ActivoFijo> activos,
+                                         Usuario directorTitular, Usuario operadorUbm, String nombreAmbienteDestino) {
+        log.info("Generando Formulario I (Asignación) de Dotación en PDF Tamaño Carta para solicitud ID: {}",
+                dotacion != null ? dotacion.getIdSolicitudDotacion() : "N/A");
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.LETTER, 40, 40, 40, 40);
-            PdfWriter.getInstance(document, baos);
+            Document document = new Document(PageSize.LETTER, 34, 34, 34, 54);
+            PdfWriter writer = PdfWriter.getInstance(document, baos);
+
+            UnidadEducativa ue = dotacion != null ? dotacion.getUnidadEducativa() : null;
+            LocalDateTime fechaBase = (dotacion != null && dotacion.getFechaDictamen() != null)
+                    ? dotacion.getFechaDictamen()
+                    : ((dotacion != null && dotacion.getFechaSolicitud() != null) ? dotacion.getFechaSolicitud() : LocalDateTime.now());
+
+            String nroActa = (dotacion != null && dotacion.getNumeroActaAsignacion() != null && !dotacion.getNumeroActaAsignacion().isBlank())
+                    ? dotacion.getNumeroActaAsignacion().trim()
+                    : ("ACTA-DOT-" + fechaBase.getYear() + "-" + String.format("%04d",
+                            dotacion != null && dotacion.getIdSolicitudDotacion() != null ? dotacion.getIdSolicitudDotacion() : 0));
+
+            String nomOperadorUbm = operadorUbm != null
+                    ? ((operadorUbm.getNombres() != null ? operadorUbm.getNombres() : "") + " "
+                        + (operadorUbm.getApellidos() != null ? operadorUbm.getApellidos() : "")).trim()
+                    : "Técnico Inventariador - UBM";
+            if (nomOperadorUbm.isBlank()) {
+                nomOperadorUbm = "Técnico Inventariador - UBM";
+            }
+
+            writer.setPageEvent(new PiePaginaOficialPdfEvent(nomOperadorUbm, nroActa));
             document.open();
 
-            Font fontTitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, COLOR_PRIMARIO);
-            Font fontSubtitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, Color.DARK_GRAY);
-            Font fontBold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Color.BLACK);
+            Font fontInst = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, COLOR_PRIMARIO);
+            Font fontInstSub = FontFactory.getFont(FontFactory.HELVETICA, 7.5f, Color.DARK_GRAY);
+            Font fontTitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11.5f, COLOR_PRIMARIO);
+            Font fontSubtitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9f, Color.DARK_GRAY);
+            Font fontSeccion = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.5f, COLOR_PRIMARIO);
+            Font fontBold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.5f, Color.BLACK);
             Font fontRegular = FontFactory.getFont(FontFactory.HELVETICA, 7.5f, Color.BLACK);
-            Font fontHeaderTabla = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Color.WHITE);
-            Font fontFooter = FontFactory.getFont(FontFactory.HELVETICA, 7, Color.GRAY);
+            Font fontHeaderTabla = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.5f, Color.WHITE);
+            Font fontLegal = FontFactory.getFont(FontFactory.HELVETICA, 7f, Color.DARK_GRAY);
+            Font fontAdvNegrita = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8f, COLOR_PRIMARIO);
 
-            Paragraph pHeader = new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ\nDIRECCIÓN MUNICIPAL DE EDUCACIÓN (DME) • UNIDAD DE BIENES MUNICIPALES (UBM)", fontTitulo);
-            pHeader.setAlignment(Element.ALIGN_CENTER);
-            pHeader.setSpacingAfter(4f);
-            document.add(pHeader);
-
-            Paragraph pSub = new Paragraph("ACTA OFICIAL DE ASIGNACIÓN Y CONFORMIDAD DE DOTACIÓN DE ACTIVOS ESCOLARES", fontSubtitulo);
-            pSub.setAlignment(Element.ALIGN_CENTER);
-            pSub.setSpacingAfter(12f);
-            document.add(pSub);
-
-            PdfPTable metaTable = new PdfPTable(4);
-            metaTable.setWidthPercentage(100f);
-            metaTable.setWidths(new float[]{22f, 28f, 22f, 28f});
-            metaTable.setSpacingAfter(10f);
-
-            UnidadEducativa ue = dotacion.getUnidadEducativa();
-            String nroActa = dotacion.getNumeroActaAsignacion() != null ? dotacion.getNumeroActaAsignacion() : ("ACTA-DOT-2026-" + String.format("%04d", dotacion.getIdSolicitudDotacion()));
+            String subalcaldia = "Municipio de La Paz";
+            if (ue != null && ue.getSieInfraestructura() != null
+                    && ue.getSieInfraestructura().getDistritoMunicipal() != null
+                    && ue.getSieInfraestructura().getDistritoMunicipal().getSubalcaldia() != null
+                    && ue.getSieInfraestructura().getDistritoMunicipal().getSubalcaldia().getNombreSubalcaldia() != null) {
+                subalcaldia = ue.getSieInfraestructura().getDistritoMunicipal().getSubalcaldia().getNombreSubalcaldia();
+            }
             String colegio = ue != null && ue.getNombreColegio() != null ? ue.getNombreColegio() : "Unidad Educativa";
             String sie = ue != null && ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "N/A";
-            String fecha = LocalDateTime.now().format(DATE_TIME_FORMATTER);
-            int total = activos != null ? activos.size() : (dotacion.getCantidad() != null ? dotacion.getCantidad() : 0);
 
-            agregarCeldaMeta(metaTable, "Nro. de Acta:", nroActa, fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Fecha de Emisión:", fecha, fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Unidad Educativa:", colegio, fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Código SIE:", sie, fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Ítems Dotados:", String.valueOf(total) + " unidades", fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Trámite Origen:", "Solicitud #" + dotacion.getIdSolicitudDotacion(), fontBold, fontRegular);
-            document.add(metaTable);
+            // 1. Encabezado Oficial GAMLP + Recuadro de Control Superior Derecho
+            PdfPTable headerTable = new PdfPTable(2);
+            headerTable.setWidthPercentage(100f);
+            headerTable.setWidths(new float[]{68f, 32f});
+            headerTable.setSpacingAfter(8f);
 
-            // Tabla de Activos Dotados
+            PdfPCell cellIzq = new PdfPCell();
+            cellIzq.setBorderColor(COLOR_BORDE);
+            cellIzq.setPadding(6f);
+            cellIzq.addElement(new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ", fontInst));
+            cellIzq.addElement(new Paragraph("Secretaría Ejecutiva · Dirección de Administración General · Unidad de Bienes Muebles (UBM)", fontInstSub));
+            cellIzq.addElement(new Paragraph("SECTOR: 3 - EDUCACIÓN   |   Subalcaldía / Macrodistrito: " + subalcaldia, fontBold));
+            headerTable.addCell(cellIzq);
+
+            PdfPCell cellDer = new PdfPCell();
+            cellDer.setBorderColor(COLOR_BORDE);
+            cellDer.setBackgroundColor(COLOR_GRIS_FONDO);
+            cellDer.setPadding(5f);
+            PdfPTable ctrlTable = new PdfPTable(2);
+            ctrlTable.setWidthPercentage(100f);
+            ctrlTable.setWidths(new float[]{46f, 54f});
+            agregarCeldaMeta(ctrlTable, "N° Acta Asig.:", nroActa, fontBold, fontBold);
+            agregarCeldaMeta(ctrlTable, "Día / Mes / Año:",
+                    String.format("%02d / %02d / %04d", fechaBase.getDayOfMonth(), fechaBase.getMonthValue(), fechaBase.getYear()),
+                    fontBold, fontRegular);
+            agregarCeldaMeta(ctrlTable, "Referencia:", "Formulario I (Ver pie pág.)", fontBold, fontRegular);
+            cellDer.addElement(ctrlTable);
+            headerTable.addCell(cellDer);
+
+            document.add(headerTable);
+
+            // Título del Formulario I
+            Paragraph pTitulo = new Paragraph("FORMULARIO I (ASIGNACIÓN)", fontTitulo);
+            pTitulo.setAlignment(Element.ALIGN_CENTER);
+            document.add(pTitulo);
+
+            Paragraph pSub = new Paragraph("INVENTARIO INDIVIDUALIZADO DE BIENES DE USO", fontSubtitulo);
+            pSub.setAlignment(Element.ALIGN_CENTER);
+            pSub.setSpacingAfter(8f);
+            document.add(pSub);
+
+            // 2. Datos del Responsable
+            Paragraph pSecResp = new Paragraph("DATOS DEL RESPONSABLE DE CUSTODIA", fontSeccion);
+            pSecResp.setSpacingAfter(3f);
+            document.add(pSecResp);
+
+            String ciDir = directorTitular != null && directorTitular.getCarnetIdentidad() != null
+                    ? directorTitular.getCarnetIdentidad() : "N/D";
+            String apellidosDir = directorTitular != null && directorTitular.getApellidos() != null
+                    ? directorTitular.getApellidos() : "Por asignar";
+            String nombresDir = directorTitular != null && directorTitular.getNombres() != null
+                    ? directorTitular.getNombres() : "Director Titular";
+            String areaFuncional = subalcaldia + " / " + colegio;
+            String cargoSie = "Director(a) de Unidad Educativa · SIE " + sie;
+
+            PdfPTable respTable = new PdfPTable(4);
+            respTable.setWidthPercentage(100f);
+            respTable.setWidths(new float[]{20f, 30f, 20f, 30f});
+            respTable.setSpacingAfter(8f);
+            agregarCeldaMeta(respTable, "Cédula de Identidad:", ciDir, fontBold, fontRegular);
+            agregarCeldaMeta(respTable, "Cargo / SIE:", cargoSie, fontBold, fontRegular);
+            agregarCeldaMeta(respTable, "Apellidos:", apellidosDir, fontBold, fontRegular);
+            agregarCeldaMeta(respTable, "Nombres:", nombresDir, fontBold, fontRegular);
+            agregarCeldaMeta(respTable, "Área Funcional:", areaFuncional, fontBold, fontRegular);
+            agregarCeldaMeta(respTable, "Trámite Origen:", "Solicitud de Dotación #"
+                    + (dotacion != null && dotacion.getIdSolicitudDotacion() != null ? dotacion.getIdSolicitudDotacion() : "-"),
+                    fontBold, fontRegular);
+            document.add(respTable);
+
+            // 3. Detalle de Movimiento (con repetición de encabezado al cambiar de hoja)
+            Paragraph pSecDet = new Paragraph("DETALLE DE MOVIMIENTO DE BIENES DE USO ASIGNADOS", fontSeccion);
+            pSecDet.setSpacingAfter(3f);
+            document.add(pSecDet);
+
             PdfPTable tablaActivos = new PdfPTable(5);
             tablaActivos.setWidthPercentage(100f);
-            tablaActivos.setWidths(new float[]{6f, 28f, 36f, 18f, 12f});
-            tablaActivos.setSpacingAfter(15f);
+            tablaActivos.setWidths(new float[]{6f, 20f, 31f, 21f, 22f});
+            tablaActivos.setHeaderRows(1);
+            tablaActivos.setSpacingAfter(8f);
 
-            String[] headersDot = {"#", "Código Patrimonial (15 dígitos)", "Denominación / Catálogo Municipal", "Ambiente Asignado", "Estado"};
+            String[] headersDot = {"Nro.", "Código", "Descripción", "Ambiente / Otr. Códigos", "Observaciones"};
             for (String h : headersDot) {
                 PdfPCell cell = new PdfPCell(new Phrase(h, fontHeaderTabla));
                 cell.setBackgroundColor(COLOR_PRIMARIO);
                 cell.setHorizontalAlignment(Element.ALIGN_CENTER);
-                cell.setPadding(4f);
+                cell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+                cell.setPadding(4.5f);
                 tablaActivos.addCell(cell);
             }
+
+            int totalBienes = (activos != null && !activos.isEmpty())
+                    ? activos.size()
+                    : (dotacion != null && dotacion.getCantidad() != null ? dotacion.getCantidad() : 0);
+
+            String obsGeneral = (dotacion != null && dotacion.getMotivoDictamen() != null && !dotacion.getMotivoDictamen().isBlank())
+                    ? dotacion.getMotivoDictamen().trim()
+                    : ((dotacion != null && dotacion.getDescripcionPedido() != null) ? dotacion.getDescripcionPedido().trim() : "Dotación Escolar GAMLP");
 
             if (activos != null && !activos.isEmpty()) {
                 int idx = 1;
                 for (ActivoFijo a : activos) {
-                    PdfPCell c1 = new PdfPCell(new Phrase(String.valueOf(idx++), fontRegular));
-                    PdfPCell c2 = new PdfPCell(new Phrase(a.getCodigoPatrimonial() != null ? a.getCodigoPatrimonial() : "-", fontBold));
-                    String nombreBien = (a.getCatalogoBien() != null) ? a.getCatalogoBien().getNombreBien() : "Mobiliario Escolar";
-                    PdfPCell c3 = new PdfPCell(new Phrase(nombreBien, fontRegular));
-                    String amb = (a.getAmbiente() != null) ? a.getAmbiente().getNombreAmbiente() : "Aula Asignada";
-                    PdfPCell c4 = new PdfPCell(new Phrase(amb, fontRegular));
-                    PdfPCell c5 = new PdfPCell(new Phrase("BUENO", fontRegular));
+                    Color filaColor = (idx % 2 == 0) ? COLOR_GRIS_FONDO : Color.WHITE;
+                    String codPat = a.getCodigoPatrimonial() != null ? a.getCodigoPatrimonial() : "-";
+                    CatalogoBien cat = a.getCatalogoBien();
+                    String desc = cat != null
+                            ? ((cat.getNombreBien() != null ? cat.getNombreBien() : "Bien Mueble")
+                                + (cat.getDescripcion() != null && !cat.getDescripcion().isBlank() ? " — " + cat.getDescripcion() : ""))
+                            : "Mobiliario Escolar";
+                    String amb = (a.getAmbiente() != null && a.getAmbiente().getNombreAmbiente() != null)
+                            ? a.getAmbiente().getNombreAmbiente()
+                            : (nombreAmbienteDestino != null && !nombreAmbienteDestino.isBlank() ? nombreAmbienteDestino : "Aula Asignada");
+                    String clasif = (cat != null && cat.getCodigoClasificador() != null)
+                            ? (" | Clasif: " + cat.getCodigoClasificador()) : "";
+                    String estado = formatearEstadoFisico(a.getEstadoFisico());
 
-                    c1.setPadding(4f); c2.setPadding(4f); c3.setPadding(4f); c4.setPadding(4f); c5.setPadding(4f);
-                    tablaActivos.addCell(c1);
-                    tablaActivos.addCell(c2);
-                    tablaActivos.addCell(c3);
-                    tablaActivos.addCell(c4);
-                    tablaActivos.addCell(c5);
+                    agregarCeldaFila(tablaActivos, String.valueOf(idx++), Element.ALIGN_CENTER, fontRegular, filaColor);
+                    agregarCeldaFila(tablaActivos, codPat, Element.ALIGN_CENTER, fontBold, filaColor);
+                    agregarCeldaFila(tablaActivos, desc, Element.ALIGN_LEFT, fontRegular, filaColor);
+                    agregarCeldaFila(tablaActivos, amb + clasif, Element.ALIGN_LEFT, fontRegular, filaColor);
+                    agregarCeldaFila(tablaActivos, "Estado: " + estado + " · " + obsGeneral, Element.ALIGN_LEFT, fontRegular, filaColor);
                 }
             } else {
-                PdfPCell empty = new PdfPCell(new Phrase("Detalle de dotación: " + dotacion.getDescripcionPedido() + " (" + total + " unidades)", fontRegular));
+                PdfPCell empty = new PdfPCell(new Phrase("Detalle de dotación: "
+                        + (dotacion != null && dotacion.getDescripcionPedido() != null ? dotacion.getDescripcionPedido() : "Bienes escolares")
+                        + " (" + totalBienes + " unidades)", fontRegular));
                 empty.setColspan(5);
                 empty.setPadding(8f);
                 tablaActivos.addCell(empty);
             }
+
+            // Totalizador oficial
+            PdfPCell cellTotLabel = new PdfPCell(new Phrase("TOTAL BIENES DE USO: " + totalBienes, fontBold));
+            cellTotLabel.setColspan(5);
+            cellTotLabel.setHorizontalAlignment(Element.ALIGN_RIGHT);
+            cellTotLabel.setBackgroundColor(COLOR_GRIS_FONDO);
+            cellTotLabel.setBorderColor(COLOR_BORDE);
+            cellTotLabel.setPadding(5f);
+            tablaActivos.addCell(cellTotLabel);
+
             document.add(tablaActivos);
 
-            // Recuadros de Firma: UBM y Director
+            // 4. Cláusula (a): Art. 148° D.S. 181 NB-SABS y Ley N° 1178
+            Paragraph pClausulaA = new Paragraph(
+                    "RESPONSABILIDAD POR CUSTODIA Y USO (ART. 148° D.S. 181 NB-SABS Y LEY N° 1178): "
+                    + "En cumplimiento del Art. 148° del D.S. 181 (Normas Básicas del Sistema de Administración de Bienes y Servicios - NB-SABS) "
+                    + "y en estricta sujeción a la Ley N° 1178 de Administración y Control Gubernamentales, el funcionario responsable que suscribe "
+                    + "asume plena responsabilidad administrativa y civil por el uso adecuado, custodia, salvaguarda, conservación, así como por "
+                    + "la pérdida, destrucción, daño o maltrato de los bienes de uso detallados en el presente formulario.",
+                    fontLegal);
+            pClausulaA.setAlignment(Element.ALIGN_JUSTIFIED);
+            pClausulaA.setSpacingAfter(6f);
+            document.add(pClausulaA);
+
+            // 5. Cláusula (c): Advertencia destacada en negrita
+            Paragraph pClausulaC = new Paragraph(
+                    "El presente formulario no constituye la totalidad de los bienes asignados al funcionario.",
+                    fontAdvNegrita);
+            pClausulaC.setAlignment(Element.ALIGN_CENTER);
+            pClausulaC.setSpacingAfter(10f);
+            document.add(pClausulaC);
+
+            // 6. Bloques de Firma y Sello
             PdfPTable tablaFirmas = new PdfPTable(2);
             tablaFirmas.setWidthPercentage(100f);
             tablaFirmas.setWidths(new float[]{50f, 50f});
-            tablaFirmas.setSpacingBefore(20f);
+            tablaFirmas.setSpacingBefore(12f);
+            tablaFirmas.setSpacingAfter(10f);
 
+            String nombreCompletoDir = (nombresDir + " " + apellidosDir).trim();
             PdfPCell cellF1 = new PdfPCell();
             cellF1.setBorder(PdfPCell.NO_BORDER);
-            Paragraph pF1 = new Paragraph("\n\n___________________________________\n" +
-                    "ENTREGADO CONFORME\n" +
-                    "UNIDAD DE BIENES MUNICIPALES (UBM)\n" +
-                    "Firma y Sello Oficial GAMLP", fontBold);
+            Paragraph pF1 = new Paragraph(
+                    "\n\n___________________________________\n"
+                    + "FUNCIONARIO RESPONSABLE\n"
+                    + nombreCompletoDir + "\n"
+                    + "CI: " + ciDir + "\n"
+                    + colegio + " (SIE: " + sie + ")",
+                    fontBold);
             pF1.setAlignment(Element.ALIGN_CENTER);
             cellF1.addElement(pF1);
 
             PdfPCell cellF2 = new PdfPCell();
             cellF2.setBorder(PdfPCell.NO_BORDER);
-            Paragraph pF2 = new Paragraph("\n\n___________________________________\n" +
-                    "RECIBIDO CONFORME\n" +
-                    "DIRECCIÓN DE LA UNIDAD EDUCATIVA\n" +
-                    "Firma y Sello de Recepción", fontBold);
+            Paragraph pF2 = new Paragraph(
+                    "\n\n___________________________________\n"
+                    + "TÉCNICO INVENTARIADOR - UBM\n"
+                    + nomOperadorUbm + "\n"
+                    + "Unidad de Bienes Muebles (GAMLP)\n"
+                    + "Firma y Sello Oficial",
+                    fontBold);
             pF2.setAlignment(Element.ALIGN_CENTER);
             cellF2.addElement(pF2);
 
@@ -1356,15 +1531,225 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             tablaFirmas.addCell(cellF2);
             document.add(tablaFirmas);
 
-            Paragraph pFooter = new Paragraph("\nActa Oficial de Asignación generada por GEOPAT-EDU. Formato oficial en Tamaño Carta (PageSize.LETTER).", fontFooter);
-            pFooter.setAlignment(Element.ALIGN_CENTER);
-            document.add(pFooter);
+            // 7. Cláusula (b) debajo de firmas: Advertencia de Devolución Obligatoria por Cesación o Traslado
+            PdfPTable advTable = new PdfPTable(1);
+            advTable.setWidthPercentage(100f);
+            PdfPCell advCell = new PdfPCell(new Phrase(
+                    "ADVERTENCIA DE DEVOLUCIÓN OBLIGATORIA POR CESACIÓN O TRASLADO: "
+                    + "Al dejar de prestar servicios en el Gobierno Autónomo Municipal de La Paz (GAMLP) o al ser transferido/rotado de Unidad Educativa o dependencia, "
+                    + "el funcionario responsable tiene la obligación ineludible de devolver la totalidad de los activos fijos asignados a través de la Unidad de Bienes Muebles (UBM), "
+                    + "bajo alternativa de determinarse responsabilidad por la Función Pública conforme a la Ley N° 1178.",
+                    fontLegal));
+            advCell.setBackgroundColor(COLOR_GRIS_FONDO);
+            advCell.setBorderColor(COLOR_BORDE);
+            advCell.setPadding(5f);
+            advTable.addCell(advCell);
+            document.add(advTable);
 
             document.close();
             return baos.toByteArray();
         } catch (Exception e) {
-            log.error("Error al generar Acta de Dotación en PDF: {}", e.getMessage(), e);
+            log.error("Error al generar Formulario I de Dotación en PDF: {}", e.getMessage(), e);
             throw new RuntimeException("Error al generar Acta de Dotación en PDF", e);
+        }
+    }
+
+    @Override
+    public byte[] generarPdfReporteAsignacionesFuncionario(ReporteAsignacionesFuncionarioDTO reporte) {
+        String ciRef = reporte != null && reporte.getCarnetIdentidad() != null ? reporte.getCarnetIdentidad() : "SN";
+        log.info("Generando Reporte Oficial: Asignaciones por Funcionario (Detallado) para CI: {}", ciRef);
+
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            Document document = new Document(PageSize.LETTER, 32, 32, 32, 54);
+            PdfWriter writer = PdfWriter.getInstance(document, baos);
+            String elab = reporte != null && reporte.getElaboradoPor() != null ? reporte.getElaboradoPor() : "UBM - GAMLP";
+            writer.setPageEvent(new PiePaginaOficialPdfEvent(elab, "REP-FUNC-" + ciRef));
+            document.open();
+
+            Font fontInst = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, COLOR_PRIMARIO);
+            Font fontInstSub = FontFactory.getFont(FontFactory.HELVETICA, 7.5f, Color.DARK_GRAY);
+            Font fontTitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11.5f, COLOR_PRIMARIO);
+            Font fontSeccion = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.5f, COLOR_PRIMARIO);
+            Font fontBloque = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8f, Color.WHITE);
+            Font fontBold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.5f, Color.BLACK);
+            Font fontRegular = FontFactory.getFont(FontFactory.HELVETICA, 7.3f, Color.BLACK);
+            Font fontHeaderTabla = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.3f, Color.WHITE);
+            Font fontTotalFinal = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, COLOR_PRIMARIO);
+            Font fontLegal = FontFactory.getFont(FontFactory.HELVETICA, 7f, Color.DARK_GRAY);
+
+            DateTimeFormatter fmtFechaCorta = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+            // 1. Encabezado Institucional GAMLP
+            Paragraph pInst = new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ", fontInst);
+            pInst.setAlignment(Element.ALIGN_CENTER);
+            document.add(pInst);
+
+            Paragraph pDep = new Paragraph("Secretaría Ejecutiva · Dirección de Administración General · Unidad de Bienes Muebles (UBM)", fontInstSub);
+            pDep.setAlignment(Element.ALIGN_CENTER);
+            document.add(pDep);
+
+            Paragraph pTit = new Paragraph("REPORTE — ASIGNACIONES POR FUNCIONARIO (DETALLADO)", fontTitulo);
+            pTit.setAlignment(Element.ALIGN_CENTER);
+            pTit.setSpacingBefore(4f);
+            pTit.setSpacingAfter(8f);
+            document.add(pTit);
+
+            // 2. Cabecera del Funcionario
+            String ci = reporte != null && reporte.getCarnetIdentidad() != null ? reporte.getCarnetIdentidad() : "N/D";
+            String cargoSie = reporte != null && reporte.getCargoSie() != null ? reporte.getCargoSie() : "Funcionario Custodio";
+            String apellidos = reporte != null && reporte.getApellidos() != null ? reporte.getApellidos() : "";
+            String nombres = reporte != null && reporte.getNombres() != null ? reporte.getNombres() : "";
+            String subalcaldia = reporte != null && reporte.getSubalcaldia() != null ? reporte.getSubalcaldia() : "Municipio de La Paz";
+            String nombreColegio = reporte != null && reporte.getNombreColegio() != null ? reporte.getNombreColegio() : "Unidad Educativa";
+            String ubicacion = reporte != null && reporte.getUbicacionCompleta() != null
+                    ? reporte.getUbicacionCompleta()
+                    : ("EDUCACIÓN / " + subalcaldia + " / " + nombreColegio);
+            String fechaEmisionStr = (reporte != null && reporte.getFechaEmision() != null)
+                    ? reporte.getFechaEmision().format(DATE_TIME_FORMATTER)
+                    : LocalDateTime.now().format(DATE_TIME_FORMATTER);
+
+            PdfPTable metaTable = new PdfPTable(4);
+            metaTable.setWidthPercentage(100f);
+            metaTable.setWidths(new float[]{18f, 32f, 18f, 32f});
+            metaTable.setSpacingAfter(8f);
+            agregarCeldaMeta(metaTable, "CI:", ci, fontBold, fontBold);
+            agregarCeldaMeta(metaTable, "Cargo / SIE:", cargoSie, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Apellidos:", apellidos, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Nombres:", nombres, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Ubicación:", ubicacion, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Fecha Emisión:", fechaEmisionStr, fontBold, fontRegular);
+            document.add(metaTable);
+
+            // 3. Jerarquía Institucional
+            PdfPTable jerarquiaTable = new PdfPTable(1);
+            jerarquiaTable.setWidthPercentage(100f);
+            jerarquiaTable.setSpacingAfter(8f);
+            PdfPCell jCell = new PdfPCell(new Phrase(
+                    "Activos Registrados en GEOPAT-EDU  >  Sector: EDUCACIÓN  >  Área Funcional: "
+                    + subalcaldia + "  >  Oficina / U.E.: " + nombreColegio,
+                    fontBold));
+            jCell.setBackgroundColor(COLOR_GRIS_FONDO);
+            jCell.setBorderColor(COLOR_BORDE);
+            jCell.setPadding(5f);
+            jerarquiaTable.addCell(jCell);
+            document.add(jerarquiaTable);
+
+            List<ReporteAsignacionesFuncionarioDTO.BloqueAsignacionDTO> bloques =
+                    (reporte != null && reporte.getBloques() != null) ? reporte.getBloques() : java.util.Collections.emptyList();
+            int totalActivos = reporte != null ? reporte.getTotalActivos() : 0;
+
+            // 4. Bloques Agrupados por Formulario / Acta y Fecha de Asignación
+            if (bloques.isEmpty() || totalActivos == 0) {
+                PdfPTable emptyTable = new PdfPTable(1);
+                emptyTable.setWidthPercentage(100f);
+                emptyTable.setSpacingAfter(10f);
+                PdfPCell emptyCell = new PdfPCell(new Phrase(
+                        "No registra bienes muebles vigentes bajo su custodia a la fecha.",
+                        fontRegular));
+                emptyCell.setHorizontalAlignment(Element.ALIGN_CENTER);
+                emptyCell.setPadding(12f);
+                emptyCell.setBorderColor(COLOR_BORDE);
+                emptyTable.addCell(emptyCell);
+                document.add(emptyTable);
+            } else {
+                for (ReporteAsignacionesFuncionarioDTO.BloqueAsignacionDTO bloque : bloques) {
+                    String formResp = bloque.getFormularioRespaldo() != null ? bloque.getFormularioRespaldo() : "SIN-REF";
+                    String fechaAsigStr = bloque.getFechaAsignacion() != null
+                            ? bloque.getFechaAsignacion().format(fmtFechaCorta) : "N/D";
+                    String origenStr = bloque.getOrigenEtiqueta() != null ? ("  |  Origen: " + bloque.getOrigenEtiqueta()) : "";
+
+                    PdfPTable bannerBloque = new PdfPTable(1);
+                    bannerBloque.setWidthPercentage(100f);
+                    bannerBloque.setSpacingBefore(4f);
+                    PdfPCell bCell = new PdfPCell(new Phrase(
+                            "Formulario / Respaldo: " + formResp + "   |   Fecha Asignación: " + fechaAsigStr + origenStr,
+                            fontBloque));
+                    bCell.setBackgroundColor(new Color(45, 78, 120));
+                    bCell.setPadding(4.5f);
+                    bCell.setBorderColor(COLOR_BORDE);
+                    bannerBloque.addCell(bCell);
+                    document.add(bannerBloque);
+
+                    PdfPTable tablaBloque = new PdfPTable(5);
+                    tablaBloque.setWidthPercentage(100f);
+                    tablaBloque.setWidths(new float[]{18f, 15f, 20f, 31f, 16f});
+                    tablaBloque.setHeaderRows(1);
+                    tablaBloque.setSpacingAfter(6f);
+
+                    String[] cols = {"CÓDIGO", "CÓDIGO ANTERIOR", "AMBIENTE / ESTADO", "DESCRIPCIÓN", "ACTA / RESPALDO"};
+                    for (String col : cols) {
+                        PdfPCell hc = new PdfPCell(new Phrase(col, fontHeaderTabla));
+                        hc.setBackgroundColor(COLOR_PRIMARIO);
+                        hc.setHorizontalAlignment(Element.ALIGN_CENTER);
+                        hc.setVerticalAlignment(Element.ALIGN_MIDDLE);
+                        hc.setPadding(4f);
+                        tablaBloque.addCell(hc);
+                    }
+
+                    List<ReporteAsignacionesFuncionarioDTO.ItemAsignacionDTO> items =
+                            bloque.getItems() != null ? bloque.getItems() : java.util.Collections.emptyList();
+                    int idx = 1;
+                    for (ReporteAsignacionesFuncionarioDTO.ItemAsignacionDTO item : items) {
+                        Color bg = (idx++ % 2 == 0) ? COLOR_GRIS_FONDO : Color.WHITE;
+                        agregarCeldaFila(tablaBloque, item.getCodigoPatrimonial(), Element.ALIGN_CENTER, fontBold, bg);
+                        agregarCeldaFila(tablaBloque, item.getCodigoAnterior() != null ? item.getCodigoAnterior() : "-", Element.ALIGN_CENTER, fontRegular, bg);
+                        agregarCeldaFila(tablaBloque, item.getAmbienteEstado(), Element.ALIGN_LEFT, fontRegular, bg);
+                        agregarCeldaFila(tablaBloque, item.getDescripcion(), Element.ALIGN_LEFT, fontRegular, bg);
+                        agregarCeldaFila(tablaBloque, item.getActaRespaldo(), Element.ALIGN_CENTER, fontRegular, bg);
+                    }
+
+                    PdfPCell subCell = new PdfPCell(new Phrase(
+                            "Subtotal Formulario (" + formResp + "): " + items.size() + " activo(s)", fontBold));
+                    subCell.setColspan(5);
+                    subCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
+                    subCell.setBackgroundColor(COLOR_GRIS_FONDO);
+                    subCell.setBorderColor(COLOR_BORDE);
+                    subCell.setPadding(4f);
+                    tablaBloque.addCell(subCell);
+
+                    document.add(tablaBloque);
+                }
+            }
+
+            // 5. Totales Jerárquicos y Cierre Final
+            PdfPTable totTable = new PdfPTable(2);
+            totTable.setWidthPercentage(100f);
+            totTable.setWidths(new float[]{75f, 25f});
+            totTable.setSpacingBefore(6f);
+            totTable.setSpacingAfter(8f);
+
+            agregarCeldaFila(totTable, "Total Oficina / U.E. (" + nombreColegio + ")", Element.ALIGN_RIGHT, fontRegular, Color.WHITE);
+            agregarCeldaFila(totTable, String.valueOf(totalActivos), Element.ALIGN_CENTER, fontBold, Color.WHITE);
+
+            agregarCeldaFila(totTable, "Total Área Funcional (" + subalcaldia + ")", Element.ALIGN_RIGHT, fontRegular, COLOR_GRIS_FONDO);
+            agregarCeldaFila(totTable, String.valueOf(totalActivos), Element.ALIGN_CENTER, fontBold, COLOR_GRIS_FONDO);
+
+            agregarCeldaFila(totTable, "Total Sector: EDUCACIÓN", Element.ALIGN_RIGHT, fontRegular, Color.WHITE);
+            agregarCeldaFila(totTable, String.valueOf(totalActivos), Element.ALIGN_CENTER, fontBold, Color.WHITE);
+
+            PdfPCell cierreCell = new PdfPCell(new Phrase("Total activos asignados al funcionario: " + totalActivos, fontTotalFinal));
+            cierreCell.setColspan(2);
+            cierreCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
+            cierreCell.setBackgroundColor(new Color(232, 240, 250));
+            cierreCell.setBorderColor(COLOR_PRIMARIO);
+            cierreCell.setPadding(6f);
+            totTable.addCell(cierreCell);
+
+            document.add(totTable);
+
+            // 6. Nota Normativa
+            Paragraph pNota = new Paragraph(
+                    "NOTA NORMATIVA: El presente reporte consolidado se emite conforme al Art. 148° del D.S. 181 (NB-SABS) "
+                    + "y la Ley N° 1178 de Administración y Control Gubernamentales, reflejando el estado vigente de custodia patrimonial en GEOPAT-EDU.",
+                    fontLegal);
+            pNota.setAlignment(Element.ALIGN_JUSTIFIED);
+            document.add(pNota);
+
+            document.close();
+            return baos.toByteArray();
+        } catch (Exception e) {
+            log.error("Error al generar Reporte de Asignaciones por Funcionario en PDF: {}", e.getMessage(), e);
+            throw new RuntimeException("Error al generar Reporte de Asignaciones por Funcionario en PDF", e);
         }
     }
 
@@ -1375,8 +1760,13 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
         log.info("Generando Acta Oficial de Transferencia entre U.E. en PDF para código: {}", codigoActa);
 
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.LETTER, 36, 36, 36, 36);
-            PdfWriter.getInstance(document, baos);
+            Document document = new Document(PageSize.LETTER, 36, 36, 36, 54);
+            PdfWriter writer = PdfWriter.getInstance(document, baos);
+            String elabTrf = (transferencia != null && transferencia.getUsuarioUbm() != null)
+                    ? ((transferencia.getUsuarioUbm().getNombres() != null ? transferencia.getUsuarioUbm().getNombres() : "") + " "
+                        + (transferencia.getUsuarioUbm().getApellidos() != null ? transferencia.getUsuarioUbm().getApellidos() : "")).trim()
+                    : "UBM - GAMLP";
+            writer.setPageEvent(new PiePaginaOficialPdfEvent(elabTrf, codigoActa));
             document.open();
 
             Font fontTitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, COLOR_PRIMARIO);

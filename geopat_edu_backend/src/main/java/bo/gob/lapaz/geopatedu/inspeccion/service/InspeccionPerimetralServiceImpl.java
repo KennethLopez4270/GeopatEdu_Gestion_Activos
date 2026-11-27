@@ -673,8 +673,13 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                 .toList();
 
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            Document doc = new Document(PageSize.LETTER, 36, 36, 36, 36);
-            PdfWriter.getInstance(doc, baos);
+            Document doc = new Document(PageSize.LETTER, 36, 36, 36, 54);
+            PdfWriter writer = PdfWriter.getInstance(doc, baos);
+            String nomVerif = ultimaSesion != null && ultimaSesion.getUsuarioVerificador() != null
+                    ? formatearNombreUsuario(ultimaSesion.getUsuarioVerificador())
+                    : formatearNombreUsuario(operador);
+            writer.setPageEvent(new bo.gob.lapaz.geopatedu.trazabilidad.util.PiePaginaOficialPdfEvent(
+                    nomVerif, "INSP-AMB-" + idAmbiente));
             doc.open();
 
             Font fontTitulo = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 13, new Color(15, 23, 42));
@@ -1121,19 +1126,24 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
             }
 
             Integer idUeProp = ueProp != null ? ueProp.getIdUe() : null;
-            Integer idSieHallazgo = v.getSieInfraestructura() != null ? v.getSieInfraestructura().getIdSieInfraestructura() : null;
+            Integer idSieHallazgo = v.getSieInfraestructura() != null
+                    ? v.getSieInfraestructura().getIdSieInfraestructura()
+                    : null;
             Integer idUeCtx = v.getUnidadEducativaContexto() != null ? v.getUnidadEducativaContexto().getIdUe() : null;
 
-            // Control de alcance territorial: Roles 4, 5, 6 solo ven discrepancias vinculadas a su propia U.E. / predio
+            // Control de alcance territorial: Roles 4, 5, 6 solo ven discrepancias
+            // vinculadas a su propia U.E. / predio
             if (!esGlobal) {
-                boolean vinculadaAMiUe = (idUeOperador != null && (Objects.equals(idUeProp, idUeOperador) || Objects.equals(idUeCtx, idUeOperador)))
+                boolean vinculadaAMiUe = (idUeOperador != null
+                        && (Objects.equals(idUeProp, idUeOperador) || Objects.equals(idUeCtx, idUeOperador)))
                         || (idSieOperador != null && Objects.equals(idSieHallazgo, idSieOperador));
                 if (!vinculadaAMiUe) {
                     continue;
                 }
             }
 
-            // Contadores sobre el universo autorizado antes de filtros de UI (o filtrados por U.E./edificio)
+            // Contadores sobre el universo autorizado antes de filtros de UI (o filtrados
+            // por U.E./edificio)
             if (idUePropietaria != null && !Objects.equals(idUeProp, idUePropietaria)) {
                 continue;
             }
@@ -1142,18 +1152,22 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
             }
 
             String tipo = v.getTipoDiscrepancia() != null ? v.getTipoDiscrepancia() : TIPO_DISC_FUERA_PERIMETRO;
-            if (TIPO_DISC_OTRA_UE_EDIFICIO.equals(tipo)) porOtraUe++;
-            else if (TIPO_DISC_AMBIENTE_OTRA_UE.equals(tipo)) porAmbienteAjeno++;
-            else porFueraPerimetro++;
+            if (TIPO_DISC_OTRA_UE_EDIFICIO.equals(tipo))
+                porOtraUe++;
+            else if (TIPO_DISC_AMBIENTE_OTRA_UE.equals(tipo))
+                porAmbienteAjeno++;
+            else
+                porFueraPerimetro++;
 
             if (!tipoFiltro.isEmpty() && !tipoFiltro.equals("TODOS") && !tipoFiltro.equals(tipo)) {
                 continue;
             }
 
             String codigo = act != null && act.getCodigoPatrimonial() != null ? act.getCodigoPatrimonial() : "";
-            String nombreBien = act != null && act.getCatalogoBien() != null && act.getCatalogoBien().getNombreBien() != null
-                    ? act.getCatalogoBien().getNombreBien()
-                    : "Bien Mueble";
+            String nombreBien = act != null && act.getCatalogoBien() != null
+                    && act.getCatalogoBien().getNombreBien() != null
+                            ? act.getCatalogoBien().getNombreBien()
+                            : "Bien Mueble";
             if (!q.isEmpty() && !codigo.toLowerCase().contains(q) && !nombreBien.toLowerCase().contains(q)) {
                 continue;
             }
@@ -1171,8 +1185,11 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                     .nombreUePropietaria(ueProp != null ? ueProp.getNombreColegio() : "Sin U.E. asignada")
                     .nombreDirectorCustodio(nomDirector != null ? nomDirector : "Sin custodio")
                     .idEdificioHallazgo(idSieHallazgo)
-                    .nombreEdificioHallazgo(v.getSieInfraestructura() != null ? v.getSieInfraestructura().getNombreEdificio() : "-")
-                    .nombreAmbienteHallazgo(v.getAmbienteEscaneado() != null ? v.getAmbienteEscaneado().getNombreAmbiente() : "Escaneo Libre")
+                    .nombreEdificioHallazgo(
+                            v.getSieInfraestructura() != null ? v.getSieInfraestructura().getNombreEdificio() : "-")
+                    .nombreAmbienteHallazgo(
+                            v.getAmbienteEscaneado() != null ? v.getAmbienteEscaneado().getNombreAmbiente()
+                                    : "Escaneo Libre")
                     .perteneceUe(false)
                     .tipoDiscrepancia(tipo)
                     .lugarHallazgo(v.getLugarHallazgo())
@@ -1180,7 +1197,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                     .dentroPerimetro(v.getDentroPerimetro())
                     .latitud(v.getLatitud())
                     .longitud(v.getLongitud())
-                    .nombreInspector(v.getUsuarioVerificador() != null ? formatearNombreUsuario(v.getUsuarioVerificador()) : "-")
+                    .nombreInspector(
+                            v.getUsuarioVerificador() != null ? formatearNombreUsuario(v.getUsuarioVerificador()) : "-")
                     .build());
         }
 
@@ -1300,7 +1318,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
         boolean alertaUbmEnviada = false;
 
         if (notificacionService == null) {
-            return new ResultadoAlertaUbicacion(false, eval.tipoDiscrepancia(), eval.lugarHallazgo(), false, false, etiquetaDestinatario);
+            return new ResultadoAlertaUbicacion(false, eval.tipoDiscrepancia(), eval.lugarHallazgo(), false, false,
+                    etiquetaDestinatario);
         }
 
         // 1. Notificación al Director Custodio (Rol 4)
@@ -1319,7 +1338,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                 }
             }
             if (!yaNotificadoDir) {
-                String mensajeDirector = "Activo " + activo.getCodigoPatrimonial() + " (" + nombreBien + ") perteneciente a "
+                String mensajeDirector = "Activo " + activo.getCodigoPatrimonial() + " (" + nombreBien
+                        + ") perteneciente a "
                         + nombreUeOficial + " fue detectado fuera de su ubicación oficial. "
                         + eval.lugarHallazgo() + ". "
                         + "Inspección realizada por: " + nombreVerificador + " (" + rolVerificador + ") el "
@@ -1356,7 +1376,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
         }
         if (!yaNotificadoUbm) {
             String mensajeUbm = "[CONTROL GLOBAL UBM] Activo " + activo.getCodigoPatrimonial() + " (" + nombreBien
-                    + ") de " + nombreUeOficial + " (Director Custodio: " + nombreDirector + ") fue hallado fuera de su U.E. "
+                    + ") de " + nombreUeOficial + " (Director Custodio: " + nombreDirector
+                    + ") fue hallado fuera de su U.E. "
                     + eval.lugarHallazgo() + ". Tipo: " + eval.tipoDiscrepancia()
                     + ". Inspector: " + nombreVerificador + " (" + rolVerificador + ") el "
                     + fechaHora.format(FMT_FECHA) + ".";

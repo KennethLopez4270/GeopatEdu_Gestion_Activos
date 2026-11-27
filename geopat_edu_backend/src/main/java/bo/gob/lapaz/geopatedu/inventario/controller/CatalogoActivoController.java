@@ -5,21 +5,28 @@ import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienUpdateDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.CustodioReporteDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DeficitMobiliarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DenunciaPublicaCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.service.CatalogoActivoService;
+import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
+import io.jsonwebtoken.Claims;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -34,6 +41,30 @@ import java.util.List;
 public class CatalogoActivoController {
 
     private final CatalogoActivoService catalogoActivoService;
+
+    @Autowired(required = false)
+    private JwtService jwtService;
+
+    private Integer resolverIdSolicitante(String authHeader, Integer idUsuarioSolicitanteParam) {
+        if (jwtService != null && authHeader != null && authHeader.startsWith("Bearer ")) {
+            String token = authHeader.substring(7).trim();
+            try {
+                if (jwtService.validarToken(token)) {
+                    Claims claims = jwtService.extraerClaims(token);
+                    Object rawId = claims.get("idUsuario");
+                    if (rawId instanceof Number n) {
+                        return n.intValue();
+                    }
+                    if (rawId != null) {
+                        return Integer.parseInt(rawId.toString());
+                    }
+                }
+            } catch (Exception ex) {
+                log.debug("No se pudo extraer idUsuario del token JWT: {}", ex.getMessage());
+            }
+        }
+        return idUsuarioSolicitanteParam;
+    }
 
     @PostMapping("/catalogo")
     @Operation(summary = "Registrar nuevo ítem en el Catálogo de Bienes", description = "Crea un ítem normalizado en el catálogo institucional para clasificación de activos")
@@ -213,6 +244,31 @@ public class CatalogoActivoController {
         log.info("REST: Solicitud de denuncia ciudadana para activo: {}", dto.getCodigoPatrimonial());
         catalogoActivoService.reportarAnomaliaPublica(dto);
         return ResponseEntity.status(HttpStatus.CREATED).build();
+    }
+
+    @GetMapping("/custodios-reporte")
+    @Operation(summary = "Listar funcionarios custodios elegibles para Reporte PDF", description = "Retorna directores activos (Rol 4) y custodios vigentes para UBM (Rol 1) y DME (Rol 3)")
+    public ResponseEntity<List<CustodioReporteDTO>> listarCustodiosReporte(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam(required = false) Integer idUsuarioSolicitante) {
+        Integer idSol = resolverIdSolicitante(authHeader, idUsuarioSolicitante);
+        log.info("REST: Listando custodios para reporte oficial (solicitante ID: {})", idSol);
+        return ResponseEntity.ok(catalogoActivoService.listarCustodiosParaReporte(idSol));
+    }
+
+    @GetMapping("/reporte-funcionario/{idUsuario}/pdf")
+    @Operation(summary = "Descargar Reporte Oficial: Asignaciones por Funcionario (Detallado)", description = "Genera el reporte PDF consolidado de bienes vigentes bajo custodia de un funcionario, agrupado por formulario/acta y fecha")
+    public ResponseEntity<byte[]> descargarReporteAsignacionesFuncionarioPdf(
+            @PathVariable Integer idUsuario,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestParam(required = false) Integer idUsuarioSolicitante) {
+        Integer idSol = resolverIdSolicitante(authHeader, idUsuarioSolicitante);
+        log.info("REST: Generando Reporte de Asignaciones por Funcionario PDF para custodio ID: {} (solicitante ID: {})", idUsuario, idSol);
+        byte[] pdfBytes = catalogoActivoService.generarPdfReporteAsignacionesFuncionario(idUsuario, idSol);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"reporte_asignaciones_funcionario_" + idUsuario + ".pdf\"")
+                .body(pdfBytes);
     }
 }
 

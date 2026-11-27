@@ -1007,7 +1007,26 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
             }
         }
 
-        return generadorPdfService.generarPdfActaDotacion(dotacion, activos);
+        Usuario directorTitular = null;
+        if (dotacion.getUsuarioDirector() != null) {
+            directorTitular = usuarioRepository.findById(dotacion.getUsuarioDirector()).orElse(null);
+        }
+        if (directorTitular == null && dotacion.getUnidadEducativa() != null
+                && dotacion.getUnidadEducativa().getUsuarioDirectorTitularActual() != null) {
+            directorTitular = usuarioRepository.findById(dotacion.getUnidadEducativa().getUsuarioDirectorTitularActual()).orElse(null);
+        }
+        Usuario operadorUbm = dotacion.getUsuarioUbm() != null
+                ? usuarioRepository.findById(dotacion.getUsuarioUbm()).orElse(null)
+                : null;
+        String nombreAmbienteDestino = null;
+        if (dotacion.getIdAmbienteDestino() != null) {
+            nombreAmbienteDestino = ambienteRepository.findById(dotacion.getIdAmbienteDestino())
+                    .map(Ambiente::getNombreAmbiente)
+                    .orElse(null);
+        }
+
+        return generadorPdfService.generarPdfActaDotacion(
+                dotacion, activos, directorTitular, operadorUbm, nombreAmbienteDestino);
     }
 
     @Override
