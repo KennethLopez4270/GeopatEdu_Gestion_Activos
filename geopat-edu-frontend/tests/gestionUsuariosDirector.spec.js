@@ -665,4 +665,106 @@ describe('GestionUsuariosView - Titularidad y Advertencia de Cambio de Director'
     await new Promise(resolve => setTimeout(resolve, 40))
     expect(infraestructuraService.listarTodasLasUnidadesEducativas).not.toHaveBeenCalled()
   })
+
+  it('permite crear Director Rol 4 sin U.E. con banner ámbar, reseteo de checkbox y envío de permitirSinUe=true', async () => {
+    seguridadService.registrarUsuario.mockResolvedValue({ idUsuario: 120, rol: 4, idUe: null })
+
+    const wrapper = mount(GestionUsuariosView, {
+      global: { plugins: [pinia, router], stubs: { SearchableSelect: true } }
+    })
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await wrapper.vm.$nextTick()
+
+    wrapper.vm.abrirModalNuevoUsuario()
+    wrapper.vm.formUsuario.carnetIdentidad = '9991122'
+    wrapper.vm.formUsuario.nombres = 'Roberto'
+    wrapper.vm.formUsuario.apellidos = 'Quispe'
+    wrapper.vm.formUsuario.rol = 4
+    wrapper.vm.formUsuario.idUe = 1 // Ocupada -> muestra aviso de cambio de director
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="aviso-cambio-director"]').exists()).toBe(true)
+
+    // Limpiar U.E. -> oculta aviso de cambio de director y muestra aviso de Director sin U.E.
+    wrapper.vm.formUsuario.idUe = null
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="aviso-cambio-director"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="aviso-director-sin-ue"]').exists()).toBe(true)
+
+    // Sin marcar checkbox -> bloquea el envío
+    await wrapper.vm.guardarNuevoUsuario()
+    await wrapper.vm.$nextTick()
+    expect(seguridadService.registrarUsuario).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="error-modal-usuario"]').text()).toContain('confirmación')
+
+    // Marcar checkbox y cambiar de rol -> debe resetear confirmarSinUe a false
+    await wrapper.get('[data-testid="check-confirmar-sin-ue"]').setValue(true)
+    expect(wrapper.vm.confirmarSinUe).toBe(true)
+    wrapper.vm.formUsuario.rol = 1
+    await wrapper.vm.$nextTick()
+    expect(wrapper.vm.confirmarSinUe).toBe(false)
+
+    // Volver a Rol 4 sin U.E., marcar checkbox y registrar
+    wrapper.vm.formUsuario.rol = 4
+    wrapper.vm.formUsuario.idUe = null
+    await wrapper.vm.$nextTick()
+    await wrapper.get('[data-testid="check-confirmar-sin-ue"]').setValue(true)
+    await wrapper.vm.guardarNuevoUsuario()
+    await wrapper.vm.$nextTick()
+
+    expect(seguridadService.registrarUsuario).toHaveBeenCalledWith(
+      expect.objectContaining({
+        carnetIdentidad: '9991122',
+        rol: 4,
+        idUe: null,
+        confirmarCambioDirector: false,
+        permitirSinUe: true
+      })
+    )
+  })
+
+  it('muestra badge "Sin U.E. (Disponible)" para Directores activos sin U.E. y "Sin U.E." neutro para inactivos', async () => {
+    seguridadService.listarUsuarios.mockResolvedValue([
+      ...mockUsuarios,
+      {
+        idUsuario: 15,
+        carnetIdentidad: '4000015',
+        nombres: 'Director',
+        apellidos: 'Disponible',
+        rol: 4,
+        idUe: null,
+        nombreColegio: null,
+        marcaBaja: false,
+        esTitularActual: false,
+        esSalienteEnRelevo: false
+      },
+      {
+        idUsuario: 16,
+        carnetIdentidad: '4000016',
+        nombres: 'Director',
+        apellidos: 'InactivoSinUe',
+        rol: 4,
+        idUe: null,
+        nombreColegio: null,
+        marcaBaja: true,
+        esTitularActual: false,
+        esSalienteEnRelevo: false
+      }
+    ])
+
+    const wrapper = mount(GestionUsuariosView, {
+      global: { plugins: [pinia, router], stubs: { SearchableSelect: true } }
+    })
+    await wrapper.vm.$nextTick()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    await wrapper.vm.$nextTick()
+
+    const badgeActivo = wrapper.get('[data-testid="badge-sin-ue-director-15"]')
+    expect(badgeActivo.text().trim()).toBe('Sin U.E. (Disponible)')
+    expect(badgeActivo.classes()).toContain('gp-badge-warning')
+
+    const badgeInactivo = wrapper.get('[data-testid="badge-sin-ue-director-16"]')
+    expect(badgeInactivo.text().trim()).toBe('Sin U.E.')
+    expect(badgeInactivo.classes()).toContain('gp-badge-neutral')
+  })
 })

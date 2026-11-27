@@ -271,7 +271,8 @@ class UsuarioServiceTest {
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                 () -> usuarioService.reactivarUsuario(1, 99));
 
-        assertTrue(ex.getMessage().contains("Ya existe un funcionario activo con el rol de Director en esta Unidad Educativa"));
+        assertTrue(ex.getMessage()
+                .contains("Ya existe un funcionario activo con el rol de Director en esta Unidad Educativa"));
         verify(usuarioRepository, never()).save(usuario);
     }
 
@@ -1382,5 +1383,36 @@ class UsuarioServiceTest {
         assertTrue(cap.getValue().getDetalleCambio().contains("9000099"));
         assertTrue(cap.getValue().getDetalleCambio().contains("Administrador UBM"));
     }
-}
 
+    @Test
+    void testAutenticar_DirectorSinUe_CompletaLoginSinNullPointerException() {
+        Usuario directorSinUe = new Usuario();
+        directorSinUe.setIdUsuario(120);
+        directorSinUe.setCarnetIdentidad("9991122");
+        directorSinUe.setNombres("Roberto");
+        directorSinUe.setApellidos("Quispe");
+        directorSinUe.setRol(4);
+        directorSinUe.setContrasenaHash("$2a$10$hashedPassword");
+        directorSinUe.setUnidadEducativa(null);
+        directorSinUe.setMarcaBaja(false);
+
+        LoginRequestDTO dto = LoginRequestDTO.builder()
+                .carnetIdentidad("9991122")
+                .password("123456")
+                .build();
+
+        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("9991122"))
+                .thenReturn(Optional.of(directorSinUe));
+        when(passwordEncoder.matches("123456", "$2a$10$hashedPassword")).thenReturn(true);
+        when(jwtService.generarToken(directorSinUe)).thenReturn("jwt.sin.ue");
+
+        AuthResponseDTO resp = usuarioService.autenticar(dto, "127.0.0.1");
+
+        assertNotNull(resp);
+        assertEquals(120, resp.getIdUsuario());
+        assertEquals(4, resp.getRol());
+        org.junit.jupiter.api.Assertions.assertNull(resp.getIdUe());
+        org.junit.jupiter.api.Assertions.assertNull(resp.getNombreColegio());
+        assertEquals("jwt.sin.ue", resp.getToken());
+    }
+}
