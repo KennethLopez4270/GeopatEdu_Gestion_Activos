@@ -129,7 +129,17 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
                     || actUpper.equals("REPORTE_ASIGNACIONES_FUNCIONARIO")
                     || actUpper.equals("TRASLADO_INTERNO_EJECUTADO")
                     || actUpper.endsWith("_TRASLADO_INTERNO")
-                    || actUpper.endsWith("_TRANSFERENCIA_UE")) {
+                    || actUpper.endsWith("_TRANSFERENCIA_UE")
+                    || actUpper.equals("REPORTE_DANO_ACTIVO")
+                    || actUpper.equals("VOBO_DIRECTOR_BAJA")
+                    || actUpper.equals("REPARACION_INTERNA_ACTIVO")
+                    || actUpper.equals("APROBACION_BAJA_UBM")
+                    || actUpper.equals("OBSERVACION_BAJA_UBM")
+                    || actUpper.equals("RECHAZO_BAJA_UBM")
+                    || actUpper.equals("CARGA_ADJUNTO_TRAMITE")
+                    || actUpper.equals("ELIMINACION_ADJUNTO_TRAMITE")
+                    || actUpper.startsWith("SUBIDA_EXPEDIENTE_PDF")
+                    || actUpper.equals("REEMPLAZO_EXPEDIENTE_PDF")) {
                 // Conservar la acción descriptiva de usuarios, personal de apoyo, infraestructura, catálogo, migración y dotaciones
                 accionNormalizada = actUpper;
             } else if (actUpper.contains("CREAC") || actUpper.contains("ALTA") || actUpper.contains("REGISTRO")) accionNormalizada = "CREACION";

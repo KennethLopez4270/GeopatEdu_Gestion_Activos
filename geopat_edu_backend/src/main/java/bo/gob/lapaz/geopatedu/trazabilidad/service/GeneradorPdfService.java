@@ -127,5 +127,15 @@ public interface GeneradorPdfService {
             List<ActivoFijo> activos,
             Usuario directorTitular,
             Usuario evaluadorUbm);
+
+    /**
+     * Genera el Acta / Resolución Oficial de Baja Definitiva de Bien Mueble Escolar (Tamaño Carta)
+     * con logos oficiales GAMLP, paginación Página X de Y, normativa (D.S. 181 NB-SABS, Ley N° 1178
+     * y Resolución Administrativa N° 002/2008 D.A.G.) y firmas del Director Custodio y Responsable UBM.
+     */
+    byte[] generarPdfActaBajaDefinitiva(
+            HistorialMovimiento movimiento,
+            Usuario directorCustodio,
+            Usuario evaluadorUbm);
 }
 

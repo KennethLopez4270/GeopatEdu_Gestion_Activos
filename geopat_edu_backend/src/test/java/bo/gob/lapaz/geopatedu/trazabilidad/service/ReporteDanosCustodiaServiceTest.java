@@ -373,8 +373,6 @@ class ReporteDanosCustodiaServiceTest {
                 .nombreArchivoExpedientePdf("archivo_vacio.pdf")
                 .build();
 
-        when(activoFijoRepository.findById(101)).thenReturn(Optional.of(activoEnAulaCompartida));
-
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
                 service.reportarDanoActivo(dto)
         );
@@ -395,8 +393,6 @@ class ReporteDanosCustodiaServiceTest {
                 .archivoExpedientePdf("ESTE_NO_ES_UN_PDF_VALIDO".getBytes(StandardCharsets.UTF_8))
                 .nombreArchivoExpedientePdf("archivo_corrupto.pdf")
                 .build();
-
-        when(activoFijoRepository.findById(101)).thenReturn(Optional.of(activoEnAulaCompartida));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
                 service.reportarDanoActivo(dto)

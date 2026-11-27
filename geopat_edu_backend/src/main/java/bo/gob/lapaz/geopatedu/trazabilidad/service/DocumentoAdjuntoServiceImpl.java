@@ -6,8 +6,10 @@ import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudIncorporacion;
 import bo.gob.lapaz.geopatedu.inventario.repository.SolicitudIncorporacionRepository;
+import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.DocumentoAdjuntoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DocumentoAdjuntoTramite;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
@@ -36,6 +38,7 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
     private final HistorialMovimientoRepository historialMovimientoRepository;
     private final SolicitudIncorporacionRepository solicitudIncorporacionRepository;
     private final UsuarioRepository usuarioRepository;
+    private final BitacoraAuditoriaService bitacoraAuditoriaService;
 
     // =========================================================================
     // BAJAS / REPORTE DE DAÑOS (historial_movimientos)
@@ -97,6 +100,13 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
                 .build();
 
         DocumentoAdjuntoTramite guardado = adjuntoRepository.save(adj);
+        registrarBitacoraAdjunto(
+                operador.getIdUsuario(),
+                "CARGA_ADJUNTO_TRAMITE",
+                guardado.getIdAdjunto(),
+                String.format("Carga de adjunto '%s' (tipo: %s, %d bytes) en trámite de baja #%d",
+                        guardado.getNombreArchivo(), guardado.getTipoDocumento(), guardado.getTamanoBytes(), idMovimiento),
+                mov.getCodigoVerificacionUuid());
         return mapearADto(guardado);
     }
 
@@ -153,6 +163,13 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
 
         adj.setMarcaBaja(true);
         adjuntoRepository.save(adj);
+        registrarBitacoraAdjunto(
+                operador.getIdUsuario(),
+                "ELIMINACION_ADJUNTO_TRAMITE",
+                adj.getIdAdjunto(),
+                String.format("Eliminación lógica de adjunto '%s' (tipo: %s) en trámite de baja #%d",
+                        adj.getNombreArchivo(), adj.getTipoDocumento(), idMovimiento),
+                mov.getCodigoVerificacionUuid());
     }
 
     // =========================================================================
@@ -232,7 +249,15 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
                 .marcaBaja(false)
                 .build();
 
-        return mapearADto(adjuntoRepository.save(adj));
+        DocumentoAdjuntoTramite guardado = adjuntoRepository.save(adj);
+        registrarBitacoraAdjunto(
+                operador.getIdUsuario(),
+                "CARGA_ADJUNTO_TRAMITE",
+                guardado.getIdAdjunto(),
+                String.format("Carga de adjunto '%s' (tipo: %s, %d bytes) en solicitud de incorporación #%d",
+                        guardado.getNombreArchivo(), guardado.getTipoDocumento(), guardado.getTamanoBytes(), idSolicitudInc),
+                null);
+        return mapearADto(guardado);
     }
 
     @Override
@@ -290,6 +315,13 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
 
         adj.setMarcaBaja(true);
         adjuntoRepository.save(adj);
+        registrarBitacoraAdjunto(
+                operador.getIdUsuario(),
+                "ELIMINACION_ADJUNTO_TRAMITE",
+                adj.getIdAdjunto(),
+                String.format("Eliminación lógica de adjunto '%s' (tipo: %s) en solicitud de incorporación #%d",
+                        adj.getNombreArchivo(), adj.getTipoDocumento(), idSolicitudInc),
+                null);
     }
 
     // =========================================================================
@@ -333,15 +365,17 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
             throw new SecurityException("Acceso denegado: usuario operador no identificado.");
         }
         return usuarioRepository.findById(idUsuarioOperador)
-                .orElseThrow(() -> new SecurityException("Acceso denegado: usuario operador no encontrado."));
+                .filter(u -> !Boolean.TRUE.equals(u.getMarcaBaja()))
+                .orElseThrow(() -> new SecurityException("Acceso denegado: usuario operador no encontrado o inactivo."));
     }
 
     private void validarAccesoLecturaBaja(Usuario operador, HistorialMovimiento mov) {
         Integer rol = operador.getRol();
-        if (Objects.equals(rol, 1) || Objects.equals(rol, 2)) {
+        if (Objects.equals(rol, 1) || Objects.equals(rol, 3)) {
             return;
         }
-        if (tieneJurisdiccionBaja(operador, mov)) {
+        if ((Objects.equals(rol, 4) || Objects.equals(rol, 5) || Objects.equals(rol, 6))
+                && tieneJurisdiccionBaja(operador, mov)) {
             return;
         }
         throw new SecurityException(
@@ -350,7 +384,7 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
 
     private void validarAccesoLectura(Usuario operador, Integer idUeTramite) {
         Integer rol = operador.getRol();
-        if (Objects.equals(rol, 1) || Objects.equals(rol, 2)) {
+        if (Objects.equals(rol, 1) || Objects.equals(rol, 3)) {
             return;
         }
         Integer idUeOp = operador.getUnidadEducativa() != null ? operador.getUnidadEducativa().getIdUe() : null;
@@ -402,10 +436,29 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
         }
 
         Integer estado = mov.getEstadoMovimiento();
-        boolean cerrado = Objects.equals(estado, 4) || Objects.equals(estado, 6);
+        boolean cerrado = Objects.equals(estado, 4) || Objects.equals(estado, 6) || Objects.equals(estado, 7);
         if (cerrado && !esUbm) {
             throw new IllegalArgumentException(
-                    "El trámite de baja ya fue resuelto definitivamente y no admite nuevos adjuntos ni eliminaciones.");
+                    "El trámite de baja ya fue cerrado y no admite nuevos adjuntos ni eliminaciones.");
+        }
+    }
+
+    private void registrarBitacoraAdjunto(
+            Integer idUsuario, String accion, Long idAdjunto, String detalle, String uuidRespaldo) {
+        if (bitacoraAuditoriaService == null) {
+            return;
+        }
+        try {
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(idUsuario)
+                    .accionRealizada(accion)
+                    .tablaAfectada("documentos_adjuntos_tramite")
+                    .idRegistroAfectado(idAdjunto != null ? idAdjunto.intValue() : null)
+                    .detalleCambio(detalle)
+                    .codigoUuidRespaldo(uuidRespaldo)
+                    .build());
+        } catch (Exception ex) {
+            log.warn("No se pudo registrar bitácora {} para adjunto {}: {}", accion, idAdjunto, ex.getMessage());
         }
     }
 

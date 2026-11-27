@@ -277,6 +277,9 @@ class BajaExpedientePdfServiceTest {
         usuarioAjeno.setUnidadEducativa(ueOtra);
         usuarioAjeno.setNombres("Director");
         usuarioAjeno.setApellidos("Otro Colegio");
+
+        lenient().when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+        lenient().when(usuarioRepository.findById(6)).thenReturn(Optional.of(usuarioConserje));
     }
 
     @Test
@@ -331,8 +334,6 @@ class BajaExpedientePdfServiceTest {
                 .nombreArchivoExpedientePdf("archivo_falso.pdf")
                 .build();
 
-        when(activoFijoRepository.findById(100)).thenReturn(Optional.of(activo));
-
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
                 service.reportarDanoActivo(dto)
         );
@@ -357,8 +358,6 @@ class BajaExpedientePdfServiceTest {
                 .archivoExpedientePdf(archivoGigante)
                 .nombreArchivoExpedientePdf("expediente_enorme.pdf")
                 .build();
-
-        when(activoFijoRepository.findById(100)).thenReturn(Optional.of(activo));
 
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () ->
                 service.reportarDanoActivo(dto)
@@ -1022,7 +1021,7 @@ class BajaExpedientePdfServiceTest {
         assertTrue(mov.getObservaciones().contains("Primera observación: Falta informe técnico pericial"));
 
         verify(bitacoraAuditoriaService).registrarEvento(argThat(b ->
-                b.getAccionRealizada().startsWith("OBSERVACION_BAJA_UBM_88") &&
+                "OBSERVACION_BAJA_UBM".equals(b.getAccionRealizada()) &&
                         b.getDetalleCambio() != null &&
                         b.getDetalleCambio().contains("Primera observación: Falta informe técnico pericial")
         ));
@@ -1059,7 +1058,7 @@ class BajaExpedientePdfServiceTest {
         assertTrue(mov.getObservaciones().contains("Segunda observación: Falta sello de la dirección departamental"));
 
         verify(bitacoraAuditoriaService).registrarEvento(argThat(b ->
-                b.getAccionRealizada().startsWith("OBSERVACION_BAJA_UBM_88") &&
+                "OBSERVACION_BAJA_UBM".equals(b.getAccionRealizada()) &&
                         b.getDetalleCambio() != null &&
                         b.getDetalleCambio().contains("Segunda observación: Falta sello de la dirección departamental")
         ));
@@ -1148,7 +1147,7 @@ class BajaExpedientePdfServiceTest {
 
         // Verificar que bitacoraAuditoriaService registró al menos 5 eventos de observación
         verify(bitacoraAuditoriaService, org.mockito.Mockito.atLeast(5)).registrarEvento(argThat(b ->
-                b.getAccionRealizada() != null && b.getAccionRealizada().startsWith("OBSERVACION_BAJA_UBM_89")
+                "OBSERVACION_BAJA_UBM".equals(b.getAccionRealizada())
         ));
     }
 

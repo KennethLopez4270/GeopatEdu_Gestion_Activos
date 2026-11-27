@@ -1103,7 +1103,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             Font fontFooter = FontFactory.getFont(FontFactory.HELVETICA, 7, Color.GRAY);
 
             document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
-                    "UNIDAD DE BIENES MUNICIPALES (UBM) · SISTEMA GEOPAT-EDU",
+                    "UNIDAD DE BIENES MUEBLES (UBM) — DIRECCIÓN DE ADMINISTRACIÓN GENERAL",
                     "INFORME TÉCNICO DE MOBILIARIO EN DETERIORO Y BAJAS PATRIMONIALES"));
 
             PdfPTable metaTable = new PdfPTable(4);
@@ -1140,6 +1140,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             PdfPTable tablaActivos = new PdfPTable(6);
             tablaActivos.setWidthPercentage(100f);
             tablaActivos.setWidths(new float[]{5f, 18f, 32f, 18f, 13f, 14f});
+            tablaActivos.setHeaderRows(1);
             tablaActivos.setSpacingAfter(15f);
 
             String[] headers = {"N°", "Código Patrimonial", "Descripción del Bien", "Ubicación Origen", "Estado Físico", "Situación Legal"};
@@ -1175,15 +1176,25 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             }
             document.add(tablaActivos);
 
+            Paragraph pNormativaBajas = new Paragraph(
+                    "MARCO NORMATIVO: El presente Informe Técnico de Deterioro y Bajas Patrimoniales se emite en cumplimiento del " +
+                    "D.S. 181 (Normas Básicas del Sistema de Administración de Bienes y Servicios — NB-SABS), la Ley N° 1178 (SAFCO) " +
+                    "de Administración y Control Gubernamentales y la Resolución Administrativa N° 002/2008 D.A.G. (Dirección de Administración General del GAMLP), " +
+                    "que regula los procedimientos de descargo, disposición y baja definitiva de bienes muebles municipales.",
+                    fontRegular);
+            pNormativaBajas.setAlignment(Element.ALIGN_JUSTIFIED);
+            pNormativaBajas.setSpacingAfter(12f);
+            document.add(pNormativaBajas);
+
             PdfPTable tablaFirmas = new PdfPTable(2);
             tablaFirmas.setWidthPercentage(90f);
             tablaFirmas.setWidths(new float[]{50f, 50f});
 
-            PdfPCell cellF1 = new PdfPCell(new Paragraph("\n\n___________________________________\nInspector Técnico de Campo\nUnidad de Bienes Municipales (UBM)", fontRegular));
+            PdfPCell cellF1 = new PdfPCell(new Paragraph("\n\n___________________________________\nInspector Técnico de Campo\nUnidad de Bienes Muebles (UBM)", fontRegular));
             cellF1.setBorder(PdfPCell.NO_BORDER);
             cellF1.setHorizontalAlignment(Element.ALIGN_CENTER);
 
-            PdfPCell cellF2 = new PdfPCell(new Paragraph("\n\n___________________________________\nJefe de Unidad de Bienes Municipales\nDirección de Gobernabilidad - GAMLP", fontRegular));
+            PdfPCell cellF2 = new PdfPCell(new Paragraph("\n\n___________________________________\nJefe de Unidad de Bienes Muebles (UBM)\nDirección de Administración General - GAMLP", fontRegular));
             cellF2.setBorder(PdfPCell.NO_BORDER);
             cellF2.setHorizontalAlignment(Element.ALIGN_CENTER);
 
@@ -1191,7 +1202,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             tablaFirmas.addCell(cellF2);
             document.add(tablaFirmas);
 
-            Paragraph pFooter = new Paragraph("\nInforme Técnico oficial emitido por GEOPAT-EDU. Formato en Tamaño Carta (PageSize.LETTER) conforme a ley.", fontFooter);
+            Paragraph pFooter = new Paragraph("\nInforme Técnico oficial emitido por GEOPAT-EDU (UBM — Dirección de Administración General, GAMLP) conforme al D.S. 181 NB-SABS, Ley N° 1178 y R.A. N° 002/2008 D.A.G.", fontFooter);
             pFooter.setAlignment(Element.ALIGN_CENTER);
             document.add(pFooter);
 
@@ -1239,8 +1250,9 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             case 2 -> "Visto Bueno Dirección Escolar";
             case 3 -> "Derivado a UBM Central";
             case 4 -> "Aprobado y Ejecutado";
-            case 5 -> "Observado por UBM / Reparación";
+            case 5 -> "Observado por UBM";
             case 6 -> "Rechazado Definitivamente por UBM";
+            case 7 -> "Cerrado - Reparación Interna en Colegio";
             default -> "Estado #" + estado;
         };
     }
@@ -2200,6 +2212,175 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
         } catch (Exception e) {
             log.error("Error al generar Acta Oficial de Incorporación en PDF: {}", e.getMessage(), e);
             throw new RuntimeException("Error al generar Acta Oficial de Incorporación en PDF", e);
+        }
+    }
+
+    @Override
+    public byte[] generarPdfActaBajaDefinitiva(
+            HistorialMovimiento movimiento,
+            Usuario directorCustodio,
+            Usuario evaluadorUbm) {
+        log.info("Generando Acta / Resolución Oficial de Baja Definitiva en PDF para movimiento ID: {}",
+                movimiento != null ? movimiento.getIdMovimiento() : "N/A");
+
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            Document document = new Document(PageSize.LETTER, 40, 40, 40, 54);
+            PdfWriter writer = PdfWriter.getInstance(document, baos);
+
+            String nroRes = (movimiento != null && movimiento.getNroResolucionRespaldo() != null && !movimiento.getNroResolucionRespaldo().isBlank())
+                    ? movimiento.getNroResolucionRespaldo().trim()
+                    : ("BAJA-" + (movimiento != null && movimiento.getIdMovimiento() != null ? movimiento.getIdMovimiento() : "OFICIAL"));
+            String nomEval = evaluadorUbm != null
+                    ? ((evaluadorUbm.getNombres() != null ? evaluadorUbm.getNombres() : "") + " "
+                    + (evaluadorUbm.getApellidos() != null ? evaluadorUbm.getApellidos() : "")).trim()
+                    : "Unidad de Bienes Muebles (UBM)";
+            if (nomEval.isBlank()) nomEval = "Unidad de Bienes Muebles (UBM)";
+
+            writer.setPageEvent(new PiePaginaOficialPdfEvent(nomEval, nroRes));
+            document.open();
+
+            Font fontBold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Color.BLACK);
+            Font fontRegular = FontFactory.getFont(FontFactory.HELVETICA, 8, Color.BLACK);
+            Font fontLegal = FontFactory.getFont(FontFactory.HELVETICA, 7.5f, Color.DARK_GRAY);
+            Font fontFooter = FontFactory.getFont(FontFactory.HELVETICA, 7, Color.GRAY);
+
+            // 1. Encabezado Oficial GAMLP con ambos logos
+            document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
+                    "UNIDAD DE BIENES MUEBLES (UBM) — DIRECCIÓN DE ADMINISTRACIÓN GENERAL",
+                    "ACTA Y RESOLUCIÓN OFICIAL DE BAJA DEFINITIVA DE BIEN MUEBLE ESCOLAR"));
+
+            ActivoFijo activo = movimiento != null ? movimiento.getActivoFijo() : null;
+            CatalogoBien cat = activo != null ? activo.getCatalogoBien() : null;
+            Ambiente amb = movimiento != null && movimiento.getAmbienteOrigen() != null
+                    ? movimiento.getAmbienteOrigen()
+                    : (activo != null ? activo.getAmbiente() : null);
+            UnidadEducativa ue = amb != null && amb.getUnidadEducativa() != null
+                    ? amb.getUnidadEducativa()
+                    : (directorCustodio != null ? directorCustodio.getUnidadEducativa() : null);
+
+            String codPat = activo != null && activo.getCodigoPatrimonial() != null ? activo.getCodigoPatrimonial() : "S/C";
+            String nombreBien = cat != null && cat.getNombreBien() != null ? cat.getNombreBien() : "Bien Mueble Escolar";
+            String descripcionBien = cat != null && cat.getDescripcion() != null && !cat.getDescripcion().isBlank()
+                    ? cat.getDescripcion() : "-";
+            String nombreUe = ue != null && ue.getNombreColegio() != null ? ue.getNombreColegio() : "Unidad Educativa Municipal";
+            String codigoSie = ue != null && ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "N/A";
+            String nombreAmbiente = amb != null && amb.getNombreAmbiente() != null ? amb.getNombreAmbiente() : "Ambiente Escolar";
+            String fechaRes = (movimiento != null && movimiento.getFechaAutorizacion() != null)
+                    ? movimiento.getFechaAutorizacion().format(DATE_TIME_FORMATTER)
+                    : LocalDateTime.now().format(DATE_TIME_FORMATTER);
+            String uuid = movimiento != null && movimiento.getCodigoVerificacionUuid() != null
+                    ? movimiento.getCodigoVerificacionUuid() : "N/A";
+            Integer tipoBajaCod = movimiento != null && movimiento.getTipoBaja() != null
+                    ? movimiento.getTipoBaja()
+                    : (activo != null ? activo.getTipoBaja() : null);
+            String tipoBajaDesc = formatearTipoBaja(tipoBajaCod);
+            String dictamen = movimiento != null && movimiento.getDictamenUbm() != null && !movimiento.getDictamenUbm().isBlank()
+                    ? movimiento.getDictamenUbm() : "Baja definitiva admitida conforme a evaluación técnica UBM.";
+            String obs = movimiento != null && movimiento.getObservaciones() != null && !movimiento.getObservaciones().isBlank()
+                    ? movimiento.getObservaciones() : "Sin observaciones adicionales.";
+
+            String nomDir = directorCustodio != null
+                    ? ((directorCustodio.getNombres() != null ? directorCustodio.getNombres() : "") + " "
+                    + (directorCustodio.getApellidos() != null ? directorCustodio.getApellidos() : "")).trim()
+                    : "Director(a) de Unidad Educativa";
+            if (nomDir.isBlank()) nomDir = "Director(a) de Unidad Educativa";
+            String ciDir = (directorCustodio != null && directorCustodio.getCarnetIdentidad() != null && !directorCustodio.getCarnetIdentidad().isBlank())
+                    ? directorCustodio.getCarnetIdentidad() : "N/A";
+            String ciUbm = (evaluadorUbm != null && evaluadorUbm.getCarnetIdentidad() != null && !evaluadorUbm.getCarnetIdentidad().isBlank())
+                    ? evaluadorUbm.getCarnetIdentidad() : "N/A";
+
+            // 2. Tabla de Metadatos del Expediente y del Activo
+            PdfPTable metaTable = new PdfPTable(4);
+            metaTable.setWidthPercentage(100f);
+            metaTable.setWidths(new float[]{24f, 26f, 24f, 26f});
+            metaTable.setSpacingAfter(12f);
+
+            agregarCeldaMeta(metaTable, "Nro. Resolución UBM:", nroRes, fontBold, fontBold);
+            agregarCeldaMeta(metaTable, "Fecha de Resolución:", fechaRes, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Unidad Educativa:", nombreUe, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Código SIE Académico:", codigoSie, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Director Custodio:", nomDir + " (CI: " + ciDir + ")", fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Ambiente / Ubicación:", nombreAmbiente, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Código Patrimonial:", codPat, fontBold, fontBold);
+            agregarCeldaMeta(metaTable, "Bien Clasificador:", nombreBien, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Descripción del Bien:", descripcionBien, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Causal / Motivo de Baja:", tipoBajaDesc, fontBold, fontBold);
+            agregarCeldaMeta(metaTable, "Estado Legal Final:", "BAJA DEFINITIVA (Desincorporado)", fontBold, fontBold);
+            agregarCeldaMeta(metaTable, "Código UUID Verificación:", uuid, fontBold, fontRegular);
+            document.add(metaTable);
+
+            // 3. Dictamen Técnico UBM y Antecedentes
+            PdfPTable dictamenTable = new PdfPTable(1);
+            dictamenTable.setWidthPercentage(100f);
+            dictamenTable.setSpacingAfter(12f);
+            PdfPCell cDict = new PdfPCell(new Phrase(
+                    "DICTAMEN TÉCNICO Y RESOLUTIVO UBM:\n" + dictamen + "\n\nANTECEDENTES DEL EXPEDIENTE:\n" + obs,
+                    fontRegular));
+            cDict.setBackgroundColor(COLOR_GRIS_FONDO);
+            cDict.setBorderColor(COLOR_BORDE);
+            cDict.setPadding(7f);
+            dictamenTable.addCell(cDict);
+            document.add(dictamenTable);
+
+            // 4. Cláusula Normativa Oficial (D.S. 181 NB-SABS, Ley N° 1178 y R.A. N° 002/2008 D.A.G.)
+            Paragraph pNormativa = new Paragraph(
+                    "MARCO LEGAL Y RESOLUCIÓN DE DESCARGO PATRIMONIAL:\n"
+                    + "En cumplimiento del Decreto Supremo N° 0181 (Normas Básicas del Sistema de Administración de Bienes y Servicios — NB-SABS, "
+                    + "Capítulo de Disposición y Baja de Bienes), la Ley N° 1178 (SAFCO) de Administración y Control Gubernamentales y la "
+                    + "Resolución Administrativa N° 002/2008 D.A.G. (Dirección de Administración General del GAMLP), la Unidad de Bienes Muebles (UBM) "
+                    + "resuelve aprobar la BAJA DEFINITIVA y exclusión del Padrón Municipal de Activos Fijos del bien descrito precedentemente, "
+                    + "descargando de la custodia patrimonial al Director(a) responsable una vez consolidado el expediente físico y digital.",
+                    fontLegal);
+            pNormativa.setAlignment(Element.ALIGN_JUSTIFIED);
+            pNormativa.setSpacingAfter(18f);
+            document.add(pNormativa);
+
+            // 5. Bloques de Firma (Director Custodio + Responsable UBM)
+            PdfPTable firmasTable = new PdfPTable(2);
+            firmasTable.setWidthPercentage(100f);
+            firmasTable.setWidths(new float[]{50f, 50f});
+            firmasTable.setSpacingBefore(14f);
+            firmasTable.setSpacingAfter(12f);
+
+            PdfPCell cDir = new PdfPCell();
+            cDir.setBorder(PdfPCell.NO_BORDER);
+            Paragraph pDir = new Paragraph(
+                    "\n\n\n___________________________________\n"
+                    + "DIRECTOR(A) CUSTODIO SOLICITANTE\n"
+                    + nomDir + "\n"
+                    + "CI: " + ciDir + "\n"
+                    + nombreUe,
+                    fontBold);
+            pDir.setAlignment(Element.ALIGN_CENTER);
+            cDir.addElement(pDir);
+
+            PdfPCell cUbm = new PdfPCell();
+            cUbm.setBorder(PdfPCell.NO_BORDER);
+            Paragraph pUbm = new Paragraph(
+                    "\n\n\n___________________________________\n"
+                    + "RESPONSABLE UBM — AUTORIZACIÓN DE BAJA\n"
+                    + nomEval + "\n"
+                    + "CI: " + ciUbm + "\n"
+                    + "Unidad de Bienes Muebles (D.A.G. - GAMLP)",
+                    fontBold);
+            pUbm.setAlignment(Element.ALIGN_CENTER);
+            cUbm.addElement(pUbm);
+
+            firmasTable.addCell(cDir);
+            firmasTable.addCell(cUbm);
+            document.add(firmasTable);
+
+            Paragraph pFooter = new Paragraph(
+                    "Documento oficial emitido por el Sistema GEOPAT-EDU (GAMLP) — Resolución " + nroRes + " | UUID: " + uuid,
+                    fontFooter);
+            pFooter.setAlignment(Element.ALIGN_CENTER);
+            document.add(pFooter);
+
+            document.close();
+            return baos.toByteArray();
+        } catch (Exception e) {
+            log.error("Error al generar Acta Oficial de Baja Definitiva en PDF: {}", e.getMessage(), e);
+            throw new RuntimeException("Error al generar Acta Oficial de Baja Definitiva en PDF", e);
         }
     }
 }

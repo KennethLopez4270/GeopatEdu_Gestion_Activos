@@ -62,6 +62,10 @@ public interface MovimientoTrazabilidadService {
         return "expediente_baja_" + idMovimiento + ".pdf";
     }
 
+    default byte[] generarActaOficialBajaPdf(Integer idMovimiento) {
+        throw new UnsupportedOperationException("Generación de Acta Oficial de Baja no implementada");
+    }
+
     HistorialMovimientoDTO registrarInspeccionAula(bo.gob.lapaz.geopatedu.trazabilidad.dto.InspeccionAulaRequestDTO dto);
 
     List<HistorialMovimientoDTO> listarInspecciones(Integer idUe);

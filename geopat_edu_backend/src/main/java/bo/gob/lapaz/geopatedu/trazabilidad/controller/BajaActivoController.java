@@ -202,8 +202,8 @@ public class BajaActivoController {
                 .body(pdf);
     }
 
-    @PatchMapping("/bajas/{idMovimiento}/resolver-ubm")
-    @Operation(summary = "Paso 3: Dictamen final de la Unidad de Bienes Municipales (UBM)", description = "El Administrador UBM admite la baja definitiva (marcaBaja=true), la observa para subsanación (estado 5, activo congelado en estado 3) o la rechaza definitivamente (estado 6, activo restaurado a estado legal 1)")
+    @PatchMapping(value = "/bajas/{idMovimiento}/resolver-ubm", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Paso 3 (JSON): Dictamen final de la Unidad de Bienes Muebles (UBM)", description = "El Administrador UBM admite la baja definitiva (marcaBaja=true), la observa para subsanación (estado 5, activo congelado en estado 3) o la rechaza definitivamente (estado 6, activo restaurado a estado legal 1)")
     public ResponseEntity<HistorialMovimientoDTO> resolverBajaUbm(
             @Parameter(description = "ID del movimiento de daño/baja", example = "10")
             @PathVariable Integer idMovimiento,
@@ -212,6 +212,50 @@ public class BajaActivoController {
                 idMovimiento, dto.isAprobado(), dto.getRechazoDefinitivo(), dto.getAccion());
         HistorialMovimientoDTO resultado = movimientoTrazabilidadService.resolverBajaUbm(idMovimiento, dto);
         return ResponseEntity.ok(resultado);
+    }
+
+    @PatchMapping(value = "/bajas/{idMovimiento}/resolver-ubm", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Paso 3 (Multipart): Dictamen final UBM con PDF opcional de Resolución Administrativa firmada")
+    public ResponseEntity<HistorialMovimientoDTO> resolverBajaUbmMultipart(
+            @PathVariable Integer idMovimiento,
+            @RequestParam("idUsuarioUbm") Integer idUsuarioUbm,
+            @RequestParam("accion") String accion,
+            @RequestParam(value = "aprobado", required = false, defaultValue = "false") boolean aprobado,
+            @RequestParam(value = "rechazoDefinitivo", required = false) Boolean rechazoDefinitivo,
+            @RequestParam(value = "nroResolucion", required = false) String nroResolucion,
+            @RequestParam(value = "dictamenUbm", required = false) String dictamenUbm,
+            @RequestParam(value = "tipoBaja", required = false) Integer tipoBaja,
+            @RequestPart(value = "archivoResolucionPdf", required = false) MultipartFile archivoResolucionPdf) throws IOException {
+        log.info("REST: Dictaminando baja multipart ID: {} por UBM, accion: {}", idMovimiento, accion);
+        byte[] bytesPdf = null;
+        if (archivoResolucionPdf != null) {
+            if (archivoResolucionPdf.isEmpty() || archivoResolucionPdf.getSize() == 0) {
+                throw new IllegalArgumentException("El archivo PDF de la Resolución Administrativa está vacío (0 bytes).");
+            }
+            bytesPdf = archivoResolucionPdf.getBytes();
+        }
+        ResolucionBajaUbmDTO dto = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(idUsuarioUbm)
+                .aprobado(aprobado)
+                .rechazoDefinitivo(rechazoDefinitivo)
+                .accion(accion)
+                .nroResolucion(nroResolucion)
+                .dictamenUbm(dictamenUbm)
+                .tipoBaja(tipoBaja)
+                .archivoResolucionPdf(bytesPdf)
+                .build();
+        return ResponseEntity.ok(movimientoTrazabilidadService.resolverBajaUbm(idMovimiento, dto));
+    }
+
+    @GetMapping("/bajas/{idMovimiento}/acta-oficial-pdf")
+    @Operation(summary = "Descargar Acta / Resolución Oficial de Baja Definitiva en PDF (solo bajas aprobadas estado 4)")
+    public ResponseEntity<byte[]> descargarActaOficialBajaPdf(@PathVariable Integer idMovimiento) {
+        log.info("REST: Generando Acta Oficial de Baja Definitiva PDF para movimiento ID: {}", idMovimiento);
+        byte[] pdf = movimientoTrazabilidadService.generarActaOficialBajaPdf(idMovimiento);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"acta_oficial_baja_" + idMovimiento + ".pdf\"")
+                .body(pdf);
     }
 
     // =========================================================================

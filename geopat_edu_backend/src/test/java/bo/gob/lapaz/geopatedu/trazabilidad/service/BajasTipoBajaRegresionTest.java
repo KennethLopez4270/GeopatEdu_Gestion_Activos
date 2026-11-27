@@ -183,6 +183,12 @@ class BajasTipoBajaRegresionTest {
         tipoSiniestro.setDescripcion("Siniestro o Caso Fortuito");
         tipoSiniestro.setMarcaBaja(false);
 
+        Usuario ubm = new Usuario();
+        ubm.setIdUsuario(1);
+        ubm.setRol(1);
+        ubm.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
         when(historialMovimientoRepository.findById(900)).thenReturn(Optional.of(mov));
         when(documentoAdjuntoTramiteRepository.existsByHistorialMovimiento_IdMovimientoAndMarcaBajaFalseAndContentTypeIgnoreCase(900, "application/pdf"))
                 .thenReturn(true);
@@ -219,6 +225,12 @@ class BajasTipoBajaRegresionTest {
         mov.setActivoFijo(activo);
         mov.setEstadoMovimiento(3);
 
+        Usuario ubm = new Usuario();
+        ubm.setIdUsuario(1);
+        ubm.setRol(1);
+        ubm.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
         when(historialMovimientoRepository.findById(901)).thenReturn(Optional.of(mov));
         when(conceptoRepository.existsByGrupoIdAndCodigoAndMarcaBajaFalse(17, 999)).thenReturn(false);
 

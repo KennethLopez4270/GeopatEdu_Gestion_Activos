@@ -37,6 +37,12 @@ public class ResolucionBajaUbmDTO {
     @Schema(description = "Código del tipo o motivo de baja patrimonial (conceptos grupo_id = 17)", example = "1")
     private Integer tipoBaja;
 
+    @Schema(description = "Bytes opcionales del PDF de la Resolución Administrativa firmada por UBM")
+    private byte[] archivoResolucionPdf;
+
+    @Schema(description = "PDF opcional en Base64 (o DataURL) de la Resolución Administrativa firmada por UBM")
+    private String archivoResolucionPdfBase64;
+
     public boolean esAprobado() {
         if (aprobado) return true;
         if ("APROBAR".equalsIgnoreCase(accion) || "APROBADA".equalsIgnoreCase(accion)) return true;
