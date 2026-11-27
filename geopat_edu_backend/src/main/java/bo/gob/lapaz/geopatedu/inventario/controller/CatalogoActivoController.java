@@ -4,6 +4,7 @@ import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienUpdateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DeficitMobiliarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DenunciaPublicaCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.service.CatalogoActivoService;
@@ -43,10 +44,41 @@ public class CatalogoActivoController {
     }
 
     @GetMapping("/catalogo")
-    @Operation(summary = "Listar catálogo activo de bienes", description = "Retorna el catálogo oficial de bienes activos ordenados alfabéticamente")
-    public ResponseEntity<List<CatalogoBienDTO>> listarCatalogoActivo() {
-        log.info("REST: Solicitud para listar catálogo de bienes");
-        return ResponseEntity.ok(catalogoActivoService.listarCatalogoActivo());
+    @Operation(summary = "Listar catálogo de bienes", description = "Retorna el catálogo oficial de bienes (activos o incluyendo inactivos)")
+    public ResponseEntity<List<CatalogoBienDTO>> listarCatalogoActivo(
+            @RequestParam(defaultValue = "false") boolean incluirInactivos) {
+        log.info("REST: Solicitud para listar catálogo de bienes (incluirInactivos={})", incluirInactivos);
+        List<CatalogoBienDTO> lista = incluirInactivos
+                ? catalogoActivoService.listarCatalogo(true)
+                : catalogoActivoService.listarCatalogoActivo();
+        return ResponseEntity.ok(lista);
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/catalogo/{id}")
+    @Operation(summary = "Actualizar ítem del Catálogo de Bienes", description = "Modifica datos de un bien del catálogo validando unicidad del código clasificador")
+    public ResponseEntity<CatalogoBienDTO> actualizarItemCatalogo(
+            @PathVariable Integer id,
+            @RequestBody CatalogoBienUpdateDTO dto) {
+        log.info("REST: Solicitud para actualizar ítem de catálogo ID: {}", id);
+        return ResponseEntity.ok(catalogoActivoService.actualizarItemCatalogo(id, dto));
+    }
+
+    @PatchMapping("/catalogo/{id}/baja")
+    @Operation(summary = "Dar de baja lógica un ítem del Catálogo de Bienes", description = "Marca el ítem de catálogo con marca_baja = true")
+    public ResponseEntity<CatalogoBienDTO> darBajaItemCatalogo(
+            @PathVariable Integer id,
+            @RequestParam(required = false) Integer usuarioModificacion) {
+        log.info("REST: Solicitud para dar de baja ítem de catálogo ID: {}", id);
+        return ResponseEntity.ok(catalogoActivoService.darBajaItemCatalogo(id, usuarioModificacion));
+    }
+
+    @PatchMapping("/catalogo/{id}/reactivar")
+    @Operation(summary = "Reactivar un ítem del Catálogo de Bienes", description = "Restaura un ítem de catálogo con marca_baja = false")
+    public ResponseEntity<CatalogoBienDTO> reactivarItemCatalogo(
+            @PathVariable Integer id,
+            @RequestParam(required = false) Integer usuarioModificacion) {
+        log.info("REST: Solicitud para reactivar ítem de catálogo ID: {}", id);
+        return ResponseEntity.ok(catalogoActivoService.reactivarItemCatalogo(id, usuarioModificacion));
     }
 
     @GetMapping

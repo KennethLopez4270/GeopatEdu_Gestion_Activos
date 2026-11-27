@@ -14,6 +14,7 @@ import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.ActualizarEstadoActivoDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienUpdateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DeficitMobiliarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DenunciaPublicaCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO;
@@ -68,24 +69,90 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     private final ConceptoRepository conceptoRepository;
     private final VerificacionPerimetralRepository verificacionPerimetralRepository;
 
+    private void validarOperadorUbmCatalogo(Integer idOperador) {
+        if (idOperador == null || usuarioRepository == null) {
+            return;
+        }
+        Usuario operador = usuarioRepository.findById(idOperador).orElse(null);
+        if (operador == null || Boolean.TRUE.equals(operador.getMarcaBaja())) {
+            throw new SecurityException("El usuario operador no existe o se encuentra inactivo.");
+        }
+        if (operador.getRol() == null || operador.getRol() != 1) {
+            throw new SecurityException("Acceso denegado: solo un Administrador UBM activo puede gestionar el catálogo de bienes.");
+        }
+    }
+
+    private void registrarBitacoraCatalogo(Integer idUsuario, String accion, Integer idCatalogo, String detalle) {
+        if (bitacoraAuditoriaService == null) {
+            return;
+        }
+        try {
+            bitacoraAuditoriaService.registrarEvento(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.builder()
+                    .idUsuario(idUsuario != null ? idUsuario : 1)
+                    .accion(accion)
+                    .accionRealizada(accion)
+                    .tablaAfectada("catalogo_bienes")
+                    .idRegistroAfectado(idCatalogo)
+                    .detalleCambio(detalle)
+                    .codigoUuidRespaldo(UUID.randomUUID().toString())
+                    .build());
+        } catch (Exception e) {
+            log.warn("Aviso al registrar bitácora de catálogo ID {}: {}", idCatalogo, e.getMessage());
+        }
+    }
+
     @Override
     @Transactional
     public CatalogoBienDTO registrarItemCatalogo(CatalogoBienCreateDTO dto) {
-        log.info("Registrando ítem en catálogo con clasificador: '{}' y nombre: '{}'",
-                dto.getCodigoClasificador(), dto.getNombreBien());
+        if (dto == null) {
+            throw new IllegalArgumentException("Los datos del bien de catálogo son obligatorios.");
+        }
+        String codigoLimpio = dto.getCodigoClasificador() != null ? dto.getCodigoClasificador().trim() : "";
+        String nombreLimpio = dto.getNombreBien() != null ? dto.getNombreBien().trim() : "";
+        String descripcionLimpia = dto.getDescripcion() != null ? dto.getDescripcion().trim() : "";
+
+        if (codigoLimpio.isBlank()) {
+            throw new IllegalArgumentException("El código clasificador es obligatorio y no puede estar vacío.");
+        }
+        if (nombreLimpio.isBlank()) {
+            throw new IllegalArgumentException("El nombre del bien es obligatorio y no puede estar vacío.");
+        }
+        if (dto.getCategoria() == null) {
+            throw new IllegalArgumentException("La categoría del bien es obligatoria.");
+        }
+        if (descripcionLimpia.isBlank()) {
+            throw new IllegalArgumentException("La descripción técnica del bien es obligatoria y no puede estar vacía.");
+        }
+
+        validarOperadorUbmCatalogo(dto.getUsuarioCreacion());
+
+        if (catalogoBienRepository.existsByCodigoClasificadorIgnoreCase(codigoLimpio)
+                || catalogoBienRepository.findByCodigoClasificadorIgnoreCase(codigoLimpio).isPresent()) {
+            throw new IllegalArgumentException(
+                    "Ya existe un ítem registrado en el catálogo con el código clasificador: " + codigoLimpio);
+        }
+
+        log.info("Registrando ítem en catálogo con clasificador: '{}' y nombre: '{}'", codigoLimpio, nombreLimpio);
 
         CatalogoBien bien = new CatalogoBien();
-        bien.setCodigoClasificador(dto.getCodigoClasificador().trim());
-        bien.setNombreBien(dto.getNombreBien().trim());
+        bien.setCodigoClasificador(codigoLimpio);
+        bien.setNombreBien(nombreLimpio);
         bien.setCategoria(dto.getCategoria());
         bien.setNivelRecomendado(dto.getNivelRecomendado());
-        bien.setDescripcion(dto.getDescripcion().trim());
+        bien.setDescripcion(descripcionLimpia);
         bien.setUsuarioCreacion(dto.getUsuarioCreacion());
         bien.setFechaCreacion(LocalDateTime.now());
         bien.setMarcaBaja(false);
 
         CatalogoBien guardado = catalogoBienRepository.save(bien);
         log.info("Ítem de catálogo registrado con ID: {}", guardado.getIdCatalogo());
+
+        registrarBitacoraCatalogo(
+                dto.getUsuarioCreacion(),
+                "CREACION_CATALOGO",
+                guardado.getIdCatalogo(),
+                "Se creó el ítem de catálogo '" + guardado.getNombreBien() + "' (Clasificador: "
+                        + guardado.getCodigoClasificador() + ").");
 
         return mapToCatalogoDTO(guardado);
     }
@@ -102,6 +169,127 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         return lista.stream()
                 .map(bien -> mapToCatalogoDTO(bien, mapaCategorias))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CatalogoBienDTO> listarCatalogo(boolean incluirInactivos) {
+        if (!incluirInactivos) {
+            return listarCatalogoActivo();
+        }
+        log.info("Listando catálogo completo de bienes (incluyendo inactivos)");
+        List<CatalogoBien> lista = catalogoBienRepository.findAllByOrderByCodigoClasificadorAsc();
+        if (lista == null || lista.isEmpty()) {
+            lista = catalogoBienRepository.findAll();
+        }
+        Map<Integer, String> mapaCategorias = cargarMapaCategoriasConceptos();
+        return lista.stream()
+                .map(bien -> mapToCatalogoDTO(bien, mapaCategorias))
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public CatalogoBienDTO actualizarItemCatalogo(Integer idCatalogo, CatalogoBienUpdateDTO dto) {
+        if (dto == null) {
+            throw new IllegalArgumentException("Los datos de actualización del catálogo son obligatorios.");
+        }
+        CatalogoBien bien = catalogoBienRepository.findById(idCatalogo)
+                .orElseThrow(() -> new IllegalArgumentException("Ítem de catálogo no encontrado con ID: " + idCatalogo));
+
+        String codigoLimpio = dto.getCodigoClasificador() != null ? dto.getCodigoClasificador().trim() : "";
+        String nombreLimpio = dto.getNombreBien() != null ? dto.getNombreBien().trim() : "";
+        String descripcionLimpia = dto.getDescripcion() != null ? dto.getDescripcion().trim() : "";
+
+        if (codigoLimpio.isBlank()) {
+            throw new IllegalArgumentException("El código clasificador es obligatorio y no puede estar vacío.");
+        }
+        if (nombreLimpio.isBlank()) {
+            throw new IllegalArgumentException("El nombre del bien es obligatorio y no puede estar vacío.");
+        }
+        if (dto.getCategoria() == null) {
+            throw new IllegalArgumentException("La categoría del bien es obligatoria.");
+        }
+        if (descripcionLimpia.isBlank()) {
+            throw new IllegalArgumentException("La descripción técnica del bien es obligatoria y no puede estar vacía.");
+        }
+
+        validarOperadorUbmCatalogo(dto.getUsuarioModificacion());
+
+        if (catalogoBienRepository.existsByCodigoClasificadorIgnoreCaseAndIdCatalogoNot(codigoLimpio, idCatalogo)) {
+            throw new IllegalArgumentException(
+                    "Ya existe otro ítem registrado en el catálogo con el código clasificador: " + codigoLimpio);
+        }
+
+        bien.setCodigoClasificador(codigoLimpio);
+        bien.setNombreBien(nombreLimpio);
+        bien.setCategoria(dto.getCategoria());
+        bien.setNivelRecomendado(dto.getNivelRecomendado());
+        bien.setDescripcion(descripcionLimpia);
+        bien.setUsuarioModificacion(dto.getUsuarioModificacion());
+        bien.setFechaModificacion(LocalDateTime.now());
+
+        CatalogoBien guardado = catalogoBienRepository.save(bien);
+        registrarBitacoraCatalogo(
+                dto.getUsuarioModificacion(),
+                "EDICION_CATALOGO",
+                guardado.getIdCatalogo(),
+                "Se actualizó el ítem de catálogo '" + guardado.getNombreBien() + "' (Clasificador: "
+                        + guardado.getCodigoClasificador() + ").");
+
+        return mapToCatalogoDTO(guardado);
+    }
+
+    @Override
+    @Transactional
+    public CatalogoBienDTO darBajaItemCatalogo(Integer idCatalogo, Integer usuarioModificacion) {
+        validarOperadorUbmCatalogo(usuarioModificacion);
+        CatalogoBien bien = catalogoBienRepository.findById(idCatalogo)
+                .orElseThrow(() -> new IllegalArgumentException("Ítem de catálogo no encontrado con ID: " + idCatalogo));
+
+        if (Boolean.TRUE.equals(bien.getMarcaBaja())) {
+            throw new IllegalStateException("El ítem de catálogo ya se encuentra dado de baja.");
+        }
+
+        bien.setMarcaBaja(true);
+        bien.setUsuarioModificacion(usuarioModificacion);
+        bien.setFechaModificacion(LocalDateTime.now());
+
+        CatalogoBien guardado = catalogoBienRepository.save(bien);
+        registrarBitacoraCatalogo(
+                usuarioModificacion,
+                "BAJA_CATALOGO",
+                guardado.getIdCatalogo(),
+                "Se dio de baja lógica al ítem de catálogo '" + guardado.getNombreBien() + "' (Clasificador: "
+                        + guardado.getCodigoClasificador() + ").");
+
+        return mapToCatalogoDTO(guardado);
+    }
+
+    @Override
+    @Transactional
+    public CatalogoBienDTO reactivarItemCatalogo(Integer idCatalogo, Integer usuarioModificacion) {
+        validarOperadorUbmCatalogo(usuarioModificacion);
+        CatalogoBien bien = catalogoBienRepository.findById(idCatalogo)
+                .orElseThrow(() -> new IllegalArgumentException("Ítem de catálogo no encontrado con ID: " + idCatalogo));
+
+        if (!Boolean.TRUE.equals(bien.getMarcaBaja())) {
+            throw new IllegalStateException("El ítem de catálogo ya se encuentra activo.");
+        }
+
+        bien.setMarcaBaja(false);
+        bien.setUsuarioModificacion(usuarioModificacion);
+        bien.setFechaModificacion(LocalDateTime.now());
+
+        CatalogoBien guardado = catalogoBienRepository.save(bien);
+        registrarBitacoraCatalogo(
+                usuarioModificacion,
+                "REACTIVACION_CATALOGO",
+                guardado.getIdCatalogo(),
+                "Se reactivó el ítem de catálogo '" + guardado.getNombreBien() + "' (Clasificador: "
+                        + guardado.getCodigoClasificador() + ").");
+
+        return mapToCatalogoDTO(guardado);
     }
 
     @Override

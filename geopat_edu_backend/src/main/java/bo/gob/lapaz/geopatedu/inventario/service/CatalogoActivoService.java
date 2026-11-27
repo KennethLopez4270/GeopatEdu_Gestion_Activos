@@ -4,6 +4,7 @@ import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienDTO;
+import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienUpdateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DeficitMobiliarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DenunciaPublicaCreateDTO;
 
@@ -14,6 +15,14 @@ public interface CatalogoActivoService {
     CatalogoBienDTO registrarItemCatalogo(CatalogoBienCreateDTO dto);
 
     List<CatalogoBienDTO> listarCatalogoActivo();
+
+    List<CatalogoBienDTO> listarCatalogo(boolean incluirInactivos);
+
+    CatalogoBienDTO actualizarItemCatalogo(Integer idCatalogo, CatalogoBienUpdateDTO dto);
+
+    CatalogoBienDTO darBajaItemCatalogo(Integer idCatalogo, Integer usuarioModificacion);
+
+    CatalogoBienDTO reactivarItemCatalogo(Integer idCatalogo, Integer usuarioModificacion);
 
     ActivoFijoDTO registrarActivoIndividual(ActivoFijoCreateDTO dto);
 

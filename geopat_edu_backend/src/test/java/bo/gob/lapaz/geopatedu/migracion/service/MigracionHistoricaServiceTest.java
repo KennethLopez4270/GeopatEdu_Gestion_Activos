@@ -1,7 +1,12 @@
 package bo.gob.lapaz.geopatedu.migracion.service;
 
 import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
@@ -82,6 +87,15 @@ class MigracionHistoricaServiceTest {
 
     @Mock
     private ResolutorCustodioService resolutorCustodioService;
+
+    @Mock
+    private UnidadEducativaRepository unidadEducativaRepository;
+
+    @Mock
+    private RelevoCustodiaRepository relevoCustodiaRepository;
+
+    @Mock
+    private HistorialMovimientoRepository historialMovimientoRepository;
 
     @InjectMocks
     private MigracionHistoricaServiceImpl migracionHistoricaService;
@@ -402,9 +416,27 @@ class MigracionHistoricaServiceTest {
 
     @Test
     void testDarVistoBuenoUbmLote_AmbienteCompartido_AsignaCustodioDirectorResponsable() {
+        SieInfraestructura sie = new SieInfraestructura();
+        sie.setIdSieInfraestructura(1);
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(1);
+        ue.setCodigoSieAcademico("80730001");
+        ue.setNombreColegio("Colegio Copacabana");
+        ue.setSieInfraestructura(sie);
+        ue.setUsuarioDirectorTitularActual(4);
+        ue.setMarcaBaja(false);
+
+        Usuario dirTitular = new Usuario();
+        dirTitular.setIdUsuario(4);
+        dirTitular.setRol(4);
+        dirTitular.setMarcaBaja(false);
+
         Ambiente ambCompartido = new Ambiente();
         ambCompartido.setIdAmbiente(10);
+        ambCompartido.setNombreAmbiente("Aula Multiuso 101");
         ambCompartido.setTipoUso(2); // Compartido
+        ambCompartido.setSieInfraestructura(sie);
 
         CatalogoBien cat = new CatalogoBien();
         cat.setIdCatalogo(1);
@@ -413,20 +445,25 @@ class MigracionHistoricaServiceTest {
 
         RegistroHistoricoCustodio lote = new RegistroHistoricoCustodio();
         lote.setIdHistoricoCustodio(5);
+        lote.setCodigoSie("80730001");
+        lote.setCentroEducativo("Colegio Copacabana");
         lote.setCiDirector("1234567");
 
         RegistroHistoricoActivo reg1 = new RegistroHistoricoActivo();
         reg1.setIdHistoricoActivo(501);
         reg1.setDescripcionOriginal("Mesa histórica");
+        reg1.setUbicacionOriginal("Aula Multiuso 101");
 
         when(registroHistoricoCustodioRepository.findById(5)).thenReturn(Optional.of(lote));
+        when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730001"))
+                .thenReturn(Optional.of(ue));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirTitular));
+        when(ambienteRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByNombreAmbienteAsc(1))
+                .thenReturn(List.of(ambCompartido));
         when(registroHistoricoActivoRepository.findByRegistroHistoricoCustodio_IdHistoricoCustodio(5))
                 .thenReturn(List.of(reg1));
         when(catalogoBienRepository.findByMarcaBajaFalseOrderByNombreBienAsc()).thenReturn(List.of(cat));
-        when(ambienteRepository.findAll()).thenReturn(List.of(ambCompartido));
-        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("1234567"))
-                .thenReturn(Optional.of(new Usuario())); // Director fallback presente
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(eq(ambCompartido), any())).thenReturn(8); // Director responsable
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(eq(ambCompartido), eq(4))).thenReturn(8); // Director responsable
         when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
         when(registroHistoricoCustodioRepository.save(any(RegistroHistoricoCustodio.class))).thenAnswer(i -> i.getArgument(0));
 

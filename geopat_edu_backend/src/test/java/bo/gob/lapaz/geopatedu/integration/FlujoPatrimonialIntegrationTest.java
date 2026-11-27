@@ -345,7 +345,7 @@ public class FlujoPatrimonialIntegrationTest {
 
         // 2. Derivar a UBM por Dirección de Educación (rol 3)
         mockMvc.perform(patch("/api/inventario/dotaciones/" + idDotacion + "/derivar-ubm")
-                        .param("usuarioDirEducacion", "3"))
+                        .param("usuarioDirEducacion", usuarioDme.getIdUsuario().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estadoFlujo").value(2)); // 2 = Derivado a UBM
 

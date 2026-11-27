@@ -118,9 +118,14 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
                     || actUpper.endsWith("_UE")
                     || actUpper.endsWith("_AMBIENTE")
                     || actUpper.equals("DESIGNACION_UE_RESPONSABLE")
-                    || actUpper.equals("DESIGNACION_DIRECTOR_TITULAR")) {
-                // Conservar la acción descriptiva de los módulos de usuarios, personal de apoyo e infraestructura/ambientes
-                // (evita reclasificar TRASLADO_PERSONAL_APOYO como TRASLADO_AULA o BAJA_AMBIENTE como SOLICITUD_BAJA)
+                    || actUpper.equals("DESIGNACION_DIRECTOR_TITULAR")
+                    || actUpper.endsWith("_CATALOGO")
+                    || actUpper.endsWith("_MIGRACION")
+                    || actUpper.equals("HOMOLOGACION_OFICIAL_UBM_LOTE")
+                    || actUpper.startsWith("HOMOLOGACION_OFICIAL_UBM_LOTE_")
+                    || actUpper.equals("DERIVAR_DOTACION_UBM")
+                    || actUpper.contains("_DOTACION")) {
+                // Conservar la acción descriptiva de usuarios, personal de apoyo, infraestructura, catálogo, migración y dotaciones
                 accionNormalizada = actUpper;
             } else if (actUpper.contains("CREAC") || actUpper.contains("ALTA") || actUpper.contains("REGISTRO")) accionNormalizada = "CREACION";
             else if (actUpper.contains("ESTADO") || actUpper.contains("ACTUALIZA") || actUpper.contains("MODIFICAC")) accionNormalizada = "ACTUALIZACION_ESTADO";

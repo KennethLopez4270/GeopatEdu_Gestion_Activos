@@ -650,6 +650,44 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         return mapToDTO(actualizado, tieneFoto, resumen);
     }
 
+    private byte[] decodificarActaDotacionBase64(HistorialMovimiento mov) {
+        if (mov == null || !Objects.equals(mov.getTipoMovimiento(), 1)) {
+            return null;
+        }
+        ActivoFijo act = mov.getActivoFijo();
+        if (act == null || act.getSolicitudDotacion() == null) {
+            return null;
+        }
+        String base64 = act.getSolicitudDotacion().getActaFirmadaBase64();
+        if (base64 == null || base64.isBlank()) {
+            return null;
+        }
+        String raw = base64.trim();
+        if (raw.startsWith("data:") && raw.contains(";base64,")) {
+            raw = raw.substring(raw.indexOf(";base64,") + 8);
+        }
+        try {
+            byte[] decoded = java.util.Base64.getDecoder().decode(raw);
+            return decoded.length > 0 ? decoded : null;
+        } catch (IllegalArgumentException e) {
+            log.warn("No se pudo decodificar actaFirmadaBase64 de la dotación vinculada al movimiento {}: {}",
+                    mov.getIdMovimiento(), e.getMessage());
+            return null;
+        }
+    }
+
+    private boolean tieneActaDotacionFallback(HistorialMovimiento mov) {
+        if (mov == null || !Objects.equals(mov.getTipoMovimiento(), 1)) {
+            return false;
+        }
+        ActivoFijo act = mov.getActivoFijo();
+        if (act == null || act.getSolicitudDotacion() == null) {
+            return false;
+        }
+        String base64 = act.getSolicitudDotacion().getActaFirmadaBase64();
+        return base64 != null && !base64.isBlank();
+    }
+
     @Override
     @Transactional(readOnly = true)
     public byte[] obtenerDocumentoSelladoMovimiento(Integer idMovimiento) {
@@ -657,12 +695,19 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
                 .orElseThrow(() -> new IllegalArgumentException("Movimiento no encontrado con ID: " + idMovimiento));
 
-        if (!Boolean.TRUE.equals(mov.getEstaSellado()) || mov.getDocumentoRespaldoSellado() == null) {
-            log.warn("Movimiento ID {} no tiene documento de respaldo sellado", idMovimiento);
-            throw new IllegalArgumentException("El movimiento no cuenta con documento de respaldo sellado");
+        if (Boolean.TRUE.equals(mov.getEstaSellado())
+                && mov.getDocumentoRespaldoSellado() != null
+                && mov.getDocumentoRespaldoSellado().length > 0) {
+            return mov.getDocumentoRespaldoSellado();
         }
 
-        return mov.getDocumentoRespaldoSellado();
+        byte[] actaDotacionFallback = decodificarActaDotacionBase64(mov);
+        if (actaDotacionFallback != null && actaDotacionFallback.length > 0) {
+            return actaDotacionFallback;
+        }
+
+        log.warn("Movimiento ID {} no tiene documento de respaldo sellado", idMovimiento);
+        throw new IllegalArgumentException("El movimiento no cuenta con documento de respaldo sellado");
     }
 
     @Override
@@ -1700,7 +1745,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .fechaAutorizacion(m.getFechaAutorizacion())
                 .tieneEvidenciaFotografica(tieneFoto)
                 .estaSellado(m.getEstaSellado())
-                .tieneDocumentoSellado(m.getDocumentoRespaldoSellado() != null && m.getDocumentoRespaldoSellado().length > 0)
+                .tieneDocumentoSellado((m.getDocumentoRespaldoSellado() != null && m.getDocumentoRespaldoSellado().length > 0)
+                        || tieneActaDotacionFallback(m))
                 .evidenciaFoto(m.getEvidenciaFoto() != null ? m.getEvidenciaFoto() : (act != null ? act.getEvidenciaFoto() : null))
                 .dictamenUbm(m.getDictamenUbm())
                 .fechaObservacionUbm(m.getFechaObservacionUbm())

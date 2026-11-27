@@ -87,6 +87,11 @@ class CatalogoActivoServiceTest {
 
     @Test
     void testRegistrarItemCatalogo() {
+        Usuario adminUbm = new Usuario();
+        adminUbm.setIdUsuario(1);
+        adminUbm.setRol(1);
+        adminUbm.setMarcaBaja(false);
+
         CatalogoBienCreateDTO dto = CatalogoBienCreateDTO.builder()
                 .codigoClasificador("43110")
                 .nombreBien("Pupitre Unipersonal")
@@ -96,6 +101,7 @@ class CatalogoActivoServiceTest {
                 .usuarioCreacion(1)
                 .build();
 
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
         when(catalogoBienRepository.save(any(CatalogoBien.class))).thenAnswer(invocation -> {
             CatalogoBien b = invocation.getArgument(0);
             b.setIdCatalogo(10);

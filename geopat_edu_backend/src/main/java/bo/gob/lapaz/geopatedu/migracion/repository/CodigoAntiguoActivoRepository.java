@@ -14,4 +14,7 @@ public interface CodigoAntiguoActivoRepository extends JpaRepository<CodigoAntig
     List<CodigoAntiguoActivo> findByValorCodigoContainingIgnoreCase(String valorCodigo);
 
     boolean existsByTipoCodigoAndValorCodigoIgnoreCase(Integer tipoCodigo, String valorCodigo);
+
+    boolean existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_IdHistoricoActivoNot(
+            Integer tipoCodigo, String valorCodigo, Integer idHistoricoActivo);
 }

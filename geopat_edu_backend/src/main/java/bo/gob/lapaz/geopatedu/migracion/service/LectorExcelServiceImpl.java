@@ -189,13 +189,6 @@ public class LectorExcelServiceImpl implements LectorExcelService {
                             .build());
                 }
 
-                if (codigos.isEmpty()) {
-                    codigos.add(CodigoAntiguoDTO.builder()
-                            .tipoCodigo(4)
-                            .valorCodigo("SIN_CODIGO")
-                            .build());
-                }
-
                 ItemHistoricoCreateDTO item = ItemHistoricoCreateDTO.builder()
                         .descripcionOriginal(descFinal)
                         .estadoOriginal(estadoFinal)

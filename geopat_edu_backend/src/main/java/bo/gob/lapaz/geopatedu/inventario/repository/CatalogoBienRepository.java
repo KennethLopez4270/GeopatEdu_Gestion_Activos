@@ -13,8 +13,16 @@ public interface CatalogoBienRepository extends JpaRepository<CatalogoBien, Inte
 
     Optional<CatalogoBien> findByCodigoClasificadorAndMarcaBajaFalse(String codigoClasificador);
 
+    Optional<CatalogoBien> findByCodigoClasificadorIgnoreCase(String codigoClasificador);
+
+    boolean existsByCodigoClasificadorIgnoreCase(String codigoClasificador);
+
+    boolean existsByCodigoClasificadorIgnoreCaseAndIdCatalogoNot(String codigoClasificador, Integer idCatalogo);
+
     @Query("SELECT c FROM CatalogoBien c WHERE c.marcaBaja = false OR c.marcaBaja IS NULL ORDER BY c.codigoClasificador ASC")
     List<CatalogoBien> findCatalogoActivo();
+
+    List<CatalogoBien> findAllByOrderByCodigoClasificadorAsc();
 
     List<CatalogoBien> findByMarcaBajaFalseOrderByNombreBienAsc();
 
