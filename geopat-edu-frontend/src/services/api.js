@@ -30,10 +30,18 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response && error.response.status === 401) {
+    const requestUrl = error.config?.url || ''
+    const esLoginRequest =
+      requestUrl.includes('/seguridad/usuarios/login') || requestUrl.endsWith('/login')
+
+    if (error.response && error.response.status === 401 && !esLoginRequest) {
       console.warn('Sesión no autorizada o token JWT expirado. Redirigiendo al login...')
       localStorage.removeItem('token')
       localStorage.removeItem('usuario')
+      sessionStorage.removeItem('modoContexto')
+      sessionStorage.removeItem('ueActiva')
+      sessionStorage.removeItem('resumenRelevoActivo')
+      sessionStorage.removeItem('contextoSeleccionado')
       if (window.location.pathname !== '/login') {
         window.location.href = '/login'
       }

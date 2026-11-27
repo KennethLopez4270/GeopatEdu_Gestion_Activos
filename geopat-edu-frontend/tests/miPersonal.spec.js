@@ -321,9 +321,9 @@ describe('router - Protección de /mi-personal (Rol 4 Titular vs Director Salien
     expect(router.currentRoute.value.path).toBe('/inventario')
   })
 
-  it('bloquea /mi-personal para Roles 1, 2, 3, 5 y 6 redirigiendo a /dashboard', async () => {
+  it('bloquea /mi-personal para Roles 1, 3, 5 y 6 redirigiendo a /dashboard, y cierra sesión para Rol 2 legado', async () => {
     const authStore = useAuthStore()
-    for (const rol of [1, 2, 3, 5, 6]) {
+    for (const rol of [1, 3, 5, 6]) {
       authStore.token = TOKEN_FUTURO
       authStore.usuario = { idUsuario: 100 + rol, rol, idUe: rol >= 5 ? 10 : null }
       authStore.modoContexto = 'TITULAR'
@@ -331,5 +331,12 @@ describe('router - Protección de /mi-personal (Rol 4 Titular vs Director Salien
       await router.push('/mi-personal')
       expect(router.currentRoute.value.path).toBe('/dashboard')
     }
+
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = { idUsuario: 102, rol: 2, idUe: null }
+    authStore.modoContexto = 'TITULAR'
+    await router.push('/mi-personal')
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(authStore.token).toBeNull()
   })
 })

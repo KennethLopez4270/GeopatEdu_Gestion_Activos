@@ -230,7 +230,7 @@
         GEOPAT-EDU &bull; Sistema Web Geolocalizado de Gestión Patrimonial y Control de Custodia
       </p>
       <p class="text-[11px] text-slate-500">
-        Unidad de Bienes Municipales (UBM) &bull; Secretaría Municipal de Educación y Desarrollo Social &bull; GAMLP
+        Unidad de Bienes Muebles (UBM) &bull; Secretaría Municipal de Educación y Desarrollo Social &bull; GAMLP
       </p>
     </footer>
   </div>
@@ -253,8 +253,7 @@ import {
   School,
   ClipboardList,
   Wrench,
-  Search,
-  UserCheck
+  Search
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -272,15 +271,6 @@ const USUARIOS_DEMO_DEFAULT = [
     apellidos: 'Alarcón Quiroga',
     carnetIdentidad: '1000001',
     nombreColegio: 'Nivel Central UBM',
-    turno: null
-  },
-  {
-    idUsuario: 3,
-    rol: 2,
-    nombres: 'Marcelo',
-    apellidos: 'Vargas Luna',
-    carnetIdentidad: '2000002',
-    nombreColegio: 'Nivel Central Inspector',
     turno: null
   },
   {
@@ -371,11 +361,6 @@ const ROLES_OFICIALES = [
     rol: 1,
     nombre: '1 Administrador UBM',
     icono: ShieldCheck
-  },
-  {
-    rol: 2,
-    nombre: '2 Inspector GAMLP',
-    icono: UserCheck
   },
   {
     rol: 3,

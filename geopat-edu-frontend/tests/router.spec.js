@@ -244,7 +244,8 @@ describe('router - Guardianes de Navegación y RBAC (Roles 1 a 6)', () => {
     await router.push('/dashboard')
     authStore.usuario = { idUsuario: 2, rol: 2, idUe: 10 }
     await router.push('/inspeccion-perimetral')
-    expect(router.currentRoute.value.path).toBe('/dashboard')
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(authStore.token).toBeNull()
   })
 })
 

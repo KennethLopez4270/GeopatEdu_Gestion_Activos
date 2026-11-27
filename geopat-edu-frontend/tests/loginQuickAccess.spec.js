@@ -159,7 +159,7 @@ describe('LoginView - Panel de Acceso Rapido de Usuarios de Demostracion', () =>
       )
     })
 
-    it('debe agrupar e incluir al Rol 2 (Inspector GAMLP) con sus datos correspondientes', async () => {
+    it('no debe mostrar al Rol 2 legado en los grupos oficiales del panel de acceso rápido', async () => {
       const usuariosConInspector = [
         ...usuariosMock,
         {
@@ -180,9 +180,9 @@ describe('LoginView - Panel de Acceso Rapido de Usuarios de Demostracion', () =>
       })
       await flushPromises()
 
-      expect(wrapper.text()).toContain('2 Inspector GAMLP')
-      expect(wrapper.text()).toContain('Marcelo Vargas Luna')
-      expect(wrapper.text()).toContain('CI: 2000002')
+      expect(wrapper.text()).not.toContain('2 Inspector GAMLP')
+      expect(wrapper.text()).not.toContain('Marcelo Vargas Luna')
+      expect(wrapper.text()).toContain('Unidad de Bienes Muebles (UBM)')
     })
   })
 

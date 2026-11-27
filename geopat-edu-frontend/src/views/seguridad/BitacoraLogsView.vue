@@ -575,6 +575,7 @@ import {
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import seguridadService from '@/services/seguridadService'
+import { notifyError } from '@/utils/notify'
 
 // Estado
 const cargando = ref(false)
@@ -605,12 +606,21 @@ const opcionesRoles = [
 const opcionesTablas = [
   { value: '', label: 'Todas las Tablas Afectadas', badge: 'Global' },
   { value: 'activos_fijos', label: 'activos_fijos (Inventario Mobiliario)', badge: 'Activos' },
+  { value: 'catalogo_bienes', label: 'catalogo_bienes (Catálogo Institucional)', badge: 'Catálogo' },
   { value: 'historial_movimientos', label: 'historial_movimientos (Trazabilidad y Bajas)', badge: 'Movimientos' },
+  { value: 'solicitudes_dotacion', label: 'solicitudes_dotacion (Dotaciones Escolares)', badge: 'Dotaciones' },
+  { value: 'solicitudes_incorporacion', label: 'solicitudes_incorporacion (Donaciones y Altas)', badge: 'Altas' },
+  { value: 'transferencias_custodia', label: 'transferencias_custodia (Transferencias entre U.E.)', badge: 'Transferencias' },
+  { value: 'relevos_custodia', label: 'relevos_custodia (Relevos Directivos)', badge: 'Relevos' },
+  { value: 'historial_asignacion_directores', label: 'historial_asignacion_directores (Reasignaciones)', badge: 'Directores' },
+  { value: 'verificaciones_perimetrales', label: 'verificaciones_perimetrales (Inspección GPS)', badge: 'GPS' },
   { value: 'declaraciones_juradas', label: 'declaraciones_juradas (Cierre Anual)', badge: 'Declaraciones' },
+  { value: 'sie_infraestructura', label: 'sie_infraestructura (Predios Escolares)', badge: 'Predios' },
+  { value: 'unidades_educativas', label: 'unidades_educativas (Unidades Educativas)', badge: 'U.E.' },
   { value: 'ambientes', label: 'ambientes (Aulas y Espacios Pedagógicos)', badge: 'Infraestructura' },
   { value: 'usuarios', label: 'usuarios (Personal y Seguridad)', badge: 'Seguridad' },
-  { value: 'sie_infraestructura', label: 'sie_infraestructura (Predios Escolares)', badge: 'Predios' },
-  { value: 'documentos_adjuntos_tramite', label: 'documentos_adjuntos_tramite (Documentos y Evidencias Adjuntas)', badge: 'Adjuntos' }
+  { value: 'documentos_adjuntos_tramite', label: 'documentos_adjuntos_tramite (Documentos y Evidencias Adjuntas)', badge: 'Adjuntos' },
+  { value: 'sistema', label: 'sistema (Eventos del Sistema)', badge: 'Sistema' }
 ]
 
 // Opciones de Acciones para SearchableSelect
@@ -621,7 +631,8 @@ const opcionesAcciones = [
   { value: 'BAJA', label: 'Bajas y Daños (REPORTE_DANO, BAJA_UBM)', badge: 'Bajas' },
   { value: 'AUTORIZACION', label: 'Autorizaciones y Resoluciones (VOBO, APROBACION)', badge: 'Resoluciones' },
   { value: 'INSPECCION_GPS', label: 'Inspecciones Físicas In Situ (GPS)', badge: 'GPS' },
-  { value: 'LOGIN', label: 'Inicios de Sesión y Autenticación', badge: 'Seguridad' }
+  { value: 'AUTENTICACION', label: 'Inicios de Sesión y Autenticación (INICIO_SESION)', badge: 'Seguridad' },
+  { value: 'INTENTO_LOGIN_FALLIDO', label: 'Intentos de Inicio de Sesión Fallidos', badge: 'Alerta' }
 ]
 
 // Indicador de filtros activos
@@ -638,7 +649,14 @@ const hayFiltrosActivos = computed(() => {
 const totalOperacionesCriticas = computed(() => {
   return bitacoraEventos.value.filter(log => {
     const act = (log.accion || log.accionRealizada || '').toUpperCase()
-    return act.includes('BAJA') || act.includes('RESOLUCION') || act.includes('CREACION') || act.includes('ALTA') || act.includes('RECHAZO')
+    return (
+      act.includes('BAJA') ||
+      act.includes('RESOLUCION') ||
+      act.includes('CREACION') ||
+      act.includes('ALTA') ||
+      act.includes('RECHAZO') ||
+      act.includes('INTENTO_LOGIN_FALLIDO')
+    )
   }).length
 })
 
@@ -676,7 +694,13 @@ const bitacoraFiltrada = computed(() => {
     // Filtro por Tipo de Acción
     if (filtroAccion.value) {
       const act = (log.accion || log.accionRealizada || '').toUpperCase()
-      if (!act.includes(filtroAccion.value)) return false
+      if (filtroAccion.value === 'AUTENTICACION') {
+        if (!act.includes('AUTENTICACION') && !act.includes('INICIO_SESION') && act !== 'LOGIN') {
+          return false
+        }
+      } else if (!act.includes(filtroAccion.value)) {
+        return false
+      }
     }
 
     // Filtro por Texto Libre
@@ -723,6 +747,7 @@ async function cargarBitacora() {
   } catch (error) {
     console.error('Error al cargar la bitácora:', error)
     bitacoraEventos.value = []
+    notifyError(error?.response?.data?.mensaje || 'No se pudo cargar la bitácora de auditoría institucional.')
   } finally {
     cargando.value = false
   }
@@ -831,13 +856,22 @@ function obtenerBadgeRol(rol) {
 function obtenerBadgeAccion(accion) {
   if (!accion) return 'gp-badge-neutral'
   const act = accion.toUpperCase()
+  if (act.includes('INTENTO_LOGIN_FALLIDO') || act.includes('FALLIDO')) {
+    return 'gp-badge-danger'
+  }
   if (act.includes('CREACION') || act.includes('ALTA') || act.includes('INCORPORACION') || act.includes('APROBACION')) {
     return 'gp-badge-success'
   }
   if (act.includes('INSPECCION') || act.includes('GPS') || act.includes('TRASLADO') || act.includes('RELEVO')) {
     return 'gp-badge-info'
   }
-  if (act.includes('MODIFICACION') || act.includes('ESTADO') || act.includes('LOGIN')) {
+  if (
+    act.includes('MODIFICACION') ||
+    act.includes('ESTADO') ||
+    act.includes('AUTENTICACION') ||
+    act.includes('INICIO_SESION') ||
+    act.includes('LOGIN')
+  ) {
     return 'gp-badge-warning'
   }
   if (act.includes('BAJA') || act.includes('RECHAZO') || act.includes('DETERIORO') || act.includes('OBSERVACION')) {

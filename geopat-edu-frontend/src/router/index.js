@@ -280,14 +280,25 @@ router.beforeEach((to, from, next) => {
   }
 
   // 2. Control de acceso por autenticación y roles
+  const ROLES_OPERATIVOS = [1, 3, 4, 5, 6]
+
   if (requiresAuth && !authStore.isAuthenticated) {
     next({ name: 'login', query: { redirect: to.fullPath } })
   } else if ((to.name === 'login' || to.name === 'login-auth') && authStore.isAuthenticated) {
+    if (!ROLES_OPERATIVOS.includes(authStore.userRole)) {
+      authStore.logout()
+      return next()
+    }
     next({ name: 'dashboard' })
   } else {
     if (to.meta.rolesPermitidos && authStore.userRole) {
       if (!to.meta.rolesPermitidos.includes(authStore.userRole)) {
         console.warn('Acceso denegado a ruta por restricción de rol:', to.path)
+        if (to.name === 'dashboard' || !ROLES_OPERATIVOS.includes(authStore.userRole)) {
+          authStore.logout()
+          toast('Su cuenta no cuenta con un rol operativo habilitado. Inicie sesión con una cuenta vigente.', 'error')
+          return next({ name: 'login' })
+        }
         return next({ name: 'dashboard' })
       }
     }

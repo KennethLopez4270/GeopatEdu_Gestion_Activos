@@ -63,11 +63,12 @@ export const seguridadService = {
   /**
    * Aplica baja lógica a un funcionario de Personal de Apoyo (Rol 5 o 6) desde UBM
    */
-  async darBajaPersonalApoyo(idUsuario, usuarioModificacion = 1) {
+  async darBajaPersonalApoyo(idUsuario, usuarioModificacion) {
+    const params = usuarioModificacion != null ? { usuarioModificacion } : {}
     const response = await api.patch(
       `/seguridad/usuarios/personal-apoyo/${idUsuario}/baja`,
       null,
-      { params: { usuarioModificacion } }
+      { params }
     )
     return response.data
   },
@@ -75,11 +76,12 @@ export const seguridadService = {
   /**
    * Reactiva a un funcionario de Personal de Apoyo (Rol 5 o 6) desde UBM validando cupo
    */
-  async reactivarPersonalApoyo(idUsuario, usuarioModificacion = 1) {
+  async reactivarPersonalApoyo(idUsuario, usuarioModificacion) {
+    const params = usuarioModificacion != null ? { usuarioModificacion } : {}
     const response = await api.patch(
       `/seguridad/usuarios/personal-apoyo/${idUsuario}/reactivar`,
       null,
-      { params: { usuarioModificacion } }
+      { params }
     )
     return response.data
   },
@@ -88,21 +90,25 @@ export const seguridadService = {
    * Ejecuta la baja lógica o reactivación de un usuario
    * @param {number} idUsuario ID del usuario
    * @param {boolean} marcaBaja Indicador de estado (true: dar de baja, false: reactivar)
-   * @param {number} usuarioModificacion ID del administrador que ejecuta la acción
+   * @param {number} [usuarioModificacion] ID del administrador que ejecuta la acción (opcional; el backend prioriza el JWT)
    */
-  async cambiarEstadoUsuario(idUsuario, marcaBaja = true, usuarioModificacion = 1) {
+  async cambiarEstadoUsuario(idUsuario, marcaBaja = true, usuarioModificacion) {
     if (marcaBaja === false) {
+      const params = usuarioModificacion != null ? { usuarioModificacion } : {}
       const response = await api.patch(
         `/seguridad/usuarios/${idUsuario}/reactivar`,
         null,
-        { params: { usuarioModificacion } }
+        { params }
       )
       return response.data
     }
+    const params = usuarioModificacion != null
+      ? { usuarioModificacion, marcaBaja: true }
+      : { marcaBaja: true }
     const response = await api.patch(
       `/seguridad/usuarios/${idUsuario}/baja`,
       null,
-      { params: { usuarioModificacion, marcaBaja: true } }
+      { params }
     )
     return response.data
   },
@@ -110,13 +116,14 @@ export const seguridadService = {
   /**
    * Reactiva a un usuario previamente dado de baja lógica
    * @param {number} idUsuario ID del usuario
-   * @param {number} usuarioModificacion ID del administrador que ejecuta la acción
+   * @param {number} [usuarioModificacion] ID del administrador que ejecuta la acción (opcional; el backend prioriza el JWT)
    */
-  async reactivarUsuario(idUsuario, usuarioModificacion = 1) {
+  async reactivarUsuario(idUsuario, usuarioModificacion) {
+    const params = usuarioModificacion != null ? { usuarioModificacion } : {}
     const response = await api.patch(
       `/seguridad/usuarios/${idUsuario}/reactivar`,
       null,
-      { params: { usuarioModificacion } }
+      { params }
     )
     return response.data
   },
