@@ -347,7 +347,7 @@
                 <!-- 8. Justificativo / Motivo de Rechazo o Dictamen -->
                 <td class="max-w-xs">
                   <div v-if="d.estadoFlujo === 4" class="p-2 rounded bg-rose-50 border border-rose-200 text-rose-800 text-xs leading-relaxed">
-                    <span class="font-bold block text-[10px] uppercase text-rose-700">Motivo Rechazo UBM:</span>
+                    <span class="font-bold block text-[10px] uppercase text-rose-700">Motivo de Rechazo:</span>
                     {{ d.motivoRechazo || d.motivoDictamen || 'Sin detalle de rechazo registrado' }}
                   </div>
                   <div v-else-if="d.estadoFlujo === 6" class="p-2 rounded bg-orange-50 border border-orange-200 text-orange-900 text-xs leading-relaxed">
@@ -386,19 +386,31 @@
                       <span>Línea de Tiempo</span>
                     </button>
 
-                    <!-- DME: Derivar a UBM (si estadoFlujo === 1) -->
-                    <button
-                      v-if="isDme && d.estadoFlujo === 1"
-                      type="button"
-                      @click="derivarAUbm(d)"
-                      :disabled="procesandoId === d.idSolicitudDotacion"
-                      class="gp-btn gp-btn-primary text-xs py-1 px-2.5"
-                      title="Autorizar y derivar formalmente a UBM Central"
-                    >
-                      <Loader2 v-if="procesandoId === d.idSolicitudDotacion" class="w-3.5 h-3.5 animate-spin" />
-                      <Send v-else class="w-3.5 h-3.5" />
-                      <span>Derivar a UBM</span>
-                    </button>
+                    <!-- DME: Derivar a UBM o Rechazar (si estadoFlujo === 1) -->
+                    <template v-if="isDme && d.estadoFlujo === 1">
+                      <button
+                        type="button"
+                        @click="derivarAUbm(d)"
+                        :disabled="procesandoId === d.idSolicitudDotacion"
+                        class="gp-btn gp-btn-primary text-xs py-1 px-2.5"
+                        title="Autorizar y derivar formalmente a UBM Central"
+                      >
+                        <Loader2 v-if="procesandoId === d.idSolicitudDotacion" class="w-3.5 h-3.5 animate-spin" />
+                        <Send v-else class="w-3.5 h-3.5" />
+                        <span>Derivar a UBM</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="btn-rechazar-dme"
+                        @click="abrirModalRechazoUbm(d)"
+                        class="gp-btn gp-btn-danger text-xs py-1 px-2.5"
+                        title="Rechazar solicitud de dotación en revisión DME con motivo obligatorio"
+                      >
+                        <XCircle class="w-3.5 h-3.5" />
+                        <span>Rechazar</span>
+                      </button>
+                    </template>
 
                     <!-- Admin UBM: Despachar & Registrar Activos o Rechazar (si estadoFlujo === 2) -->
                     <template v-if="isAdmin && d.estadoFlujo === 2">
@@ -853,7 +865,11 @@
         <form @submit.prevent="ejecutarRechazoUbm" class="p-5 space-y-4">
           <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-2">
             <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-            <span>El rechazo formal notificará al Director solicitante y a la Dirección Municipal de Educación con el motivo registrado.</span>
+            <span>
+              {{ isDme
+                ? 'El rechazo formal por DME notificará al Director solicitante con el motivo registrado.'
+                : 'El rechazo formal por UBM notificará al Director solicitante y a la Dirección Municipal de Educación con el motivo registrado.' }}
+            </span>
           </div>
 
           <div>
@@ -1503,6 +1519,11 @@ import {
   obtenerBadgeOrigen,
   filtrarAmbientesValidosDespacho
 } from '@/utils/dotacionesFiltros'
+import {
+  combinarOpcionesCategorias,
+  cargarCategoriasBienesDinamicas,
+  categoriasBienesCache
+} from '@/utils/categoriasBienes'
 
 const authStore = useAuthStore()
 
@@ -1601,29 +1622,55 @@ const formAprobacion = ref({
 
 const actaFirmadaBase64 = ref('')
 
-// Opciones para SearchableSelect
-const opcionesCategorias = [
-  { value: 1, label: 'Mobiliario Escolar', badge: 'Cat. 1' },
-  { value: 2, label: 'Equipamiento Tecnológico y Computación', badge: 'Cat. 2' },
-  { value: 3, label: 'Equipamiento de Laboratorio', badge: 'Cat. 3' },
-  { value: 4, label: 'Material Deportivo y Otros', badge: 'Cat. 4' }
-]
+// Opciones para SearchableSelect (Categorías completas 1..7 + personalizadas)
+const opcionesCategorias = computed(() =>
+  combinarOpcionesCategorias(categoriasBienesCache.value).map(c => ({
+    value: c.value,
+    label: c.label,
+    badge: `Cat. ${c.value}`
+  }))
+)
 
 const opcionesEstadoFlujo = [
   { value: 1, label: 'Solicitado por Dirección', badge: 'Paso 1' },
   { value: 2, label: 'Derivado a UBM por DME', badge: 'Paso 2' },
   { value: 3, label: 'Despachado / Pendiente Firma', badge: 'Paso 3' },
-  { value: 4, label: 'Rechazado por UBM', badge: 'Rechazado' },
+  { value: 4, label: 'Rechazado', badge: 'Rechazado' },
   { value: 5, label: 'Acta Firmada en Validación UBM', badge: 'En Validación' },
   { value: 6, label: 'Acta Observada por UBM', badge: 'Observada' },
   { value: 7, label: 'Concluida / Consolidada por UBM', badge: 'Consolidada' }
 ]
 
+function formatearTurnoValor(valor) {
+  if (valor === null || valor === undefined || valor === '') return 'Regular'
+  if (typeof valor === 'string' && Number.isNaN(Number(valor))) return valor
+  switch (Number(valor)) {
+    case 1:
+    case 101:
+    case 301:
+      return 'Mañana'
+    case 2:
+    case 102:
+    case 302:
+      return 'Tarde'
+    case 3:
+    case 103:
+    case 303:
+      return 'Noche'
+    case 4:
+    case 104:
+    case 304:
+      return 'Continuo'
+    default:
+      return String(valor)
+  }
+}
+
 function resolverTurno(d) {
   if (!d) return 'Regular'
-  if (d.turno) return d.turno
+  if (d.turno !== null && d.turno !== undefined && d.turno !== '') return formatearTurnoValor(d.turno)
   const match = (todasUnidades.value || []).find(u => u.idUe === d.idUe)
-  return match?.turno || 'Regular'
+  return formatearTurnoValor(match?.turno)
 }
 
 function resolverSie(d) {
@@ -1657,14 +1704,14 @@ const opcionesUes = computed(() => {
   return todasUnidades.value.map(u => ({
     value: u.idUe,
     label: u.nombreColegio,
-    badge: u.turno || 'Regular'
+    badge: formatearTurnoValor(u.turno)
   }))
 })
 
 const opcionesUesModal = computed(() => {
   return todasUnidades.value.map(u => ({
     value: u.idUe,
-    label: `${u.nombreColegio} (${u.turno || 'Regular'})`,
+    label: `${u.nombreColegio} (${formatearTurnoValor(u.turno)})`,
     badge: `SIE ${u.codigoSie || ''}`
   }))
 })
@@ -1791,6 +1838,7 @@ const valorBalanceFormateado = computed(() => {
 async function cargarDatos() {
   cargando.value = true
   try {
+    cargarCategoriasBienesDinamicas().catch(() => {})
     catalogo.value = await inventarioService.listarCatalogo()
 
     if (isNivelCentral.value) {
@@ -1928,11 +1976,12 @@ function abrirModalRechazoUbm(d) {
 async function ejecutarRechazoUbm() {
   if (!dotacionSeleccionada.value || !motivoRechazoTexto.value.trim()) return
   procesandoRechazo.value = true
-  const idUsuario = authStore.usuario?.idUsuario || 1
+  const idUsuario = authStore.usuario?.idUsuario || (isDme.value ? 3 : 1)
 
   try {
     const resp = await inventarioService.rechazarDotacion(dotacionSeleccionada.value.idSolicitudDotacion, {
       usuarioUbm: idUsuario,
+      usuarioOperador: idUsuario,
       motivoRechazo: motivoRechazoTexto.value.trim()
     })
     dotacionSeleccionada.value.estadoFlujo = resp.estadoFlujo || 4
@@ -2211,7 +2260,7 @@ function obtenerTextoFlujo(estado) {
     case 1: return 'Solicitado por Dirección'
     case 2: return 'Derivado a UBM por DME'
     case 3: return 'Despachado / Pendiente Firma'
-    case 4: return 'Rechazado por UBM'
+    case 4: return 'Rechazado'
     case 5: return 'Acta Firmada en Validación UBM'
     case 6: return 'Acta Observada por UBM'
     case 7: return 'Concluida / Consolidada por UBM'

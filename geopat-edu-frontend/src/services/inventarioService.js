@@ -17,9 +17,13 @@ export const inventarioService = {
 
   /**
    * Lista el catálogo oficial de bienes
+   * @param {boolean} incluirInactivos Si es true, incluye bienes con marca_baja = true
    */
-  async listarCatalogo() {
-    const response = await api.get('/inventario/activos/catalogo')
+  async listarCatalogo(incluirInactivos = false) {
+    const config = incluirInactivos ? { params: { incluirInactivos: true } } : undefined
+    const response = config
+      ? await api.get('/inventario/activos/catalogo', config)
+      : await api.get('/inventario/activos/catalogo')
     return response.data
   },
 
@@ -29,6 +33,44 @@ export const inventarioService = {
    */
   async crearItemCatalogo(dto) {
     const response = await api.post('/inventario/activos/catalogo', dto)
+    return response.data
+  },
+
+  /**
+   * Actualiza un clasificador existente en el catálogo institucional
+   * @param {number} id ID del ítem de catálogo
+   * @param {object} dto { codigoClasificador, nombreBien, categoria, nivelRecomendado, descripcion, usuarioModificacion }
+   */
+  async actualizarItemCatalogo(id, dto) {
+    const response = await api.put(`/inventario/activos/catalogo/${id}`, dto)
+    return response.data
+  },
+
+  /**
+   * Da de baja lógica un ítem del catálogo institucional
+   * @param {number} id ID del ítem de catálogo
+   * @param {number} usuarioModificacion ID del usuario UBM
+   */
+  async darBajaItemCatalogo(id, usuarioModificacion = 1) {
+    const response = await api.patch(
+      `/inventario/activos/catalogo/${id}/baja`,
+      null,
+      { params: { usuarioModificacion } }
+    )
+    return response.data
+  },
+
+  /**
+   * Reactiva un ítem del catálogo institucional dado de baja
+   * @param {number} id ID del ítem de catálogo
+   * @param {number} usuarioModificacion ID del usuario UBM
+   */
+  async reactivarItemCatalogo(id, usuarioModificacion = 1) {
+    const response = await api.patch(
+      `/inventario/activos/catalogo/${id}/reactivar`,
+      null,
+      { params: { usuarioModificacion } }
+    )
     return response.data
   },
 

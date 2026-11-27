@@ -672,7 +672,8 @@
             <span class="text-xs text-slate-500">{{ catalogoBienesFiltrados.length }} de {{ catalogoBienes.length }} ítems clasificados</span>
             <button
               type="button"
-              @click="mostrarModalCatalogo = true"
+              data-testid="btn-nuevo-catalogo"
+              @click="abrirModalNuevoCatalogo"
               class="gp-btn gp-btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5"
             >
               <Plus class="w-3.5 h-3.5" />
@@ -682,7 +683,7 @@
         </div>
 
         <!-- Filtros Rápidos de Catálogo -->
-        <div class="p-3 bg-slate-50/70 border-b border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="p-3 bg-slate-50/70 border-b border-slate-100 grid grid-cols-1 sm:grid-cols-4 gap-3">
           <div class="sm:col-span-2 relative">
             <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -701,6 +702,17 @@
               :allow-clear="true"
             />
           </div>
+          <div>
+            <select
+              v-model="filtroEstadoCatalogo"
+              data-testid="filtro-estado-catalogo"
+              class="gp-select text-xs"
+            >
+              <option value="activos">Estado: Activos</option>
+              <option value="inactivos">Estado: Dados de Baja</option>
+              <option value="todos">Estado: Todos</option>
+            </select>
+          </div>
         </div>
 
         <div class="overflow-x-auto">
@@ -712,16 +724,18 @@
                 <th>Categoría</th>
                 <th>Nivel Recomendado</th>
                 <th>Descripción Estándar</th>
+                <th>Estado</th>
+                <th class="text-right">Acciones</th>
               </tr>
             </thead>
             <tbody>
               <tr v-if="catalogoBienesFiltrados.length === 0">
-                <td colspan="5" class="text-center py-8 text-slate-400">
+                <td colspan="7" class="text-center py-8 text-slate-400">
                   <Tag class="w-8 h-8 text-slate-300 mx-auto mb-2" />
                   <span>No se encontraron ítems en el catálogo que coincidan con la búsqueda.</span>
                 </td>
               </tr>
-              <tr v-for="c in catalogoPaginado" :key="c.idCatalogo || c.codigoClasificador" class="hover:bg-slate-50/70">
+              <tr v-for="c in catalogoPaginado" :key="c.idCatalogo || c.codigoClasificador" class="hover:bg-slate-50/70" :class="{ 'opacity-65 bg-slate-50/50': c.marcaBaja }">
                 <td class="font-mono font-bold text-sky-700 text-xs">{{ c.codigoClasificador || c.codigoCatalogo }}</td>
                 <td class="font-bold text-slate-800">{{ c.nombreBien }}</td>
                 <td>
@@ -732,8 +746,49 @@
                     {{ c.nombreCategoria || obtenerNombreCategoria(c.categoria) }}
                   </span>
                 </td>
-                <td><span class="text-xs text-slate-600">{{ c.nombreNivelRecomendado || c.nivelRecomendado || c.nivelEducativo || 'General' }}</span></td>
+                <td><span class="text-xs text-slate-600">{{ c.nombreNivelRecomendado || formatearNivelRecomendado(c.nivelRecomendado ?? c.nivelEducativo) }}</span></td>
                 <td class="text-xs text-slate-500">{{ c.descripcionEstandar || c.descripcion || '-' }}</td>
+                <td>
+                  <span class="gp-badge text-[10px]" :class="c.marcaBaja ? 'gp-badge-danger' : 'gp-badge-success'">
+                    {{ c.marcaBaja ? 'Dado de Baja' : 'Activo' }}
+                  </span>
+                </td>
+                <td class="text-right">
+                  <div class="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="btn-editar-catalogo"
+                      @click="abrirModalEditarCatalogo(c)"
+                      class="gp-btn gp-btn-secondary py-1 px-2 text-xs text-sky-700 hover:text-sky-900"
+                      title="Editar ítem del catálogo"
+                    >
+                      <Edit3 class="w-3.5 h-3.5" />
+                      <span>Editar</span>
+                    </button>
+                    <button
+                      v-if="!c.marcaBaja"
+                      type="button"
+                      data-testid="btn-baja-catalogo"
+                      :disabled="procesandoCatalogoId === c.idCatalogo"
+                      @click="cambiarEstadoBajaCatalogo(c)"
+                      class="gp-btn gp-btn-danger py-1 px-2 text-xs"
+                      title="Dar de baja lógica en el catálogo"
+                    >
+                      <span>Baja</span>
+                    </button>
+                    <button
+                      v-else
+                      type="button"
+                      data-testid="btn-reactivar-catalogo"
+                      :disabled="procesandoCatalogoId === c.idCatalogo"
+                      @click="cambiarEstadoBajaCatalogo(c)"
+                      class="gp-btn gp-btn-primary py-1 px-2 text-xs bg-emerald-600 hover:bg-emerald-700"
+                      title="Reactivar ítem en el catálogo"
+                    >
+                      <span>Reactivar</span>
+                    </button>
+                  </div>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -2004,7 +2059,7 @@
                   </div>
 
                   <!-- Documentos de Respaldo adjuntos al evento -->
-                  <div v-if="mov.tieneExpedientePdf || mov.estaSellado" class="flex items-center gap-2 pt-1 border-t border-slate-100 flex-wrap">
+                  <div v-if="mov.tieneExpedientePdf || mov.tieneDocumentoSellado" class="flex items-center gap-2 pt-1 border-t border-slate-100 flex-wrap">
                     <button
                       v-if="mov.tieneExpedientePdf"
                       type="button"
@@ -2016,14 +2071,15 @@
                       <span>Expediente escaneado</span>
                     </button>
                     <button
-                      v-if="mov.estaSellado"
+                      v-if="mov.tieneDocumentoSellado"
                       type="button"
+                      data-testid="btn-documento-sellado-historial"
                       @click="descargarSelladoHistorial(mov)"
                       class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100"
-                      title="Descargar documento sellado / resolución"
+                      :title="`Descargar ${obtenerEtiquetaDocumentoSellado(mov)}`"
                     >
                       <ShieldCheck class="w-3 h-3" />
-                      <span>Resolución Administrativa</span>
+                      <span>{{ obtenerEtiquetaDocumentoSellado(mov) }}</span>
                     </button>
                   </div>
                 </div>
@@ -2054,35 +2110,39 @@
       </div>
     </div>
 
-    <!-- MODAL: CREAR NUEVO CLASIFICADOR MUNICIPAL (Admin UBM) -->
-    <div v-if="mostrarModalCatalogo" class="gp-modal-backdrop" @click.self="mostrarModalCatalogo = false">
+    <!-- MODAL: CREAR / EDITAR CLASIFICADOR MUNICIPAL (Admin UBM) -->
+    <div v-if="mostrarModalCatalogo" data-testid="modal-catalogo" class="gp-modal-backdrop" @click.self="cerrarModalCatalogo">
       <div class="gp-modal">
         <div class="p-5 border-b border-slate-100 flex items-center justify-between">
           <div>
-            <h3 class="font-bold text-slate-900 text-base">Registrar Nuevo Clasificador Municipal</h3>
+            <h3 class="font-bold text-slate-900 text-base">
+              {{ modoEdicionCatalogo ? 'Editar Clasificador Municipal' : 'Registrar Nuevo Clasificador Municipal' }}
+            </h3>
             <p class="text-xs text-slate-500 mt-0.5">Catálogo oficial de bienes muebles para unidades educativas GAMLP</p>
           </div>
-          <button @click="mostrarModalCatalogo = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600">
+          <button type="button" @click="cerrarModalCatalogo" class="p-1 rounded-lg text-slate-400 hover:text-slate-600">
             <XCircle class="w-5 h-5" />
           </button>
         </div>
 
         <form @submit.prevent="guardarItemCatalogo" class="p-5 space-y-4">
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Código Clasificador</label>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Código Clasificador <span class="text-rose-500">*</span></label>
             <input
-              v-model="formCatalogo.codigoClasificador"
+              v-model.trim="formCatalogo.codigoClasificador"
+              data-testid="input-catalogo-codigo"
               type="text"
-              placeholder="Ej. MOB-PUP-01"
+              placeholder="Ej. 43110"
               required
               class="gp-input uppercase font-mono"
             />
           </div>
 
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre del Bien</label>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre del Bien <span class="text-rose-500">*</span></label>
             <input
-              v-model="formCatalogo.nombreBien"
+              v-model.trim="formCatalogo.nombreBien"
+              data-testid="input-catalogo-nombre"
               type="text"
               placeholder="Ej. Pupitre Bipersonal de Madera y Metal"
               required
@@ -2092,7 +2152,7 @@
 
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Categoría</label>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Categoría <span class="text-rose-500">*</span></label>
               <SearchableSelect
                 v-model="formCatalogo.categoriaId"
                 :options="opcionesCategoriasCatalogo"
@@ -2104,33 +2164,37 @@
 
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Nivel Recomendado</label>
-              <SearchableSelect
+              <select
                 v-model="formCatalogo.nivelRecomendado"
-                :options="opcionesNivelRecomendado"
-                placeholder="Seleccionar nivel..."
-                search-placeholder="Buscar nivel..."
-                :allow-clear="false"
-              />
+                data-testid="select-catalogo-nivel"
+                class="gp-select text-xs"
+              >
+                <option v-for="op in opcionesNivelRecomendado" :key="String(op.value)" :value="op.value">
+                  {{ op.label }}
+                </option>
+              </select>
             </div>
           </div>
 
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Descripción y Especificaciones</label>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Descripción y Especificaciones <span class="text-rose-500">*</span></label>
             <textarea
-              v-model="formCatalogo.descripcion"
+              v-model.trim="formCatalogo.descripcion"
+              data-testid="input-catalogo-descripcion"
               rows="3"
+              required
               placeholder="Dimensiones estándar, materiales normados..."
               class="gp-input"
             ></textarea>
           </div>
 
           <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-            <button type="button" @click="mostrarModalCatalogo = false" class="gp-btn gp-btn-secondary">
+            <button type="button" @click="cerrarModalCatalogo" class="gp-btn gp-btn-secondary">
               Cancelar
             </button>
-            <button type="submit" :disabled="guardandoCatalogo" class="gp-btn gp-btn-primary">
+            <button type="submit" data-testid="btn-guardar-catalogo" :disabled="guardandoCatalogo" class="gp-btn gp-btn-primary">
               <Loader2 v-if="guardandoCatalogo" class="w-4 h-4 animate-spin" />
-              <span>{{ guardandoCatalogo ? 'Guardando...' : 'Registrar en Catálogo' }}</span>
+              <span>{{ guardandoCatalogo ? 'Guardando...' : (modoEdicionCatalogo ? 'Guardar Cambios' : 'Registrar en Catálogo') }}</span>
             </button>
           </div>
         </form>
@@ -2576,12 +2640,16 @@ async function guardarTipoBaja() {
   }
 }
 
-// Formulario de catálogo
+// Formulario de catálogo (Crear / Editar)
+const modoEdicionCatalogo = ref(false)
+const filtroEstadoCatalogo = ref('activos')
+const procesandoCatalogoId = ref(null)
 const formCatalogo = ref({
+  idCatalogo: null,
   codigoClasificador: '',
   nombreBien: '',
   categoriaId: 1,
-  nivelRecomendado: 'General',
+  nivelRecomendado: null,
   descripcion: ''
 })
 
@@ -2613,11 +2681,23 @@ const opcionesCategoriasCatalogo = computed(() =>
 )
 
 const opcionesNivelRecomendado = [
-  { value: 'Inicial', label: 'Inicial' },
-  { value: 'Primaria', label: 'Primaria' },
-  { value: 'Secundaria', label: 'Secundaria' },
-  { value: 'General', label: 'General / Todos' }
+  { value: null, label: 'General / Todos' },
+  { value: 1, label: 'Inicial' },
+  { value: 2, label: 'Primaria' },
+  { value: 3, label: 'Secundaria' },
+  { value: 4, label: 'Educación Especial' },
+  { value: 5, label: 'Educación Alternativa' }
 ]
+
+function formatearNivelRecomendado(nivel) {
+  if (nivel === null || nivel === undefined || nivel === '') return 'General / Todos'
+  const num = Number(nivel)
+  if (!Number.isNaN(num)) {
+    const match = opcionesNivelRecomendado.find(o => o.value === num)
+    if (match) return match.label
+  }
+  return String(nivel)
+}
 
 const opcionesRegimen = [
   { value: 'exclusivo', label: 'Uso Exclusivo' },
@@ -2890,9 +2970,11 @@ const activosFiltrados = computed(() => {
   )
 })
 
-// Filtrado reactivo del catálogo municipal de bienes (Corrección de 0 de 0 ítems)
+// Filtrado reactivo del catálogo municipal de bienes (con soporte de estado activo/baja)
 const catalogoBienesFiltrados = computed(() => {
   return (catalogoBienes.value || []).filter(item => {
+    if (filtroEstadoCatalogo.value === 'activos' && item.marcaBaja) return false
+    if (filtroEstadoCatalogo.value === 'inactivos' && !item.marcaBaja) return false
     if (filtroBusquedaCatalogo.value && filtroBusquedaCatalogo.value.trim()) {
       const q = filtroBusquedaCatalogo.value.toLowerCase().trim()
       const cod = (item.codigoClasificador || item.codigoCatalogo || '').toLowerCase()
@@ -3394,7 +3476,10 @@ async function guardarCategoriaBien() {
 
 async function cargarCatalogo() {
   try {
-    const catData = await inventarioService.listarCatalogo()
+    const incluirInactivos = isAdmin.value === true
+    const catData = incluirInactivos
+      ? await inventarioService.listarCatalogo(true)
+      : await inventarioService.listarCatalogo()
     catalogoBienes.value = Array.isArray(catData) ? catData : (catData?.data || [])
   } catch (err) {
     console.error('Error al cargar clasificador municipal:', err)
@@ -3777,42 +3862,152 @@ async function descargarExpedienteHistorial(mov) {
   }
 }
 
+function obtenerEtiquetaDocumentoSellado(mov) {
+  if (mov?.tipoMovimiento === 1 && String(mov?.nroResolucionRespaldo || '').startsWith('ACTA-DOT-')) {
+    return 'Acta de Dotación Firmada'
+  }
+  return 'Resolución Administrativa'
+}
+
 async function descargarSelladoHistorial(mov) {
   try {
     await trazabilidadService.descargarDocumentoSelladoMovimiento(mov.idMovimiento || mov.idHistorial)
   } catch (err) {
     console.error('Error al descargar documento sellado del historial:', err)
-    notifyError('No se pudo descargar la resolución administrativa sellada.')
+    notifyError(`No se pudo descargar el documento (${obtenerEtiquetaDocumentoSellado(mov)}).`)
   }
 }
 
-// Catálogo nuevo ítem
+function abrirModalNuevoCatalogo() {
+  modoEdicionCatalogo.value = false
+  formCatalogo.value = {
+    idCatalogo: null,
+    codigoClasificador: '',
+    nombreBien: '',
+    categoriaId: 1,
+    nivelRecomendado: null,
+    descripcion: ''
+  }
+  mostrarModalCatalogo.value = true
+}
+
+function abrirModalEditarCatalogo(item) {
+  modoEdicionCatalogo.value = true
+  const nivelNum = item.nivelRecomendado !== null && item.nivelRecomendado !== undefined && item.nivelRecomendado !== ''
+    ? Number(item.nivelRecomendado)
+    : null
+  formCatalogo.value = {
+    idCatalogo: item.idCatalogo,
+    codigoClasificador: item.codigoClasificador || item.codigoCatalogo || '',
+    nombreBien: item.nombreBien || '',
+    categoriaId: Number(item.categoria) || 1,
+    nivelRecomendado: Number.isNaN(nivelNum) ? null : nivelNum,
+    descripcion: item.descripcion || item.descripcionEstandar || ''
+  }
+  mostrarModalCatalogo.value = true
+}
+
+function cerrarModalCatalogo() {
+  mostrarModalCatalogo.value = false
+  modoEdicionCatalogo.value = false
+}
+
+// Catálogo: crear o actualizar ítem con nivelRecomendado numérico
 async function guardarItemCatalogo() {
+  const codigo = (formCatalogo.value.codigoClasificador || '').trim()
+  const nombre = (formCatalogo.value.nombreBien || '').trim()
+  const descripcion = (formCatalogo.value.descripcion || '').trim()
+  if (!codigo || !nombre || !descripcion) {
+    notifyError('Complete el código clasificador, nombre del bien y descripción técnica.', 'Campos Obligatorios')
+    return
+  }
+
   guardandoCatalogo.value = true
   const usuarioId = authStore.usuario?.idUsuario || 1
+  const nivelVal = formCatalogo.value.nivelRecomendado === null || formCatalogo.value.nivelRecomendado === '' || formCatalogo.value.nivelRecomendado === undefined
+    ? null
+    : Number(formCatalogo.value.nivelRecomendado)
 
   try {
-    const nuevo = await inventarioService.crearItemCatalogo({
-      codigoClasificador: formCatalogo.value.codigoClasificador,
-      nombreBien: formCatalogo.value.nombreBien,
-      categoria: formCatalogo.value.categoriaId,
-      nivelRecomendado: formCatalogo.value.nivelRecomendado,
-      descripcion: formCatalogo.value.descripcion,
-      usuarioCreacion: usuarioId
-    })
-    catalogoBienes.value.unshift(nuevo)
-    mostrarModalCatalogo.value = false
+    if (modoEdicionCatalogo.value && formCatalogo.value.idCatalogo) {
+      const actualizado = await inventarioService.actualizarItemCatalogo(formCatalogo.value.idCatalogo, {
+        codigoClasificador: codigo,
+        nombreBien: nombre,
+        categoria: Number(formCatalogo.value.categoriaId),
+        nivelRecomendado: Number.isNaN(nivelVal) ? null : nivelVal,
+        descripcion,
+        usuarioModificacion: usuarioId
+      })
+      const idx = catalogoBienes.value.findIndex(x => x.idCatalogo === actualizado.idCatalogo)
+      if (idx !== -1) {
+        catalogoBienes.value[idx] = actualizado
+      } else {
+        await cargarCatalogo()
+      }
+      notifyExito(`Clasificador ${actualizado.codigoClasificador} actualizado correctamente.`, 'Catálogo Actualizado')
+    } else {
+      const nuevo = await inventarioService.crearItemCatalogo({
+        codigoClasificador: codigo,
+        nombreBien: nombre,
+        categoria: Number(formCatalogo.value.categoriaId),
+        nivelRecomendado: Number.isNaN(nivelVal) ? null : nivelVal,
+        descripcion,
+        usuarioCreacion: usuarioId
+      })
+      catalogoBienes.value.unshift(nuevo)
+      notifyExito(`Clasificador ${nuevo.codigoClasificador} registrado en el catálogo municipal.`, 'Catálogo Registrado')
+    }
+    cerrarModalCatalogo()
     formCatalogo.value = {
+      idCatalogo: null,
       codigoClasificador: '',
       nombreBien: '',
       categoriaId: 1,
-      nivelRecomendado: 'General',
+      nivelRecomendado: null,
       descripcion: ''
     }
   } catch (err) {
-    console.error('Error al registrar clasificador:', err)
+    console.error('Error al guardar clasificador:', err)
+    const msg = err?.response?.data?.mensaje || err?.response?.data?.message || err?.message || 'No se pudo guardar el ítem del catálogo.'
+    notifyError(msg, 'Error en Catálogo')
   } finally {
     guardandoCatalogo.value = false
+  }
+}
+
+async function cambiarEstadoBajaCatalogo(item) {
+  if (!item?.idCatalogo) return
+  const esReactivar = Boolean(item.marcaBaja)
+  const ok = await confirmar({
+    titulo: esReactivar ? 'Reactivar Ítem de Catálogo' : 'Dar de Baja Ítem de Catálogo',
+    mensaje: esReactivar
+      ? `¿Confirma reactivar "${item.nombreBien}" (${item.codigoClasificador}) en el catálogo oficial?`
+      : `¿Confirma dar de baja lógica a "${item.nombreBien}" (${item.codigoClasificador})? No aparecerá para nuevas altas ni dotaciones.`,
+    textoConfirmar: esReactivar ? 'Reactivar' : 'Dar de Baja',
+    peligro: !esReactivar
+  })
+  if (!ok) return
+
+  procesandoCatalogoId.value = item.idCatalogo
+  const usuarioId = authStore.usuario?.idUsuario || 1
+  try {
+    const resp = esReactivar
+      ? await inventarioService.reactivarItemCatalogo(item.idCatalogo, usuarioId)
+      : await inventarioService.darBajaItemCatalogo(item.idCatalogo, usuarioId)
+    const idx = catalogoBienes.value.findIndex(x => x.idCatalogo === item.idCatalogo)
+    if (idx !== -1) {
+      catalogoBienes.value[idx] = resp
+    }
+    notifyExito(
+      esReactivar
+        ? `El bien "${item.nombreBien}" fue reactivado en el catálogo.`
+        : `El bien "${item.nombreBien}" fue dado de baja lógica en el catálogo.`
+    )
+  } catch (err) {
+    console.error('Error al cambiar estado del catálogo:', err)
+    notifyError(err?.response?.data?.mensaje || err?.message || 'No se pudo actualizar el estado del bien en el catálogo.')
+  } finally {
+    procesandoCatalogoId.value = null
   }
 }
 

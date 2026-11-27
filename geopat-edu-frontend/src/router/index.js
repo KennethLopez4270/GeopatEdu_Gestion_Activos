@@ -27,7 +27,6 @@ import BandejaIncorporacionesView from '@/views/inventario/BandejaIncorporacione
 
 // Vistas de Migración
 import CargaPlantillasView from '@/views/migracion/CargaPlantillasView.vue'
-import MigracionView from '@/views/migracion/MigracionView.vue'
 
 // Vistas de Trazabilidad, Custodia y Bajas
 import MovimientoInternoView from '@/views/trazabilidad/MovimientoInternoView.vue'

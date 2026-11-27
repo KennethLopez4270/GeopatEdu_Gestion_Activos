@@ -99,42 +99,81 @@
               <span class="gp-badge gp-badge-info text-[11px]">Normativa GAMLP / UBM</span>
             </div>
             <p class="text-xs text-slate-600 leading-relaxed">
-              Para garantizar una homologación exitosa sin duplicados, su archivo Excel (.xlsx o .csv) debe contener las siguientes columnas estructurales:
+              Columnas oficiales de la plantilla descargable (<span class="font-mono font-semibold">plantilla-excel</span>). También se mantienen compatibles columnas opcionales como <span class="font-mono">CANTIDAD</span> y <span class="font-mono">CLASIFICADOR</span>:
             </p>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1 text-xs">
               <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
-                <span class="font-bold text-sky-700 block mb-0.5">Columna 1: Descripción</span>
-                <span class="text-slate-500 text-[11px]">Texto del bien mueble. Obligatorio.</span>
+                <span class="font-bold text-sky-700 block mb-0.5 font-mono">1. CODIGO_SISPAM</span>
+                <span class="text-slate-500 text-[11px]">Código SISPAM histórico (opcional, ej. 10039-0019336).</span>
               </div>
               <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
-                <span class="font-bold text-sky-700 block mb-0.5">Columna 2: Cantidad</span>
-                <span class="text-slate-500 text-[11px]">Entero (mínimo 1). Si es mayor a 1, se desglosará en lote individual.</span>
+                <span class="font-bold text-sky-700 block mb-0.5 font-mono">2. CODIGO_BERTHIN</span>
+                <span class="text-slate-500 text-[11px]">Código de inventario Berthin (opcional, ej. 4-006979).</span>
               </div>
               <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
-                <span class="font-bold text-sky-700 block mb-0.5">Columna 3: Ambiente / Aula</span>
-                <span class="text-slate-500 text-[11px]">Espacio físico donde está ubicado el bien en el colegio.</span>
+                <span class="font-bold text-sky-700 block mb-0.5 font-mono">3. OTRO_CODIGO</span>
+                <span class="text-slate-500 text-[11px]">Otra placa antigua o dejar vacío si no tiene código.</span>
               </div>
               <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
-                <span class="font-bold text-sky-700 block mb-0.5">Columna 4: Clasificador GAMLP</span>
-                <span class="text-slate-500 text-[11px]">Código de partida (ej. 43110) o nombre de catálogo.</span>
+                <span class="font-bold text-sky-700 block mb-0.5 font-mono">4. DESCRIPCION_ORIGINAL</span>
+                <span class="text-slate-500 text-[11px]">Descripción del bien mueble. Obligatorio.</span>
               </div>
               <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
-                <span class="font-bold text-sky-700 block mb-0.5">Columna 5: Tipo de Código</span>
-                <span class="text-slate-500 text-[11px]">1 = SISPAM, 2 = Berthin, 3 = Placa Antigua, 4 = Sin Código.</span>
-              </div>
-              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
-                <span class="font-bold text-sky-700 block mb-0.5">Columna 6: Código Antiguo</span>
-                <span class="text-slate-500 text-[11px]">Placa o etiqueta previa (ej. 10039-0019336).</span>
-              </div>
-              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
-                <span class="font-bold text-sky-700 block mb-0.5">Columna 7: Estado Físico</span>
+                <span class="font-bold text-sky-700 block mb-0.5 font-mono">5. ESTADO_ORIGINAL</span>
                 <span class="text-slate-500 text-[11px]">BUENO, REGULAR, MALO o IRREPARABLE.</span>
               </div>
               <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
-                <span class="font-bold text-sky-700 block mb-0.5">Columna 8: Observaciones</span>
-                <span class="text-slate-500 text-[11px]">Notas de procedencia o estado de conservación.</span>
+                <span class="font-bold text-sky-700 block mb-0.5 font-mono">6. DOTACION_ORIGINAL</span>
+                <span class="text-slate-500 text-[11px]">Procedencia o gestión de dotación (ej. GAMLP, 2018).</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
+                <span class="font-bold text-sky-700 block mb-0.5 font-mono">7. UBICACION_ORIGINAL</span>
+                <span class="text-slate-500 text-[11px]">Nombre del ambiente/aula activo del edificio escolar.</span>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
+                <span class="font-bold text-sky-700 block mb-0.5 font-mono">8. OBSERVACIONES_EXCEL</span>
+                <span class="text-slate-500 text-[11px]">Notas de estado de conservación o detalle adicional.</span>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Lotes Observados por Dirección (Estado 2 - En Corrección) -->
+      <div
+        v-if="lotesObservados.length > 0"
+        data-testid="panel-lotes-observados"
+        class="gp-card bg-rose-50/70 border border-rose-200 space-y-2.5"
+      >
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div class="flex items-center gap-2 text-rose-800">
+            <AlertTriangle class="w-4 h-4 text-rose-600 shrink-0" />
+            <h4 class="text-xs font-bold uppercase tracking-wider">
+              Lotes Observados por Dirección ({{ lotesObservados.length }}) — Requieren Corrección
+            </h4>
+          </div>
+          <span class="text-[11px] text-rose-700">Edite los ítems y guarde correcciones para reenviar a Visto Bueno.</span>
+        </div>
+        <div class="space-y-1.5">
+          <div
+            v-for="lObs in lotesObservados"
+            :key="lObs.idHistoricoCustodio"
+            class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white border border-rose-200 text-xs"
+          >
+            <div>
+              <span class="font-mono font-bold text-rose-700 mr-2">#LOTE-{{ lObs.idHistoricoCustodio }}</span>
+              <span class="font-semibold text-slate-800">{{ lObs.centroEducativo }}</span>
+              <span class="text-slate-500 ml-2">SIE: {{ lObs.codigoSie }} &bull; {{ lObs.totalActivos || lObs.totalInsertados || (lObs.items?.length || 0) }} ítems</span>
+            </div>
+            <button
+              type="button"
+              data-testid="btn-corregir-lote-observado"
+              @click="inspeccionarLote(lObs)"
+              class="gp-btn gp-btn-danger text-xs py-1 px-2.5"
+            >
+              <Eye class="w-3.5 h-3.5" />
+              <span>Corregir Ítems</span>
+            </button>
           </div>
         </div>
       </div>
@@ -505,6 +544,7 @@
                 <td>
                   <span class="gp-badge" :class="obtenerBadgeLote(lote.estadoLote)">
                     <Clock v-if="lote.estadoLote === 1" class="w-3 h-3" />
+                    <AlertTriangle v-else-if="lote.estadoLote === 2" class="w-3 h-3" />
                     <ArrowRight v-else-if="lote.estadoLote === 3" class="w-3 h-3" />
                     <CheckCircle2 v-else class="w-3 h-3" />
                     {{ obtenerTextoLote(lote.estadoLote) }}
@@ -522,10 +562,11 @@
                       <span>Revisar y Editar</span>
                     </button>
 
-                    <!-- Botón Dar Visto Bueno (si estadoLote === 1) -->
+                    <!-- Botón Dar Visto Bueno (si estadoLote === 1 o 2) -->
                     <button
-                      v-if="lote.estadoLote === 1"
+                      v-if="lote.estadoLote === 1 || lote.estadoLote === 2"
                       type="button"
+                      data-testid="btn-visto-bueno-lote"
                       @click="darVistoBueno(lote)"
                       :disabled="procesandoLoteId === lote.idHistoricoCustodio"
                       class="gp-btn gp-btn-primary text-xs py-1 px-2.5 bg-emerald-600 hover:bg-emerald-700"
@@ -673,13 +714,19 @@
             </div>
           </div>
 
-          <!-- Banner Informativo de Edición para Director en Etapa 2 -->
+          <!-- Banner Informativo de Edición para Estados 1 y 2 -->
           <div
-            v-if="(isDirector || isAdmin) && loteSeleccionado.estadoLote === 1"
-            class="p-3 bg-sky-50 border border-sky-200 rounded-xl text-xs text-sky-900 flex items-start gap-2"
+            v-if="puedeEditarLoteSeleccionado"
+            class="p-3 rounded-xl text-xs flex items-start gap-2"
+            :class="loteSeleccionado.estadoLote === 2 ? 'bg-rose-50 border border-rose-200 text-rose-900' : 'bg-sky-50 border border-sky-200 text-sky-900'"
           >
-            <Info class="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
-            <span>Como Director, puede editar las descripciones, ubicaciones de aula y estados de los bienes antes de dar su visto bueno legal o devolver el lote con observaciones a Secretaría.</span>
+            <Info class="w-4 h-4 shrink-0 mt-0.5" :class="loteSeleccionado.estadoLote === 2 ? 'text-rose-600' : 'text-sky-600'" />
+            <span v-if="loteSeleccionado.estadoLote === 2">
+              Este lote se encuentra <strong>Observado / En Corrección</strong>. Edite las descripciones, ambientes o estados físicos y guarde las correcciones para que el Director otorgue el Visto Bueno Legal.
+            </span>
+            <span v-else>
+              Puede editar las descripciones, ubicaciones de aula y estados de los bienes antes de otorgar el Visto Bueno Legal o devolver el lote con observaciones a Secretaría.
+            </span>
           </div>
 
           <!-- Tabla de Ítems del Lote Editable -->
@@ -703,10 +750,10 @@
                   </td>
                 </tr>
                 <tr v-for="item in itemsLotePaginados" :key="item.idHistoricoActivo" class="hover:bg-slate-50/70">
-                  <!-- Descripción (Editable para Director en Estado 1) -->
+                  <!-- Descripción (Editable en Estados 1 y 2) -->
                   <td>
                     <input
-                      v-if="loteSeleccionado.estadoLote === 1 && (isDirector || isAdmin)"
+                      v-if="puedeEditarLoteSeleccionado"
                       v-model="item.descripcionOriginal"
                       type="text"
                       class="gp-input !py-1 text-xs"
@@ -714,21 +761,22 @@
                     <div v-else class="font-bold text-slate-800 text-xs">{{ item.descripcionOriginal }}</div>
                   </td>
 
-                  <!-- Ubicación (Editable para Director en Estado 1) -->
+                  <!-- Ubicación (Editable en Estados 1 y 2) -->
                   <td>
                     <input
-                      v-if="loteSeleccionado.estadoLote === 1 && (isDirector || isAdmin)"
+                      v-if="puedeEditarLoteSeleccionado"
                       v-model="item.ubicacionOriginal"
                       type="text"
+                      list="lista-ambientes-lote"
                       class="gp-input !py-1 text-xs"
                     />
                     <span v-else class="text-xs text-slate-600">{{ item.ubicacionOriginal || 'General' }}</span>
                   </td>
 
-                  <!-- Estado Físico (Editable para Director en Estado 1) -->
+                  <!-- Estado Físico (Editable en Estados 1 y 2) -->
                   <td>
                     <select
-                      v-if="loteSeleccionado.estadoLote === 1 && (isDirector || isAdmin)"
+                      v-if="puedeEditarLoteSeleccionado"
                       v-model="item.estadoOriginal"
                       class="gp-select !py-1 text-xs"
                     >
@@ -790,11 +838,16 @@
           />
         </div>
 
+        <datalist id="lista-ambientes-lote">
+          <option v-for="amb in ambientes" :key="amb.idAmbiente" :value="amb.nombreAmbiente" />
+        </datalist>
+
         <div class="p-4 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
-          <!-- Botones de Acción para Director en Estado 1 -->
-          <div v-if="loteSeleccionado.estadoLote === 1 && (isDirector || isAdmin)" class="flex items-center gap-2">
+          <!-- Botones de Acción en Estados 1 y 2 -->
+          <div v-if="puedeEditarLoteSeleccionado" class="flex items-center gap-2 flex-wrap">
             <button
               type="button"
+              data-testid="btn-guardar-correcciones-lote"
               @click="guardarCorreccionesDirector"
               :disabled="guardandoCorrecciones"
               class="gp-btn gp-btn-secondary text-xs"
@@ -805,12 +858,25 @@
             </button>
 
             <button
+              v-if="(isDirector || isAdmin) && loteSeleccionado.estadoLote === 1"
               type="button"
               @click="mostrarModalObservar = true"
               class="gp-btn gp-btn-danger text-xs"
             >
               <AlertTriangle class="w-3.5 h-3.5" />
               <span>Observar / Devolver a Secretaría</span>
+            </button>
+
+            <button
+              v-if="(isDirector || isAdmin) && (loteSeleccionado.estadoLote === 1 || loteSeleccionado.estadoLote === 2)"
+              type="button"
+              data-testid="btn-visto-bueno-modal"
+              @click="darVistoBueno(loteSeleccionado)"
+              :disabled="procesandoLoteId === loteSeleccionado.idHistoricoCustodio"
+              class="gp-btn gp-btn-primary text-xs bg-emerald-600 hover:bg-emerald-700"
+            >
+              <CheckCircle2 class="w-3.5 h-3.5" />
+              <span>Otorgar Visto Bueno Legal</span>
             </button>
           </div>
 
@@ -933,6 +999,7 @@ const procesandoLoteId = ref(null)
 const lotes = ref([])
 const catalogo = ref([])
 const ambientes = ref([])
+const todasUnidades = ref([])
 const archivoExcel = ref(null)
 
 const opcionesAmbientesStaging = computed(() =>
@@ -1001,11 +1068,20 @@ const stagingItems = ref([
 ])
 
 const lotesPendientesDirector = computed(() => {
-  return lotes.value.filter(l => l.estadoLote === 1)
+  return lotes.value.filter(l => l.estadoLote === 1 || l.estadoLote === 2)
+})
+
+const lotesObservados = computed(() => {
+  return lotes.value.filter(l => l.estadoLote === 2)
 })
 
 const lotesPendientesUbm = computed(() => {
   return lotes.value.filter(l => l.estadoLote === 3)
+})
+
+const puedeEditarLoteSeleccionado = computed(() => {
+  const est = loteSeleccionado.value?.estadoLote
+  return (est === 1 || est === 2) && (isSecretaria.value || isDirector.value || isAdmin.value)
 })
 
 const {
@@ -1090,22 +1166,88 @@ function obtenerClaseSelectEstadoFisico(estado) {
   }
 }
 
+function resolverIdEdificioDinamico(codigoSiePreferido = null) {
+  const ues = todasUnidades.value || []
+  const extraerIdSie = (u) => {
+    if (!u) return null
+    return Number(u.idSieInfraestructura ?? u.id_sie_infraestructura ?? u.sieInfraestructura?.idSieInfraestructura) || null
+  }
+
+  if (codigoSiePreferido) {
+    const sieNorm = String(codigoSiePreferido).trim()
+    const matchLote = ues.find(u => String(u.codigoSieAcademico || u.codigoSie || '').trim() === sieNorm)
+    const idSieLote = extraerIdSie(matchLote)
+    if (idSieLote) return idSieLote
+  }
+
+  if (authStore.usuario?.idSieInfraestructura) {
+    return Number(authStore.usuario.idSieInfraestructura)
+  }
+
+  if (authStore.usuario?.idUe) {
+    const matchUe = ues.find(u => Number(u.idUe ?? u.id_ue) === Number(authStore.usuario.idUe))
+    const idSieUe = extraerIdSie(matchUe)
+    if (idSieUe) return idSieUe
+  }
+
+  if (formCabecera.value.codigoSie) {
+    const sieForm = String(formCabecera.value.codigoSie).trim()
+    const matchForm = ues.find(u => String(u.codigoSieAcademico || u.codigoSie || '').trim() === sieForm)
+    const idSieForm = extraerIdSie(matchForm)
+    if (idSieForm) return idSieForm
+  }
+
+  const primeraConSie = ues.find(u => extraerIdSie(u))
+  return extraerIdSie(primeraConSie)
+}
+
+async function cargarAmbientesDinamicos(codigoSiePreferido = null) {
+  const idSie = resolverIdEdificioDinamico(codigoSiePreferido)
+  try {
+    let ambs = []
+    if (idSie) {
+      ambs = await infraestructuraService.listarAmbientesPorEdificio(idSie)
+    } else if (typeof infraestructuraService.listarAmbientes === 'function') {
+      ambs = await infraestructuraService.listarAmbientes()
+    }
+    ambientes.value = Array.isArray(ambs) ? ambs : []
+  } catch (err) {
+    console.error('Error al cargar ambientes del edificio escolar:', err)
+    ambientes.value = []
+  }
+}
+
 async function cargarDatos() {
   cargando.value = true
   try {
-    const [lts, cats, ambs] = await Promise.all([
+    const [lts, cats, ues] = await Promise.all([
       migracionService.listarTodosLotes(),
       inventarioService.listarCatalogo(),
-      infraestructuraService.listarAmbientesPorEdificio(1)
+      infraestructuraService.listarTodasUnidades().catch(() => [])
     ])
     lotes.value = lts || []
     catalogo.value = cats || []
-    ambientes.value = ambs || []
+    todasUnidades.value = Array.isArray(ues) ? ues : []
 
-    if (stagingItems.value.length > 0 && ambs?.length > 0) {
+    if (authStore.usuario?.idUe) {
+      const miUe = todasUnidades.value.find(u => Number(u.idUe ?? u.id_ue) === Number(authStore.usuario.idUe))
+      if (miUe) {
+        if (miUe.codigoSieAcademico || miUe.codigoSie) formCabecera.value.codigoSie = miUe.codigoSieAcademico || miUe.codigoSie
+        if (miUe.nombreColegio) formCabecera.value.centroEducativo = miUe.nombreColegio
+      }
+    }
+
+    await cargarAmbientesDinamicos()
+
+    if (stagingItems.value.length > 0 && ambientes.value.length > 0) {
+      const idsValidos = new Set(ambientes.value.map(a => a.idAmbiente))
       stagingItems.value.forEach(item => {
-        if (!item.idAmbiente) item.idAmbiente = ambs[0].idAmbiente
-        if (!item.idCatalogo && cats?.length > 0) item.idCatalogo = cats[0].idCatalogo
+        if (!item.idAmbiente || !idsValidos.has(item.idAmbiente)) {
+          item.idAmbiente = ambientes.value[0].idAmbiente
+        }
+        if (!item.idCatalogo && catalogo.value.length > 0) {
+          item.idCatalogo = catalogo.value[0].idCatalogo
+        }
       })
     }
   } catch (err) {
@@ -1153,6 +1295,7 @@ async function onArchivoSeleccionado(e) {
     const colBerthin = headers.findIndex(h => h.includes('BERTHIN'))
     const colOtroCod = headers.findIndex(h => h.includes('OTRO') || h.includes('PLACA') || (h.includes('COD') && !h.includes('SISPAM') && !h.includes('BERTHIN')))
     const colEstado = headers.findIndex(h => h.includes('ESTADO'))
+    const colDotacion = headers.findIndex(h => h.includes('DOTAC'))
     const colObs = headers.findIndex(h => h.includes('OBS'))
 
     const parsed = []
@@ -1173,6 +1316,7 @@ async function onArchivoSeleccionado(e) {
       const berthinText = colBerthin !== -1 ? String(row[colBerthin] || '').trim() : ''
       const otroCodText = colOtroCod !== -1 ? String(row[colOtroCod] || '').trim() : ''
       const estadoText = colEstado !== -1 ? String(row[colEstado] || '').trim().toUpperCase() : 'BUENO'
+      const dotacionText = colDotacion !== -1 ? String(row[colDotacion] || '').trim() : ''
       const obsText = colObs !== -1 ? String(row[colObs] || '').trim() : ''
 
       let ambId = defaultAmbienteId
@@ -1218,6 +1362,7 @@ async function onArchivoSeleccionado(e) {
         tipoCodigo: tipoCod,
         valorCodigo: valCod,
         estadoOriginal: estNormalizado,
+        dotacionOriginal: dotacionText || 'Inventario Histórico',
         observacionesExcel: obsText
       })
     }
@@ -1320,7 +1465,7 @@ async function guardarPlanillaHomologada() {
       activosPayload.push({
         descripcionOriginal: `${item.descripcionOriginal}${sufijo}`,
         estadoOriginal: item.estadoOriginal,
-        dotacionOriginal: 'Inventario Histórico',
+        dotacionOriginal: item.dotacionOriginal || 'Inventario Histórico',
         ubicacionOriginal: amb ? amb.nombreAmbiente : 'Aula',
         observacionesExcel: `Clasificador: ${cat ? cat.codigoClasificador : '-'}. ${item.observacionesExcel || ''}`.trim(),
         codigosAntiguos: (item.tipoCodigo !== 4 && codVal) ? [
@@ -1381,7 +1526,11 @@ async function inspeccionarLote(lote) {
   cargandoItems.value = true
 
   try {
-    itemsLote.value = await migracionService.listarPorLoteCustodio(lote.idHistoricoCustodio)
+    const [items] = await Promise.all([
+      migracionService.listarPorLoteCustodio(lote.idHistoricoCustodio),
+      cargarAmbientesDinamicos(lote.codigoSie)
+    ])
+    itemsLote.value = items || []
   } catch (err) {
     console.error('Error al cargar activos del lote:', err)
   } finally {
@@ -1399,7 +1548,7 @@ async function guardarCorreccionesDirector() {
     itemsLote.value = resp
   } catch (err) {
     console.error('Error al guardar correcciones directivas:', err)
-    await notifyError('Error al persistir las correcciones.')
+    await notifyError(err?.response?.data?.mensaje || err?.message || 'Error al persistir las correcciones.')
   } finally {
     guardandoCorrecciones.value = false
   }
@@ -1449,7 +1598,7 @@ async function darVistoBuenoUbmLoteCompleto(lote) {
     await cargarDatos()
   } catch (err) {
     console.error('Error al homologar lote UBM:', err)
-    await notifyError('Error al homologar el lote en UBM.')
+    await notifyError(err?.response?.data?.mensaje || err?.message || 'Error al homologar el lote en UBM.')
   } finally {
     procesandoLoteId.value = null
   }
