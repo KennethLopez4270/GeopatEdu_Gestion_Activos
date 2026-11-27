@@ -13,6 +13,7 @@ import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -104,7 +105,8 @@ public class ReasignacionDirectoresController {
             @RequestBody EjecutarReasignacionRequestDTO dto,
             @Parameter(description = "ID del usuario ejecutor (opcional si se envía Bearer token)")
             @RequestParam(required = false) Integer idUsuarioUbm,
-            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader,
+            HttpServletRequest request) {
         log.info("REST: Ejecutando reasignación en lote");
         OperadorAutenticadoResolver.exigirRolUbmSiAutenticadoEstatico(
                 jwtService,
@@ -112,8 +114,21 @@ public class ReasignacionDirectoresController {
                 "Operación no autorizada: Solo el Administrador UBM (Rol 1) tiene autorización para ejecutar reasignaciones de directores");
 
         Integer idTarget = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idUsuarioUbm);
-        EjecutarReasignacionResponseDTO resultado = reasignacionDirectoresService.ejecutarReasignacion(dto, idTarget);
+        String ipOrigen = resolverIpOrigen(request);
+        EjecutarReasignacionResponseDTO resultado = reasignacionDirectoresService.ejecutarReasignacion(dto, idTarget, ipOrigen);
         return ResponseEntity.status(HttpStatus.OK).body(resultado);
+    }
+
+    private String resolverIpOrigen(HttpServletRequest request) {
+        if (request == null) {
+            return "127.0.0.1";
+        }
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        String remoteAddr = request.getRemoteAddr();
+        return (remoteAddr != null && !remoteAddr.isBlank()) ? remoteAddr : "127.0.0.1";
     }
 
     private void validarRolUbmDesdeToken(String authHeader) {

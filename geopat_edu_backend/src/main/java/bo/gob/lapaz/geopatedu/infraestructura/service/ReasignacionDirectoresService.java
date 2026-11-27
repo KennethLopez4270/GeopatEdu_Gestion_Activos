@@ -27,5 +27,10 @@ public interface ReasignacionDirectoresService {
 
     EjecutarReasignacionResponseDTO ejecutarReasignacion(EjecutarReasignacionRequestDTO dto, Integer idUsuarioUbm);
 
+    default EjecutarReasignacionResponseDTO ejecutarReasignacion(
+            EjecutarReasignacionRequestDTO dto, Integer idUsuarioUbm, String ipOrigen) {
+        return ejecutarReasignacion(dto, idUsuarioUbm);
+    }
+
     List<HistorialAsignacionDTO> listarHistorial();
 }

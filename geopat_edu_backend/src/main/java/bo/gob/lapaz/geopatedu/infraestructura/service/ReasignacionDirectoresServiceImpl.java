@@ -26,6 +26,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.DateUtil;
+import org.apache.poi.ss.usermodel.FormulaEvaluator;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -38,9 +40,12 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStreamReader;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.time.Year;
+import java.util.regex.Pattern;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -128,11 +133,16 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
                 .toList();
     }
 
+    private static final String MOTIVO_FORMATO_INVALIDO = "FORMATO_INVALIDO";
+    private static final Pattern PATRON_NOTACION_CIENTIFICA = Pattern.compile("^[+-]?\\d+(\\.\\d+)?[eE][+-]?\\d+$");
+    private static final Pattern PATRON_SEPARADOR_MILES = Pattern.compile("^\\d{1,3}([.,]\\d{3})+$");
+    private static final Pattern PATRON_DECIMAL_CERO = Pattern.compile("^\\d+\\.0+$");
+
     @Override
     public byte[] generarPlantillaCsv() {
-        String contenido = "codigo_sie,ci_director_nuevo\n"
+        String contenido = "\uFEFFcodigo_sie,ci_director_nuevo\n"
                 + "80730091,4000004\n"
-                + "80730092,7000007\n";
+                + "80730092,4000007\n";
         return contenido.getBytes(StandardCharsets.UTF_8);
     }
 
@@ -153,7 +163,7 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
 
             Row r2 = sheet.createRow(2);
             r2.createCell(0).setCellValue("80730092");
-            r2.createCell(1).setCellValue("7000007");
+            r2.createCell(1).setCellValue("4000007");
 
             sheet.autoSizeColumn(0);
             sheet.autoSizeColumn(1);
@@ -200,39 +210,47 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             String linea;
             int numFila = 0;
             boolean primeraNoVacia = true;
+            int idxSie = 0;
+            int idxCi = 1;
+            Character delimArchivo = null;
+
             while ((linea = reader.readLine()) != null) {
                 numFila++;
-                if (numFila == 1 && linea.startsWith("\uFEFF")) {
+                if (linea.startsWith("\uFEFF")) {
                     linea = linea.substring(1);
                 }
                 linea = linea.trim();
                 if (linea.isBlank()) continue;
 
-                String delim = linea.contains(";") ? ";" : ",";
-                String[] partes = linea.split(delim, -1);
+                char delim = delimArchivo != null ? delimArchivo : detectarDelimitadorCsv(linea);
+                List<String> partes = dividirLineaCsv(linea, delim);
 
                 if (primeraNoVacia) {
                     primeraNoVacia = false;
-                    String c0 = partes.length >= 1 ? limpiarToken(partes[0]) : "";
-                    String c1 = partes.length >= 2 ? limpiarToken(partes[1]) : "";
-                    if (esCabeceraPlantilla(c0, c1)) {
+                    delimArchivo = delim;
+                    int[] indicesHeader = detectarIndicesCabecera(partes);
+                    if (indicesHeader != null) {
+                        idxSie = indicesHeader[0];
+                        idxCi = indicesHeader[1];
                         continue;
                     }
                 }
 
-                if (partes.length < 2) {
+                int maxIdx = Math.max(idxSie, idxCi);
+                if (partes.size() <= maxIdx) {
                     filas.add(ReasignacionFilaDTO.builder()
                             .numeroFila(numFila)
-                            .codigoSie(limpiarToken(partes[0]))
+                            .codigoSie(partes.isEmpty() ? "" : limpiarToken(partes.get(0)))
                             .ciDirectorNuevo("")
                             .estadoValidacion("ERROR")
+                            .motivoError(MOTIVO_FORMATO_INVALIDO)
                             .mensaje("Formato inválido en fila " + numFila + ": se requieren 2 columnas (codigo_sie, ci_director_nuevo).")
                             .build());
                     continue;
                 }
 
-                String sie = limpiarToken(partes[0]);
-                String ci = limpiarToken(partes[1]);
+                String sie = limpiarToken(partes.get(idxSie));
+                String ci = limpiarToken(partes.get(idxCi));
                 if (sie.isBlank() && ci.isBlank()) continue;
 
                 filas.add(ReasignacionFilaDTO.builder()
@@ -249,21 +267,44 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
         List<ReasignacionFilaDTO> filas = new ArrayList<>();
         DataFormatter formatter = new DataFormatter();
         try (Workbook workbook = WorkbookFactory.create(archivo.getInputStream())) {
-            Sheet sheet = workbook.getSheetAt(0);
+            if (workbook.getNumberOfSheets() == 0) {
+                return filas;
+            }
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            Sheet sheet = seleccionarPrimeraHojaConDatos(workbook, formatter, evaluator);
             boolean primeraNoVacia = true;
+            int idxSie = 0;
+            int idxCi = 1;
+
             for (Row row : sheet) {
                 int numFila = row.getRowNum() + 1;
-                String sie = extraerValorCelda(row.getCell(0), formatter);
-                String ci = extraerValorCelda(row.getCell(1), formatter);
+                int totalCeldas = Math.max(row.getLastCellNum(), (short) 2);
+                List<String> valoresFila = new ArrayList<>(totalCeldas);
+                boolean filaTieneContenido = false;
 
-                if (sie.isBlank() && ci.isBlank()) continue;
+                for (int c = 0; c < totalCeldas; c++) {
+                    String val = extraerValorCelda(row.getCell(c), formatter, evaluator);
+                    valoresFila.add(val);
+                    if (!val.isBlank()) {
+                        filaTieneContenido = true;
+                    }
+                }
+
+                if (!filaTieneContenido) continue;
 
                 if (primeraNoVacia) {
                     primeraNoVacia = false;
-                    if (esCabeceraPlantilla(sie, ci)) {
+                    int[] indicesHeader = detectarIndicesCabecera(valoresFila);
+                    if (indicesHeader != null) {
+                        idxSie = indicesHeader[0];
+                        idxCi = indicesHeader[1];
                         continue;
                     }
                 }
+
+                String sie = idxSie < valoresFila.size() ? valoresFila.get(idxSie) : "";
+                String ci = idxCi < valoresFila.size() ? valoresFila.get(idxCi) : "";
+                if (sie.isBlank() && ci.isBlank()) continue;
 
                 filas.add(ReasignacionFilaDTO.builder()
                         .numeroFila(numFila)
@@ -275,26 +316,192 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
         return filas;
     }
 
-    private boolean esCabeceraPlantilla(String col0, String col1) {
-        String c0 = col0 != null ? col0.toLowerCase() : "";
-        String c1 = col1 != null ? col1.toLowerCase() : "";
-        boolean col0EsHeader = c0.contains("sie") || c0.contains("codigo") || c0.contains("código") || c0.contains("colegio");
-        boolean col1EsHeader = c1.contains("ci") || c1.contains("director") || c1.contains("carnet") || c1.contains("cedula") || c1.contains("cédula");
-        return col0EsHeader || col1EsHeader;
+    private Sheet seleccionarPrimeraHojaConDatos(Workbook workbook, DataFormatter formatter, FormulaEvaluator evaluator) {
+        for (int i = 0; i < workbook.getNumberOfSheets(); i++) {
+            Sheet candidate = workbook.getSheetAt(i);
+            for (Row row : candidate) {
+                for (Cell cell : row) {
+                    if (!extraerValorCelda(cell, formatter, evaluator).isBlank()) {
+                        return candidate;
+                    }
+                }
+            }
+        }
+        return workbook.getSheetAt(0);
+    }
+
+    private char detectarDelimitadorCsv(String linea) {
+        boolean enComillas = false;
+        int tabs = 0;
+        int semis = 0;
+        int commas = 0;
+        for (int i = 0; i < linea.length(); i++) {
+            char ch = linea.charAt(i);
+            if (ch == '"') {
+                enComillas = !enComillas;
+            } else if (!enComillas) {
+                if (ch == '\t') tabs++;
+                else if (ch == ';') semis++;
+                else if (ch == ',') commas++;
+            }
+        }
+        if (tabs > 0 && tabs >= semis && tabs >= commas) return '\t';
+        if (semis > 0 && semis >= commas) return ';';
+        return ',';
+    }
+
+    private List<String> dividirLineaCsv(String linea, char delim) {
+        List<String> campos = new ArrayList<>();
+        StringBuilder actual = new StringBuilder();
+        boolean enComillas = false;
+        for (int i = 0; i < linea.length(); i++) {
+            char ch = linea.charAt(i);
+            if (ch == '"') {
+                if (enComillas && i + 1 < linea.length() && linea.charAt(i + 1) == '"') {
+                    actual.append('"');
+                    i++;
+                } else {
+                    enComillas = !enComillas;
+                }
+            } else if (ch == delim && !enComillas) {
+                campos.add(actual.toString());
+                actual.setLength(0);
+            } else {
+                actual.append(ch);
+            }
+        }
+        campos.add(actual.toString());
+        return campos;
+    }
+
+    private int[] detectarIndicesCabecera(List<String> celdas) {
+        if (celdas == null || celdas.isEmpty()) {
+            return null;
+        }
+        // Si alguna celda de la fila ya parece un valor de dato numérico (SIE o CI con >=4 dígitos), NO es cabecera
+        for (String raw : celdas) {
+            if (pareceValorDeDato(raw)) {
+                return null;
+            }
+        }
+
+        int idxSie = -1;
+        int idxCi = -1;
+        for (int i = 0; i < celdas.size(); i++) {
+            String norm = normalizarCabecera(celdas.get(i));
+            if (norm.isBlank()) continue;
+            if (idxSie == -1 && esNombreColumnaSie(norm)) {
+                idxSie = i;
+            } else if (idxCi == -1 && esNombreColumnaCi(norm)) {
+                idxCi = i;
+            }
+        }
+
+        if (idxSie == -1 && idxCi == -1) {
+            return null;
+        }
+        if (idxSie == -1) {
+            idxSie = (idxCi == 0) ? 1 : 0;
+        }
+        if (idxCi == -1) {
+            idxCi = (idxSie == 0) ? 1 : 0;
+        }
+        return new int[]{idxSie, idxCi};
+    }
+
+    private boolean pareceValorDeDato(String raw) {
+        String limpio = limpiarToken(raw);
+        if (limpio.isBlank()) return false;
+        int digitos = 0;
+        for (int i = 0; i < limpio.length(); i++) {
+            if (Character.isDigit(limpio.charAt(i))) {
+                digitos++;
+            }
+        }
+        return digitos >= 4;
+    }
+
+    private String normalizarCabecera(String raw) {
+        if (raw == null) return "";
+        String sinBom = raw.replace("\uFEFF", "").replace("\"", "").trim().toLowerCase();
+        String sinTildes = Normalizer.normalize(sinBom, Normalizer.Form.NFD)
+                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+        return sinTildes.replaceAll("[\\s\\-]+", "_");
+    }
+
+    private boolean esNombreColumnaSie(String norm) {
+        return norm.equals("sie")
+                || norm.equals("codigo_sie")
+                || norm.equals("codigo_sie_academico")
+                || norm.equals("cod_sie")
+                || norm.equals("sie_academico")
+                || norm.equals("codigo_ue")
+                || norm.contains("sie")
+                || (norm.contains("codigo") && !norm.contains("director") && !norm.contains("ci"));
+    }
+
+    private boolean esNombreColumnaCi(String norm) {
+        return norm.equals("ci")
+                || norm.equals("ci_director_nuevo")
+                || norm.equals("ci_nuevo_director")
+                || norm.equals("ci_director")
+                || norm.equals("ci_nuevo")
+                || norm.equals("carnet")
+                || norm.equals("carnet_identidad")
+                || norm.equals("cedula")
+                || norm.equals("cedula_identidad")
+                || norm.contains("carnet")
+                || norm.contains("cedula")
+                || norm.contains("director")
+                || norm.startsWith("ci_")
+                || norm.endsWith("_ci");
     }
 
     private String limpiarToken(String raw) {
         if (raw == null) return "";
-        String val = raw.trim().replace("\"", "");
-        if (val.endsWith(".0")) {
+        String val = raw.replace("\uFEFF", "").trim();
+        if (val.length() >= 2 && val.startsWith("\"") && val.endsWith("\"")) {
+            val = val.substring(1, val.length() - 1).trim();
+        } else {
+            val = val.replace("\"", "").trim();
+        }
+        if (val.isEmpty()) return "";
+
+        if (PATRON_NOTACION_CIENTIFICA.matcher(val).matches()) {
+            try {
+                val = new BigDecimal(val).stripTrailingZeros().toPlainString();
+            } catch (NumberFormatException ignored) {
+                // conservar original si no es convertible
+            }
+        } else if (PATRON_SEPARADOR_MILES.matcher(val).matches()) {
+            val = val.replace(".", "").replace(",", "");
+        } else if (PATRON_DECIMAL_CERO.matcher(val).matches()) {
+            val = val.replaceFirst("\\.0+$", "");
+        } else if (val.endsWith(".0")) {
             val = val.substring(0, val.length() - 2);
         }
         return val;
     }
 
-    private String extraerValorCelda(Cell cell, DataFormatter formatter) {
+    private String extraerValorCelda(Cell cell, DataFormatter formatter, FormulaEvaluator evaluator) {
         if (cell == null) return "";
-        return limpiarToken(formatter.formatCellValue(cell));
+        CellType tipoEfectivo = cell.getCellType();
+        if (tipoEfectivo == CellType.FORMULA && evaluator != null) {
+            try {
+                tipoEfectivo = evaluator.evaluateFormulaCell(cell);
+            } catch (Exception ex) {
+                log.debug("No se pudo evaluar fórmula en celda Excel: {}", ex.getMessage());
+                tipoEfectivo = cell.getCachedFormulaResultType();
+            }
+        }
+        if (tipoEfectivo == CellType.NUMERIC && !DateUtil.isCellDateFormatted(cell)) {
+            double num = cell.getNumericCellValue();
+            return limpiarToken(BigDecimal.valueOf(num).stripTrailingZeros().toPlainString());
+        }
+        String formatted = (evaluator != null)
+                ? formatter.formatCellValue(cell, evaluator)
+                : formatter.formatCellValue(cell);
+        return limpiarToken(formatted);
     }
 
     private String formatearUe(String nombreColegio, String codigoSie) {
@@ -341,8 +548,9 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
         }
 
         List<ReasignacionFilaDTO> filasValidadas = new ArrayList<>();
+        Set<Integer> idsUeBloqueadasPorRelevo = new HashSet<>();
 
-        // Paso 1: Mapeo y validaciones individuales por fila
+        // Paso 1: Mapeo y validaciones individuales por fila (ignorando estado/error residual del cliente)
         for (ReasignacionFilaDTO f : filasEntrada) {
             String sie = limpiarToken(f.getCodigoSie());
             String ci = limpiarToken(f.getCiDirectorNuevo());
@@ -353,8 +561,9 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
                     .ciDirectorNuevo(ci)
                     .build();
 
-            if ("ERROR".equals(f.getEstadoValidacion()) && f.getMensaje() != null && !f.getMensaje().isBlank()) {
+            if (MOTIVO_FORMATO_INVALIDO.equals(f.getMotivoError()) && f.getMensaje() != null && !f.getMensaje().isBlank()) {
                 res.setEstadoValidacion("ERROR");
+                res.setMotivoError(MOTIVO_FORMATO_INVALIDO);
                 res.setMensaje(f.getMensaje());
                 filasValidadas.add(res);
                 continue;
@@ -458,6 +667,7 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             if (relevoCustodiaRepository != null
                     && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
                             ue.getIdUe(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+                idsUeBloqueadasPorRelevo.add(ue.getIdUe());
                 res.setEstadoValidacion("ERROR");
                 res.setMotivoError("RELEVO_ABIERTO");
                 res.setMensaje("La Unidad Educativa " + formatearUe(ue.getNombreColegio(), ue.getCodigoSieAcademico())
@@ -587,12 +797,24 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
                 List<String> conflictos = uesConflictoFinal.stream()
                         .map(u -> formatearUe(u.getNombreColegio(), u.getCodigoSieAcademico()))
                         .toList();
+                List<String> bloqueadasPorRelevo = uesConflictoFinal.stream()
+                        .filter(u -> u.getIdUe() != null && idsUeBloqueadasPorRelevo.contains(u.getIdUe()))
+                        .map(u -> formatearUe(u.getNombreColegio(), u.getCodigoSieAcademico()))
+                        .toList();
+
                 f.setEstadoValidacion("ERROR");
                 f.setDuplicadoEnLote(true);
                 f.setColegiosConflicto(conflictos);
-                f.setMensaje("El director (CI: " + f.getCiDirectorNuevo() + ") ya es titular de "
-                        + String.join(", ", conflictos)
-                        + ", la cual no fue liberada en el mismo lote.");
+                if (!bloqueadasPorRelevo.isEmpty()) {
+                    f.setMotivoError("BLOQUEADO_POR_RELEVO_EN_ROTACION");
+                    f.setMensaje("El director (CI: " + f.getCiDirectorNuevo() + ") no puede ser liberado de "
+                            + String.join(", ", bloqueadasPorRelevo)
+                            + " porque esa Unidad Educativa tiene un Relevo de Custodia abierto pendiente de conclusión.");
+                } else {
+                    f.setMensaje("El director (CI: " + f.getCiDirectorNuevo() + ") ya es titular de "
+                            + String.join(", ", conflictos)
+                            + ", la cual no fue liberada en el mismo lote.");
+                }
             } else if (!uesPrevias.isEmpty()) {
                 f.setEsCambioCruzado(true);
             }
@@ -645,7 +867,15 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
     @Override
     @Transactional(rollbackFor = Exception.class)
     public EjecutarReasignacionResponseDTO ejecutarReasignacion(EjecutarReasignacionRequestDTO dto, Integer idUsuarioUbm) {
-        log.info("Iniciando ejecución de reasignación de directores por operador UBM ID: {}", idUsuarioUbm);
+        return ejecutarReasignacion(dto, idUsuarioUbm, "127.0.0.1");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public EjecutarReasignacionResponseDTO ejecutarReasignacion(
+            EjecutarReasignacionRequestDTO dto, Integer idUsuarioUbm, String ipOrigen) {
+        String ipEfectiva = (ipOrigen != null && !ipOrigen.isBlank()) ? ipOrigen.trim() : "127.0.0.1";
+        log.info("Iniciando ejecución de reasignación de directores por operador UBM ID: {} desde IP: {}", idUsuarioUbm, ipEfectiva);
         if (dto == null || dto.getFilas() == null || dto.getFilas().isEmpty()) {
             throw new IllegalArgumentException("Debe proporcionar las filas a reasignar.");
         }
@@ -838,7 +1068,7 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
                 .detalleCambio("Reasignación masiva de directores (Gestión " + gestion + "): " + reasignados
                         + " U.E. actualizadas, " + relevosCreados + " relevos abiertos, "
                         + totalSinCambio + " ratificadas. Detalle: " + resumenUes)
-                .ipOrigen("127.0.0.1")
+                .ipOrigen(ipEfectiva)
                 .build());
 
         String msg;
