@@ -7,6 +7,7 @@ import bo.gob.lapaz.geopatedu.inventario.dto.ReporteAsignacionesFuncionarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion;
+import bo.gob.lapaz.geopatedu.trazabilidad.util.EncabezadoOficialPdfHelper;
 import bo.gob.lapaz.geopatedu.trazabilidad.util.PiePaginaOficialPdfEvent;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DeclaracionJurada;
@@ -65,16 +66,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             Font fontHeaderTabla = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Color.WHITE);
             Font fontFooter = FontFactory.getFont(FontFactory.HELVETICA, 7, Color.GRAY);
 
-            // 1. Encabezado Institucional
-            Paragraph pHeader = new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ - UNIDAD DE BIENES MUEBLES (UBM)", fontTitulo);
-            pHeader.setAlignment(Element.ALIGN_CENTER);
-            pHeader.setSpacingAfter(4f);
-            document.add(pHeader);
-
-            Paragraph pSub = new Paragraph("ACTA DE DECLARACIÓN JURADA DE INVENTARIO Y CUSTODIA ESCOLAR", fontSubtitulo);
-            pSub.setAlignment(Element.ALIGN_CENTER);
-            pSub.setSpacingAfter(15f);
-            document.add(pSub);
+            // 1. Encabezado Institucional con Logos Oficiales GAMLP
+            document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
+                    "UNIDAD DE BIENES MUEBLES (UBM) · SISTEMA GEOPAT-EDU",
+                    "ACTA DE DECLARACIÓN JURADA DE INVENTARIO Y CUSTODIA ESCOLAR"));
 
             // 2. Metadatos de la Declaración
             PdfPTable metaTable = new PdfPTable(4);
@@ -243,16 +238,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             Font fontRegular = FontFactory.getFont(FontFactory.HELVETICA, 8, Color.BLACK);
             Font fontFooter = FontFactory.getFont(FontFactory.HELVETICA, 7, Color.GRAY);
 
-            // 1. Encabezado Institucional
-            Paragraph pHeader = new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ - UNIDAD DE BIENES MUEBLES (UBM)", fontTitulo);
-            pHeader.setAlignment(Element.ALIGN_CENTER);
-            pHeader.setSpacingAfter(4f);
-            document.add(pHeader);
-
-            Paragraph pSub = new Paragraph("ACTA OFICIAL DE MOVIMIENTO Y TRAZABILIDAD PATRIMONIAL", fontSubtitulo);
-            pSub.setAlignment(Element.ALIGN_CENTER);
-            pSub.setSpacingAfter(15f);
-            document.add(pSub);
+            // 1. Encabezado Institucional con Logos Oficiales GAMLP
+            document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
+                    "UNIDAD DE BIENES MUEBLES (UBM) · SISTEMA GEOPAT-EDU",
+                    "ACTA OFICIAL DE MOVIMIENTO Y TRAZABILIDAD PATRIMONIAL"));
 
             // 2. Tabla de Metadatos y Datos del Movimiento
             PdfPTable table = new PdfPTable(4);
@@ -396,16 +385,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             Font fontLegal = FontFactory.getFont(FontFactory.HELVETICA, 7, Color.DARK_GRAY);
             Font fontFooter = FontFactory.getFont(FontFactory.HELVETICA, 7, Color.GRAY);
 
-            // 1. Membrete Institucional GAMLP
-            Paragraph pHeader = new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ\nDIRECCIÓN MUNICIPAL DE EDUCACIÓN - UNIDAD DE BIENES MUEBLES (UBM)", fontTitulo);
-            pHeader.setAlignment(Element.ALIGN_CENTER);
-            pHeader.setSpacingAfter(4f);
-            document.add(pHeader);
-
-            Paragraph pSub = new Paragraph("ACTA OFICIAL DE ENTREGA-RECEPCIÓN Y CONFORMIDAD DE CUSTODIA PATRIMONIAL", fontSubtitulo);
-            pSub.setAlignment(Element.ALIGN_CENTER);
-            pSub.setSpacingAfter(12f);
-            document.add(pSub);
+            // 1. Membrete Institucional GAMLP con Logos Oficiales
+            document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
+                    "DIRECCIÓN MUNICIPAL DE EDUCACIÓN · UNIDAD DE BIENES MUEBLES (UBM)",
+                    "ACTA OFICIAL DE ENTREGA-RECEPCIÓN Y CONFORMIDAD DE CUSTODIA PATRIMONIAL"));
 
             // 2. Metadatos del Trámite
             PdfPTable metaTable = new PdfPTable(4);
@@ -645,20 +628,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             Font fontHeaderTabla = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Color.WHITE);
             Font fontFooter = FontFactory.getFont(FontFactory.HELVETICA, 7, Color.GRAY);
 
-            // 1. Membrete Institucional
-            Paragraph pGob = new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ", fontSubtitulo);
-            pGob.setAlignment(Element.ALIGN_CENTER);
-            document.add(pGob);
-
-            Paragraph pHeader = new Paragraph("DIRECCIÓN DE BIENES MUNICIPALES (UBM) - SISTEMA GEOPAT-EDU", fontSubtitulo);
-            pHeader.setAlignment(Element.ALIGN_CENTER);
-            document.add(pHeader);
-
-            Paragraph pTitle = new Paragraph("DECLARACIÓN JURADA ANUAL DE INVENTARIO Y CIERRE DE GESTIÓN PATRIMONIAL - GAMLP", fontTitulo);
-            pTitle.setAlignment(Element.ALIGN_CENTER);
-            pTitle.setSpacingBefore(4f);
-            pTitle.setSpacingAfter(12f);
-            document.add(pTitle);
+            // 1. Membrete Institucional con Logos Oficiales GAMLP
+            document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
+                    "DIRECCIÓN DE BIENES MUNICIPALES (UBM) · SISTEMA GEOPAT-EDU",
+                    "DECLARACIÓN JURADA ANUAL DE INVENTARIO Y CIERRE DE GESTIÓN PATRIMONIAL"));
 
             // 2. Metadatos de la Unidad Educativa y Cierre
             PdfPTable metaTable = new PdfPTable(4);
@@ -889,15 +862,9 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             Font fontHeaderTabla = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Color.WHITE);
             Font fontFooter = FontFactory.getFont(FontFactory.HELVETICA, 7, Color.GRAY);
 
-            Paragraph pHeader = new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ\nSECRETARÍA MUNICIPAL DE EDUCACIÓN Y DESARROLLO SOCIAL", fontTitulo);
-            pHeader.setAlignment(Element.ALIGN_CENTER);
-            pHeader.setSpacingAfter(4f);
-            document.add(pHeader);
-
-            Paragraph pSub = new Paragraph("PADRÓN OFICIAL DE INVENTARIO FÍSICO DE BIENES MUEBLES ESCOLARES", fontSubtitulo);
-            pSub.setAlignment(Element.ALIGN_CENTER);
-            pSub.setSpacingAfter(12f);
-            document.add(pSub);
+            document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
+                    "SECRETARÍA MUNICIPAL DE EDUCACIÓN Y DESARROLLO SOCIAL · UBM",
+                    "PADRÓN OFICIAL DE INVENTARIO FÍSICO DE BIENES MUEBLES ESCOLARES"));
 
             PdfPTable metaTable = new PdfPTable(4);
             metaTable.setWidthPercentage(100f);
@@ -1009,15 +976,9 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             Font fontHeaderTabla = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Color.WHITE);
             Font fontFooter = FontFactory.getFont(FontFactory.HELVETICA, 7, Color.GRAY);
 
-            Paragraph pHeader = new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ\nUNIDAD DE BIENES MUNICIPALES (UBM)", fontTitulo);
-            pHeader.setAlignment(Element.ALIGN_CENTER);
-            pHeader.setSpacingAfter(4f);
-            document.add(pHeader);
-
-            Paragraph pSub = new Paragraph("ACTA OFICIAL DE CUSTODIA Y CONFORMIDAD PATRIMONIAL ESCOLAR", fontSubtitulo);
-            pSub.setAlignment(Element.ALIGN_CENTER);
-            pSub.setSpacingAfter(10f);
-            document.add(pSub);
+            document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
+                    "UNIDAD DE BIENES MUNICIPALES (UBM) · SISTEMA GEOPAT-EDU",
+                    "ACTA OFICIAL DE CUSTODIA Y CONFORMIDAD PATRIMONIAL ESCOLAR"));
 
             PdfPTable metaTable = new PdfPTable(4);
             metaTable.setWidthPercentage(100f);
@@ -1130,15 +1091,9 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             Font fontHeaderTabla = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Color.WHITE);
             Font fontFooter = FontFactory.getFont(FontFactory.HELVETICA, 7, Color.GRAY);
 
-            Paragraph pHeader = new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ\nUNIDAD DE BIENES MUNICIPALES (UBM)", fontTitulo);
-            pHeader.setAlignment(Element.ALIGN_CENTER);
-            pHeader.setSpacingAfter(4f);
-            document.add(pHeader);
-
-            Paragraph pSub = new Paragraph("INFORME TÉCNICO DE MOBILIARIO EN DETERIORO Y BAJAS PATRIMONIALES", fontSubtitulo);
-            pSub.setAlignment(Element.ALIGN_CENTER);
-            pSub.setSpacingAfter(10f);
-            document.add(pSub);
+            document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
+                    "UNIDAD DE BIENES MUNICIPALES (UBM) · SISTEMA GEOPAT-EDU",
+                    "INFORME TÉCNICO DE MOBILIARIO EN DETERIORO Y BAJAS PATRIMONIALES"));
 
             PdfPTable metaTable = new PdfPTable(4);
             metaTable.setWidthPercentage(100f);
@@ -1334,24 +1289,31 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             String colegio = ue != null && ue.getNombreColegio() != null ? ue.getNombreColegio() : "Unidad Educativa";
             String sie = ue != null && ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "N/A";
 
-            // 1. Encabezado Oficial GAMLP + Recuadro de Control Superior Derecho
+            // 1. Encabezado Institucional con Logos Oficiales GAMLP
+            document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
+                    "Secretaría Ejecutiva · Dirección de Administración General · Unidad de Bienes Muebles (UBM)",
+                    "FORMULARIO I (ASIGNACIÓN)",
+                    "INVENTARIO INDIVIDUALIZADO DE BIENES DE USO"));
+
+            // 1b. Banda de Sector y Recuadro de Control Superior Derecho
             PdfPTable headerTable = new PdfPTable(2);
             headerTable.setWidthPercentage(100f);
-            headerTable.setWidths(new float[]{68f, 32f});
+            headerTable.setWidths(new float[]{64f, 36f});
             headerTable.setSpacingAfter(8f);
 
             PdfPCell cellIzq = new PdfPCell();
             cellIzq.setBorderColor(COLOR_BORDE);
+            cellIzq.setVerticalAlignment(Element.ALIGN_MIDDLE);
             cellIzq.setPadding(6f);
-            cellIzq.addElement(new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ", fontInst));
-            cellIzq.addElement(new Paragraph("Secretaría Ejecutiva · Dirección de Administración General · Unidad de Bienes Muebles (UBM)", fontInstSub));
-            cellIzq.addElement(new Paragraph("SECTOR: 3 - EDUCACIÓN   |   Subalcaldía / Macrodistrito: " + subalcaldia, fontBold));
+            cellIzq.addElement(new Paragraph("SECTOR: 3 - EDUCACIÓN", fontInst));
+            cellIzq.addElement(new Paragraph("Subalcaldía / Macrodistrito: " + subalcaldia, fontBold));
+            cellIzq.addElement(new Paragraph("Unidad Educativa: " + colegio + " (SIE: " + sie + ")", fontInstSub));
             headerTable.addCell(cellIzq);
 
             PdfPCell cellDer = new PdfPCell();
             cellDer.setBorderColor(COLOR_BORDE);
             cellDer.setBackgroundColor(COLOR_GRIS_FONDO);
-            cellDer.setPadding(5f);
+            cellDer.setPadding(4f);
             PdfPTable ctrlTable = new PdfPTable(2);
             ctrlTable.setWidthPercentage(100f);
             ctrlTable.setWidths(new float[]{46f, 54f});
@@ -1364,16 +1326,6 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             headerTable.addCell(cellDer);
 
             document.add(headerTable);
-
-            // Título del Formulario I
-            Paragraph pTitulo = new Paragraph("FORMULARIO I (ASIGNACIÓN)", fontTitulo);
-            pTitulo.setAlignment(Element.ALIGN_CENTER);
-            document.add(pTitulo);
-
-            Paragraph pSub = new Paragraph("INVENTARIO INDIVIDUALIZADO DE BIENES DE USO", fontSubtitulo);
-            pSub.setAlignment(Element.ALIGN_CENTER);
-            pSub.setSpacingAfter(8f);
-            document.add(pSub);
 
             // 2. Datos del Responsable
             Paragraph pSecResp = new Paragraph("DATOS DEL RESPONSABLE DE CUSTODIA", fontSeccion);
@@ -1579,20 +1531,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
             DateTimeFormatter fmtFechaCorta = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-            // 1. Encabezado Institucional GAMLP
-            Paragraph pInst = new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ", fontInst);
-            pInst.setAlignment(Element.ALIGN_CENTER);
-            document.add(pInst);
-
-            Paragraph pDep = new Paragraph("Secretaría Ejecutiva · Dirección de Administración General · Unidad de Bienes Muebles (UBM)", fontInstSub);
-            pDep.setAlignment(Element.ALIGN_CENTER);
-            document.add(pDep);
-
-            Paragraph pTit = new Paragraph("REPORTE — ASIGNACIONES POR FUNCIONARIO (DETALLADO)", fontTitulo);
-            pTit.setAlignment(Element.ALIGN_CENTER);
-            pTit.setSpacingBefore(4f);
-            pTit.setSpacingAfter(8f);
-            document.add(pTit);
+            // 1. Encabezado Institucional con Logos Oficiales GAMLP
+            document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
+                    "Secretaría Ejecutiva · Dirección de Administración General · Unidad de Bienes Muebles (UBM)",
+                    "REPORTE — ASIGNACIONES POR FUNCIONARIO (DETALLADO)"));
 
             // 2. Cabecera del Funcionario
             String ci = reporte != null && reporte.getCarnetIdentidad() != null ? reporte.getCarnetIdentidad() : "N/D";
@@ -1777,15 +1719,9 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             Font fontHeaderTabla = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Color.WHITE);
             Font fontFooter = FontFactory.getFont(FontFactory.HELVETICA, 7, Color.GRAY);
 
-            Paragraph pHeader = new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ - UNIDAD DE BIENES MUEBLES (UBM)", fontTitulo);
-            pHeader.setAlignment(Element.ALIGN_CENTER);
-            pHeader.setSpacingAfter(4f);
-            document.add(pHeader);
-
-            Paragraph pSub = new Paragraph("ACTA OFICIAL DE TRANSFERENCIA PARCIAL DE CUSTODIA ENTRE UNIDADES EDUCATIVAS", fontSubtitulo);
-            pSub.setAlignment(Element.ALIGN_CENTER);
-            pSub.setSpacingAfter(12f);
-            document.add(pSub);
+            document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
+                    "UNIDAD DE BIENES MUEBLES (UBM) · SISTEMA GEOPAT-EDU",
+                    "ACTA OFICIAL DE TRANSFERENCIA PARCIAL DE CUSTODIA ENTRE UNIDADES EDUCATIVAS"));
 
             String fechaTexto = (transferencia != null && transferencia.getFechaCreacion() != null)
                     ? transferencia.getFechaCreacion().format(DATE_TIME_FORMATTER)

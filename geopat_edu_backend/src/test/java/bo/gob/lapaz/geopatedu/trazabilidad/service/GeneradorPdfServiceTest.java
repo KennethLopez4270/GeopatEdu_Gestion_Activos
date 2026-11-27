@@ -13,15 +13,21 @@ import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DeclaracionJurada;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DetalleDeclaracionActivo;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
+import bo.gob.lapaz.geopatedu.trazabilidad.entity.TransferenciaCustodia;
+import bo.gob.lapaz.geopatedu.trazabilidad.util.EncabezadoOficialPdfHelper;
+import com.lowagie.text.Document;
+import com.lowagie.text.PageSize;
 import com.lowagie.text.pdf.PRStream;
 import com.lowagie.text.pdf.PdfDictionary;
 import com.lowagie.text.pdf.PdfName;
 import com.lowagie.text.pdf.PdfObject;
 import com.lowagie.text.pdf.PdfReader;
+import com.lowagie.text.pdf.PdfWriter;
 import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -41,8 +47,10 @@ class GeneradorPdfServiceTest {
     }
 
     /**
-     * Extrae el texto de una página (PdfTextExtractor) y concatena el contenido decodificado de los
-     * Form XObjects (PdfTemplate) de esa página para verificar exactamente la estampa "Página X de Y".
+     * Extrae el texto de una página (PdfTextExtractor) y concatena el contenido
+     * decodificado de los
+     * Form XObjects (PdfTemplate) de esa página para verificar exactamente la
+     * estampa "Página X de Y".
      */
     private String extraerTextoConXObjects(PdfReader reader, int pageNum) throws Exception {
         StringBuilder sb = new StringBuilder();
@@ -58,7 +66,7 @@ class GeneradorPdfServiceTest {
         if (xObjects != null) {
             for (PdfName key : xObjects.getKeys()) {
                 PdfObject ref = xObjects.getDirectObject(key);
-                if (ref instanceof PRStream stream) {
+                if (ref instanceof PRStream stream && PdfName.FORM.equals(stream.getAsName(PdfName.SUBTYPE))) {
                     byte[] bytes = PdfReader.getStreamBytes(stream);
                     sb.append("\n[XOBJ:").append(new String(bytes, StandardCharsets.ISO_8859_1)).append("]");
                 }
@@ -70,7 +78,8 @@ class GeneradorPdfServiceTest {
     private void assertPaginacionExacta(PdfReader reader, int pageNum, int expectedTotal) throws Exception {
         String texto = extraerTextoConXObjects(reader, pageNum);
         String textoPlano = new PdfTextExtractor(reader).getTextFromPage(pageNum);
-        assertTrue(texto.contains("GEOPAT-EDU"), "La página " + pageNum + " debe incluir el pie institucional GEOPAT-EDU");
+        assertTrue(texto.contains("GEOPAT-EDU"),
+                "La página " + pageNum + " debe incluir el pie institucional GEOPAT-EDU");
         String exacto = "Página " + pageNum + " de " + expectedTotal;
         boolean coincideDirecto = (textoPlano != null && textoPlano.contains(exacto));
         boolean coincideConXObj = texto.contains("Página " + pageNum + " de ")
@@ -236,12 +245,14 @@ class GeneradorPdfServiceTest {
             activos.add(a);
         }
 
-        byte[] pdf = generadorPdfService.generarPdfActaDotacion(dot, activos, director, operadorUbm, "Aula 1ro Primaria A");
+        byte[] pdf = generadorPdfService.generarPdfActaDotacion(dot, activos, director, operadorUbm,
+                "Aula 1ro Primaria A");
         assertNotNull(pdf);
 
         try (PdfReader reader = new PdfReader(pdf)) {
             int totalPaginas = reader.getNumberOfPages();
-            assertTrue(totalPaginas >= 2, "Un Formulario I con 45 activos debe generar al menos 2 páginas; generó " + totalPaginas);
+            assertTrue(totalPaginas >= 2,
+                    "Un Formulario I con 45 activos debe generar al menos 2 páginas; generó " + totalPaginas);
 
             StringBuilder todoTexto = new StringBuilder();
             PdfTextExtractor extractor = new PdfTextExtractor(reader);
@@ -258,9 +269,12 @@ class GeneradorPdfServiceTest {
             assertTrue(textoCompleto.contains("4892110 LP"));
             assertTrue(textoCompleto.contains("TOTAL BIENES DE USO: 45"));
             // 3 cláusulas normativas obligatorias
-            assertTrue(textoCompleto.contains("Art. 148°") && textoCompleto.contains("D.S. 181") && textoCompleto.contains("Ley N° 1178"),
+            assertTrue(
+                    textoCompleto.contains("Art. 148°") && textoCompleto.contains("D.S. 181")
+                            && textoCompleto.contains("Ley N° 1178"),
                     "Debe incluir la cláusula Art. 148° D.S. 181 NB-SABS y Ley N° 1178");
-            assertTrue(textoCompleto.contains("El presente formulario no constituye la totalidad de los bienes asignados al funcionario."),
+            assertTrue(textoCompleto.contains(
+                    "El presente formulario no constituye la totalidad de los bienes asignados al funcionario."),
                     "Debe incluir la advertencia en negrita sobre totalidad de bienes");
             assertTrue(textoCompleto.contains("ADVERTENCIA DE DEVOLUCIÓN OBLIGATORIA POR CESACIÓN O TRASLADO"),
                     "Debe incluir la cláusula de devolución obligatoria por cesación o traslado debajo de las firmas");
@@ -294,8 +308,7 @@ class GeneradorPdfServiceTest {
                         .ambienteEstado("Laboratorio · Bueno")
                         .descripcion("Computadora de Escritorio [43210]")
                         .actaRespaldo("LOTE-MIG-12")
-                        .build()
-        );
+                        .build());
 
         ReporteAsignacionesFuncionarioDTO dto = ReporteAsignacionesFuncionarioDTO.builder()
                 .idUsuario(4)
@@ -322,8 +335,7 @@ class GeneradorPdfServiceTest {
                                 .fechaAsignacion(LocalDateTime.of(2026, 3, 2, 14, 30))
                                 .origenEtiqueta("Migración Histórica")
                                 .items(itemsMig)
-                                .build()
-                ))
+                                .build()))
                 .build();
 
         byte[] pdf = generadorPdfService.generarPdfReporteAsignacionesFuncionario(dto);
@@ -377,6 +389,121 @@ class GeneradorPdfServiceTest {
             String texto = new PdfTextExtractor(reader).getTextFromPage(1);
             assertTrue(texto.contains("No registra bienes muebles vigentes bajo su custodia a la fecha."));
             assertTrue(texto.contains("Total activos asignados al funcionario: 0"));
+        }
+    }
+
+    private int contarImagenesEnPagina(PdfReader reader, int pageNum) {
+        int count = 0;
+        PdfDictionary pageDict = reader.getPageN(pageNum);
+        PdfDictionary resources = pageDict != null ? pageDict.getAsDict(PdfName.RESOURCES) : null;
+        PdfDictionary xObjects = resources != null ? resources.getAsDict(PdfName.XOBJECT) : null;
+        if (xObjects != null) {
+            for (PdfName key : xObjects.getKeys()) {
+                PdfObject obj = xObjects.getDirectObject(key);
+                if (obj instanceof PRStream stream && PdfName.IMAGE.equals(stream.getAsName(PdfName.SUBTYPE))) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    @Test
+    void testLogosInstitucionalesEmbebidosEnTodosLosGeneradoresYFallbackSilencioso() throws Exception {
+        assertTrue(EncabezadoOficialPdfHelper.tieneEscudoGamlp(), "Debe cargar /img/escudo_gamlp.jpg desde resources");
+        assertTrue(EncabezadoOficialPdfHelper.tieneLogoLaPaz(), "Debe cargar /img/logo_lapaz.jpg desde resources");
+        assertEquals(null, EncabezadoOficialPdfHelper.cargarRecursoSilencioso("/img/recurso_inexistente.jpg"),
+                "Debe aplicar fallback silencioso si un recurso no existe");
+
+        // Verificar fallback silencioso sin imágenes en documento real
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            Document doc = new Document(PageSize.LETTER);
+            PdfWriter.getInstance(doc, baos);
+            doc.open();
+            doc.add(EncabezadoOficialPdfHelper.construirTablaEncabezado(
+                    null, null, "UBM · GEOPAT-EDU", "DOCUMENTO DE PRUEBA FALLBACK", null));
+            doc.close();
+            try (PdfReader r = new PdfReader(baos.toByteArray())) {
+                assertEquals(1, r.getNumberOfPages());
+                assertEquals(0, contarImagenesEnPagina(r, 1));
+                assertTrue(new PdfTextExtractor(r).getTextFromPage(1).contains("DOCUMENTO DE PRUEBA FALLBACK"));
+            }
+        }
+
+        // Datos mínimos para invocar el resto de los generadores y verificar 2 logos embebidos en pág. 1
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+        infra.setCodigoSieInfraestructura("80730001");
+        infra.setNombreEdificio("Edificio Central");
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(1);
+        ue.setNombreColegio("U.E. Simón Bolívar");
+        ue.setCodigoSieAcademico("80730001");
+        ue.setTurno(1);
+        ue.setSieInfraestructura(infra);
+
+        Usuario dir = new Usuario();
+        dir.setIdUsuario(4);
+        dir.setCarnetIdentidad("4892110 LP");
+        dir.setNombres("Víctor");
+        dir.setApellidos("Morales");
+
+        DeclaracionJurada dj = new DeclaracionJurada();
+        dj.setCodigoVerificacionUuid("11111111-2222-3333-4444-555555555555");
+        dj.setSieInfraestructura(infra);
+        dj.setUsuarioDirector(4);
+        dj.setGestion(2026);
+        dj.setFechaFirmaDigital(LocalDateTime.now());
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(1);
+        mov.setCodigoVerificacionUuid("uuid-test-logos");
+        mov.setFechaHoraMovimiento(LocalDateTime.now());
+
+        SolicitudDotacion dot = new SolicitudDotacion();
+        dot.setIdSolicitudDotacion(5);
+        dot.setUnidadEducativa(ue);
+        dot.setNumeroActaAsignacion("ACTA-DOT-2026-0005");
+        dot.setDescripcionPedido("Pupitres");
+        dot.setCantidad(1);
+
+        TransferenciaCustodia trf = new TransferenciaCustodia();
+        trf.setCodigoActa("TRF-2026-0001");
+        trf.setUeOrigen(ue);
+        trf.setUeDestino(ue);
+        trf.setDirectorOrigen(dir);
+        trf.setDirectorDestino(dir);
+        trf.setUsuarioUbm(dir);
+        trf.setMotivo("Reubicación");
+        trf.setFechaCreacion(LocalDateTime.now());
+
+        ReporteAsignacionesFuncionarioDTO repDto = ReporteAsignacionesFuncionarioDTO.builder()
+                .idUsuario(4).carnetIdentidad("4892110 LP").nombres("Víctor").apellidos("Morales")
+                .nombreColegio("U.E. Simón Bolívar").totalActivos(0).bloques(List.of()).build();
+
+        List<byte[]> todosLosPdfs = List.of(
+                generadorPdfService.generarPdfDeclaracionJurada(dj, List.of()),
+                generadorPdfService.generarPdfActaMovimiento(mov),
+                generadorPdfService.generarPdfActaRelevo(mov, ue, dir, dir, List.of()),
+                generadorPdfService.generarPdfDeclaracionJuradaAnual(dj, ue, dir, List.of()),
+                generadorPdfService.generarPdfPadronActivos(ue, List.of()),
+                generadorPdfService.generarPdfActaCustodia(ue, dir, List.of()),
+                generadorPdfService.generarPdfInformeBajasDeterioro(ue, List.of()),
+                generadorPdfService.generarPdfActaDotacion(dot, List.of()),
+                generadorPdfService.generarPdfReporteAsignacionesFuncionario(repDto),
+                generadorPdfService.generarPdfActaTransferenciaEntreUe(trf, List.of())
+        );
+
+        for (int i = 0; i < todosLosPdfs.size(); i++) {
+            byte[] pdfBytes = todosLosPdfs.get(i);
+            assertNotNull(pdfBytes);
+            try (PdfReader reader = new PdfReader(pdfBytes)) {
+                assertTrue(reader.getNumberOfPages() >= 1);
+                assertEquals(2, contarImagenesEnPagina(reader, 1),
+                        "El generador PDF #" + (i + 1) + " debe incrustar ambos logos oficiales (Escudo GAMLP + Logo La Paz) en la página 1");
+                assertPaginacionExacta(reader, 1, reader.getNumberOfPages());
+            }
         }
     }
 }

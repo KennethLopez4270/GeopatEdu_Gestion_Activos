@@ -688,14 +688,9 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
             Font fontNormal = FontFactory.getFont(FontFactory.HELVETICA, 8.5f, new Color(30, 41, 59));
             Font fontBold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.5f, new Color(15, 23, 42));
 
-            Paragraph header = new Paragraph("GOBIERNO AUTÓNOMO MUNICIPAL DE LA PAZ — GEOPAT-EDU", fontSub);
-            header.setAlignment(Element.ALIGN_CENTER);
-            doc.add(header);
-
-            Paragraph titulo = new Paragraph("CONSTANCIA DE INSPECCIÓN PERIMETRAL GEORREFERENCIADA", fontTitulo);
-            titulo.setAlignment(Element.ALIGN_CENTER);
-            titulo.setSpacingAfter(8f);
-            doc.add(titulo);
+            doc.add(bo.gob.lapaz.geopatedu.trazabilidad.util.EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
+                    "UNIDAD DE BIENES MUEBLES (UBM) · SISTEMA GEOPAT-EDU",
+                    "CONSTANCIA DE INSPECCIÓN PERIMETRAL GEORREFERENCIADA"));
 
             // Sello de estado GPS
             boolean dentro = ultimaSesion != null && Boolean.TRUE.equals(ultimaSesion.getDentroPerimetro());
