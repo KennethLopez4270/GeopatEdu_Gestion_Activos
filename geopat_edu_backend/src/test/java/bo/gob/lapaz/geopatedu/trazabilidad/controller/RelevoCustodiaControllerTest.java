@@ -1,26 +1,39 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.controller;
 
+import bo.gob.lapaz.geopatedu.common.config.GlobalExceptionHandler;
 import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.JurisdiccionUeDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.MonitoreoPlazoRelevoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.service.MovimientoTrazabilidadService;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(RelevoCustodiaController.class)
+@Import(GlobalExceptionHandler.class)
 class RelevoCustodiaControllerTest {
 
     @Autowired
@@ -137,5 +150,93 @@ class RelevoCustodiaControllerTest {
                 .andExpect(jsonPath("$[0].nivelAlerta").value("VENCIDO"));
 
         verify(movimientoTrazabilidadService).monitorearPlazosRelevos();
+    }
+
+    @Test
+    void testSubirActaFirmada_DirectorSalienteConJwt_Responde200() throws Exception {
+        Claims claimsSaliente = Jwts.claims().add("idUsuario", 4).add("rol", 4).build();
+        when(jwtService.extraerClaims("jwt-saliente")).thenReturn(claimsSaliente);
+
+        MockMultipartFile pdf = new MockMultipartFile(
+                "archivoFirmado", "acta.pdf", MediaType.APPLICATION_PDF_VALUE,
+                "%PDF-1.4\n%%EOF".getBytes(StandardCharsets.US_ASCII));
+
+        RelevoCustodiaDTO dto = RelevoCustodiaDTO.builder()
+                .idRelevo(5).idMovimiento(5).estadoRelevo("EN_VALIDACION_UBM").build();
+        when(movimientoTrazabilidadService.subirActaFirmadaRelevo(eq(5), any(byte[].class), eq(4)))
+                .thenReturn(dto);
+
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/api/trazabilidad/relevos/5/subir-acta-firmada")
+                        .file(pdf)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer jwt-saliente"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estadoRelevo").value("EN_VALIDACION_UBM"));
+
+        verify(movimientoTrazabilidadService).subirActaFirmadaRelevo(eq(5), any(byte[].class), eq(4));
+    }
+
+    @Test
+    void testSubirActaFirmada_DirectorEntranteConJwt_Responde200() throws Exception {
+        Claims claimsEntrante = Jwts.claims().add("idUsuario", 7).add("rol", 4).build();
+        when(jwtService.extraerClaims("jwt-entrante")).thenReturn(claimsEntrante);
+
+        MockMultipartFile pdf = new MockMultipartFile(
+                "archivoFirmado", "acta.pdf", MediaType.APPLICATION_PDF_VALUE,
+                "%PDF-1.4\n%%EOF".getBytes(StandardCharsets.US_ASCII));
+
+        RelevoCustodiaDTO dto = RelevoCustodiaDTO.builder()
+                .idRelevo(5).idMovimiento(5).estadoRelevo("EN_VALIDACION_UBM").build();
+        when(movimientoTrazabilidadService.subirActaFirmadaRelevo(eq(5), any(byte[].class), eq(7)))
+                .thenReturn(dto);
+
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/api/trazabilidad/relevos/5/subir-acta-firmada")
+                        .file(pdf)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer jwt-entrante"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estadoRelevo").value("EN_VALIDACION_UBM"));
+
+        verify(movimientoTrazabilidadService).subirActaFirmadaRelevo(eq(5), any(byte[].class), eq(7));
+    }
+
+    @Test
+    void testSubirActaFirmada_AdminUbmConJwt_Responde200() throws Exception {
+        Claims claimsUbm = Jwts.claims().add("idUsuario", 1).add("rol", 1).build();
+        when(jwtService.extraerClaims("jwt-ubm")).thenReturn(claimsUbm);
+
+        MockMultipartFile pdf = new MockMultipartFile(
+                "archivoFirmado", "acta.pdf", MediaType.APPLICATION_PDF_VALUE,
+                "%PDF-1.4\n%%EOF".getBytes(StandardCharsets.US_ASCII));
+
+        RelevoCustodiaDTO dto = RelevoCustodiaDTO.builder()
+                .idRelevo(5).idMovimiento(5).estadoRelevo("EN_VALIDACION_UBM").build();
+        when(movimientoTrazabilidadService.subirActaFirmadaRelevo(eq(5), any(byte[].class), eq(1)))
+                .thenReturn(dto);
+
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/api/trazabilidad/relevos/5/subir-acta-firmada")
+                        .file(pdf)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer jwt-ubm"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estadoRelevo").value("EN_VALIDACION_UBM"));
+
+        verify(movimientoTrazabilidadService).subirActaFirmadaRelevo(eq(5), any(byte[].class), eq(1));
+    }
+
+    @Test
+    void testSubirActaFirmada_UsuarioAjenoConJwt_Responde403() throws Exception {
+        Claims claimsAjeno = Jwts.claims().add("idUsuario", 99).add("rol", 5).build();
+        when(jwtService.extraerClaims("jwt-ajeno")).thenReturn(claimsAjeno);
+
+        MockMultipartFile pdf = new MockMultipartFile(
+                "archivoFirmado", "acta.pdf", MediaType.APPLICATION_PDF_VALUE,
+                "%PDF-1.4\n%%EOF".getBytes(StandardCharsets.US_ASCII));
+
+        when(movimientoTrazabilidadService.subirActaFirmadaRelevo(eq(5), any(byte[].class), eq(99)))
+                .thenThrow(new SecurityException("Operación no autorizada: solo el Administrador UBM o los directores participantes pueden cargar el acta firmada"));
+
+        mockMvc.perform(multipart(HttpMethod.PATCH, "/api/trazabilidad/relevos/5/subir-acta-firmada")
+                        .file(pdf)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer jwt-ajeno"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.mensaje").value("Operación no autorizada: solo el Administrador UBM o los directores participantes pueden cargar el acta firmada"));
     }
 }

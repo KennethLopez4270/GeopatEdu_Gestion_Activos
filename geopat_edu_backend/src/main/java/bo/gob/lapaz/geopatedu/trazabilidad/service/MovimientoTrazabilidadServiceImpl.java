@@ -955,18 +955,35 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         return filtrados;
     }
 
+    private boolean coincidenDirectores(HistorialMovimiento mov, RelevoCustodia rel) {
+        if (mov == null || rel == null) {
+            return false;
+        }
+        Integer salRel = rel.getDirectorSaliente() != null ? rel.getDirectorSaliente().getIdUsuario() : null;
+        Integer entRel = rel.getDirectorEntrante() != null ? rel.getDirectorEntrante().getIdUsuario() : null;
+        boolean salOk = mov.getUsuarioEmisor() == null || Objects.equals(mov.getUsuarioEmisor(), salRel);
+        boolean entOk = mov.getUsuarioReceptor() == null || Objects.equals(mov.getUsuarioReceptor(), entRel);
+        return salOk && entOk;
+    }
+
+    private boolean esParticipanteEnRelevo(Integer idUsuarioOperador, RelevoCustodia rel) {
+        if (idUsuarioOperador == null || rel == null) {
+            return false;
+        }
+        Integer salId = rel.getDirectorSaliente() != null ? rel.getDirectorSaliente().getIdUsuario() : null;
+        Integer entId = rel.getDirectorEntrante() != null ? rel.getDirectorEntrante().getIdUsuario() : null;
+        Integer titId = rel.getUnidadEducativa() != null ? rel.getUnidadEducativa().getUsuarioDirectorTitularActual() : null;
+        return Objects.equals(idUsuarioOperador, salId)
+                || Objects.equals(idUsuarioOperador, entId)
+                || (titId != null && Objects.equals(idUsuarioOperador, titId));
+    }
+
     private Optional<RelevoCustodia> buscarRelevoAsociado(Integer idMovimiento, HistorialMovimiento cabecera, List<String> estados) {
         if (cabecera == null) {
             return relevoCustodiaRepository.findById(idMovimiento);
         }
         Optional<RelevoCustodia> porId = relevoCustodiaRepository.findById(idMovimiento)
-                .filter(rel -> {
-                    Integer salRel = rel.getDirectorSaliente() != null ? rel.getDirectorSaliente().getIdUsuario() : null;
-                    Integer entRel = rel.getDirectorEntrante() != null ? rel.getDirectorEntrante().getIdUsuario() : null;
-                    boolean salOk = cabecera.getUsuarioEmisor() == null || Objects.equals(cabecera.getUsuarioEmisor(), salRel);
-                    boolean entOk = cabecera.getUsuarioReceptor() == null || Objects.equals(cabecera.getUsuarioReceptor(), entRel);
-                    return salOk && entOk;
-                });
+                .filter(rel -> coincidenDirectores(cabecera, rel));
         if (porId.isPresent()) {
             return porId;
         }
@@ -1531,8 +1548,16 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     public byte[] generarActaConformidadPdfRelevo(Integer idMovimiento) {
         log.info("Generando PDF de acta preliminar para relevo de movimiento ID: {}", idMovimiento);
         Optional<HistorialMovimiento> movOpt = buscarMovimientoRelevoSeguro(idMovimiento);
+        Optional<RelevoCustodia> relevoPorId = relevoCustodiaRepository != null
+                ? relevoCustodiaRepository.findById(idMovimiento)
+                : Optional.empty();
 
-        if (movOpt.isPresent()) {
+        // Evitar colisión de ID entre relevos_custodia (relevos creados por Reasignación sin historial_movimientos)
+        // y un historial_movimientos previo con el mismo ID numérico pero distintos directores.
+        boolean usarMovimiento = movOpt.isPresent()
+                && (relevoPorId.isEmpty() || coincidenDirectores(movOpt.get(), relevoPorId.get()));
+
+        if (usarMovimiento) {
             HistorialMovimiento cabecera = movOpt.get();
             List<HistorialMovimiento> grupo = historialMovimientoRepository.findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc(
                     cabecera.getCodigoVerificacionUuid()
@@ -1597,12 +1622,46 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         validarPdfActaRelevo(bytesFirmados);
 
         Optional<HistorialMovimiento> movOpt = buscarMovimientoRelevoSeguro(idMovimiento);
-        HistorialMovimiento cabecera = movOpt.orElse(null);
-        Optional<RelevoCustodia> relevoOpt = buscarRelevoAsociado(
-                idMovimiento,
-                cabecera,
-                List.of("PENDIENTE_FIRMA", "OBSERVADO_RECHAZADO", "EN_VALIDACION_UBM", "APROBADO_FINAL")
-        );
+        Optional<RelevoCustodia> relevoPorId = relevoCustodiaRepository != null
+                ? relevoCustodiaRepository.findById(idMovimiento)
+                : Optional.empty();
+
+        HistorialMovimiento cabecera;
+        Optional<RelevoCustodia> relevoOpt;
+
+        if (relevoPorId.isPresent() && movOpt.isPresent()) {
+            if (coincidenDirectores(movOpt.get(), relevoPorId.get())) {
+                cabecera = movOpt.get();
+                relevoOpt = relevoPorId;
+            } else {
+                // Colisión de ID numérico entre relevos_custodia (ej. creado por Reasignación Masiva)
+                // y un registro ajeno en historial_movimientos: priorizar relevos_custodia si es editable o del operador.
+                RelevoCustodia relCand = relevoPorId.get();
+                boolean relEditable = "PENDIENTE_FIRMA".equalsIgnoreCase(relCand.getEstadoRelevo())
+                        || "OBSERVADO_RECHAZADO".equalsIgnoreCase(relCand.getEstadoRelevo());
+                if (relEditable || esParticipanteEnRelevo(idUsuarioOperador, relCand)) {
+                    cabecera = null;
+                    relevoOpt = relevoPorId;
+                } else {
+                    cabecera = movOpt.get();
+                    relevoOpt = buscarRelevoAsociado(
+                            idMovimiento,
+                            cabecera,
+                            List.of("PENDIENTE_FIRMA", "OBSERVADO_RECHAZADO", "EN_VALIDACION_UBM", "APROBADO_FINAL")
+                    );
+                }
+            }
+        } else if (relevoPorId.isPresent()) {
+            cabecera = null;
+            relevoOpt = relevoPorId;
+        } else {
+            cabecera = movOpt.orElse(null);
+            relevoOpt = buscarRelevoAsociado(
+                    idMovimiento,
+                    cabecera,
+                    List.of("PENDIENTE_FIRMA", "OBSERVADO_RECHAZADO", "EN_VALIDACION_UBM", "APROBADO_FINAL")
+            );
+        }
 
         if (cabecera == null && relevoOpt.isEmpty()) {
             throw new IllegalArgumentException("Movimiento o expediente de relevo no encontrado con ID: " + idMovimiento);
@@ -1622,7 +1681,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             }
         }
 
-        // Validación RBAC opcional cuando se informa operador
+        // Validación RBAC estricta cuando se informa operador autenticado
         if (idUsuarioOperador != null && usuarioRepository != null) {
             Usuario operador = usuarioRepository.findById(idUsuarioOperador).orElse(null);
             if (operador == null || Boolean.TRUE.equals(operador.getMarcaBaja())) {
@@ -1632,9 +1691,17 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                     .orElse(cabecera != null ? cabecera.getUsuarioEmisor() : null);
             Integer entranteId = relevoOpt.map(r -> r.getDirectorEntrante() != null ? r.getDirectorEntrante().getIdUsuario() : null)
                     .orElse(cabecera != null ? cabecera.getUsuarioReceptor() : null);
-            boolean autorizado = Objects.equals(operador.getRol(), 1)
-                    || Objects.equals(idUsuarioOperador, salienteId)
-                    || Objects.equals(idUsuarioOperador, entranteId);
+            Integer titularActualUeId = relevoOpt.map(r -> r.getUnidadEducativa() != null
+                            ? r.getUnidadEducativa().getUsuarioDirectorTitularActual()
+                            : null)
+                    .orElse(null);
+
+            boolean esAdminUbm = Objects.equals(operador.getRol(), 1);
+            boolean esDirectorParticipante = Objects.equals(operador.getRol(), 4)
+                    && (Objects.equals(idUsuarioOperador, salienteId)
+                        || Objects.equals(idUsuarioOperador, entranteId)
+                        || (titularActualUeId != null && Objects.equals(idUsuarioOperador, titularActualUeId)));
+            boolean autorizado = esAdminUbm || esDirectorParticipante;
             if (!autorizado) {
                 throw new SecurityException("Operación no autorizada: solo el Administrador UBM o los directores participantes pueden cargar el acta firmada");
             }
@@ -1714,12 +1781,39 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         }
 
         Optional<HistorialMovimiento> movOpt = buscarMovimientoRelevoSeguro(idMovimiento);
-        HistorialMovimiento cabecera = movOpt.orElse(null);
-        Optional<RelevoCustodia> relevoOpt = buscarRelevoAsociado(
-                idMovimiento,
-                cabecera,
-                List.of("EN_VALIDACION_UBM", "PENDIENTE_FIRMA", "OBSERVADO_RECHAZADO", "APROBADO_FINAL")
-        );
+        Optional<RelevoCustodia> relevoPorId = relevoCustodiaRepository != null
+                ? relevoCustodiaRepository.findById(idMovimiento)
+                : Optional.empty();
+
+        HistorialMovimiento cabecera;
+        Optional<RelevoCustodia> relevoOpt;
+
+        if (relevoPorId.isPresent() && movOpt.isPresent()) {
+            if (coincidenDirectores(movOpt.get(), relevoPorId.get())) {
+                cabecera = movOpt.get();
+                relevoOpt = relevoPorId;
+            } else if ("EN_VALIDACION_UBM".equalsIgnoreCase(relevoPorId.get().getEstadoRelevo())) {
+                cabecera = null;
+                relevoOpt = relevoPorId;
+            } else {
+                cabecera = movOpt.get();
+                relevoOpt = buscarRelevoAsociado(
+                        idMovimiento,
+                        cabecera,
+                        List.of("EN_VALIDACION_UBM", "PENDIENTE_FIRMA", "OBSERVADO_RECHAZADO", "APROBADO_FINAL")
+                );
+            }
+        } else if (relevoPorId.isPresent()) {
+            cabecera = null;
+            relevoOpt = relevoPorId;
+        } else {
+            cabecera = movOpt.orElse(null);
+            relevoOpt = buscarRelevoAsociado(
+                    idMovimiento,
+                    cabecera,
+                    List.of("EN_VALIDACION_UBM", "PENDIENTE_FIRMA", "OBSERVADO_RECHAZADO", "APROBADO_FINAL")
+            );
+        }
 
         if (cabecera == null && relevoOpt.isEmpty()) {
             throw new IllegalArgumentException("Movimiento o expediente de relevo no encontrado con ID: " + idMovimiento);

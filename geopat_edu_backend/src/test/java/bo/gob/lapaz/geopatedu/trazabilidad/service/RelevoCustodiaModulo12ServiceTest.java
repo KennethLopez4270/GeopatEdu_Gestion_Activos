@@ -503,4 +503,73 @@ class RelevoCustodiaModulo12ServiceTest {
         assertNotNull(descargado);
         assertArrayEquals(pdfValido, descargado);
     }
+
+    @Test
+    void testSubirActaFirmadaRelevo_ColisionIdConRelevoAnteriorTipo3_PermiteSalienteEntranteYUbmYBloqueaAjeno() {
+        // HistorialMovimiento tipo 3 antiguo con mismo ID=5 pero otros directores (80 -> 81)
+        HistorialMovimiento relevoAntiguoAjeno = new HistorialMovimiento();
+        relevoAntiguoAjeno.setIdMovimiento(5);
+        relevoAntiguoAjeno.setTipoMovimiento(3);
+        relevoAntiguoAjeno.setEstadoMovimiento(2);
+        relevoAntiguoAjeno.setUsuarioEmisor(80);
+        relevoAntiguoAjeno.setUsuarioReceptor(81);
+        relevoAntiguoAjeno.setCodigoVerificacionUuid("UUID-OLD-80-81");
+
+        // RelevoCustodia ID=5 creado por Reasignación Masiva (4 -> 7)
+        RelevoCustodia relActual = RelevoCustodia.builder()
+                .idRelevo(5)
+                .unidadEducativa(ue1)
+                .directorSaliente(dirSaliente)
+                .directorEntrante(dirEntrante)
+                .tipoAlcance(1)
+                .estadoRelevo("PENDIENTE_FIRMA")
+                .build();
+
+        Usuario secretaria = new Usuario();
+        secretaria.setIdUsuario(50);
+        secretaria.setRol(5);
+        secretaria.setMarcaBaja(false);
+
+        Usuario conserje = new Usuario();
+        conserje.setIdUsuario(60);
+        conserje.setRol(6);
+        conserje.setMarcaBaja(false);
+
+        Usuario directorAjeno = new Usuario();
+        directorAjeno.setIdUsuario(99);
+        directorAjeno.setRol(4);
+        directorAjeno.setMarcaBaja(false);
+
+        when(historialMovimientoRepository.findById(5)).thenReturn(Optional.of(relevoAntiguoAjeno));
+        when(relevoCustodiaRepository.findById(5)).thenReturn(Optional.of(relActual));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirSaliente));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirEntrante));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+        when(usuarioRepository.findById(50)).thenReturn(Optional.of(secretaria));
+        when(usuarioRepository.findById(60)).thenReturn(Optional.of(conserje));
+        when(usuarioRepository.findById(99)).thenReturn(Optional.of(directorAjeno));
+        when(relevoCustodiaRepository.findAllByOrderByFechaInicioProcesoDesc()).thenReturn(List.of());
+        when(historialMovimientoRepository.findByTipoMovimientoOrderByFechaHoraMovimientoDesc(3)).thenReturn(List.of());
+
+        // 1. Director Saliente (ID 4) -> permitido
+        service.subirActaFirmadaRelevo(5, pdfValido, 4);
+        assertEquals("EN_VALIDACION_UBM", relActual.getEstadoRelevo());
+        verify(historialMovimientoRepository, never()).save(relevoAntiguoAjeno);
+
+        // 2. Director Entrante (ID 7) -> permitido
+        relActual.setEstadoRelevo("PENDIENTE_FIRMA");
+        service.subirActaFirmadaRelevo(5, pdfValido, 7);
+        assertEquals("EN_VALIDACION_UBM", relActual.getEstadoRelevo());
+
+        // 3. Admin UBM (ID 1) -> permitido
+        relActual.setEstadoRelevo("OBSERVADO_RECHAZADO");
+        service.subirActaFirmadaRelevo(5, pdfValido, 1);
+        assertEquals("EN_VALIDACION_UBM", relActual.getEstadoRelevo());
+
+        // 4. Secretaría (Rol 5), Conserje (Rol 6) y Director Ajeno (Rol 4) -> bloqueados (SecurityException -> 403)
+        relActual.setEstadoRelevo("PENDIENTE_FIRMA");
+        assertThrows(SecurityException.class, () -> service.subirActaFirmadaRelevo(5, pdfValido, 50));
+        assertThrows(SecurityException.class, () -> service.subirActaFirmadaRelevo(5, pdfValido, 60));
+        assertThrows(SecurityException.class, () -> service.subirActaFirmadaRelevo(5, pdfValido, 99));
+    }
 }

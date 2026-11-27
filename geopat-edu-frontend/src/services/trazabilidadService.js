@@ -108,10 +108,7 @@ export const trazabilidadService = {
 
     const response = await api.patch(
       `/trazabilidad/relevos/${idMovimiento}/subir-acta-firmada`,
-      formData,
-      {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      }
+      formData
     )
     return response.data
   },
