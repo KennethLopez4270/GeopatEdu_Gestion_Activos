@@ -43,6 +43,11 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class SieInfraestructuraServiceImpl implements SieInfraestructuraService {
 
+    private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of(
+            "PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO");
+    private static final Pattern PATRON_WKT_POLYGON = Pattern.compile(
+            "^POLYGON\\s*\\(\\s*\\(\\s*([^()]+)\\s*\\)\\s*\\)$", Pattern.CASE_INSENSITIVE);
+
     private final SubalcaldiaRepository subalcaldiaRepository;
     private final DistritoMunicipalRepository distritoMunicipalRepository;
     private final SieInfraestructuraRepository sieInfraestructuraRepository;
@@ -92,13 +97,17 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
         if (codigoSie.isEmpty()) {
             throw new IllegalArgumentException("El código SIE de infraestructura es obligatorio.");
         }
-        if (sieInfraestructuraRepository.findByCodigoSieInfraestructura(codigoSie).isPresent()) {
+        if (sieInfraestructuraRepository.findByCodigoSieInfraestructura(codigoSie).isPresent()
+                || sieInfraestructuraRepository.findByCodigoSieInfraestructuraIgnoreCase(codigoSie).isPresent()) {
             log.warn("Intento de registro duplicado para código SIE infraestructura: {}", codigoSie);
             throw new IllegalArgumentException("Ya existe una infraestructura registrada con el código SIE: " + codigoSie);
         }
 
-        String poligonoLimpio = validarLongitudPoligonoGps(dto.getAreaPoligonoGps());
+        String poligonoLimpio = validarPoligonoGpsWkt(dto.getAreaPoligonoGps());
 
+        if (dto.getIdDistrito() == null) {
+            throw new IllegalArgumentException("El distrito municipal es obligatorio.");
+        }
         DistritoMunicipal distrito = distritoMunicipalRepository.findById(dto.getIdDistrito())
                 .orElseThrow(() -> new IllegalArgumentException("Distrito municipal no encontrado con ID: " + dto.getIdDistrito()));
 
@@ -202,9 +211,9 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
 
         if (esCambio && relevoCustodiaRepository != null) {
             boolean relevoEnDestino = relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
-                    ue.getIdUe(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"));
+                    ue.getIdUe(), ESTADOS_RELEVO_ABIERTO);
             boolean relevoEnActual = ueAnterior != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
-                    ueAnterior.getIdUe(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"));
+                    ueAnterior.getIdUe(), ESTADOS_RELEVO_ABIERTO);
             if (relevoEnDestino || relevoEnActual) {
                 throw new IllegalStateException("No se puede modificar la Unidad Educativa responsable: existe un trámite de Relevo de Custodia en curso.");
             }
@@ -306,7 +315,8 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
 
         if (dto.getCodigoSieInfraestructura() != null && !dto.getCodigoSieInfraestructura().isBlank()) {
             String nuevoCodigo = dto.getCodigoSieInfraestructura().trim();
-            if (sieInfraestructuraRepository.findByCodigoSieInfraestructuraAndIdSieInfraestructuraNot(nuevoCodigo, idSieInfraestructura).isPresent()) {
+            if (sieInfraestructuraRepository.findByCodigoSieInfraestructuraAndIdSieInfraestructuraNot(nuevoCodigo, idSieInfraestructura).isPresent()
+                    || sieInfraestructuraRepository.findByCodigoSieInfraestructuraIgnoreCaseAndIdSieInfraestructuraNot(nuevoCodigo, idSieInfraestructura).isPresent()) {
                 throw new IllegalArgumentException("Ya existe una infraestructura registrada con el código SIE: " + nuevoCodigo);
             }
             if (!Objects.equals(sieAnterior, nuevoCodigo)) {
@@ -324,7 +334,7 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
         }
 
         if (dto.getAreaPoligonoGps() != null) {
-            String nuevoPoligono = validarLongitudPoligonoGps(dto.getAreaPoligonoGps());
+            String nuevoPoligono = validarPoligonoGpsWkt(dto.getAreaPoligonoGps());
             if (!Objects.equals(poligonoAnterior, nuevoPoligono)) {
                 cambios.add("polígono perimetral GPS actualizado");
             }
@@ -571,13 +581,82 @@ public class SieInfraestructuraServiceImpl implements SieInfraestructuraService 
         return r * c;
     }
 
-    private String validarLongitudPoligonoGps(String areaPoligonoGps) {
-        String limpio = areaPoligonoGps != null ? areaPoligonoGps.trim() : "";
+    private String validarPoligonoGpsWkt(String areaPoligonoGps) {
+        if (areaPoligonoGps == null || areaPoligonoGps.isBlank()) {
+            throw new IllegalArgumentException(
+                    "El polígono perimetral GPS es obligatorio y debe tener formato WKT POLYGON((lon lat, ...)).");
+        }
+        String limpio = areaPoligonoGps.trim();
         if (limpio.length() > 255) {
             throw new IllegalArgumentException(
                     "El polígono GPS excede el límite máximo permitido de 255 caracteres ("
                             + limpio.length() + " caracteres). Reduzca la cantidad de vértices del polígono e intente nuevamente.");
         }
+
+        Matcher matcher = PATRON_WKT_POLYGON.matcher(limpio);
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException(
+                    "Formato WKT inválido para el polígono GPS: se requiere POLYGON((lon1 lat1, lon2 lat2, lon3 lat3, lon1 lat1)).");
+        }
+
+        String contenido = matcher.group(1).trim();
+        String[] pares = contenido.split(",");
+        if (pares.length < 4) {
+            throw new IllegalArgumentException(
+                    "El polígono GPS debe contener al menos 3 vértices distintos y cerrar el anillo repitiendo el primer vértice.");
+        }
+
+        List<double[]> coords = new ArrayList<>(pares.length);
+        for (String par : pares) {
+            String[] tokens = par.trim().split("\\s+");
+            if (tokens.length != 2) {
+                throw new IllegalArgumentException(
+                        "Coordenada inválida en el polígono GPS: '" + par.trim() + "'. Cada vértice debe tener longitud y latitud.");
+            }
+            double lon;
+            double lat;
+            try {
+                lon = Double.parseDouble(tokens[0]);
+                lat = Double.parseDouble(tokens[1]);
+            } catch (NumberFormatException ex) {
+                throw new IllegalArgumentException(
+                        "Coordenadas numéricas inválidas en el polígono GPS: '" + par.trim() + "'.");
+            }
+            if (!Double.isFinite(lon) || !Double.isFinite(lat)
+                    || lon < -180.0 || lon > 180.0 || lat < -90.0 || lat > 90.0) {
+                throw new IllegalArgumentException(
+                        "Coordenadas GPS fuera de rango geográfico válido (longitud en [-180, 180], latitud en [-90, 90]): '" + par.trim() + "'.");
+            }
+            coords.add(new double[]{lon, lat});
+        }
+
+        double[] primero = coords.get(0);
+        double[] ultimo = coords.get(coords.size() - 1);
+        if (Math.abs(primero[0] - ultimo[0]) > 1e-6 || Math.abs(primero[1] - ultimo[1]) > 1e-6) {
+            throw new IllegalArgumentException(
+                    "El polígono WKT no está cerrado: el último vértice debe coincidir con el primero.");
+        }
+
+        // Contar vértices únicos excluyendo el vértice de cierre
+        List<double[]> unicos = new ArrayList<>();
+        for (int i = 0; i < coords.size() - 1; i++) {
+            double[] actual = coords.get(i);
+            boolean repetido = false;
+            for (double[] u : unicos) {
+                if (Math.abs(u[0] - actual[0]) <= 1e-6 && Math.abs(u[1] - actual[1]) <= 1e-6) {
+                    repetido = true;
+                    break;
+                }
+            }
+            if (!repetido) {
+                unicos.add(actual);
+            }
+        }
+        if (unicos.size() < 3) {
+            throw new IllegalArgumentException(
+                    "El polígono GPS debe tener al menos 3 vértices distintos para conformar un área válida.");
+        }
+
         return limpio;
     }
 

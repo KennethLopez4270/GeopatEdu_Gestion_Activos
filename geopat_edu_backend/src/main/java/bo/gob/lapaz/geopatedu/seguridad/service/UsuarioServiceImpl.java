@@ -40,6 +40,9 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class UsuarioServiceImpl implements UsuarioService {
 
+    private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of(
+            "PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO");
+
     private final UsuarioRepository usuarioRepository;
     private final UnidadEducativaRepository unidadEducativaRepository;
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
@@ -130,7 +133,11 @@ public class UsuarioServiceImpl implements UsuarioService {
         if (actual == null || actual.isBlank() || !passwordEncoder.matches(actual, usuario.getContrasenaHash())) {
             throw new IllegalArgumentException("La contraseña actual es incorrecta");
         }
-        if (nueva == null || nueva.isBlank() || nueva.length() < 6 || nueva.length() > 100) {
+        if (nueva == null || nueva.isBlank() || !nueva.equals(nueva.trim())) {
+            throw new IllegalArgumentException(
+                    "La nueva contraseña no puede ser solo espacios ni contener espacios al inicio o al final.");
+        }
+        if (nueva.length() < 6 || nueva.length() > 100) {
             throw new IllegalArgumentException("La nueva contraseña debe tener entre 6 y 100 caracteres.");
         }
         if (confirmacion == null || confirmacion.isBlank() || !nueva.equals(confirmacion)) {
@@ -139,7 +146,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         if (nueva.equals(actual)) {
             throw new IllegalArgumentException("La nueva contraseña debe ser distinta a la contraseña actual.");
         }
-        if ("123456".equals(nueva)) {
+        if ("123456".equals(nueva.trim())) {
             throw new IllegalArgumentException("La nueva contraseña no puede ser la clave por defecto (123456).");
         }
 
@@ -180,11 +187,21 @@ public class UsuarioServiceImpl implements UsuarioService {
     @Override
     @Transactional
     public UsuarioDTO registrarUsuario(UsuarioCreateDTO dto) {
-        log.info("Registrando nuevo usuario con CI: {}, rol: {}", dto.getCarnetIdentidad(), dto.getRol());
-        if (usuarioRepository.existsByCarnetIdentidad(dto.getCarnetIdentidad())) {
-            log.warn("Registro rechazado: carnet de identidad ya existente: {}", dto.getCarnetIdentidad());
+        String ci = dto.getCarnetIdentidad() != null ? dto.getCarnetIdentidad().trim() : "";
+        String nombres = dto.getNombres() != null ? dto.getNombres().trim() : "";
+        String apellidos = dto.getApellidos() != null ? dto.getApellidos().trim() : "";
+        if (ci.isEmpty()) {
+            throw new IllegalArgumentException("El carnet de identidad es obligatorio.");
+        }
+        if (dto.getPassword() != null) {
+            validarPasswordSinEspaciosBordes(dto.getPassword());
+        }
+
+        log.info("Registrando nuevo usuario con CI: {}, rol: {}", ci, dto.getRol());
+        if (usuarioRepository.existsByCarnetIdentidad(ci)) {
+            log.warn("Registro rechazado: carnet de identidad ya existente: {}", ci);
             throw new IllegalArgumentException(
-                    "Ya existe un usuario con el carnet de identidad: " + dto.getCarnetIdentidad());
+                    "Ya existe un usuario con el carnet de identidad: " + ci);
         }
 
         // Validación estricta de jurisdicción según el rol del creador
@@ -204,20 +221,16 @@ public class UsuarioServiceImpl implements UsuarioService {
                         throw new IllegalArgumentException(
                                 "La Dirección Municipal de Educación (DME) solo puede registrar personal de su propia área (Rol 3).");
                     }
-                } else if (rolCreador == 4) { // Director: solo rol 5 y rol 6 en su misma UE
+                } else if (rolCreador == 4) { // Director titular (no saliente): solo rol 5 y rol 6 en su misma UE
                     if (dto.getRol() != null && dto.getRol() != 5 && dto.getRol() != 6) {
                         log.warn("Jurisdicción violada: Director intentó registrar usuario con rol {}", dto.getRol());
                         throw new IllegalArgumentException(
                                 "El Director solo puede registrar Secretaría (Rol 5) y Conserje (Rol 6) para su establecimiento.");
                     }
-                    Integer ueCreador = creador.getUnidadEducativa() != null ? creador.getUnidadEducativa().getIdUe()
-                            : null;
-                    if (dto.getIdUe() != null && !Objects.equals(dto.getIdUe(), ueCreador)) {
-                        log.warn("Jurisdicción violada: Director intentó registrar personal en otra UE {}",
-                                dto.getIdUe());
-                        throw new IllegalArgumentException(
-                                "El Director solo puede registrar personal para su propia Unidad Educativa.");
-                    }
+                    validarDirectorTitularNoSalienteParaGestionPersonal(creador.getIdUsuario(), dto.getIdUe());
+                } else {
+                    log.warn("Jurisdicción violada: rol {} intentó registrar un usuario", rolCreador);
+                    throw new SecurityException("No tiene permisos para gestionar usuarios.");
                 }
             }
         }
@@ -266,7 +279,7 @@ public class UsuarioServiceImpl implements UsuarioService {
                         // Si confirmó el cambio: verificar si la UE tiene un relevo de custodia abierto
                         boolean tieneRelevoAbierto = relevoCustodiaRepository != null &&
                                 relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
-                                        ue.getIdUe(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"));
+                                        ue.getIdUe(), ESTADOS_RELEVO_ABIERTO);
                         if (tieneRelevoAbierto) {
                             log.warn("Cambio de director bloqueado: U.E. {} tiene relevo en curso",
                                     ue.getNombreColegio());
@@ -304,9 +317,9 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         Usuario usuario = new Usuario();
-        usuario.setCarnetIdentidad(dto.getCarnetIdentidad());
-        usuario.setNombres(dto.getNombres());
-        usuario.setApellidos(dto.getApellidos());
+        usuario.setCarnetIdentidad(ci);
+        usuario.setNombres(nombres);
+        usuario.setApellidos(apellidos);
         usuario.setContrasenaHash(passwordEncoder.encode(dto.getPassword()));
         usuario.setRol(dto.getRol());
         usuario.setUnidadEducativa(ue);
@@ -425,12 +438,9 @@ public class UsuarioServiceImpl implements UsuarioService {
             throw new IllegalArgumentException("Ya existe otro usuario registrado con el carnet de identidad: " + ci);
         }
 
-        boolean actualizarPassword = dto.getPassword() != null && !dto.getPassword().isBlank();
+        boolean actualizarPassword = dto.getPassword() != null && !dto.getPassword().isEmpty();
         if (actualizarPassword) {
-            int len = dto.getPassword().length();
-            if (len < 6 || len > 100) {
-                throw new IllegalArgumentException("La contraseña debe tener entre 6 y 100 caracteres.");
-            }
+            validarPasswordSinEspaciosBordes(dto.getPassword());
         }
 
         Integer idModificador = dto.getUsuarioModificacion();
@@ -475,7 +485,7 @@ public class UsuarioServiceImpl implements UsuarioService {
                         throw new IllegalArgumentException(
                                 "La Dirección Municipal de Educación (DME) solo puede editar personal de su propia área (Rol 3).");
                     }
-                } else if (rolMod == 4) { // Director: solo rol 5 y 6 de su misma UE
+                } else if (rolMod == 4) { // Director titular (no saliente): solo rol 5 y 6 de su misma UE
                     boolean targetValido = rolActual != null && (rolActual == 5 || rolActual == 6);
                     boolean destinoValido = rolNuevo != null && (rolNuevo == 5 || rolNuevo == 6);
                     if (!targetValido || !destinoValido) {
@@ -483,18 +493,14 @@ public class UsuarioServiceImpl implements UsuarioService {
                         throw new IllegalArgumentException(
                                 "El Director solo puede editar a la Secretaría (Rol 5) y al Conserje (Rol 6) de su establecimiento.");
                     }
-                    Integer ueMod = modificador.getUnidadEducativa() != null
-                            ? modificador.getUnidadEducativa().getIdUe()
-                            : null;
-                    if (ueMod != null && (!Objects.equals(ueActualId, ueMod) || !Objects.equals(ueNuevaId, ueMod))) {
-                        log.warn("Jurisdicción violada: Director intentó editar personal fuera de su UE {}", ueMod);
+                    validarDirectorTitularNoSalienteParaGestionPersonal(idModificador, ueActualId);
+                    if (ueNuevaId != null && !Objects.equals(ueActualId, ueNuevaId)) {
                         throw new IllegalArgumentException(
                                 "El Director solo puede editar funcionarios pertenecientes a su propia Unidad Educativa.");
                     }
                 } else {
                     log.warn("Jurisdicción violada: rol {} intentó editar al usuario {}", rolMod, idUsuario);
-                    throw new IllegalArgumentException(
-                            "Su perfil no cuenta con permisos para editar a otros usuarios.");
+                    throw new SecurityException("No tiene permisos para gestionar usuarios.");
                 }
             }
         }
@@ -518,11 +524,10 @@ public class UsuarioServiceImpl implements UsuarioService {
                         "No se puede cambiar el rol ni la Unidad Educativa porque el Director mantiene activos bajo su custodia vigente. Utilice Relevo de Custodia.");
             }
 
-            List<String> estadosAbiertos = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM");
             boolean tieneRelevoAbierto = relevoCustodiaRepository != null && (relevoCustodiaRepository
-                    .existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(idUsuario, estadosAbiertos)
+                    .existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(idUsuario, ESTADOS_RELEVO_ABIERTO)
                     || relevoCustodiaRepository.existsByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(idUsuario,
-                            estadosAbiertos));
+                            ESTADOS_RELEVO_ABIERTO));
             if (tieneRelevoAbierto) {
                 log.warn("Edición bloqueada: usuario ID {} participa en un relevo de custodia abierto", idUsuario);
                 throw new IllegalStateException(
@@ -688,12 +693,9 @@ public class UsuarioServiceImpl implements UsuarioService {
             throw new IllegalArgumentException("Ya existe otro usuario registrado con el carnet de identidad: " + ci);
         }
 
-        boolean actualizarPassword = dto.getPassword() != null && !dto.getPassword().isBlank();
+        boolean actualizarPassword = dto.getPassword() != null && !dto.getPassword().isEmpty();
         if (actualizarPassword) {
-            int len = dto.getPassword().length();
-            if (len < 6 || len > 100) {
-                throw new IllegalArgumentException("La contraseña debe tener entre 6 y 100 caracteres.");
-            }
+            validarPasswordSinEspaciosBordes(dto.getPassword());
         }
 
         Integer ueAnteriorId = objetivo.getUnidadEducativa() != null ? objetivo.getUnidadEducativa().getIdUe() : null;
@@ -1009,6 +1011,9 @@ public class UsuarioServiceImpl implements UsuarioService {
                     }
                     validarDirectorTitularNoSalienteParaGestionPersonal(usuarioModificacion,
                             usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getIdUe() : null);
+                } else {
+                    log.warn("Violación de jurisdicción: rol {} intentó dar de baja al usuario {}", rolMod, idUsuario);
+                    throw new SecurityException("No tiene permisos para gestionar usuarios.");
                 }
             }
         }
@@ -1032,11 +1037,10 @@ public class UsuarioServiceImpl implements UsuarioService {
                         "No se puede dar de baja lógica al Director porque mantiene activos fijos bajo su custodia vigente. Ejecute primero un Relevo de Custodia.");
             }
 
-            List<String> estadosAbiertos = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM");
             boolean tieneRelevoAbierto = relevoCustodiaRepository != null && (relevoCustodiaRepository
-                    .existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(idUsuario, estadosAbiertos)
+                    .existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(idUsuario, ESTADOS_RELEVO_ABIERTO)
                     || relevoCustodiaRepository.existsByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(idUsuario,
-                            estadosAbiertos));
+                            ESTADOS_RELEVO_ABIERTO));
             if (tieneRelevoAbierto) {
                 log.warn("Baja lógica bloqueada: usuario ID {} participa en relevo abierto", idUsuario);
                 throw new IllegalStateException(
@@ -1092,6 +1096,9 @@ public class UsuarioServiceImpl implements UsuarioService {
                     }
                     validarDirectorTitularNoSalienteParaGestionPersonal(usuarioModificacion,
                             usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getIdUe() : null);
+                } else {
+                    log.warn("Violación de jurisdicción: rol {} intentó dar de baja al usuario {}", rolMod, idUsuario);
+                    throw new SecurityException("No tiene permisos para gestionar usuarios.");
                 }
             }
         }
@@ -1134,23 +1141,33 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     private void validarDirectorTitularNoSalienteParaGestionPersonal(Integer idDirector, Integer idUeObjetivo) {
-        List<String> estadosAbiertos = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM");
         if (relevoCustodiaRepository != null
                 && relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                        idDirector, estadosAbiertos)) {
+                        idDirector, ESTADOS_RELEVO_ABIERTO)) {
             throw new SecurityException(
-                    "Acceso denegado: Un Director Saliente con relevo de custodia en curso no puede dar de baja ni reactivar personal de apoyo.");
+                    "Acceso denegado: Un Director Saliente con relevo de custodia en curso no puede gestionar personal de apoyo.");
         }
         UnidadEducativa ueTitular = unidadEducativaRepository != null
                 ? unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(idDirector).orElse(null)
                 : null;
         if (ueTitular == null) {
             throw new SecurityException(
-                    "Acceso denegado: Solo un Director Titular vigente puede gestionar el estado de personal de su Unidad Educativa.");
+                    "Acceso denegado: Solo un Director Titular vigente puede gestionar el personal de su Unidad Educativa.");
         }
         if (idUeObjetivo == null || !Objects.equals(ueTitular.getIdUe(), idUeObjetivo)) {
             throw new IllegalArgumentException(
                     "El Director solo puede gestionar funcionarios pertenecientes a su propia Unidad Educativa titular.");
+        }
+    }
+
+    private void validarPasswordSinEspaciosBordes(String password) {
+        if (password == null || password.isBlank() || !password.equals(password.trim())) {
+            throw new IllegalArgumentException(
+                    "La contraseña no puede ser solo espacios ni contener espacios al inicio o al final.");
+        }
+        int len = password.length();
+        if (len < 6 || len > 100) {
+            throw new IllegalArgumentException("La contraseña debe tener entre 6 y 100 caracteres.");
         }
     }
 
@@ -1231,8 +1248,9 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         Claims claims = jwtService.extraerClaims(token);
         Integer idUsuario = claims.get("idUsuario", Integer.class);
+        Usuario usuarioActivo = null;
         if (idUsuario != null && usuarioRepository != null) {
-            Usuario usuarioActivo = usuarioRepository.findById(idUsuario).orElse(null);
+            usuarioActivo = usuarioRepository.findById(idUsuario).orElse(null);
             if (usuarioActivo == null || Boolean.TRUE.equals(usuarioActivo.getMarcaBaja())) {
                 log.warn("Token rechazado en validarToken: usuario ID {} inexistente o con baja lógica", idUsuario);
                 return TokenValidacionDTO.builder()
@@ -1241,14 +1259,30 @@ public class UsuarioServiceImpl implements UsuarioService {
                         .build();
             }
         }
+        Integer rolActual = (usuarioActivo != null && usuarioActivo.getRol() != null)
+                ? usuarioActivo.getRol()
+                : claims.get("rol", Integer.class);
+        Integer idUeActual = usuarioActivo != null
+                ? (usuarioActivo.getUnidadEducativa() != null ? usuarioActivo.getUnidadEducativa().getIdUe() : null)
+                : claims.get("idUe", Integer.class);
+        String nombresActual = (usuarioActivo != null && usuarioActivo.getNombres() != null)
+                ? usuarioActivo.getNombres()
+                : claims.get("nombres", String.class);
+        String apellidosActual = (usuarioActivo != null && usuarioActivo.getApellidos() != null)
+                ? usuarioActivo.getApellidos()
+                : claims.get("apellidos", String.class);
+        String ciActual = (usuarioActivo != null && usuarioActivo.getCarnetIdentidad() != null)
+                ? usuarioActivo.getCarnetIdentidad()
+                : claims.getSubject();
+
         return TokenValidacionDTO.builder()
                 .valido(true)
-                .carnetIdentidad(claims.getSubject())
+                .carnetIdentidad(ciActual)
                 .idUsuario(idUsuario)
-                .rol(claims.get("rol", Integer.class))
-                .nombres(claims.get("nombres", String.class))
-                .apellidos(claims.get("apellidos", String.class))
-                .idUe(claims.get("idUe", Integer.class))
+                .rol(rolActual)
+                .nombres(nombresActual)
+                .apellidos(apellidosActual)
+                .idUe(idUeActual)
                 .mensaje("Token válido y activo")
                 .build();
     }
@@ -1327,11 +1361,10 @@ public class UsuarioServiceImpl implements UsuarioService {
             }
 
             if (relevoCustodiaRepository != null) {
-                List<String> estadosAbiertos = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM");
                 esSalienteEnRelevo = relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                        entity.getIdUsuario(), estadosAbiertos);
+                        entity.getIdUsuario(), ESTADOS_RELEVO_ABIERTO);
                 esEntranteEnRelevo = relevoCustodiaRepository.existsByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(
-                        entity.getIdUsuario(), estadosAbiertos);
+                        entity.getIdUsuario(), ESTADOS_RELEVO_ABIERTO);
             }
 
             if (activoFijoRepository != null) {

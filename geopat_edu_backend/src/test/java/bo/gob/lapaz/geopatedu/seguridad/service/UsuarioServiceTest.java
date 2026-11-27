@@ -317,12 +317,7 @@ class UsuarioServiceTest {
         @Test
         void testValidarToken_Valido() {
                 Claims claims = mock(Claims.class);
-                when(claims.getSubject()).thenReturn("1234567");
                 when(claims.get("idUsuario", Integer.class)).thenReturn(1);
-                when(claims.get("rol", Integer.class)).thenReturn(4);
-                when(claims.get("nombres", String.class)).thenReturn("Juan");
-                when(claims.get("apellidos", String.class)).thenReturn("Perez");
-                when(claims.get("idUe", Integer.class)).thenReturn(100);
 
                 when(jwtService.validarToken("valid.token")).thenReturn(true);
                 when(jwtService.extraerClaims("valid.token")).thenReturn(claims);
@@ -894,7 +889,7 @@ class UsuarioServiceTest {
                                 .thenReturn(false);
                 when(activoFijoRepository.existsByUsuarioCustodioAndMarcaBajaFalse(26)).thenReturn(false);
                 when(relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                                eq(26), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))).thenReturn(true);
+                                eq(26), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO")))).thenReturn(true);
 
                 IllegalStateException ex = assertThrows(IllegalStateException.class,
                                 () -> usuarioService.actualizarUsuario(26, dto));
@@ -1301,14 +1296,14 @@ class UsuarioServiceTest {
                 // 3) En relevo abierto -> bloqueado
                 when(activoFijoRepository.existsByUsuarioCustodioAndMarcaBajaFalse(40)).thenReturn(false);
                 when(relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))).thenReturn(true);
+                                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO")))).thenReturn(true);
                 assertThrows(IllegalStateException.class, () -> usuarioService.darBajaLogica(40, 1));
 
                 // 4) Director libre (sin titularidad, sin activos, sin relevo) -> permitido
                 when(relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))).thenReturn(false);
+                                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO")))).thenReturn(false);
                 when(relevoCustodiaRepository.existsByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(
-                                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))).thenReturn(false);
+                                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO")))).thenReturn(false);
 
                 usuarioService.darBajaLogica(40, 1);
                 assertTrue(director.getMarcaBaja());
@@ -1533,101 +1528,102 @@ class UsuarioServiceTest {
                                 || result.getMensaje().toLowerCase().contains("baja"));
         }
 
-    @Test
-    void testAutenticar_DetectaRequiereCambioPasswordCon123456YFalseConOtraClave() {
-        when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("1234567")).thenReturn(Optional.of(usuario));
-        when(jwtService.generarToken(usuario)).thenReturn("jwt.ok");
+        @Test
+        void testAutenticar_DetectaRequiereCambioPasswordCon123456YFalseConOtraClave() {
+                when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("1234567"))
+                                .thenReturn(Optional.of(usuario));
+                when(jwtService.generarToken(usuario)).thenReturn("jwt.ok");
 
-        when(passwordEncoder.matches("123456", "$2a$10$hashedPassword")).thenReturn(true);
-        AuthResponseDTO conDefecto = usuarioService.autenticar(LoginRequestDTO.builder()
-                .carnetIdentidad("1234567")
-                .password("123456")
-                .build());
-        assertEquals(Boolean.TRUE, conDefecto.getRequiereCambioPassword());
+                when(passwordEncoder.matches("123456", "$2a$10$hashedPassword")).thenReturn(true);
+                AuthResponseDTO conDefecto = usuarioService.autenticar(LoginRequestDTO.builder()
+                                .carnetIdentidad("1234567")
+                                .password("123456")
+                                .build());
+                assertEquals(Boolean.TRUE, conDefecto.getRequiereCambioPassword());
 
-        when(passwordEncoder.matches("ClaveSegura2026!", "$2a$10$hashedPassword")).thenReturn(true);
-        AuthResponseDTO conPersonalizada = usuarioService.autenticar(LoginRequestDTO.builder()
-                .carnetIdentidad("1234567")
-                .password("ClaveSegura2026!")
-                .build());
-        assertEquals(Boolean.FALSE, conPersonalizada.getRequiereCambioPassword());
-    }
+                when(passwordEncoder.matches("ClaveSegura2026!", "$2a$10$hashedPassword")).thenReturn(true);
+                AuthResponseDTO conPersonalizada = usuarioService.autenticar(LoginRequestDTO.builder()
+                                .carnetIdentidad("1234567")
+                                .password("ClaveSegura2026!")
+                                .build());
+                assertEquals(Boolean.FALSE, conPersonalizada.getRequiereCambioPassword());
+        }
 
-    @Test
-    void testCambiarMiContrasena_ExitosoActualizaHashYRegistraBitacoraSinExponerClave() {
-        CambioContrasenaDTO dto = CambioContrasenaDTO.builder()
-                .passwordActual("ClaveAnterior#99")
-                .passwordNueva("MiNuevaClave#2026")
-                .confirmacionPassword("MiNuevaClave#2026")
-                .build();
+        @Test
+        void testCambiarMiContrasena_ExitosoActualizaHashYRegistraBitacoraSinExponerClave() {
+                CambioContrasenaDTO dto = CambioContrasenaDTO.builder()
+                                .passwordActual("ClaveAnterior#99")
+                                .passwordNueva("MiNuevaClave#2026")
+                                .confirmacionPassword("MiNuevaClave#2026")
+                                .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuario));
-        when(passwordEncoder.matches("ClaveAnterior#99", "$2a$10$hashedPassword")).thenReturn(true);
-        when(passwordEncoder.encode("MiNuevaClave#2026")).thenReturn("$2a$10$nuevoHashSeguro");
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuario));
+                when(passwordEncoder.matches("ClaveAnterior#99", "$2a$10$hashedPassword")).thenReturn(true);
+                when(passwordEncoder.encode("MiNuevaClave#2026")).thenReturn("$2a$10$nuevoHashSeguro");
 
-        usuarioService.cambiarMiContrasena(1, dto);
+                usuarioService.cambiarMiContrasena(1, dto);
 
-        assertEquals("$2a$10$nuevoHashSeguro", usuario.getContrasenaHash());
-        assertEquals(1, usuario.getUsuarioModificacion());
-        assertNotNull(usuario.getFechaModificacion());
-        verify(usuarioRepository).save(usuario);
+                assertEquals("$2a$10$nuevoHashSeguro", usuario.getContrasenaHash());
+                assertEquals(1, usuario.getUsuarioModificacion());
+                assertNotNull(usuario.getFechaModificacion());
+                verify(usuarioRepository).save(usuario);
 
-        ArgumentCaptor<BitacoraCreateDTO> captor = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
-        verify(bitacoraAuditoriaService).registrarEvento(captor.capture());
-        BitacoraCreateDTO evento = captor.getValue();
-        assertEquals("CAMBIO_CONTRASENA_PROPIA", evento.getAccionRealizada());
-        assertEquals("usuarios", evento.getTablaAfectada());
-        assertEquals(1, evento.getIdRegistroAfectado());
-        assertFalse(evento.getDetalleCambio().contains("MiNuevaClave#2026"));
-        assertFalse(evento.getDetalleCambio().contains("ClaveAnterior#99"));
-    }
+                ArgumentCaptor<BitacoraCreateDTO> captor = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+                verify(bitacoraAuditoriaService).registrarEvento(captor.capture());
+                BitacoraCreateDTO evento = captor.getValue();
+                assertEquals("CAMBIO_CONTRASENA_PROPIA", evento.getAccionRealizada());
+                assertEquals("usuarios", evento.getTablaAfectada());
+                assertEquals(1, evento.getIdRegistroAfectado());
+                assertFalse(evento.getDetalleCambio().contains("MiNuevaClave#2026"));
+                assertFalse(evento.getDetalleCambio().contains("ClaveAnterior#99"));
+        }
 
-    @Test
-    void testCambiarMiContrasena_RechazaActualIncorrectaClave123456LongitudCortaYConfirmacion() {
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuario));
+        @Test
+        void testCambiarMiContrasena_RechazaActualIncorrectaClave123456LongitudCortaYConfirmacion() {
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuario));
 
-        // 1. Contraseña actual incorrecta
-        when(passwordEncoder.matches("equivocada", "$2a$10$hashedPassword")).thenReturn(false);
-        assertThrows(IllegalArgumentException.class, () -> usuarioService.cambiarMiContrasena(1,
-                CambioContrasenaDTO.builder()
-                        .passwordActual("equivocada")
-                        .passwordNueva("ClaveValida99")
-                        .confirmacionPassword("ClaveValida99")
-                        .build()));
+                // 1. Contraseña actual incorrecta
+                when(passwordEncoder.matches("equivocada", "$2a$10$hashedPassword")).thenReturn(false);
+                assertThrows(IllegalArgumentException.class, () -> usuarioService.cambiarMiContrasena(1,
+                                CambioContrasenaDTO.builder()
+                                                .passwordActual("equivocada")
+                                                .passwordNueva("ClaveValida99")
+                                                .confirmacionPassword("ClaveValida99")
+                                                .build()));
 
-        // 2. Nueva contraseña igual a "123456"
-        when(passwordEncoder.matches("ActualValida1", "$2a$10$hashedPassword")).thenReturn(true);
-        assertThrows(IllegalArgumentException.class, () -> usuarioService.cambiarMiContrasena(1,
-                CambioContrasenaDTO.builder()
-                        .passwordActual("ActualValida1")
-                        .passwordNueva("123456")
-                        .confirmacionPassword("123456")
-                        .build()));
+                // 2. Nueva contraseña igual a "123456"
+                when(passwordEncoder.matches("ActualValida1", "$2a$10$hashedPassword")).thenReturn(true);
+                assertThrows(IllegalArgumentException.class, () -> usuarioService.cambiarMiContrasena(1,
+                                CambioContrasenaDTO.builder()
+                                                .passwordActual("ActualValida1")
+                                                .passwordNueva("123456")
+                                                .confirmacionPassword("123456")
+                                                .build()));
 
-        // 3. Longitud menor a 6 caracteres
-        assertThrows(IllegalArgumentException.class, () -> usuarioService.cambiarMiContrasena(1,
-                CambioContrasenaDTO.builder()
-                        .passwordActual("ActualValida1")
-                        .passwordNueva("abc12")
-                        .confirmacionPassword("abc12")
-                        .build()));
+                // 3. Longitud menor a 6 caracteres
+                assertThrows(IllegalArgumentException.class, () -> usuarioService.cambiarMiContrasena(1,
+                                CambioContrasenaDTO.builder()
+                                                .passwordActual("ActualValida1")
+                                                .passwordNueva("abc12")
+                                                .confirmacionPassword("abc12")
+                                                .build()));
 
-        // 4. Confirmación no coincide
-        assertThrows(IllegalArgumentException.class, () -> usuarioService.cambiarMiContrasena(1,
-                CambioContrasenaDTO.builder()
-                        .passwordActual("ActualValida1")
-                        .passwordNueva("ClaveValida99")
-                        .confirmacionPassword("OtraDistinta88")
-                        .build()));
+                // 4. Confirmación no coincide
+                assertThrows(IllegalArgumentException.class, () -> usuarioService.cambiarMiContrasena(1,
+                                CambioContrasenaDTO.builder()
+                                                .passwordActual("ActualValida1")
+                                                .passwordNueva("ClaveValida99")
+                                                .confirmacionPassword("OtraDistinta88")
+                                                .build()));
 
-        // 5. Igual a la actual
-        assertThrows(IllegalArgumentException.class, () -> usuarioService.cambiarMiContrasena(1,
-                CambioContrasenaDTO.builder()
-                        .passwordActual("ActualValida1")
-                        .passwordNueva("ActualValida1")
-                        .confirmacionPassword("ActualValida1")
-                        .build()));
+                // 5. Igual a la actual
+                assertThrows(IllegalArgumentException.class, () -> usuarioService.cambiarMiContrasena(1,
+                                CambioContrasenaDTO.builder()
+                                                .passwordActual("ActualValida1")
+                                                .passwordNueva("ActualValida1")
+                                                .confirmacionPassword("ActualValida1")
+                                                .build()));
 
-        verify(usuarioRepository, never()).save(any());
-    }
+                verify(usuarioRepository, never()).save(any());
+        }
 }

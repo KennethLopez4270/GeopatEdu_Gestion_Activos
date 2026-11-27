@@ -85,9 +85,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         Usuario usuario = usuarioOpt.get();
         Integer rol = usuario.getRol() != null ? usuario.getRol() : extraerEntero(claims.get("rol"));
+        // Usar siempre la U.E. vigente en BD (null si fue desvinculado; nunca caer al claim viejo del JWT)
         Integer idUe = (usuario.getUnidadEducativa() != null && usuario.getUnidadEducativa().getIdUe() != null)
                 ? usuario.getUnidadEducativa().getIdUe()
-                : extraerEntero(claims.get("idUe"));
+                : null;
 
         request.setAttribute(OperadorAutenticadoResolver.ATTR_ID_USUARIO, usuario.getIdUsuario());
         if (rol != null) {
@@ -95,6 +96,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
         if (idUe != null) {
             request.setAttribute(OperadorAutenticadoResolver.ATTR_ID_UE, idUe);
+        } else {
+            request.removeAttribute(OperadorAutenticadoResolver.ATTR_ID_UE);
         }
 
         filterChain.doFilter(request, response);

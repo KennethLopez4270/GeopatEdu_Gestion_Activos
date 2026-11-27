@@ -277,7 +277,8 @@ class SieInfraestructuraServiceTest {
                 assertEquals("Colegio Copacabana Turno Mañana", resultado.getNombreUeResponsable());
                 assertEquals("Víctor Hugo Morales", resultado.getNombreDirectorResponsable());
 
-                // Verificación de transferencia de custodia al nuevo director y campos de auditoría
+                // Verificación de transferencia de custodia al nuevo director y campos de
+                // auditoría
                 assertEquals(4, activoCompartido.getUsuarioCustodio());
                 assertEquals(1, infra.getUsuarioModificacion());
                 assertNotNull(infra.getFechaModificacion());
@@ -285,8 +286,8 @@ class SieInfraestructuraServiceTest {
                 verify(historialMovimientoRepository)
                                 .save(any(bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento.class));
 
-                org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO> bitCaptor =
-                                org.mockito.ArgumentCaptor.forClass(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class);
+                org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO> bitCaptor = org.mockito.ArgumentCaptor
+                                .forClass(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class);
                 verify(bitacoraAuditoriaService).registrarEvento(bitCaptor.capture());
                 assertEquals("sie_infraestructura", bitCaptor.getValue().getTablaAfectada());
                 assertEquals("DESIGNACION_UE_RESPONSABLE", bitCaptor.getValue().getAccionRealizada());
@@ -481,7 +482,7 @@ class SieInfraestructuraServiceTest {
                 when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(nuevaUe));
                 when(usuarioRepository.findById(2)).thenReturn(Optional.of(dir));
                 when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(10,
-                                List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))
+                                List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO")))
                                 .thenReturn(true);
 
                 assertThrows(IllegalStateException.class,
@@ -595,7 +596,8 @@ class SieInfraestructuraServiceTest {
                 dme.setRol(3);
                 dme.setMarcaBaja(false);
 
-                String poligonoExcesivo = "POLYGON((" + "-68.123456 -16.495123, ".repeat(14) + "-68.123456 -16.495123))";
+                String poligonoExcesivo = "POLYGON((" + "-68.123456 -16.495123, ".repeat(14)
+                                + "-68.123456 -16.495123))";
                 assertTrue(poligonoExcesivo.length() > 255);
 
                 SieInfraestructuraCreateDTO createDto = SieInfraestructuraCreateDTO.builder()
@@ -620,11 +622,11 @@ class SieInfraestructuraServiceTest {
                 infraExistente.setNombreEdificio("Edificio Existente");
                 infraExistente.setMarcaBaja(false);
 
-                bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO updateDto =
-                                bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO.builder()
-                                                .areaPoligonoGps(poligonoExcesivo)
-                                                .usuarioModificacion(3)
-                                                .build();
+                bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO updateDto = bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO
+                                .builder()
+                                .areaPoligonoGps(poligonoExcesivo)
+                                .usuarioModificacion(3)
+                                .build();
 
                 when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infraExistente));
 
@@ -650,11 +652,11 @@ class SieInfraestructuraServiceTest {
                 infra.setDistritoMunicipal(dist);
                 infra.setMarcaBaja(false);
 
-                bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO dtoEdit =
-                                bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO.builder()
-                                                .nombreEdificio("Edificio Renovado")
-                                                .usuarioModificacion(3)
-                                                .build();
+                bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO dtoEdit = bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO
+                                .builder()
+                                .nombreEdificio("Edificio Renovado")
+                                .usuarioModificacion(3)
+                                .build();
 
                 when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
                 when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
@@ -666,8 +668,8 @@ class SieInfraestructuraServiceTest {
                 assertEquals(3, infra.getUsuarioModificacion());
                 assertNotNull(infra.getFechaModificacion());
 
-                org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO> captor =
-                                org.mockito.ArgumentCaptor.forClass(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class);
+                org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO> captor = org.mockito.ArgumentCaptor
+                                .forClass(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class);
                 verify(bitacoraAuditoriaService).registrarEvento(captor.capture());
                 assertEquals("sie_infraestructura", captor.getValue().getTablaAfectada());
                 assertEquals("EDICION_EDIFICIO", captor.getValue().getAccionRealizada());

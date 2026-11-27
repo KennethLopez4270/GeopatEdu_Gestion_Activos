@@ -14,8 +14,10 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +39,9 @@ public class AmbienteServiceImpl implements AmbienteService {
     private final ActivoFijoRepository activoFijoRepository;
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
 
+    @Autowired(required = false)
+    private HistorialMovimientoRepository historialMovimientoRepository;
+
     @Override
     @Transactional
     public AmbienteDTO registrarAmbiente(AmbienteCreateDTO dto) {
@@ -52,9 +57,19 @@ public class AmbienteServiceImpl implements AmbienteService {
 
         validarAutorizacionEscrituraAmbiente(dto.getUsuarioCreacion(), infra, dto.getTipoUso(), dto.getIdUe());
 
+        String nombreLimpio = dto.getNombreAmbiente() != null ? dto.getNombreAmbiente().trim() : "";
+        if (nombreLimpio.isEmpty()) {
+            throw new IllegalArgumentException("El nombre del ambiente es obligatorio.");
+        }
+        if (ambienteRepository.existsBySieInfraestructura_IdSieInfraestructuraAndNombreAmbienteIgnoreCaseAndMarcaBajaFalse(
+                infra.getIdSieInfraestructura(), nombreLimpio)) {
+            throw new IllegalArgumentException(
+                    "Ya existe un ambiente activo con el nombre '" + nombreLimpio + "' en este edificio escolar.");
+        }
+
         Ambiente amb = new Ambiente();
         amb.setSieInfraestructura(infra);
-        amb.setNombreAmbiente(dto.getNombreAmbiente() != null ? dto.getNombreAmbiente().trim() : "");
+        amb.setNombreAmbiente(nombreLimpio);
         amb.setTipoUso(dto.getTipoUso());
         amb.setCategoriaEspacio(dto.getCategoriaEspacio());
         amb.setNivelEscolar(dto.getNivelEscolar());
@@ -190,8 +205,18 @@ public class AmbienteServiceImpl implements AmbienteService {
                 }
             }
 
-            if (dto.getNombreAmbiente() != null && !dto.getNombreAmbiente().isBlank()) {
+            if (dto.getNombreAmbiente() != null) {
                 String nuevoNombre = dto.getNombreAmbiente().trim();
+                if (nuevoNombre.isEmpty()) {
+                    throw new IllegalArgumentException("El nombre del ambiente no puede estar vacío.");
+                }
+                if (amb.getSieInfraestructura() != null
+                        && ambienteRepository
+                                .existsBySieInfraestructura_IdSieInfraestructuraAndNombreAmbienteIgnoreCaseAndMarcaBajaFalseAndIdAmbienteNot(
+                                        amb.getSieInfraestructura().getIdSieInfraestructura(), nuevoNombre, idAmbiente)) {
+                    throw new IllegalArgumentException(
+                            "Ya existe otro ambiente activo con el nombre '" + nuevoNombre + "' en este edificio escolar.");
+                }
                 if (!Objects.equals(nombreAnterior, nuevoNombre)) {
                     cambios.add("nombre '" + nombreAnterior + "' → '" + nuevoNombre + "'");
                 }
@@ -265,6 +290,13 @@ public class AmbienteServiceImpl implements AmbienteService {
         long activosVigentes = activoFijoRepository.countByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente);
         if (activosVigentes > 0) {
             throw new IllegalArgumentException("No se puede dar de baja el ambiente porque tiene " + activosVigentes + " activo(s) vigente(s) asignado(s). Primero traslade o dé de baja los activos de este espacio.");
+        }
+
+        if (historialMovimientoRepository != null
+                && historialMovimientoRepository.existsTramiteAbiertoPorAmbiente(idAmbiente)) {
+            throw new IllegalStateException(
+                    "No se puede dar de baja el ambiente '" + amb.getNombreAmbiente()
+                            + "' porque existen trámites patrimoniales abiertos que lo referencian como origen o destino.");
         }
 
         amb.setMarcaBaja(true);

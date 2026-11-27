@@ -429,7 +429,7 @@ class MiPersonalServiceTest {
 
         // Director saliente con relevo abierto -> SecurityException
         when(relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                40, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))).thenReturn(true);
+                40, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO"))).thenReturn(true);
         assertThrows(SecurityException.class, () -> miPersonalService.actualizarPersonal(40, 51, dtoValido));
     }
 }

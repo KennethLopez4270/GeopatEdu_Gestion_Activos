@@ -12,7 +12,11 @@ public interface SieInfraestructuraRepository extends JpaRepository<SieInfraestr
 
     Optional<SieInfraestructura> findByCodigoSieInfraestructura(String codigoSieInfraestructura);
 
+    Optional<SieInfraestructura> findByCodigoSieInfraestructuraIgnoreCase(String codigoSieInfraestructura);
+
     Optional<SieInfraestructura> findByCodigoSieInfraestructuraAndIdSieInfraestructuraNot(String codigoSieInfraestructura, Integer idSieInfraestructura);
+
+    Optional<SieInfraestructura> findByCodigoSieInfraestructuraIgnoreCaseAndIdSieInfraestructuraNot(String codigoSieInfraestructura, Integer idSieInfraestructura);
 
     Optional<SieInfraestructura> findByCodigoSieInfraestructuraAndMarcaBajaFalse(String codigoSieInfraestructura);
 

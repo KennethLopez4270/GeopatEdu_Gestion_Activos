@@ -128,5 +128,17 @@ public interface HistorialMovimientoRepository extends JpaRepository<HistorialMo
           AND m.estadoMovimiento IN (1, 3, 5)
     """)
     List<Integer> findIdsActivosConTramiteBajaAbierto(@Param("idsActivos") List<Integer> idsActivos);
+
+    /**
+     * Determina si existen trámites abiertos (estados 1, 2, 3 o 5) que referencien al ambiente
+     * como origen o destino, para impedir su baja lógica mientras existan trámites en curso.
+     */
+    @Query("""
+        SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END
+        FROM HistorialMovimiento m
+        WHERE m.estadoMovimiento IN (1, 2, 3, 5)
+          AND (m.ambienteOrigen.idAmbiente = :idAmbiente OR m.ambienteDestino.idAmbiente = :idAmbiente)
+    """)
+    boolean existsTramiteAbiertoPorAmbiente(@Param("idAmbiente") Integer idAmbiente);
 }
 

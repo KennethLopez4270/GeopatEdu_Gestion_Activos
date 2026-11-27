@@ -17,6 +17,12 @@ public interface AmbienteRepository extends JpaRepository<Ambiente, Integer> {
 
     List<Ambiente> findBySieInfraestructura_IdSieInfraestructuraAndNivelEscolarAndMarcaBajaFalse(Integer idSieInfraestructura, Integer nivelEscolar);
 
+    boolean existsBySieInfraestructura_IdSieInfraestructuraAndNombreAmbienteIgnoreCaseAndMarcaBajaFalse(
+            Integer idSieInfraestructura, String nombreAmbiente);
+
+    boolean existsBySieInfraestructura_IdSieInfraestructuraAndNombreAmbienteIgnoreCaseAndMarcaBajaFalseAndIdAmbienteNot(
+            Integer idSieInfraestructura, String nombreAmbiente, Integer idAmbiente);
+
     @Query("""
         SELECT a FROM Ambiente a
         LEFT JOIN a.unidadEducativa ue

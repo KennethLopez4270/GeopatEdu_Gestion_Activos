@@ -28,7 +28,8 @@ import java.util.UUID;
 public class MiPersonalServiceImpl implements MiPersonalService {
 
     private static final List<Integer> ROLES_APOYO = List.of(5, 6);
-    private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM");
+    private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of(
+            "PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO");
 
     private final UsuarioRepository usuarioRepository;
     private final UnidadEducativaRepository unidadEducativaRepository;
@@ -80,8 +81,11 @@ public class MiPersonalServiceImpl implements MiPersonalService {
         if (ci.isBlank() || nombres.isBlank() || apellidos.isBlank()) {
             throw new IllegalArgumentException("Carnet de identidad, nombres y apellidos son obligatorios.");
         }
-        if (password.length() < 6) {
-            throw new IllegalArgumentException("La contraseña inicial debe tener al menos 6 caracteres.");
+        if (password.isBlank() || !password.equals(password.trim())) {
+            throw new IllegalArgumentException("La contraseña inicial no puede ser solo espacios ni contener espacios al inicio o al final.");
+        }
+        if (password.length() < 6 || password.length() > 100) {
+            throw new IllegalArgumentException("La contraseña inicial debe tener entre 6 y 100 caracteres.");
         }
         if (dto.getRol() == null || !ROLES_APOYO.contains(dto.getRol())) {
             throw new IllegalArgumentException("Solo se puede registrar personal de apoyo con Rol 5 (Secretaría) o Rol 6 (Conserje).");
@@ -163,9 +167,13 @@ public class MiPersonalServiceImpl implements MiPersonalService {
             throw new IllegalArgumentException("Ya existe otro usuario registrado con el carnet de identidad: " + ci);
         }
 
-        boolean actualizarPassword = dto.getPassword() != null && !dto.getPassword().isBlank();
+        boolean actualizarPassword = dto.getPassword() != null && !dto.getPassword().isEmpty();
         if (actualizarPassword) {
-            int len = dto.getPassword().length();
+            String pwd = dto.getPassword();
+            if (pwd.isBlank() || !pwd.equals(pwd.trim())) {
+                throw new IllegalArgumentException("La contraseña no puede ser solo espacios ni contener espacios al inicio o al final.");
+            }
+            int len = pwd.length();
             if (len < 6 || len > 100) {
                 throw new IllegalArgumentException("La contraseña debe tener entre 6 y 100 caracteres.");
             }
