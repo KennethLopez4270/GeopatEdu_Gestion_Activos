@@ -293,7 +293,7 @@ router.beforeEach((to, from, next) => {
       }
     }
 
-    // 3. Restricción específica en Modo Director Saliente (solo lectura inventario, relevo y daños/bajas)
+    // 3. Restricción específica en Modo Director Saliente (solo lectura inventario y entrega de custodia en relevo)
     if (authStore.isDirector && authStore.isModoSaliente) {
       const rutasBloqueadasSaliente = [
         '/cierre-gestion',
@@ -303,12 +303,14 @@ router.beforeEach((to, from, next) => {
         '/carga-plantillas',
         '/movimiento-interno',
         '/gestion-ambientes',
+        '/reporte-danos',
+        '/visto-bueno',
         '/usuarios',
         '/mi-personal'
       ]
       if (rutasBloqueadasSaliente.some((r) => to.path.startsWith(r))) {
         toast(
-          'Acceso restringido: En Modo Director Saliente solo puede consultar inventario, entregar custodia en relevo y tramitar daños/bajas de activos a su cargo.',
+          'Acceso restringido: En Modo Director Saliente solo puede consultar inventario y entregar custodia en relevo.',
           'warning'
         )
         return next({ name: 'inventario' })

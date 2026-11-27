@@ -240,11 +240,46 @@ export const trazabilidadService = {
 
   /**
    * Paso 3: Dictamen final de la Unidad de Bienes Municipales (UBM)
+   * Acepta DTO JSON o FormData (multipart/form-data) cuando se adjunta el PDF de Resolución Administrativa firmada.
    * @param {number} idMovimiento ID del movimiento de daño/baja
-   * @param {object} dto { usuarioUbm, aprobado, nroResolucion, observacionesDictamen }
+   * @param {object|FormData} data { idUsuarioUbm, aprobado, rechazoDefinitivo, accion, nroResolucion, dictamenUbm, tipoBaja } o FormData
    */
-  async resolverBajaUbm(idMovimiento, dto) {
-    const response = await api.patch(`/trazabilidad/bajas/${idMovimiento}/resolver-ubm`, dto)
+  async resolverBajaUbm(idMovimiento, data) {
+    const isFormData = typeof FormData !== 'undefined' && data instanceof FormData
+    const response = isFormData
+      ? await api.patch(`/trazabilidad/bajas/${idMovimiento}/resolver-ubm`, data, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        })
+      : await api.patch(`/trazabilidad/bajas/${idMovimiento}/resolver-ubm`, data)
+    return response.data
+  },
+
+  /**
+   * Descarga el Acta / Resolución Oficial de Baja Definitiva en formato PDF GAMLP (solo bajas aprobadas)
+   * @param {number} idMovimiento ID del movimiento de baja aprobado
+   */
+  async descargarActaOficialBajaPdf(idMovimiento) {
+    const response = await api.get(`/trazabilidad/bajas/${idMovimiento}/acta-oficial-pdf`, {
+      responseType: 'blob'
+    })
+    triggerFileDownload(response.data, `acta_oficial_baja_${idMovimiento}.pdf`, 'application/pdf')
+    return response.data
+  },
+
+  /**
+   * Descarga el Informe Consolidado de Bajas y Deterioro en formato PDF GAMLP
+   * @param {number|null} [idUe] ID opcional de Unidad Educativa para filtrar
+   */
+  async descargarInformeBajasDeterioroPdf(idUe) {
+    const params = idUe ? { idUe } : {}
+    const response = await api.get('/reportes/bajas-deterioro-pdf', {
+      params,
+      responseType: 'blob'
+    })
+    const filename = idUe
+      ? `informe_bajas_deterioro_ue_${idUe}.pdf`
+      : 'informe_bajas_deterioro_global.pdf'
+    triggerFileDownload(response.data, filename, 'application/pdf')
     return response.data
   },
 

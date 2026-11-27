@@ -21,7 +21,19 @@
         </p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 flex-wrap">
+        <button
+          type="button"
+          data-testid="btn-informe-bajas-pdf"
+          @click="descargarInformeBajasPdf"
+          :disabled="descargandoInformePdf"
+          class="gp-btn gp-btn-danger"
+          title="Descargar Informe Oficial de Bajas y Deterioro (PDF GAMLP)"
+        >
+          <FileText class="w-4 h-4" />
+          <span>{{ descargandoInformePdf ? 'Generando PDF...' : 'Informe de Bajas y Deterioro (PDF)' }}</span>
+        </button>
+
         <button
           type="button"
           @click="cargarDatos"
@@ -130,8 +142,9 @@
             <option value="TODOS">Todos los estados</option>
             <option value="3">3. Pendientes de Dictamen UBM</option>
             <option value="4">4. Bajas Aprobadas (Ejecutadas)</option>
-            <option value="5">5. Observadas / En Reparación</option>
+            <option value="5">5. Observadas por UBM (Subsanación)</option>
             <option value="6">6. Rechazadas Definitivamente</option>
+            <option value="7">7. Cerradas - Reparación Interna en Colegio</option>
           </select>
         </div>
       </div>
@@ -239,8 +252,15 @@
 
               <!-- Justificación Directiva -->
               <td>
-                <p class="text-xs text-slate-600 truncate max-w-xs" :title="exp.observaciones || exp.dictamenUbm">
-                  {{ exp.dictamenUbm || exp.observaciones || 'Solicitud de baja formal directiva' }}
+                <p class="text-xs text-slate-600 truncate max-w-xs" :title="exp.observaciones || ''">
+                  {{ exp.observaciones || 'Solicitud de baja formal directiva' }}
+                </p>
+                <p
+                  v-if="exp.dictamenUbm"
+                  class="text-[11px] text-amber-700 font-medium truncate max-w-xs mt-0.5"
+                  :title="exp.dictamenUbm"
+                >
+                  UBM: {{ exp.dictamenUbm }}
                 </p>
                 <span class="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
                   <Clock class="w-3 h-3 text-slate-400" />
@@ -302,6 +322,18 @@
                   >
                     <FileText class="w-3.5 h-3.5" />
                     <span>Expediente</span>
+                  </button>
+
+                  <button
+                    v-if="(exp.estadoTramite || exp.estadoMovimiento) === 4"
+                    type="button"
+                    data-testid="btn-acta-oficial-baja"
+                    @click="descargarActaOficialBaja(exp)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-emerald-700 hover:text-emerald-800 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 flex items-center gap-1"
+                    title="Descargar Acta / Resolución Oficial de Baja (PDF GAMLP)"
+                  >
+                    <Download class="w-3.5 h-3.5" />
+                    <span>Acta Oficial de Baja (PDF)</span>
                   </button>
 
                   <button
@@ -405,10 +437,18 @@
               </div>
 
               <!-- Informe / Justificación Directiva -->
-              <div>
-                <label class="gp-label text-slate-700">Informe Técnico / Justificación del Director:</label>
+              <div data-testid="bloque-justificacion-director-modal">
+                <label class="gp-label text-slate-700">Justificación del Director:</label>
                 <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed italic">
-                  "{{ expedienteSeleccionado?.dictamenUbm || expedienteSeleccionado?.observaciones || 'Solicitud formal remitida para baja definitiva.' }}"
+                  "{{ expedienteSeleccionado?.observaciones || 'Solicitud formal remitida para baja definitiva.' }}"
+                </div>
+              </div>
+
+              <!-- Dictamen / Observación UBM previa (bloque independiente) -->
+              <div v-if="expedienteSeleccionado?.dictamenUbm" data-testid="bloque-dictamen-ubm-modal">
+                <label class="gp-label text-amber-800">Dictamen / Observación UBM:</label>
+                <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+                  {{ expedienteSeleccionado.dictamenUbm }}
                 </div>
               </div>
 
@@ -521,10 +561,50 @@
                   <input
                     type="text"
                     v-model="nroResolucion"
-                    placeholder="Ej. RES-UBM-BAJA-2026-003"
+                    :placeholder="`Ej. RES-UBM-BAJA-${anioActual}-003`"
                     class="gp-input font-mono text-xs w-full uppercase bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
                   />
                   <p class="text-[11px] text-slate-500 mt-1">Identificador oficial archivado en la Dirección de Bienes Municipales</p>
+                </div>
+
+                <!-- PDF opcional de Resolución Administrativa firmada -->
+                <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <label class="gp-label mb-0 text-slate-700">Resolución Administrativa Firmada (PDF opcional)</label>
+                    <span class="text-[10px] text-slate-500">Máx. 15 MB</span>
+                  </div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <label class="gp-btn gp-btn-secondary !py-1.5 !px-3 !text-xs cursor-pointer inline-flex items-center gap-1.5">
+                      <Upload class="w-3.5 h-3.5" />
+                      <span>{{ archivoResolucionPdf ? 'Cambiar PDF' : 'Adjuntar Resolución PDF' }}</span>
+                      <input
+                        ref="inputResolucionPdfRef"
+                        data-testid="input-resolucion-pdf-ubm"
+                        type="file"
+                        accept=".pdf,application/pdf"
+                        class="hidden"
+                        @change="manejarSeleccionResolucionPdf"
+                      />
+                    </label>
+                    <div
+                      v-if="archivoResolucionPdf"
+                      class="flex items-center gap-2 bg-white border border-amber-200 rounded-lg px-2.5 py-1 text-[11px] text-amber-900 min-w-0 flex-1"
+                    >
+                      <FileText class="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span class="truncate font-semibold">{{ archivoResolucionPdf.name }}</span>
+                      <button
+                        type="button"
+                        @click="limpiarResolucionPdf"
+                        class="text-slate-400 hover:text-rose-600 shrink-0 ml-auto"
+                        title="Quitar archivo"
+                      >
+                        <X class="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <p class="text-[10px] text-slate-500">
+                    Si adjunta el PDF escaneado al admitir la baja, se archivará como documento sellado oficial del trámite.
+                  </p>
                 </div>
 
                 <div>
@@ -547,7 +627,7 @@
                     <span>Efecto Vinculante del Dictamen:</span>
                   </div>
                   <p class="text-[11px] text-slate-500 leading-relaxed">
-                    <strong>Admitir:</strong> Activo dado de baja definitiva (marca_baja=true, estado_legal=3).<br />
+                    <strong>Admitir:</strong> Activo dado de baja definitiva (marca_baja=true, estado_legal=4).<br />
                     <strong>Observar (5):</strong> Activo continúa congelado (estado_legal=3) para subsanación directiva.<br />
                     <strong>Rechazar (6):</strong> Trámite cerrado; el activo retorna a estado legal 1 (Operativo).
                   </p>
@@ -651,11 +731,19 @@
             </div>
           </div>
 
-          <!-- Dictamen UBM -->
-          <div>
-            <label class="gp-label text-slate-700">Dictamen UBM y Justificación:</label>
+          <!-- Justificación del Director -->
+          <div data-testid="bloque-justificacion-director">
+            <label class="gp-label text-slate-700">Justificación del Director:</label>
             <div class="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed">
-              {{ expedienteSeleccionado?.dictamenUbm || expedienteSeleccionado?.observaciones || 'Sin fundamentación archivada.' }}
+              {{ expedienteSeleccionado?.observaciones || 'Sin justificación directiva archivada.' }}
+            </div>
+          </div>
+
+          <!-- Dictamen / Observación UBM -->
+          <div v-if="expedienteSeleccionado?.dictamenUbm" data-testid="bloque-dictamen-ubm">
+            <label class="gp-label text-amber-800">Dictamen / Observación UBM:</label>
+            <div class="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+              {{ expedienteSeleccionado.dictamenUbm }}
             </div>
           </div>
 
@@ -737,16 +825,29 @@
                   </p>
                 </div>
               </div>
-              <button
-                v-if="expedienteSeleccionado?.estaSellado"
-                type="button"
-                @click="descargarResolucionSellada(expedienteSeleccionado)"
-                class="gp-btn gp-btn-secondary border-amber-300 text-amber-700 hover:bg-amber-100 !py-1.5 !px-3 !text-xs flex items-center gap-1.5 shrink-0"
-                title="Descargar documento de Resolución Administrativa"
-              >
-                <Download class="w-3.5 h-3.5" />
-                <span>Descargar Resolución</span>
-              </button>
+              <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+                <button
+                  v-if="(expedienteSeleccionado?.estadoTramite || expedienteSeleccionado?.estadoMovimiento) === 4"
+                  type="button"
+                  data-testid="btn-acta-oficial-baja-detalle"
+                  @click="descargarActaOficialBaja(expedienteSeleccionado)"
+                  class="gp-btn gp-btn-secondary border-emerald-300 text-emerald-700 hover:bg-emerald-100 !py-1.5 !px-3 !text-xs flex items-center gap-1.5 shrink-0"
+                  title="Descargar Acta / Resolución Oficial de Baja (PDF GAMLP)"
+                >
+                  <Download class="w-3.5 h-3.5" />
+                  <span>Acta Oficial de Baja (PDF)</span>
+                </button>
+                <button
+                  v-if="expedienteSeleccionado?.estaSellado"
+                  type="button"
+                  @click="descargarResolucionSellada(expedienteSeleccionado)"
+                  class="gp-btn gp-btn-secondary border-amber-300 text-amber-700 hover:bg-amber-100 !py-1.5 !px-3 !text-xs flex items-center gap-1.5 shrink-0"
+                  title="Descargar documento de Resolución Administrativa"
+                >
+                  <Download class="w-3.5 h-3.5" />
+                  <span>Descargar Resolución</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -761,6 +862,14 @@
               />
             </div>
           </div>
+
+          <MultiDocumentoAdjuntos
+            v-if="expedienteSeleccionado?.idMovimiento"
+            modulo="bajas"
+            :id-referencia="expedienteSeleccionado.idMovimiento"
+            :solo-lectura="true"
+            titulo="Documentos y Evidencias Adjuntas del Expediente"
+          />
         </div>
 
         <div class="gp-modal-footer border-t border-slate-100">
@@ -793,7 +902,8 @@ import {
   Check,
   XCircle,
   AlertTriangle,
-  ShieldCheck
+  ShieldCheck,
+  Upload
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import BasePagination from '@/components/common/BasePagination.vue'
@@ -815,6 +925,8 @@ const authStore = useAuthStore()
 // Estados
 const cargando = ref(false)
 const procesando = ref(false)
+const descargandoInformePdf = ref(false)
+const anioActual = new Date().getFullYear()
 
 // Datos
 const expedientes = ref([])
@@ -834,6 +946,8 @@ const expedienteSeleccionado = ref(null)
 const nroResolucion = ref('')
 const fundamentacionUbm = ref('')
 const tipoBajaSeleccionado = ref(1)
+const archivoResolucionPdf = ref(null)
+const inputResolucionPdfRef = ref(null)
 const fotoZoomUrl = ref('')
 const tituloZoom = ref('')
 
@@ -860,11 +974,14 @@ const totalRechazadosDefinitivos = computed(() => {
 
 // Opciones de colegios para SearchableSelect
 const opcionesColegios = computed(() => {
-  return colegios.value.map(c => ({
-    value: c.idUe,
-    label: c.nombreUe || c.nombreColegio,
-    badge: c.codigoSie ? `SIE ${c.codigoSie}` : undefined
-  }))
+  return colegios.value.map(c => {
+    const sie = c.codigoSieAcademico || c.codigoSie
+    return {
+      value: c.idUe,
+      label: c.nombreUe || c.nombreColegio,
+      badge: sie ? `SIE ${sie}` : undefined
+    }
+  })
 })
 
 // Expedientes Filtrados
@@ -921,7 +1038,11 @@ async function cargarDatos() {
 
     // 2. Cargar Trámites de Bajas
     // Si es Director (rol 4), filtra por su UE activa; si es UBM (rol 1), consulta global
-    const idUe = authStore.isAdmin ? null : (authStore.ueActiva?.idUe || authStore.usuario?.idUe || 1)
+    const idUe = authStore.isAdmin ? null : (authStore.ueActiva?.idUe || authStore.usuario?.idUe || null)
+    if (!authStore.isAdmin && !idUe) {
+      expedientes.value = []
+      return
+    }
     expedientes.value = await trazabilidadService.listarBajas(idUe)
   } catch (error) {
     console.error('Error al cargar datos en BandejaBajasView:', error)
@@ -933,9 +1054,10 @@ async function cargarDatos() {
 // Modal Dictamen UBM
 function abrirModalResolucion(exp) {
   expedienteSeleccionado.value = exp
-  nroResolucion.value = `RES-UBM-BAJA-2026-00${exp.idMovimiento || 1}`
+  nroResolucion.value = `RES-UBM-BAJA-${anioActual}-00${exp.idMovimiento || 1}`
   fundamentacionUbm.value = ''
   tipoBajaSeleccionado.value = exp.tipoBaja ? Number(exp.tipoBaja) : (tiposBajaLista.value[0]?.codigo ?? 1)
+  limpiarResolucionPdf()
   mostrarModalResolucion.value = true
 }
 
@@ -944,6 +1066,35 @@ function cerrarModalResolucion() {
   expedienteSeleccionado.value = null
   nroResolucion.value = ''
   fundamentacionUbm.value = ''
+  limpiarResolucionPdf()
+}
+
+function manejarSeleccionResolucionPdf(event) {
+  const file = event.target.files?.[0]
+  if (!file) return
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+    notifyAdvertencia('La resolución administrativa debe ser un documento en formato PDF.', 'Formato no Válido')
+    limpiarResolucionPdf()
+    return
+  }
+  if (file.size === 0) {
+    notifyAdvertencia('El archivo PDF seleccionado está vacío (0 bytes).', 'Archivo Vacío')
+    limpiarResolucionPdf()
+    return
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    notifyAdvertencia('El archivo PDF de resolución no debe superar los 15 MB.', 'Archivo Demasiado Grande')
+    limpiarResolucionPdf()
+    return
+  }
+  archivoResolucionPdf.value = file
+}
+
+function limpiarResolucionPdf() {
+  archivoResolucionPdf.value = null
+  if (inputResolucionPdfRef.value) {
+    inputResolucionPdfRef.value.value = ''
+  }
 }
 
 async function resolverExpedienteUbm(decision) {
@@ -951,7 +1102,12 @@ async function resolverExpedienteUbm(decision) {
 
   const esAprobar = decision === true || decision === 'APROBAR'
   const esRechazar = decision === 'RECHAZAR'
-  const esObservar = decision === false || decision === 'OBSERVAR'
+
+  const idUsuarioUbmActual = authStore.usuario?.idUsuario
+  if (!idUsuarioUbmActual) {
+    notifyAdvertencia('No se pudo identificar la sesión activa del funcionario UBM. Inicie sesión nuevamente.', 'Sesión Requerida')
+    return
+  }
 
   if (fundamentacionUbm.value.trim().length < 10) {
     notifyAdvertencia('La fundamentación técnica o legal del dictamen es obligatoria (mínimo 10 caracteres).')
@@ -976,17 +1132,34 @@ async function resolverExpedienteUbm(decision) {
 
   procesando.value = true
   try {
-    const dto = {
-      idUsuarioUbm: authStore.usuario?.idUsuario || 1,
-      aprobado: esAprobar,
-      rechazoDefinitivo: esRechazar,
-      accion: esAprobar ? 'APROBAR' : (esRechazar ? 'RECHAZAR' : 'OBSERVAR'),
-      nroResolucion: esAprobar ? nroResolucion.value.trim() : null,
-      dictamenUbm: fundamentacionUbm.value.trim(),
-      tipoBaja: tipoBajaSeleccionado.value || 1
+    const accionStr = esAprobar ? 'APROBAR' : (esRechazar ? 'RECHAZAR' : 'OBSERVAR')
+    const tipoBajaNum = tipoBajaSeleccionado.value || 1
+
+    let payload
+    if (esAprobar && archivoResolucionPdf.value) {
+      const formData = new FormData()
+      formData.append('idUsuarioUbm', String(idUsuarioUbmActual))
+      formData.append('aprobado', 'true')
+      formData.append('rechazoDefinitivo', 'false')
+      formData.append('accion', accionStr)
+      formData.append('nroResolucion', nroResolucion.value.trim())
+      formData.append('dictamenUbm', fundamentacionUbm.value.trim())
+      formData.append('tipoBaja', String(tipoBajaNum))
+      formData.append('archivoResolucionPdf', archivoResolucionPdf.value)
+      payload = formData
+    } else {
+      payload = {
+        idUsuarioUbm: idUsuarioUbmActual,
+        aprobado: esAprobar,
+        rechazoDefinitivo: esRechazar,
+        accion: accionStr,
+        nroResolucion: esAprobar ? nroResolucion.value.trim() : null,
+        dictamenUbm: fundamentacionUbm.value.trim(),
+        tipoBaja: tipoBajaNum
+      }
     }
 
-    await trazabilidadService.resolverBajaUbm(expedienteSeleccionado.value.idMovimiento, dto)
+    await trazabilidadService.resolverBajaUbm(expedienteSeleccionado.value.idMovimiento, payload)
     cerrarModalResolucion()
     await cargarDatos()
     if (esAprobar) {
@@ -1043,6 +1216,35 @@ async function descargarResolucionSellada(exp) {
   }
 }
 
+async function descargarActaOficialBaja(exp) {
+  try {
+    await trazabilidadService.descargarActaOficialBajaPdf(exp.idMovimiento)
+  } catch (err) {
+    console.error('Error al descargar Acta Oficial de Baja PDF:', err)
+    notifyError(
+      err.response?.data?.mensaje ||
+      err.response?.data?.message ||
+      'No se pudo generar o descargar el Acta Oficial de Baja en PDF.'
+    )
+  }
+}
+
+async function descargarInformeBajasPdf() {
+  descargandoInformePdf.value = true
+  try {
+    await trazabilidadService.descargarInformeBajasDeterioroPdf(filtroColegio.value || null)
+  } catch (err) {
+    console.error('Error al descargar Informe de Bajas y Deterioro PDF:', err)
+    notifyError(
+      err.response?.data?.mensaje ||
+      err.response?.data?.message ||
+      'No se pudo generar el Informe de Bajas y Deterioro en PDF.'
+    )
+  } finally {
+    descargandoInformePdf.value = false
+  }
+}
+
 // Helpers
 function obtenerBadgeEstadoFisico(estado) {
   switch (estado) {
@@ -1072,6 +1274,7 @@ function obtenerBadgeTramite(estado) {
     case 4: return 'gp-badge-danger'
     case 5: return 'gp-badge-warning'
     case 6: return 'gp-badge-neutral'
+    case 7: return 'gp-badge-success'
     default: return 'gp-badge-neutral'
   }
 }
@@ -1082,8 +1285,9 @@ function obtenerTextoTramite(estado) {
     case 2: return 'En Trámite'
     case 3: return 'Pendiente Dictamen UBM'
     case 4: return 'Baja Aprobada UBM'
-    case 5: return 'Observado / En Reparación'
+    case 5: return 'Observado por UBM'
     case 6: return 'Rechazado Definitivamente'
+    case 7: return 'Reparación Interna en Colegio'
     default: return 'Sin Definir'
   }
 }

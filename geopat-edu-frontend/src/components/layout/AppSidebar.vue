@@ -309,7 +309,7 @@ const visibleModules = computed(() => {
     .filter(m => {
       if (esSaliente) {
         // En Modo Director Saliente solo se permiten módulos específicos (incluyendo Inspección Perimetral)
-        const modulosPermitidosSaliente = ['inicio', 'inventario', 'movimientos', 'bajas', 'auditoria']
+        const modulosPermitidosSaliente = ['inicio', 'inventario', 'movimientos', 'auditoria']
         if (!modulosPermitidosSaliente.includes(m.id)) return false
       }
       return m.roles.includes(rol)
@@ -317,13 +317,15 @@ const visibleModules = computed(() => {
     .map(m => {
       let allowedSubs = m.subItems ? m.subItems.filter(s => !s.roles || s.roles.includes(rol)) : []
       if (esSaliente) {
-        // En Modo Director Saliente se ocultan Dotaciones, Altas, Traslados de aula, Ambientes, Cierre, Usuarios
+        // En Modo Director Saliente se ocultan Dotaciones, Altas, Traslados de aula, Ambientes, Daños/Bajas, Cierre y Usuarios
         const rutasProhibidasSaliente = [
           '/resumen-directivo',
           '/movimiento-interno',
           '/altas',
           '/carga-plantillas',
           '/gestion-ambientes',
+          '/reporte-danos',
+          '/visto-bueno',
           '/cierre-gestion',
           '/usuarios',
           '/mi-personal'

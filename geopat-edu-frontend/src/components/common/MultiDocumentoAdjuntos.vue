@@ -256,6 +256,9 @@ const opcionesTipoDocumento = computed(() => {
   return [
     { value: 'INFORME_TECNICO', label: 'Informe Técnico de Deterioro' },
     { value: 'DENUNCIA_POLICIAL', label: 'Denuncia Policial / Acta de Siniestro' },
+    { value: 'FACTURA_REPOSICION', label: 'Factura / Comprobante de Reposición' },
+    { value: 'ACTA_REPOSICION', label: 'Acta de Reposición de Activos' },
+    { value: 'RESOLUCION_ADMINISTRATIVA', label: 'Resolución Administrativa' },
     { value: 'FOTOGRAFIA_ADICIONAL', label: 'Fotografía Adicional' },
     { value: 'OTRO_RESPALDO', label: 'Otro Documento de Respaldo' }
   ]
@@ -290,7 +293,8 @@ async function cargarAdjuntos() {
     adjuntosServidor.value = Array.isArray(data) ? data : []
     emit('actualizado', {
       adjuntos: adjuntosServidor.value,
-      tienePdf: tienePdfEnLista(adjuntosServidor.value)
+      tienePdf: tienePdfEnLista(adjuntosServidor.value),
+      total: adjuntosServidor.value.length
     })
   } catch (err) {
     errorMensaje.value = extraerError(err, 'No se pudieron cargar los documentos adjuntos.')
@@ -346,7 +350,6 @@ async function onArchivoSeleccionado(event) {
     descripcion.value = ''
     toast(`Archivo "${file.name}" adjuntado correctamente.`, 'success')
     await cargarAdjuntos()
-    emit('actualizado', adjuntosServidor.value)
   } catch (err) {
     errorMensaje.value = extraerError(err, 'No se pudo subir el archivo adjunto.')
   } finally {
@@ -413,7 +416,6 @@ async function eliminar(adj) {
     await documentoAdjuntoService.eliminarAdjunto(props.modulo, props.idReferencia, adj.idAdjunto)
     toast('Archivo adjunto eliminado.', 'success')
     await cargarAdjuntos()
-    emit('actualizado', adjuntosServidor.value)
   } catch (err) {
     errorMensaje.value = extraerError(err, 'No se pudo eliminar el archivo adjunto.')
   }
@@ -423,6 +425,9 @@ function formatearTipoDocumento(tipo) {
   const map = {
     INFORME_TECNICO: 'Informe Técnico',
     DENUNCIA_POLICIAL: 'Denuncia Policial',
+    FACTURA_REPOSICION: 'Factura / Comprobante de Reposición',
+    ACTA_REPOSICION: 'Acta de Reposición de Activos',
+    RESOLUCION_ADMINISTRATIVA: 'Resolución Administrativa',
     ACTA_DONACION: 'Acta de Donación',
     FACTURA_COMPROBANTE: 'Factura / Comprobante',
     FOTOGRAFIA_ADICIONAL: 'Fotografía Adicional',

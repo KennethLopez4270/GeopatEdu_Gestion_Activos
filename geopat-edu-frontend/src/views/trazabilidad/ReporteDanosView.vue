@@ -541,8 +541,9 @@
             <option :value="1">En Revisión Director</option>
             <option :value="3">Baja Solicitada a UBM</option>
             <option :value="4">Baja Aprobada UBM</option>
-            <option :value="5">Observado / Reparación</option>
+            <option :value="5">Observado por UBM</option>
             <option :value="6">Baja Rechazada Definitivamente</option>
+            <option :value="7">Reparación Interna en Colegio</option>
           </select>
         </div>
       </div>
@@ -786,7 +787,7 @@
             v-if="reporteSeleccionado?.idMovimiento"
             modulo="bajas"
             :id-referencia="reporteSeleccionado.idMovimiento"
-            :solo-lectura="reporteSeleccionado.estadoMovimiento === 4 || reporteSeleccionado.estadoMovimiento === 6"
+            :solo-lectura="[4, 6, 7].includes(reporteSeleccionado.estadoMovimiento)"
             titulo="Documentos y Evidencias Adjuntas del Expediente"
             @actualizado="cargarDatos"
           />
@@ -881,8 +882,6 @@ const evidenciaFotoBase64 = ref('')
 const zonaArrastreActiva = ref(false)
 const inputFotoRef = ref(null)
 const inputCamaraDirectaRef = ref(null)
-const archivoPdfSeleccionado = ref(null)
-const inputPdfRef = ref(null)
 const adjuntosReporteRef = ref(null)
 
 // Filtros de la Bandeja
@@ -1071,41 +1070,6 @@ function eliminarFoto() {
   if (inputCamaraDirectaRef.value) inputCamaraDirectaRef.value.value = ''
 }
 
-// Manejo de expediente escaneado PDF
-function formatearTamanoArchivo(bytes) {
-  if (!bytes || bytes <= 0) return '0 KB'
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
-}
-
-function manejarSeleccionPdf(event) {
-  const file = event.target.files?.[0]
-  if (file) procesarArchivoPdf(file)
-}
-
-function procesarArchivoPdf(file) {
-  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-    notifyAdvertencia('Solo se admiten documentos en formato PDF.', 'Formato no Válido')
-    return
-  }
-  if (!file.size || file.size === 0) {
-    notifyAdvertencia('El archivo PDF seleccionado está vacío (0 bytes).', 'Archivo Vacío')
-    return
-  }
-  if (file.size > 15 * 1024 * 1024) {
-    notifyAdvertencia('El archivo PDF no debe exceder los 15 MB de tamaño.', 'Archivo Demasiado Grande')
-    return
-  }
-  archivoPdfSeleccionado.value = file
-}
-
-function eliminarPdf() {
-  archivoPdfSeleccionado.value = null
-  if (inputPdfRef.value) inputPdfRef.value.value = ''
-}
-
 async function descargarExpedientePdf(rep) {
   try {
     await trazabilidadService.descargarExpedientePdf(
@@ -1134,17 +1098,30 @@ function abrirModalDetalle(rep) {
 async function cargarDatos() {
   cargando.value = true
   try {
-    const idUe = authStore.usuario?.idUe || 1
+    const idUe = authStore.ueActiva?.idUe || authStore.usuario?.idUe
+    if (!idUe) {
+      ambientes.value = []
+      unidadesPredio.value = []
+      activos.value = []
+      reportes.value = []
+      return
+    }
 
     // 1. Cargar Ambientes del Colegio y Unidades del mismo predio
     try {
       const ues = await infraestructuraService.listarTodasUnidades()
       const miUe = ues.find(u => u.idUe === idUe)
-      const idSie = miUe?.idSieInfraestructura || 1
-      ambientes.value = await infraestructuraService.listarAmbientesVisiblesPorUnidadEducativa(idSie, idUe)
-      unidadesPredio.value = ues.filter(u => u.idSieInfraestructura === idSie)
+      const idSie = miUe?.idSieInfraestructura
+      if (idSie) {
+        ambientes.value = await infraestructuraService.listarAmbientesVisiblesPorUnidadEducativa(idSie, idUe)
+        unidadesPredio.value = ues.filter(u => u.idSieInfraestructura === idSie)
+      } else {
+        ambientes.value = []
+        unidadesPredio.value = []
+      }
     } catch {
-      ambientes.value = await infraestructuraService.listarAmbientesPorEdificio(1)
+      ambientes.value = []
+      unidadesPredio.value = []
     }
 
     // 2. Cargar Activos de la Unidad Educativa
@@ -1152,8 +1129,8 @@ async function cargarDatos() {
     try {
       activos.value = await inventarioService.listarActivosPorUnidadEducativa(idUe)
     } catch (errActivos) {
-      console.warn('Fallback al listar activos:', errActivos)
-      activos.value = await inventarioService.listarTodosActivos()
+      console.warn('Error al listar activos de la UE:', errActivos)
+      activos.value = []
     } finally {
       cargandoActivos.value = false
     }
@@ -1171,11 +1148,17 @@ async function cargarDatos() {
 async function enviarReporteDano() {
   if (!formularioValido.value) return
 
+  const idUsuarioReporto = authStore.usuario?.idUsuario
+  if (!idUsuarioReporto) {
+    await notifyAdvertencia('No se pudo identificar la sesión activa del funcionario. Por favor inicie sesión nuevamente.', 'Sesión Requerida')
+    return
+  }
+
   enviando.value = true
   try {
     const dto = {
       idActivo: idActivoSeleccionado.value,
-      usuarioReporto: authStore.usuario?.idUsuario || 4,
+      usuarioReporto: idUsuarioReporto,
       nuevoEstadoFisico: nuevoEstadoFisico.value,
       esOperativo: esOperativo.value,
       observacion: descripcionDano.value.trim(),
@@ -1186,21 +1169,37 @@ async function enviarReporteDano() {
     const creado = await trazabilidadService.reportarDano(dto)
 
     const idCreado = creado?.idMovimiento ?? creado?.id ?? null
+    let falloSubidaAdjuntos = false
     if (idCreado && adjuntosReporteRef.value) {
-      await adjuntosReporteRef.value.subirPendientes(idCreado)
+      try {
+        await adjuntosReporteRef.value.subirPendientes(idCreado)
+      } catch (errAdj) {
+        console.error('El reporte fue registrado, pero falló la subida de adjuntos pendientes:', errAdj)
+        falloSubidaAdjuntos = true
+      }
     }
 
-    // Limpiar formulario
+    // Limpiar formulario (siempre que reportarDano haya tenido éxito, evita duplicados)
     idActivoSeleccionado.value = null
     descripcionDano.value = ''
     eliminarFoto()
     nuevoEstadoFisico.value = 3
     esOperativo.value = false
     tipoBajaReporte.value = null
+    if (adjuntosReporteRef.value?.limpiarPendientes) {
+      adjuntosReporteRef.value.limpiarPendientes()
+    }
 
     // Recargar bandeja y activos
     await cargarDatos()
-    await notifyExito('Reporte de daño registrado con éxito. Se ha notificado formalmente a la Dirección conforme al régimen del espacio.', 'Reporte Registrado')
+    if (falloSubidaAdjuntos) {
+      await notifyAdvertencia(
+        'El reporte de daño ya fue registrado correctamente, pero ocurrió un error al subir algunos archivos adjuntos. Puede adjuntarlos desde la tabla de historial sin duplicar el reporte.',
+        'Reporte Registrado con Adjuntos Pendientes'
+      )
+    } else {
+      await notifyExito('Reporte de daño registrado con éxito. Se ha notificado formalmente a la Dirección conforme al régimen del espacio.', 'Reporte Registrado')
+    }
   } catch (error) {
     console.error('Error al registrar reporte de daño:', error)
     const mensajeError = error.response?.data?.mensaje ||
@@ -1241,8 +1240,9 @@ function obtenerBadgeTramite(estado) {
     case 2: return 'gp-badge-info'
     case 3: return 'gp-badge-info'
     case 4: return 'gp-badge-danger'
-    case 5: return 'gp-badge-success'
+    case 5: return 'gp-badge-warning'
     case 6: return 'gp-badge-neutral'
+    case 7: return 'gp-badge-success'
     default: return 'gp-badge-neutral'
   }
 }
@@ -1253,8 +1253,9 @@ function obtenerTextoTramite(estado) {
     case 2: return 'En Trámite'
     case 3: return 'Baja Solicitada a UBM'
     case 4: return 'Baja Aprobada UBM'
-    case 5: return 'Reparación Escolar / Observado'
+    case 5: return 'Observado por UBM'
     case 6: return 'Baja Rechazada Definitivamente'
+    case 7: return 'Reparación Interna en Colegio'
     default: return 'Sin Definir'
   }
 }

@@ -119,8 +119,9 @@
             <option value="1">1. Pendientes de mi V°B° Directivo</option>
             <option value="3">3. Remitidos a UBM (Baja en trámite)</option>
             <option value="4">4. Bajas Aprobadas por UBM</option>
-            <option value="5">5. Derivados a Reparación en Colegio</option>
+            <option value="5">5. Observados por UBM (Subsanación)</option>
             <option value="6">6. Rechazadas Definitivamente por UBM</option>
+            <option value="7">7. Derivados a Reparación en Colegio</option>
           </select>
         </div>
 
@@ -789,8 +790,7 @@ import {
   AlertTriangle,
   AlertCircle,
   Check,
-  Download,
-  UploadCloud
+  Download
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import BasePagination from '@/components/common/BasePagination.vue'
@@ -853,15 +853,12 @@ const tiposBajaLista = computed(() =>
 )
 const fotoZoomUrl = ref('')
 const tituloZoom = ref('')
-const archivoPdfVistoBueno = ref(null)
-const inputPdfVistoBuenoRef = ref(null)
-const reemplazarPdfActivo = ref(false)
 
 // Validación de expediente escaneado PDF
 const adjuntosExpedienteTienenPdf = ref(false)
 
 const tieneExpedientePdfValido = computed(() => {
-  return !!expedienteSeleccionado.value?.tieneExpedientePdf || !!archivoPdfVistoBueno.value || adjuntosExpedienteTienenPdf.value
+  return !!expedienteSeleccionado.value?.tieneExpedientePdf || adjuntosExpedienteTienenPdf.value
 })
 
 function onAdjuntosVistoBuenoActualizados(payload) {
@@ -891,7 +888,7 @@ const totalRemitidosUbm = computed(() => {
 })
 
 const totalReparacionInterna = computed(() => {
-  return expedientes.value.filter(e => (e.estadoTramite || e.estadoMovimiento) === 5).length
+  return expedientes.value.filter(e => (e.estadoTramite || e.estadoMovimiento) === 7).length
 })
 
 // Opciones de ambientes
@@ -955,16 +952,25 @@ const {
 async function cargarDatos() {
   cargando.value = true
   try {
-    const idUe = authStore.ueActiva?.idUe || authStore.usuario?.idUe || 1
+    const idUe = authStore.ueActiva?.idUe || authStore.usuario?.idUe
+    if (!idUe) {
+      ambientes.value = []
+      expedientes.value = []
+      return
+    }
 
     // 1. Cargar Ambientes
     try {
       const ues = await infraestructuraService.listarTodasUnidades()
       const miUe = ues.find(u => u.idUe === idUe)
-      const idSie = miUe?.idSieInfraestructura || 1
-      ambientes.value = await infraestructuraService.listarAmbientesVisiblesPorUnidadEducativa(idSie, idUe)
+      const idSie = miUe?.idSieInfraestructura
+      if (idSie) {
+        ambientes.value = await infraestructuraService.listarAmbientesVisiblesPorUnidadEducativa(idSie, idUe)
+      } else {
+        ambientes.value = []
+      }
     } catch {
-      ambientes.value = await infraestructuraService.listarAmbientesPorEdificio(1)
+      ambientes.value = []
     }
 
     // 2. Cargar Trámites de Bajas de la UE
@@ -981,9 +987,7 @@ function abrirModalVistoBueno(exp) {
   expedienteSeleccionado.value = exp
   justificacionDirectiva.value = ''
   tipoBajaVistoBueno.value = exp.tipoBaja ? Number(exp.tipoBaja) : (tiposBajaLista.value[0]?.codigo ?? 1)
-  archivoPdfVistoBueno.value = null
-  reemplazarPdfActivo.value = false
-  if (inputPdfVistoBuenoRef.value) inputPdfVistoBuenoRef.value.value = ''
+  adjuntosExpedienteTienenPdf.value = !!exp?.tieneExpedientePdf
   mostrarModalVistoBueno.value = true
 }
 
@@ -991,33 +995,7 @@ function cerrarModalVistoBueno() {
   mostrarModalVistoBueno.value = false
   expedienteSeleccionado.value = null
   justificacionDirectiva.value = ''
-  archivoPdfVistoBueno.value = null
-  reemplazarPdfActivo.value = false
-  if (inputPdfVistoBuenoRef.value) inputPdfVistoBuenoRef.value.value = ''
-}
-
-function manejarSeleccionPdfVistoBueno(event) {
-  const file = event.target.files?.[0]
-  if (!file) return
-  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-    notifyAdvertencia('Solo se admiten documentos en formato PDF.', 'Formato no Válido')
-    return
-  }
-  if (file.size > 15 * 1024 * 1024) {
-    notifyAdvertencia('El archivo PDF no debe exceder los 15 MB de tamaño.', 'Archivo Demasiado Grande')
-    return
-  }
-  archivoPdfVistoBueno.value = file
-}
-
-function eliminarPdfVistoBueno() {
-  archivoPdfVistoBueno.value = null
-  if (inputPdfVistoBuenoRef.value) inputPdfVistoBuenoRef.value.value = ''
-}
-
-function cancelarReemplazoPdf() {
-  eliminarPdfVistoBueno()
-  reemplazarPdfActivo.value = false
+  adjuntosExpedienteTienenPdf.value = false
 }
 
 async function descargarExpedientePdf(exp) {
@@ -1055,25 +1033,13 @@ async function confirmarVistoBuenoUbm() {
 
   procesando.value = true
   try {
-    if (archivoPdfVistoBueno.value) {
-      const formData = new FormData()
-      formData.append('idUsuarioDirector', idDirectorActual)
-      formData.append('accion', 'SOLICITAR_BAJA_UBM')
-      formData.append('observacionesDirectivas', justificacionDirectiva.value.trim())
-      if (tipoBajaVistoBueno.value) {
-        formData.append('tipoBaja', tipoBajaVistoBueno.value)
-      }
-      formData.append('archivoExpedientePdf', archivoPdfVistoBueno.value)
-      await trazabilidadService.vistoBuenoDirector(expedienteSeleccionado.value.idMovimiento, formData)
-    } else {
-      const dto = {
-        idUsuarioDirector: idDirectorActual,
-        accion: 'SOLICITAR_BAJA_UBM',
-        observacionesDirectivas: justificacionDirectiva.value.trim(),
-        tipoBaja: tipoBajaVistoBueno.value || 1
-      }
-      await trazabilidadService.vistoBuenoDirector(expedienteSeleccionado.value.idMovimiento, dto)
+    const dto = {
+      idUsuarioDirector: idDirectorActual,
+      accion: 'SOLICITAR_BAJA_UBM',
+      observacionesDirectivas: justificacionDirectiva.value.trim(),
+      tipoBaja: tipoBajaVistoBueno.value || 1
     }
+    await trazabilidadService.vistoBuenoDirector(expedienteSeleccionado.value.idMovimiento, dto)
 
     const eraSubsanacion = esSubsanacion.value
     cerrarModalVistoBueno()
@@ -1181,6 +1147,7 @@ function obtenerBadgeTramite(estado) {
     case 4: return 'gp-badge-danger'
     case 5: return 'gp-badge-warning'
     case 6: return 'gp-badge-neutral'
+    case 7: return 'gp-badge-success'
     default: return 'gp-badge-neutral'
   }
 }
@@ -1193,6 +1160,7 @@ function obtenerTextoTramite(estado) {
     case 4: return 'Baja Aprobada UBM'
     case 5: return 'Observado por UBM'
     case 6: return 'Rechazado Definitivamente'
+    case 7: return 'Reparación en Colegio'
     default: return 'Sin Definir'
   }
 }
