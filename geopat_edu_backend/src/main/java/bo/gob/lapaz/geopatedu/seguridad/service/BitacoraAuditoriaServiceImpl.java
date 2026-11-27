@@ -126,7 +126,10 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
                     || actUpper.equals("DERIVAR_DOTACION_UBM")
                     || actUpper.contains("_DOTACION")
                     || actUpper.endsWith("_INCORPORACION")
-                    || actUpper.equals("REPORTE_ASIGNACIONES_FUNCIONARIO")) {
+                    || actUpper.equals("REPORTE_ASIGNACIONES_FUNCIONARIO")
+                    || actUpper.equals("TRASLADO_INTERNO_EJECUTADO")
+                    || actUpper.endsWith("_TRASLADO_INTERNO")
+                    || actUpper.endsWith("_TRANSFERENCIA_UE")) {
                 // Conservar la acción descriptiva de usuarios, personal de apoyo, infraestructura, catálogo, migración y dotaciones
                 accionNormalizada = actUpper;
             } else if (actUpper.contains("CREAC") || actUpper.contains("ALTA") || actUpper.contains("REGISTRO")) accionNormalizada = "CREACION";

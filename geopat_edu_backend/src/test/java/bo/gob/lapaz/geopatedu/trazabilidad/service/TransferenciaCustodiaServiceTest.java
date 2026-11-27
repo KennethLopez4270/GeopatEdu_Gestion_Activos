@@ -8,15 +8,18 @@ import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaReposito
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.inventario.service.ResolutorCustodioService;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TransferenciaCustodiaCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TransferenciaCustodiaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.TransferenciaCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.TransferenciaCustodiaRepository;
 import com.lowagie.text.pdf.PdfReader;
 import com.lowagie.text.pdf.parser.PdfTextExtractor;
@@ -53,6 +56,12 @@ class TransferenciaCustodiaServiceTest {
     private UsuarioRepository usuarioRepository;
     @Mock
     private NotificacionService notificacionService;
+    @Mock
+    private RelevoCustodiaRepository relevoCustodiaRepository;
+    @Mock
+    private ResolutorCustodioService resolutorCustodioService;
+    @Mock
+    private BitacoraAuditoriaService bitacoraAuditoriaService;
 
     private GeneradorPdfServiceImpl generadorPdfService;
     private TransferenciaCustodiaServiceImpl service;
@@ -82,7 +91,10 @@ class TransferenciaCustodiaServiceTest {
                 ambienteRepository,
                 usuarioRepository,
                 generadorPdfService,
-                notificacionService);
+                notificacionService,
+                relevoCustodiaRepository,
+                resolutorCustodioService,
+                bitacoraAuditoriaService);
 
         sieA = new SieInfraestructura();
         sieA.setIdSieInfraestructura(1);
@@ -197,6 +209,7 @@ class TransferenciaCustodiaServiceTest {
         when(activoFijoRepository.findById(1002)).thenReturn(Optional.of(activo2));
         when(transferenciaRepository.countByCodigoActaStartingWith(any())).thenReturn(0L);
         when(transferenciaRepository.existsByCodigoActa(any())).thenReturn(false);
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(aulaDestino, 7)).thenReturn(7);
         when(transferenciaRepository.save(any(TransferenciaCustodia.class))).thenAnswer(inv -> {
             TransferenciaCustodia t = inv.getArgument(0);
             t.setIdTransferencia(50);
@@ -269,7 +282,7 @@ class TransferenciaCustodiaServiceTest {
         assertTrue(pdfBytes.length > 500);
         assertEquals("%PDF-", new String(pdfBytes, 0, 5, StandardCharsets.ISO_8859_1));
 
-        // Verificar que el Acta PDF contiene únicamente las 2 firmas de Directores y NO tercera firma UBM
+        // Verificar que el Acta PDF contiene las 3 firmas (Directores Origen/Destino + V°B° UBM) y cláusulas normativas
         try (PdfReader reader = new PdfReader(pdfBytes)) {
             StringBuilder textoPdf = new StringBuilder();
             PdfTextExtractor extractor = new PdfTextExtractor(reader);
@@ -281,8 +294,10 @@ class TransferenciaCustodiaServiceTest {
             assertTrue(contenido.contains("DIRECTOR(A) U.E. DE ORIGEN"));
             assertTrue(contenido.contains("RECIBE CONFORME"));
             assertTrue(contenido.contains("DIRECTOR(A) U.E. DE DESTINO"));
-            assertFalse(contenido.contains("V°B° UNIDAD DE BIENES MUEBLES"));
-            assertFalse(contenido.contains("Autorización Institucional"));
+            assertTrue(contenido.contains("AUTORIZACIÓN UBM"));
+            assertTrue(contenido.contains("UNIDAD DE BIENES MUEBLES"));
+            assertTrue(contenido.contains("148"));
+            assertTrue(contenido.contains("1178"));
         } catch (Exception e) {
             fail("Error al inspeccionar el contenido del Acta PDF: " + e.getMessage());
         }

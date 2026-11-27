@@ -343,7 +343,16 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
             document.add(firmasTable);
 
-            // 4. Leyenda de Validación Legal
+            // 4. Leyenda y Cláusula de Validación Legal (D.S. 181 Art. 148° / Ley N° 1178)
+            Paragraph pNormativa = new Paragraph(
+                    "MARCO NORMATIVO: El presente movimiento se registra en cumplimiento del Art. 148° del D.S. 181 " +
+                    "(Normas Básicas del Sistema de Administración de Bienes y Servicios - NB-SABS) y la Ley N° 1178 (SAFCO) " +
+                    "de Administración y Control Gubernamentales. El servidor público custodio es responsable del uso, resguardo y conservación del bien asignado.",
+                    fontFooter);
+            pNormativa.setAlignment(Element.ALIGN_JUSTIFIED);
+            pNormativa.setSpacingAfter(6f);
+            document.add(pNormativa);
+
             Paragraph pLegal = new Paragraph("Acta oficial generada por el Sistema GEOPAT-EDU (GAMLP). Respaldo inmutable con código de verificación UUID: " + uuid, fontFooter);
             pLegal.setAlignment(Element.ALIGN_CENTER);
             document.add(pLegal);
@@ -1205,6 +1214,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             case 6 -> "Solicitud de Baja Definitiva";
             case 7 -> "Mantenimiento / Reparación Técnica";
             case 8 -> "Inspección Física In Situ Georreferenciada";
+            case 9 -> "Transferencia entre Unidades Educativas";
             default -> "Movimiento #" + tipo;
         };
     }
@@ -1784,6 +1794,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             PdfPTable tablaActivos = new PdfPTable(5);
             tablaActivos.setWidthPercentage(100f);
             tablaActivos.setWidths(new float[]{6f, 22f, 30f, 26f, 16f});
+            tablaActivos.setHeaderRows(1);
             tablaActivos.setSpacingAfter(12f);
 
             String[] headers = {"N°", "Código Patrimonial (15 dígitos)", "Bien Clasificador", "Descripción / Detalle", "Estado Físico"};
@@ -1822,30 +1833,34 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             }
             document.add(tablaActivos);
 
-            // Cláusula legal
+            // Cláusula legal normativa completa (Art. 148° D.S. 181 NB-SABS, Ley N° 1178 y devolución obligatoria)
             Paragraph pLegal = new Paragraph(
                     "CONFORMIDAD ADMINISTRATIVA Y CUSTODIA PATRIMONIAL:\n" +
-                    "En cumplimiento del D.S. 0181 (Normas Básicas del Sistema de Administración de Bienes y Servicios) y disposiciones de la " +
-                    "Unidad de Bienes Muebles (UBM) del GAMLP, se deja constancia de la transferencia parcial de custodia de los bienes detallados " +
-                    "desde " + ueOrigenNombre + " hacia " + ueDestinoNombre + " (ambiente destino: " + ambDestinoNombre + "). " +
-                    "La autoridad de origen queda descargada de la custodia patrimonial de los bienes detallados y la autoridad de destino asume " +
-                    "plena responsabilidad administrativa y física a partir de la presente fecha.",
+                    "En cumplimiento del Art. 148° del D.S. 181 (Normas Básicas del Sistema de Administración de Bienes y Servicios — NB-SABS), " +
+                    "la Ley N° 1178 (SAFCO) de Administración y Control Gubernamentales y las disposiciones de la Unidad de Bienes Muebles (UBM) del GAMLP, " +
+                    "se deja constancia de la transferencia parcial de custodia de los bienes detallados desde " + ueOrigenNombre + " hacia " + ueDestinoNombre +
+                    " (ambiente destino: " + ambDestinoNombre + "). La autoridad de origen queda descargada de la custodia patrimonial de los bienes detallados " +
+                    "y la autoridad de destino asume plena responsabilidad administrativa, civil y física sobre su uso, conservación y salvaguarda a partir de la " +
+                    "presente fecha, quedando sujeta a la devolución obligatoria de los bienes recibidos al término de sus funciones o ante requerimiento institucional.",
                     fontLegal);
             pLegal.setAlignment(Element.ALIGN_JUSTIFIED);
             pLegal.setSpacingAfter(16f);
             document.add(pLegal);
 
-            // Bloque de 2 firmas centradas: Director(a) U.E. de Origen y Director(a) U.E. de Destino
-            PdfPTable firmasTable = new PdfPTable(2);
+            String ciUbm = (userUbm != null && userUbm.getCarnetIdentidad() != null && !userUbm.getCarnetIdentidad().isBlank())
+                    ? userUbm.getCarnetIdentidad() : "N/A";
+
+            // Bloque de 3 firmas: Director(a) Origen, Director(a) Destino y V°B° Funcionario UBM Autorizador
+            PdfPTable firmasTable = new PdfPTable(3);
             firmasTable.setWidthPercentage(100f);
-            firmasTable.setWidths(new float[]{50f, 50f});
+            firmasTable.setWidths(new float[]{33.3f, 33.3f, 33.4f});
             firmasTable.setSpacingBefore(18f);
             firmasTable.setSpacingAfter(12f);
 
             PdfPCell cellF1 = new PdfPCell();
             cellF1.setBorder(PdfPCell.NO_BORDER);
             cellF1.setHorizontalAlignment(Element.ALIGN_CENTER);
-            Paragraph pF1 = new Paragraph("\n\n\n_________________________________________\n" +
+            Paragraph pF1 = new Paragraph("\n\n\n___________________________\n" +
                     "ENTREGA CONFORME\n" +
                     "DIRECTOR(A) U.E. DE ORIGEN\n" +
                     nomDirOrig + "\n" +
@@ -1857,7 +1872,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             PdfPCell cellF2 = new PdfPCell();
             cellF2.setBorder(PdfPCell.NO_BORDER);
             cellF2.setHorizontalAlignment(Element.ALIGN_CENTER);
-            Paragraph pF2 = new Paragraph("\n\n\n_________________________________________\n" +
+            Paragraph pF2 = new Paragraph("\n\n\n___________________________\n" +
                     "RECIBE CONFORME\n" +
                     "DIRECTOR(A) U.E. DE DESTINO\n" +
                     nomDirDest + "\n" +
@@ -1866,8 +1881,21 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             pF2.setAlignment(Element.ALIGN_CENTER);
             cellF2.addElement(pF2);
 
+            PdfPCell cellF3 = new PdfPCell();
+            cellF3.setBorder(PdfPCell.NO_BORDER);
+            cellF3.setHorizontalAlignment(Element.ALIGN_CENTER);
+            Paragraph pF3 = new Paragraph("\n\n\n___________________________\n" +
+                    "V°B° AUTORIZACIÓN UBM\n" +
+                    "UNIDAD DE BIENES MUEBLES\n" +
+                    nomUbm + "\n" +
+                    "CI: " + ciUbm + "\n" +
+                    "GAMLP - UBM", fontBold);
+            pF3.setAlignment(Element.ALIGN_CENTER);
+            cellF3.addElement(pF3);
+
             firmasTable.addCell(cellF1);
             firmasTable.addCell(cellF2);
+            firmasTable.addCell(cellF3);
             document.add(firmasTable);
 
             Paragraph pFooter = new Paragraph(

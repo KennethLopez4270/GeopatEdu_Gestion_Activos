@@ -40,7 +40,7 @@ public interface HistorialMovimientoRepository extends JpaRepository<HistorialMo
         LEFT JOIN FETCH a.catalogoBien c
         LEFT JOIN FETCH m.ambienteOrigen orig
         LEFT JOIN FETCH m.ambienteDestino dest
-        WHERE m.tipoMovimiento IN (1, 2)
+        WHERE m.tipoMovimiento = 2
           AND (
                orig.unidadEducativa.idUe = :idUe
                OR dest.unidadEducativa.idUe = :idUe

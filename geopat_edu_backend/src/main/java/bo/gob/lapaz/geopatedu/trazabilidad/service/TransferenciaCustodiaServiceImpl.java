@@ -9,15 +9,20 @@ import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.inventario.service.CatalogoActivoServiceImpl;
+import bo.gob.lapaz.geopatedu.inventario.service.ResolutorCustodioService;
+import bo.gob.lapaz.geopatedu.inventario.util.TrasladoActivoValidator;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
+import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TransferenciaCustodiaCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TransferenciaCustodiaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.TransferenciaCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.TransferenciaCustodiaRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -47,7 +52,8 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
     public static final String ESTADO_RESPALDADA = "RESPALDADA";
     public static final long MAX_PDF_BYTES = 15L * 1024L * 1024L;
 
-    private static final Set<Integer> ROLES_CONSULTA = Set.of(1, 2, 4);
+    private static final Set<Integer> ROLES_CONSULTA = Set.of(1, 3, 4);
+    private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM");
 
     private final TransferenciaCustodiaRepository transferenciaRepository;
     private final HistorialMovimientoRepository historialMovimientoRepository;
@@ -57,6 +63,9 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
     private final UsuarioRepository usuarioRepository;
     private final GeneradorPdfService generadorPdfService;
     private final NotificacionService notificacionService;
+    private final RelevoCustodiaRepository relevoCustodiaRepository;
+    private final ResolutorCustodioService resolutorCustodioService;
+    private final BitacoraAuditoriaService bitacoraAuditoriaService;
 
     @Override
     @Transactional
@@ -93,14 +102,25 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
                 .filter(u -> !Boolean.TRUE.equals(u.getMarcaBaja()))
                 .orElseThrow(() -> new IllegalArgumentException("La Unidad Educativa de destino no existe o está dada de baja."));
 
+        if (relevoCustodiaRepository != null) {
+            if (relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(ueOrigen.getIdUe(), ESTADOS_RELEVO_ABIERTO)) {
+                throw new IllegalStateException("No se puede ejecutar la transferencia porque la Unidad Educativa de origen ("
+                        + ueOrigen.getNombreColegio() + ") tiene un Relevo de Custodia abierto.");
+            }
+            if (relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(ueDestino.getIdUe(), ESTADOS_RELEVO_ABIERTO)) {
+                throw new IllegalStateException("No se puede ejecutar la transferencia porque la Unidad Educativa de destino ("
+                        + ueDestino.getNombreColegio() + ") tiene un Relevo de Custodia abierto.");
+            }
+        }
+
         Integer idDirectorDestino = ueDestino.getUsuarioDirectorTitularActual();
         if (idDirectorDestino == null) {
             throw new IllegalArgumentException("La Unidad Educativa de destino (" + ueDestino.getNombreColegio()
                     + ") no tiene un Director Titular asignado para asumir la custodia.");
         }
         Usuario directorDestino = usuarioRepository.findById(idDirectorDestino)
-                .filter(u -> !Boolean.TRUE.equals(u.getMarcaBaja()))
-                .orElseThrow(() -> new IllegalArgumentException("El Director Titular de la Unidad Educativa de destino no está activo."));
+                .filter(u -> !Boolean.TRUE.equals(u.getMarcaBaja()) && Objects.equals(u.getRol(), 4))
+                .orElseThrow(() -> new IllegalArgumentException("El Director Titular de la Unidad Educativa de destino no está activo o no cuenta con rol de Director."));
 
         Usuario directorOrigen = null;
         if (ueOrigen.getUsuarioDirectorTitularActual() != null) {
@@ -144,7 +164,12 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
                         + " se encuentra dado de baja definitiva y no puede ser transferido.");
             }
             Integer estadoLegal = activo.getEstadoLegal();
-            if (Objects.equals(estadoLegal, 3) || Objects.equals(estadoLegal, 4)) {
+            if (Objects.equals(estadoLegal, 2)) {
+                throw new IllegalArgumentException("El activo " + activo.getCodigoPatrimonial()
+                        + " se encuentra en trámite transitorio de dotación/incorporación y no puede ser transferido.");
+            }
+            if (Objects.equals(estadoLegal, 3) || Objects.equals(estadoLegal, 4)
+                    || historialMovimientoRepository.existeTramiteBajaAbierto(activo.getIdActivo())) {
                 throw new IllegalArgumentException("El activo " + activo.getCodigoPatrimonial()
                         + " se encuentra congelado en trámite de baja o desincorporado y no puede ser transferido.");
             }
@@ -152,6 +177,7 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
                 throw new IllegalArgumentException("El activo " + activo.getCodigoPatrimonial()
                         + " no pertenece a la Unidad Educativa de origen seleccionada (" + ueOrigen.getNombreColegio() + ").");
             }
+            TrasladoActivoValidator.validarTrasladoActivo(activo, ambienteDestino);
             activos.add(activo);
         }
 
@@ -186,12 +212,19 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
                 formatearNombreUsuario(directorDestino),
                 dto.getMotivo().trim());
 
+        Integer custodioDestino = resolutorCustodioService != null
+                ? resolutorCustodioService.resolverCustodioPorAmbiente(ambienteDestino, directorDestino.getIdUsuario())
+                : directorDestino.getIdUsuario();
+        if (custodioDestino == null || custodioDestino <= 0) {
+            custodioDestino = directorDestino.getIdUsuario();
+        }
+
         for (ActivoFijo activo : activos) {
             Ambiente ambienteOrigen = activo.getAmbiente();
             Integer custodioAnterior = activo.getUsuarioCustodio();
 
             activo.setAmbiente(ambienteDestino);
-            activo.setUsuarioCustodio(directorDestino.getIdUsuario());
+            activo.setUsuarioCustodio(custodioDestino);
             activo.setUsuarioModificacion(operador.getIdUsuario());
             activo.setFechaModificacion(ahora);
             activoFijoRepository.save(activo);
@@ -202,7 +235,7 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
             mov.setEstadoMovimiento(ESTADO_MOVIMIENTO_APROBADO_UBM);
             mov.setUsuarioEmisor(directorOrigen != null ? directorOrigen.getIdUsuario()
                     : (custodioAnterior != null ? custodioAnterior : operador.getIdUsuario()));
-            mov.setUsuarioReceptor(directorDestino.getIdUsuario());
+            mov.setUsuarioReceptor(custodioDestino);
             mov.setUsuarioAutorizador(operador.getIdUsuario());
             mov.setAmbienteOrigen(ambienteOrigen);
             mov.setAmbienteDestino(ambienteDestino);
@@ -216,6 +249,14 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
 
             movimientosGuardados.add(historialMovimientoRepository.save(mov));
         }
+
+        registrarBitacoraSeguro(
+                operador.getIdUsuario(),
+                "CREACION_TRANSFERENCIA_UE",
+                guardada.getIdTransferencia(),
+                String.format("Transferencia entre U.E. %s: %s -> %s (%d bien(es)). Motivo: %s",
+                        codigoActa, ueOrigen.getNombreColegio(), ueDestino.getNombreColegio(),
+                        activos.size(), dto.getMotivo().trim()));
 
         // Notificaciones seguras (REQUIRES_NEW dentro de try/catch)
         if (directorOrigen != null) {
@@ -253,7 +294,7 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
         Usuario operador = resolverOperador(idUsuarioOperador);
         validarRolConsulta(operador);
 
-        boolean esGlobal = Objects.equals(operador.getRol(), 1) || Objects.equals(operador.getRol(), 2);
+        boolean esGlobal = Objects.equals(operador.getRol(), 1) || Objects.equals(operador.getRol(), 3);
         Integer idUeOperador = operador.getUnidadEducativa() != null ? operador.getUnidadEducativa().getIdUe() : null;
 
         List<TransferenciaCustodia> base;
@@ -376,6 +417,14 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
                     "Acceso denegado: solo la UBM o los Directores de las Unidades Educativas involucradas pueden subir el acta firmada.");
         }
 
+        if (Objects.equals(operador.getRol(), 4)
+                && relevoCustodiaRepository != null
+                && relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                        operador.getIdUsuario(), ESTADOS_RELEVO_ABIERTO)) {
+            throw new IllegalStateException(
+                    "Acceso restringido: en Modo Director Saliente no puede cargar actas de transferencias entre Unidades Educativas.");
+        }
+
         if (ESTADO_RESPALDADA.equals(t.getEstadoActa()) && !esUbm) {
             throw new IllegalArgumentException(
                     "El acta firmada ya fue cargada. Solo la UBM puede reemplazar el documento.");
@@ -394,6 +443,28 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
         t.setFechaModificacion(ahora);
 
         TransferenciaCustodia actualizada = transferenciaRepository.save(t);
+
+        // Sincronizar respaldo PDF sellado en todos los movimientos del lote en historial_movimientos
+        List<HistorialMovimiento> movs = historialMovimientoRepository
+                .findByIdTransferenciaOrderByIdMovimientoAsc(actualizada.getIdTransferencia());
+        if (movs != null) {
+            for (HistorialMovimiento m : movs) {
+                m.setEstaSellado(true);
+                m.setDocumentoRespaldoSellado(bytesPdf);
+                historialMovimientoRepository.save(m);
+            }
+        }
+
+        registrarBitacoraSeguro(
+                operador.getIdUsuario(),
+                "CARGA_ACTA_TRANSFERENCIA_UE",
+                actualizada.getIdTransferencia(),
+                String.format("Carga de acta firmada (%s) para transferencia %s: %s -> %s (%d bien(es))",
+                        actualizada.getNombreArchivoPdf(),
+                        actualizada.getCodigoActa(),
+                        actualizada.getUeOrigen() != null ? actualizada.getUeOrigen().getNombreColegio() : "-",
+                        actualizada.getUeDestino() != null ? actualizada.getUeDestino().getNombreColegio() : "-",
+                        actualizada.getTotalActivos() != null ? actualizada.getTotalActivos() : 0));
 
         // Notificar a la otra parte (al otro Director y a la UBM si subió un Director)
         String nombreSubidor = formatearNombreUsuario(operador);
@@ -441,8 +512,6 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
                     t.getUeOrigen() != null ? t.getUeOrigen().getIdUe() : null,
                     operador.getUnidadEducativa().getIdUe()) ? "ORIGEN" : "DESTINO";
         }
-        List<HistorialMovimiento> movs = historialMovimientoRepository
-                .findByIdTransferenciaOrderByIdMovimientoAsc(actualizada.getIdTransferencia());
         return mapearADto(actualizada, movs, rolMiUe, true);
     }
 
@@ -471,7 +540,8 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
             throw new SecurityException("Acceso denegado: usuario operador no identificado.");
         }
         return usuarioRepository.findById(idUsuarioOperador)
-                .orElseThrow(() -> new SecurityException("Acceso denegado: usuario operador no encontrado."));
+                .filter(u -> !Boolean.TRUE.equals(u.getMarcaBaja()))
+                .orElseThrow(() -> new SecurityException("Acceso denegado: usuario operador no encontrado o inactivo."));
     }
 
     private void validarRolConsulta(Usuario operador) {
@@ -491,7 +561,7 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
     }
 
     private String validarAccesoTransferencia(Usuario operador, TransferenciaCustodia t) {
-        if (Objects.equals(operador.getRol(), 1) || Objects.equals(operador.getRol(), 2)) {
+        if (Objects.equals(operador.getRol(), 1) || Objects.equals(operador.getRol(), 3)) {
             return null;
         }
         Integer idUeOp = operador.getUnidadEducativa() != null ? operador.getUnidadEducativa().getIdUe() : null;
@@ -560,6 +630,23 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
                 || bytesPdf[3] != 'F'
                 || bytesPdf[4] != '-') {
             throw new IllegalArgumentException("El archivo cargado no es un PDF válido (cabecera %PDF- ausente).");
+        }
+    }
+
+    private void registrarBitacoraSeguro(Integer idUsuario, String accion, Integer idRegistro, String detalle) {
+        if (bitacoraAuditoriaService == null) {
+            return;
+        }
+        try {
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(idUsuario)
+                    .accionRealizada(accion)
+                    .tablaAfectada("transferencias_custodia")
+                    .idRegistroAfectado(idRegistro)
+                    .detalleCambio(detalle)
+                    .build());
+        } catch (Exception e) {
+            log.warn("No se pudo registrar evento de bitácora {} para transferencia {}: {}", accion, idRegistro, e.getMessage());
         }
     }
 

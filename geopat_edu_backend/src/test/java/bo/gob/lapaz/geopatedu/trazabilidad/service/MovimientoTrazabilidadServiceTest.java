@@ -207,6 +207,7 @@ class MovimientoTrazabilidadServiceTest {
                 Ambiente destino = new Ambiente();
                 destino.setIdAmbiente(2);
                 destino.setNivelEscolar(2); // Primaria
+                destino.setMarcaBaja(false);
 
                 CatalogoBien cat = new CatalogoBien();
                 cat.setNivelRecomendado(2); // Primaria
@@ -214,7 +215,13 @@ class MovimientoTrazabilidadServiceTest {
                 ActivoFijo activo = new ActivoFijo();
                 activo.setIdActivo(5);
                 activo.setEstadoLegal(1);
+                activo.setUsuarioCustodio(10);
                 activo.setCatalogoBien(cat);
+
+                Usuario director = new Usuario();
+                director.setIdUsuario(10);
+                director.setRol(4);
+                director.setMarcaBaja(false);
 
                 TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
                                 .idActivo(5)
@@ -223,6 +230,7 @@ class MovimientoTrazabilidadServiceTest {
                                 .esDirectorCustodio(true)
                                 .build();
 
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(director));
                 when(activoFijoRepository.findById(5)).thenReturn(Optional.of(activo));
                 when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
                 when(historialMovimientoRepository.save(any(HistorialMovimiento.class)))
@@ -240,14 +248,26 @@ class MovimientoTrazabilidadServiceTest {
                 ActivoFijo activo = new ActivoFijo();
                 activo.setIdActivo(5);
                 activo.setEstadoLegal(3); // 3 = Congelado por trámite de baja
+                activo.setUsuarioCustodio(10);
+
+                Usuario director = new Usuario();
+                director.setIdUsuario(10);
+                director.setRol(4);
+                director.setMarcaBaja(false);
+
+                Ambiente destino = new Ambiente();
+                destino.setIdAmbiente(2);
+                destino.setMarcaBaja(false);
 
                 TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
                                 .idActivo(5)
                                 .idAmbienteDestino(2)
+                                .usuarioSolicitante(10)
                                 .build();
 
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(director));
                 when(activoFijoRepository.findById(5)).thenReturn(Optional.of(activo));
-                when(ambienteRepository.findById(2)).thenReturn(Optional.of(new Ambiente()));
+                when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
 
                 assertThrows(IllegalStateException.class,
                                 () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto));
@@ -258,6 +278,7 @@ class MovimientoTrazabilidadServiceTest {
                 Ambiente destino = new Ambiente();
                 destino.setIdAmbiente(2);
                 destino.setNivelEscolar(3); // 3 = Secundaria
+                destino.setMarcaBaja(false);
 
                 CatalogoBien cat = new CatalogoBien();
                 cat.setNivelRecomendado(1); // 1 = Inicial
@@ -265,13 +286,21 @@ class MovimientoTrazabilidadServiceTest {
                 ActivoFijo activo = new ActivoFijo();
                 activo.setIdActivo(5);
                 activo.setEstadoLegal(1);
+                activo.setUsuarioCustodio(10);
                 activo.setCatalogoBien(cat);
+
+                Usuario director = new Usuario();
+                director.setIdUsuario(10);
+                director.setRol(4);
+                director.setMarcaBaja(false);
 
                 TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
                                 .idActivo(5)
                                 .idAmbienteDestino(2)
+                                .usuarioSolicitante(10)
                                 .build();
 
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(director));
                 when(activoFijoRepository.findById(5)).thenReturn(Optional.of(activo));
                 when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
 
@@ -364,9 +393,17 @@ class MovimientoTrazabilidadServiceTest {
         void testProcesarAutorizacionMovimiento_AprobadoTraslado() {
                 Ambiente destino = new Ambiente();
                 destino.setIdAmbiente(5);
+                destino.setMarcaBaja(false);
 
                 ActivoFijo activo = new ActivoFijo();
                 activo.setIdActivo(1);
+                activo.setUsuarioCustodio(4);
+                activo.setEstadoLegal(1);
+
+                Usuario director = new Usuario();
+                director.setIdUsuario(4);
+                director.setRol(4);
+                director.setMarcaBaja(false);
 
                 HistorialMovimiento mov = new HistorialMovimiento();
                 mov.setIdMovimiento(10);
@@ -375,12 +412,13 @@ class MovimientoTrazabilidadServiceTest {
                 mov.setAmbienteDestino(destino);
                 mov.setEstadoMovimiento(1);
 
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
                 when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
                 when(historialMovimientoRepository.save(any(HistorialMovimiento.class)))
                                 .thenAnswer(i -> i.getArgument(0));
 
                 ResolucionMovimientoDTO dto = ResolucionMovimientoDTO.builder()
-                                .usuarioAutorizador(2)
+                                .usuarioAutorizador(4)
                                 .aprobado(true)
                                 .build();
 
@@ -953,10 +991,17 @@ class MovimientoTrazabilidadServiceTest {
                 Ambiente destino = new Ambiente();
                 destino.setIdAmbiente(5);
                 destino.setTipoUso(2); // Compartido
+                destino.setMarcaBaja(false);
 
                 ActivoFijo activo = new ActivoFijo();
                 activo.setIdActivo(25);
                 activo.setUsuarioCustodio(4);
+                activo.setEstadoLegal(1);
+
+                Usuario director = new Usuario();
+                director.setIdUsuario(4);
+                director.setRol(4);
+                director.setMarcaBaja(false);
 
                 HistorialMovimiento mov = new HistorialMovimiento();
                 mov.setIdMovimiento(10);
@@ -967,10 +1012,11 @@ class MovimientoTrazabilidadServiceTest {
 
                 ResolucionMovimientoDTO dto = ResolucionMovimientoDTO.builder()
                                 .aprobado(true)
-                                .usuarioAutorizador(1)
-                                .observaciones("Traslado aprobado por UBM")
+                                .usuarioAutorizador(4)
+                                .observaciones("Traslado aprobado por Director")
                                 .build();
 
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
                 when(historialMovimientoRepository.findById(10)).thenReturn(Optional.of(mov));
                 when(resolutorCustodioService.resolverCustodioPorAmbiente(destino, 4)).thenReturn(8); // Director
                                                                                                       // responsable
