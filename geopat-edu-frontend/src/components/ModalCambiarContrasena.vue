@@ -199,12 +199,20 @@ async function enviarCambio() {
     errorLocal.value = 'Debe ingresar su contraseña actual.'
     return
   }
-  if (!form.passwordNueva || form.passwordNueva.length < 6 || form.passwordNueva.length > 100) {
-    errorLocal.value = 'La nueva contraseña debe tener entre 6 y 100 caracteres.'
+  if (!form.passwordNueva || form.passwordNueva.trim() === '') {
+    errorLocal.value = 'La nueva contraseña no puede estar vacía ni contener solo espacios.'
     return
   }
-  if (form.passwordNueva === '123456') {
+  if (form.passwordNueva.trim() === '123456') {
     errorLocal.value = 'La nueva contraseña no puede ser la clave por defecto (123456).'
+    return
+  }
+  if (form.passwordNueva !== form.passwordNueva.trim()) {
+    errorLocal.value = 'La nueva contraseña no puede contener espacios al inicio o al final.'
+    return
+  }
+  if (form.passwordNueva.length < 6 || form.passwordNueva.length > 100) {
+    errorLocal.value = 'La nueva contraseña debe tener entre 6 y 100 caracteres.'
     return
   }
   if (form.passwordNueva === form.passwordActual) {
