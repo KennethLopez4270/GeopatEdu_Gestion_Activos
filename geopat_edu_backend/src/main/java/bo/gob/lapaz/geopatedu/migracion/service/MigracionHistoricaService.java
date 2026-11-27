@@ -57,5 +57,9 @@ public interface MigracionHistoricaService {
     ActivoHistoricoDTO homologarItemHistorico(bo.gob.lapaz.geopatedu.migracion.dto.HomologacionItemDTO dto);
 
     ResumenCargaHistoricaDTO darVistoBuenoUbmLote(Integer idHistoricoCustodio, Integer usuarioUbm);
+
+    ResumenCargaHistoricaDTO observarLoteUbm(Integer idHistoricoCustodio, Integer usuarioUbm, String motivoObservacion);
+
+    ResumenCargaHistoricaDTO rechazarLoteUbm(Integer idHistoricoCustodio, Integer usuarioUbm, String motivoRechazo);
 }
 

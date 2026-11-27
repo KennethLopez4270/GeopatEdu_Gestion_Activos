@@ -56,5 +56,17 @@ public class RegistroHistoricoActivoDTO {
 
     @Schema(description = "Indica si el activo histórico presenta un código antiguo posiblemente duplicado en BD o en el lote", example = "false")
     private Boolean esPosibleDuplicado;
+
+    @Schema(description = "ID del bien del catálogo municipal coincidente o asignado por UBM antes de homologar", example = "12")
+    private Integer idCatalogoCoincidente;
+
+    @Schema(description = "Nombre del bien del catálogo municipal coincidente", example = "Pupitre Unipersonal Escolar")
+    private String nombreCatalogoCoincidente;
+
+    @Schema(description = "Código clasificador del catálogo municipal coincidente", example = "43110")
+    private String codigoClasificadorCoincidente;
+
+    @Schema(description = "Indica si el ítem NO tiene coincidencia activa en el catálogo municipal", example = "false")
+    private Boolean sinCatalogoMatch;
 }
 

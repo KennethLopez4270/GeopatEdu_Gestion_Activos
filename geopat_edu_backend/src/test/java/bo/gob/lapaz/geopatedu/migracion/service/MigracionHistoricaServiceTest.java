@@ -100,27 +100,27 @@ class MigracionHistoricaServiceTest {
         @InjectMocks
         private MigracionHistoricaServiceImpl migracionHistoricaService;
 
-    private Usuario crearUsuarioActivo(Integer id, int rol, String codigoSie) {
-        Usuario u = new Usuario();
-        u.setIdUsuario(id);
-        u.setRol(rol);
-        u.setMarcaBaja(false);
-        if (codigoSie != null) {
-            UnidadEducativa ue = new UnidadEducativa();
-            ue.setIdUe(100 + id);
-            ue.setCodigoSieAcademico(codigoSie);
-            u.setUnidadEducativa(ue);
+        private Usuario crearUsuarioActivo(Integer id, int rol, String codigoSie) {
+                Usuario u = new Usuario();
+                u.setIdUsuario(id);
+                u.setRol(rol);
+                u.setMarcaBaja(false);
+                if (codigoSie != null) {
+                        UnidadEducativa ue = new UnidadEducativa();
+                        ue.setIdUe(100 + id);
+                        ue.setCodigoSieAcademico(codigoSie);
+                        u.setUnidadEducativa(ue);
+                }
+                return u;
         }
-        return u;
-    }
 
-    @Test
-    void testProcesarLoteHistorico_Success() {
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
-        CodigoAntiguoDTO cod = CodigoAntiguoDTO.builder()
-                .tipoCodigo(901)
-                .valorCodigo("GAMLP-001")
-                .build();
+        @Test
+        void testProcesarLoteHistorico_Success() {
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                CodigoAntiguoDTO cod = CodigoAntiguoDTO.builder()
+                                .tipoCodigo(901)
+                                .valorCodigo("GAMLP-001")
+                                .build();
 
                 ItemHistoricoCreateDTO item = ItemHistoricoCreateDTO.builder()
                                 .descripcionOriginal("Mesa de roble")
@@ -148,7 +148,7 @@ class MigracionHistoricaServiceTest {
                         return c;
                 });
 
-                when(codigoAntiguoActivoRepository.existsByTipoCodigoAndValorCodigoIgnoreCase(901, "GAMLP-001"))
+                when(codigoAntiguoActivoRepository.existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(901, "GAMLP-001", 5))
                                 .thenReturn(false);
 
                 when(registroHistoricoActivoRepository.save(any(RegistroHistoricoActivo.class))).thenAnswer(i -> {
@@ -214,16 +214,16 @@ class MigracionHistoricaServiceTest {
                                 .activos(activos)
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
                 when(registroHistoricoCustodioRepository.save(any(RegistroHistoricoCustodio.class))).thenAnswer(i -> {
                         RegistroHistoricoCustodio c = i.getArgument(0);
                         c.setIdHistoricoCustodio(2);
                         return c;
                 });
 
-                when(codigoAntiguoActivoRepository.existsByTipoCodigoAndValorCodigoIgnoreCase(901, "GAMLP-100"))
+                when(codigoAntiguoActivoRepository.existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(901, "GAMLP-100", 5))
                                 .thenReturn(false);
-                when(codigoAntiguoActivoRepository.existsByTipoCodigoAndValorCodigoIgnoreCase(901, "GAMLP-DUPLICADO"))
+                when(codigoAntiguoActivoRepository.existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(901, "GAMLP-DUPLICADO", 5))
                                 .thenReturn(true);
 
                 when(registroHistoricoActivoRepository.save(any(RegistroHistoricoActivo.class))).thenAnswer(i -> {
@@ -262,10 +262,10 @@ class MigracionHistoricaServiceTest {
                                 .activos(List.of(itemA, itemB))
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
                 when(registroHistoricoCustodioRepository.save(any(RegistroHistoricoCustodio.class)))
                                 .thenAnswer(i -> i.getArgument(0));
-                when(codigoAntiguoActivoRepository.existsByTipoCodigoAndValorCodigoIgnoreCase(eq(901), eq("REPETIDO")))
+                when(codigoAntiguoActivoRepository.existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(eq(901), eq("REPETIDO"), eq(5)))
                                 .thenReturn(false);
                 when(registroHistoricoActivoRepository.save(any(RegistroHistoricoActivo.class)))
                                 .thenAnswer(i -> i.getArgument(0));
@@ -288,7 +288,7 @@ class MigracionHistoricaServiceTest {
                 oficial.setIdActivo(50);
                 oficial.setCodigoPatrimonial("PAT-2026-00050");
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
                 when(registroHistoricoActivoRepository.findById(10)).thenReturn(Optional.of(historico));
                 when(activoFijoRepository.findById(50)).thenReturn(Optional.of(oficial));
                 when(activoHistoricoRepository.existsByRegistroHistoricoActivo_IdHistoricoActivo(10)).thenReturn(false);
@@ -321,7 +321,7 @@ class MigracionHistoricaServiceTest {
                 ActivoFijo oficial = new ActivoFijo();
                 oficial.setIdActivo(50);
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
                 when(registroHistoricoActivoRepository.findById(10)).thenReturn(Optional.of(historico));
                 when(activoFijoRepository.findById(50)).thenReturn(Optional.of(oficial));
                 when(activoHistoricoRepository.existsByRegistroHistoricoActivo_IdHistoricoActivo(10)).thenReturn(true);
@@ -424,7 +424,7 @@ class MigracionHistoricaServiceTest {
                                 .estadoFisico(1)
                                 .build();
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
                 when(registroHistoricoActivoRepository.findById(100)).thenReturn(Optional.of(regActivo));
                 when(catalogoBienRepository.findById(2)).thenReturn(Optional.of(cat));
                 when(ambienteRepository.findById(10)).thenReturn(Optional.of(ambCompartido));
@@ -474,24 +474,24 @@ class MigracionHistoricaServiceTest {
                 ambCompartido.setTipoUso(2); // Compartido
                 ambCompartido.setSieInfraestructura(sie);
 
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(1);
-        cat.setCodigoClasificador("43110");
-        cat.setNombreBien("Mesa");
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(1);
+                cat.setCodigoClasificador("43110");
+                cat.setNombreBien("Mesa");
 
                 RegistroHistoricoCustodio lote = new RegistroHistoricoCustodio();
                 lote.setIdHistoricoCustodio(5);
                 lote.setCodigoSie("80730001");
                 lote.setCentroEducativo("Colegio Copacabana");
                 lote.setCiDirector("1234567");
-        lote.setEstadoLote(3);
+                lote.setEstadoLote(3);
 
                 RegistroHistoricoActivo reg1 = new RegistroHistoricoActivo();
                 reg1.setIdHistoricoActivo(501);
                 reg1.setDescripcionOriginal("Mesa histórica");
                 reg1.setUbicacionOriginal("Aula Multiuso 101");
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
                 when(registroHistoricoCustodioRepository.findById(5)).thenReturn(Optional.of(lote));
                 when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730001"))
                                 .thenReturn(Optional.of(ue));
@@ -558,7 +558,7 @@ class MigracionHistoricaServiceTest {
                 reg.setUbicacionOriginal("Aula 201");
                 reg.setEstadoOriginal("BUENO");
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
                 when(registroHistoricoCustodioRepository.findById(77)).thenReturn(Optional.of(lote));
                 when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730012"))
                                 .thenReturn(Optional.of(ue));
@@ -623,14 +623,14 @@ class MigracionHistoricaServiceTest {
                 RegistroHistoricoCustodio lote = new RegistroHistoricoCustodio();
                 lote.setIdHistoricoCustodio(78);
                 lote.setCodigoSie("80730012");
-        lote.setEstadoLote(3);
+                lote.setEstadoLote(3);
 
                 RegistroHistoricoActivo reg = new RegistroHistoricoActivo();
                 reg.setIdHistoricoActivo(7801);
                 reg.setDescripcionOriginal("Pizarra Antigua");
                 reg.setUbicacionOriginal("Aula Inexistente 999");
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
                 when(registroHistoricoCustodioRepository.findById(78)).thenReturn(Optional.of(lote));
                 when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730012"))
                                 .thenReturn(Optional.of(ue));
@@ -668,9 +668,9 @@ class MigracionHistoricaServiceTest {
                 RegistroHistoricoCustodio lote = new RegistroHistoricoCustodio();
                 lote.setIdHistoricoCustodio(79);
                 lote.setCodigoSie("80730012");
-        lote.setEstadoLote(3);
+                lote.setEstadoLote(3);
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
                 when(registroHistoricoCustodioRepository.findById(79)).thenReturn(Optional.of(lote));
                 when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730012"))
                                 .thenReturn(Optional.of(ue));
@@ -692,7 +692,7 @@ class MigracionHistoricaServiceTest {
                 lote.setUsuarioRegistro(5);
                 lote.setEstadoLote(1);
 
-        when(usuarioRepository.findById(44)).thenReturn(Optional.of(crearUsuarioActivo(44, 4, "80730012")));
+                when(usuarioRepository.findById(44)).thenReturn(Optional.of(crearUsuarioActivo(44, 4, "80730012")));
                 when(registroHistoricoCustodioRepository.findById(80)).thenReturn(Optional.of(lote));
                 when(registroHistoricoCustodioRepository.save(any(RegistroHistoricoCustodio.class)))
                                 .thenAnswer(i -> i.getArgument(0));
@@ -738,7 +738,7 @@ class MigracionHistoricaServiceTest {
                                 .activos(List.of(item1, item2, item3))
                                 .build();
 
-        when(usuarioRepository.findById(5)).thenReturn(Optional.of(crearUsuarioActivo(5, 5, "80730012")));
+                when(usuarioRepository.findById(5)).thenReturn(Optional.of(crearUsuarioActivo(5, 5, "80730012")));
                 when(registroHistoricoCustodioRepository.save(any(RegistroHistoricoCustodio.class))).thenAnswer(i -> {
                         RegistroHistoricoCustodio c = i.getArgument(0);
                         c.setIdHistoricoCustodio(81);
@@ -766,7 +766,8 @@ class MigracionHistoricaServiceTest {
                                 .ciDirector("123")
                                 .activos(List.of(ItemHistoricoCreateDTO.builder().descripcionOriginal("Mesa").build()))
                                 .build();
-                assertThrows(IllegalArgumentException.class, () -> migracionHistoricaService.procesarLoteHistorico(sinSie));
+                assertThrows(IllegalArgumentException.class,
+                                () -> migracionHistoricaService.procesarLoteHistorico(sinSie));
 
                 LoteHistoricoCreateDTO sinActivos = LoteHistoricoCreateDTO.builder()
                                 .usuarioRegistro(1)
@@ -778,7 +779,8 @@ class MigracionHistoricaServiceTest {
                                 .ciDirector("123")
                                 .activos(List.of())
                                 .build();
-                assertThrows(IllegalArgumentException.class, () -> migracionHistoricaService.procesarLoteHistorico(sinActivos));
+                assertThrows(IllegalArgumentException.class,
+                                () -> migracionHistoricaService.procesarLoteHistorico(sinActivos));
         }
 
         @Test
@@ -848,13 +850,18 @@ class MigracionHistoricaServiceTest {
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
                 when(usuarioRepository.findById(44)).thenReturn(Optional.of(crearUsuarioActivo(44, 4, "80730012")));
                 when(registroHistoricoCustodioRepository.findById(92)).thenReturn(Optional.of(lote));
-                when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730012")).thenReturn(Optional.of(ue));
-                when(ambienteRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByNombreAmbienteAsc(3))
+                when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730012"))
+                                .thenReturn(Optional.of(ue));
+                when(ambienteRepository
+                                .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByNombreAmbienteAsc(
+                                                3))
                                 .thenReturn(List.of(amb));
-                when(registroHistoricoActivoRepository.findByRegistroHistoricoCustodio_IdHistoricoCustodio(92)).thenReturn(List.of(reg));
+                when(registroHistoricoActivoRepository.findByRegistroHistoricoCustodio_IdHistoricoCustodio(92))
+                                .thenReturn(List.of(reg));
                 when(catalogoBienRepository.findByMarcaBajaFalseOrderByNombreBienAsc()).thenReturn(List.of(cat));
 
-                assertThrows(IllegalArgumentException.class, () -> migracionHistoricaService.darVistoBuenoUbmLote(92, 1));
+                assertThrows(IllegalArgumentException.class,
+                                () -> migracionHistoricaService.darVistoBuenoUbmLote(92, 1));
         }
 
         @Test
@@ -896,8 +903,10 @@ class MigracionHistoricaServiceTest {
 
                 when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioActivo(4, 4, "80730001")));
                 when(usuarioRepository.findById(6)).thenReturn(Optional.of(crearUsuarioActivo(6, 6, "80730001")));
-                when(registroHistoricoCustodioRepository.findAllByOrderByFechaCargaSistemaDesc()).thenReturn(List.of(loteA, loteB));
-                when(registroHistoricoActivoRepository.findByRegistroHistoricoCustodio_IdHistoricoCustodio(1)).thenReturn(List.of());
+                when(registroHistoricoCustodioRepository.findAllByOrderByFechaCargaSistemaDesc())
+                                .thenReturn(List.of(loteA, loteB));
+                when(registroHistoricoActivoRepository.findByRegistroHistoricoCustodio_IdHistoricoCustodio(1))
+                                .thenReturn(List.of());
 
                 List<ResumenCargaHistoricaDTO> propios = migracionHistoricaService.listarTodosLotes(4);
                 assertEquals(1, propios.size());

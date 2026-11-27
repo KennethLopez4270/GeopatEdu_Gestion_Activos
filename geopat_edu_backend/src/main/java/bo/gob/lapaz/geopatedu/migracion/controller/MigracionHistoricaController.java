@@ -197,10 +197,32 @@ public class MigracionHistoricaController {
     @Operation(summary = "Dar Visto Bueno Oficial de UBM y homologar lote completo", description = "UBM aprueba y da de alta automáticamente en el padrón todos los ítems del lote que aún no estén vinculados")
     public ResponseEntity<ResumenCargaHistoricaDTO> darVistoBuenoUbmLote(
             @PathVariable Integer idHistoricoCustodio,
-            @RequestParam Integer usuarioUbm) {
+            @RequestParam(required = false) Integer usuarioUbm) {
         Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, usuarioUbm);
         log.info("REST: UBM {} da Visto Bueno a lote {}", idOperador, idHistoricoCustodio);
         return ResponseEntity.ok(migracionHistoricaService.darVistoBuenoUbmLote(idHistoricoCustodio, idOperador));
+    }
+
+    @PatchMapping("/lotes/{idHistoricoCustodio}/observar-ubm")
+    @Operation(summary = "Observar lote por UBM y devolver a Dirección", description = "UBM (Rol 1) devuelve el lote en estado 3 a estado 2 con motivo obligatorio para corrección")
+    public ResponseEntity<ResumenCargaHistoricaDTO> observarLoteUbm(
+            @PathVariable Integer idHistoricoCustodio,
+            @RequestParam(required = false) Integer usuarioUbm,
+            @RequestParam(required = false) String motivo) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, usuarioUbm);
+        log.info("REST: UBM {} observando lote {}", idOperador, idHistoricoCustodio);
+        return ResponseEntity.ok(migracionHistoricaService.observarLoteUbm(idHistoricoCustodio, idOperador, motivo));
+    }
+
+    @PatchMapping("/lotes/{idHistoricoCustodio}/rechazar-ubm")
+    @Operation(summary = "Rechazar y anular lote por UBM liberando códigos antiguos", description = "UBM (Rol 1) rechaza definitivamente un lote con motivo obligatorio, marcándolo como estado 5 y liberando sus códigos antiguos")
+    public ResponseEntity<ResumenCargaHistoricaDTO> rechazarLoteUbm(
+            @PathVariable Integer idHistoricoCustodio,
+            @RequestParam(required = false) Integer usuarioUbm,
+            @RequestParam(required = false) String motivo) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, usuarioUbm);
+        log.info("REST: UBM {} rechazando/anulando lote {}", idOperador, idHistoricoCustodio);
+        return ResponseEntity.ok(migracionHistoricaService.rechazarLoteUbm(idHistoricoCustodio, idOperador, motivo));
     }
 
     @PutMapping("/activos/{idHistoricoActivo}")

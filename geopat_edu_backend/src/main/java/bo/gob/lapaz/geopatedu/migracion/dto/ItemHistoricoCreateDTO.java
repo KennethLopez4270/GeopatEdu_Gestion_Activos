@@ -32,5 +32,8 @@ public class ItemHistoricoCreateDTO {
 
     @Schema(description = "Lista de códigos antiguos o stickers asociados al bien")
     private List<CodigoAntiguoDTO> codigosAntiguos;
+
+    @Schema(description = "ID opcional del bien del catálogo municipal asignado para homologación", example = "12")
+    private Integer idCatalogoBien;
 }
 

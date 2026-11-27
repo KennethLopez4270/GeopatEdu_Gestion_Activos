@@ -18,6 +18,12 @@ public interface CodigoAntiguoActivoRepository extends JpaRepository<CodigoAntig
 
     boolean existsByTipoCodigoAndValorCodigoIgnoreCase(Integer tipoCodigo, String valorCodigo);
 
+    boolean existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(
+            Integer tipoCodigo, String valorCodigo, Integer estadoLoteExcluido);
+
     boolean existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_IdHistoricoActivoNot(
             Integer tipoCodigo, String valorCodigo, Integer idHistoricoActivo);
+
+    boolean existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_IdHistoricoActivoNotAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(
+            Integer tipoCodigo, String valorCodigo, Integer idHistoricoActivo, Integer estadoLoteExcluido);
 }
