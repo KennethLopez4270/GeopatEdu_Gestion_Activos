@@ -718,5 +718,120 @@ describe('reasignacionDirectores.spec.js - Reasignación Masiva de Directores y 
       expect(fila25.exists()).toBe(true)
       expect(fila25.classes()).toContain('ring-sky-500')
     })
+
+    it('recalcula totalCargadasEnTabla y totalValidasCargadas tras alta rápida desde plantilla (sin quedar 0 / 0 / 11)', () => {
+      const resumenInicial = {
+        nombreArchivo: 'rotacion_13.csv',
+        totalFilasArchivo: 2,
+        totalCargadasEnTabla: 0,
+        totalValidasCargadas: 0,
+        totalSinCambioCargadas: 0,
+        totalConflictosCargados: 0,
+        totalNoRecuperables: 2,
+        filasNoRecuperables: [
+          { numeroFila: 2, idUe: 1, codigoSie: '80730091', ciDirectorNuevo: '9000101', ciNoRegistrado: true },
+          { numeroFila: 3, idUe: 2, codigoSie: '80730092', ciDirectorNuevo: '9000102', ciNoRegistrado: true }
+        ],
+        totalUesNoMencionadas: 11,
+        uesNoMencionadas: Array.from({ length: 11 }, (_, i) => `U.E. ${i + 3}`)
+      }
+
+      const paso1 = resolverFilasNoRecuperablesTrasAlta(resumenInicial, {
+        filaOrigen: resumenInicial.filasNoRecuperables[0],
+        ciCreado: '9000101',
+        asignacionesManuales: { 1: '9000101' }
+      })
+      expect(paso1.totalCargadasEnTabla).toBe(1)
+      expect(paso1.totalValidasCargadas).toBe(1)
+      expect(paso1.totalNoRecuperables).toBe(1)
+      expect(paso1.uesResueltas).toEqual([1])
+
+      const paso2 = resolverFilasNoRecuperablesTrasAlta(paso1, {
+        filaOrigen: paso1.filasNoRecuperables[0],
+        ciCreado: '9000102',
+        asignacionesManuales: { 1: '9000101', 2: '9000102' }
+      })
+      expect(paso2.totalCargadasEnTabla).toBe(2)
+      expect(paso2.totalValidasCargadas).toBe(2)
+      expect(paso2.totalNoRecuperables).toBe(0)
+      expect(paso2.totalUesNoMencionadas).toBe(11)
+      expect(paso2.uesResueltas).toEqual([2])
+    })
+
+    it('detecta conflicto en vivo RELEVO_ABIERTO en evaluarEstadoTablaEnVivo y explica bloqueo en rotación cruzada', () => {
+      const uesConRelevo = [
+        { idUe: 1, codigoSieAcademico: '80730091', nombreColegio: 'U.E. Copacabana', ciDirectorActual: '4000004', tieneRelevoAbierto: true, idRelevoAbierto: 42 },
+        { idUe: 2, codigoSieAcademico: '80730092', nombreColegio: 'U.E. Simón Bolívar', ciDirectorActual: '7000007', tieneRelevoAbierto: false }
+      ]
+
+      const estado = evaluarEstadoTablaEnVivo(uesConRelevo, {
+        1: '7000007',
+        2: '4000004'
+      })
+
+      expect(estado.porUe[1].estado).toBe('RELEVO_ABIERTO')
+      expect(estado.porUe[1].tieneConflicto).toBe(true)
+      expect(estado.porUe[1].mensaje).toContain('#42')
+      expect(estado.porUe[2].estado).toBe('TITULAR_OCUPADO')
+      expect(estado.porUe[2].tieneConflicto).toBe(true)
+      expect(estado.porUe[2].mensaje.toLowerCase()).toContain('relevo de custodia abierto')
+      expect(estado.totalFilasConConflicto).toBe(2)
+    })
+
+    it('soporta rotación cruzada de 2 y 3 colegios y envía únicamente { codigoSie, ciDirectorNuevo } limpios al ejecutar', async () => {
+      const tresUes = [
+        { idUe: 1, codigoSieAcademico: '80730091', nombreColegio: 'U.E. Copacabana', turno: 1, idDirectorActual: 4, nombreDirectorActual: 'Víctor Hugo Morales', ciDirectorActual: '4000004', totalActivosCustodioActual: 5, tieneRelevoAbierto: false },
+        { idUe: 2, codigoSieAcademico: '80730092', nombreColegio: 'U.E. Simón Bolívar', turno: 1, idDirectorActual: 7, nombreDirectorActual: 'Carlos Condori', ciDirectorActual: '7000007', totalActivosCustodioActual: 3, tieneRelevoAbierto: false },
+        { idUe: 3, codigoSieAcademico: '80730093', nombreColegio: 'U.E. Murillo', turno: 1, idDirectorActual: 9, nombreDirectorActual: 'Elena Mamani', ciDirectorActual: '9000009', totalActivosCustodioActual: 0, tieneRelevoAbierto: false }
+      ]
+
+      // Rotación 2 colegios (A <-> B) en vivo sin conflictos
+      const rot2 = evaluarEstadoTablaEnVivo(tresUes, { 1: '7000007', 2: '4000004' })
+      expect(rot2.totalFilasConConflicto).toBe(0)
+      expect(rot2.totalValidosEnVivo).toBe(2)
+      expect(rot2.porUe[1].esCambioCruzado).toBe(true)
+      expect(rot2.porUe[2].esCambioCruzado).toBe(true)
+
+      mocksService.obtenerUnidades.mockResolvedValue(tresUes)
+      mocksService.obtenerDirectoresDisponibles.mockResolvedValue(directoresMock)
+      mocksService.validarLote.mockResolvedValue({
+        totalFilas: 3,
+        totalValidos: 3,
+        totalSinCambio: 0,
+        totalErrores: 0,
+        esValidoParaEjecutar: true,
+        filas: [
+          { codigoSie: '80730091', ciDirectorNuevo: '7000007', estadoValidacion: 'VALIDO', esCambioCruzado: true, mensaje: 'OK', idUe: 1 },
+          { codigoSie: '80730092', ciDirectorNuevo: '9000009', estadoValidacion: 'VALIDO', esCambioCruzado: true, mensaje: 'OK', idUe: 2 },
+          { codigoSie: '80730093', ciDirectorNuevo: '4000004', estadoValidacion: 'VALIDO', esCambioCruzado: true, mensaje: 'OK', idUe: 3 }
+        ]
+      })
+      mocksService.ejecutarReasignacion.mockResolvedValue({
+        totalReasignados: 3,
+        totalRelevosCreados: 2,
+        totalSinRelevo: 1,
+        mensaje: 'Se reasignaron 3 directores exitosamente.'
+      })
+
+      const wrapper = mount(ReasignacionDirectoresView)
+      await flushPromises()
+
+      wrapper.vm.asignacionesManuales = { 1: '7000007', 2: '9000009', 3: '4000004' }
+      await flushPromises()
+
+      await wrapper.vm.validarAsignacionesManuales()
+      await flushPromises()
+
+      await wrapper.vm.ejecutarReasignacionFinal()
+      await flushPromises()
+
+      expect(mocksService.ejecutarReasignacion).toHaveBeenCalledTimes(1)
+      const payloadEnviado = mocksService.ejecutarReasignacion.mock.calls[0][0]
+      expect(payloadEnviado.filas).toEqual([
+        { codigoSie: '80730091', ciDirectorNuevo: '7000007' },
+        { codigoSie: '80730092', ciDirectorNuevo: '9000009' },
+        { codigoSie: '80730093', ciDirectorNuevo: '4000004' }
+      ])
+    })
   })
 })

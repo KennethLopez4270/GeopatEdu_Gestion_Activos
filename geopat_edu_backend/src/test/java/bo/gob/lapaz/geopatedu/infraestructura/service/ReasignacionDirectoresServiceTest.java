@@ -684,14 +684,16 @@ class ReasignacionDirectoresServiceTest {
         @Test
         void testValidarMasivo_UeConRelevoAbierto_MarcaErrorRelevoAbierto() {
                 ue2.setUsuarioDirectorTitularActual(null);
-                when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
+                when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc())
+                                .thenReturn(List.of(ue1, ue2));
                 when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
                 when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
                 when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
                                 1, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))).thenReturn(true);
 
                 ValidacionReasignacionResponseDTO res = reasignacionService.validarMasivo(List.of(
-                                ReasignacionFilaDTO.builder().codigoSie("80730091").ciDirectorNuevo("7000007").build()));
+                                ReasignacionFilaDTO.builder().codigoSie("80730091").ciDirectorNuevo("7000007")
+                                                .build()));
 
                 assertFalse(res.isEsValidoParaEjecutar());
                 assertEquals(1, res.getTotalErrores());
@@ -721,7 +723,8 @@ class ReasignacionDirectoresServiceTest {
                 dirA.setUnidadEducativa(ue1);
 
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
-                when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
+                when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc())
+                                .thenReturn(List.of(ue1, ue2));
                 when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
                 when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
                 when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
@@ -732,11 +735,12 @@ class ReasignacionDirectoresServiceTest {
                         r.setIdRelevo(205);
                         return r;
                 });
-                when(historialAsignacionDirectorRepository.save(any(HistorialAsignacionDirector.class))).thenAnswer(inv -> {
-                        HistorialAsignacionDirector h = inv.getArgument(0);
-                        h.setIdAsignacion(305);
-                        return h;
-                });
+                when(historialAsignacionDirectorRepository.save(any(HistorialAsignacionDirector.class)))
+                                .thenAnswer(inv -> {
+                                        HistorialAsignacionDirector h = inv.getArgument(0);
+                                        h.setIdAsignacion(305);
+                                        return h;
+                                });
 
                 EjecutarReasignacionRequestDTO dto = EjecutarReasignacionRequestDTO.builder()
                                 .filas(List.of(ReasignacionFilaDTO.builder().codigoSie("80730091")
@@ -751,7 +755,8 @@ class ReasignacionDirectoresServiceTest {
                 assertNotNull(dirA.getUnidadEducativa());
                 assertEquals(1, dirA.getUnidadEducativa().getIdUe());
 
-                ArgumentCaptor<NotificacionCreateDTO> notifCaptor = ArgumentCaptor.forClass(NotificacionCreateDTO.class);
+                ArgumentCaptor<NotificacionCreateDTO> notifCaptor = ArgumentCaptor
+                                .forClass(NotificacionCreateDTO.class);
                 verify(notificacionService, org.mockito.Mockito.times(2)).crearNotificacion(notifCaptor.capture());
                 List<Integer> destinos = notifCaptor.getAllValues().stream()
                                 .map(NotificacionCreateDTO::getUsuarioDestino).toList();
@@ -772,7 +777,8 @@ class ReasignacionDirectoresServiceTest {
                 dirA.setUnidadEducativa(ue1);
 
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
-                when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc()).thenReturn(List.of(ue1, ue2));
+                when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc())
+                                .thenReturn(List.of(ue1, ue2));
                 when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
                 when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
                 when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
@@ -791,6 +797,202 @@ class ReasignacionDirectoresServiceTest {
                 assertEquals(0, res.getTotalRelevosCreados());
                 assertEquals(1, res.getTotalSinRelevo());
                 org.junit.jupiter.api.Assertions.assertNull(dirA.getUnidadEducativa());
-                verify(notificacionService, org.mockito.Mockito.times(2)).crearNotificacion(any(NotificacionCreateDTO.class));
+                verify(notificacionService, org.mockito.Mockito.times(2))
+                                .crearNotificacion(any(NotificacionCreateDTO.class));
+        }
+
+        @Test
+        void testParsearArchivoCsv_BomPuntoYComaTabYColumnasDesplazadasPorCabecera() {
+                byte[] plantillaCsv = reasignacionService.generarPlantillaCsv();
+                String plantillaTexto = new String(plantillaCsv, StandardCharsets.UTF_8);
+                assertTrue(plantillaTexto.startsWith("\uFEFF"), "La plantilla CSV debe incluir BOM UTF-8");
+
+                when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc())
+                                .thenReturn(List.of(ue1, ue2));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
+                when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
+                when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
+                when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("4000004")).thenReturn(Optional.of(dirA));
+                when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(2L);
+                when(activoFijoRepository.contarActivosCustodioEnUe(7, 2)).thenReturn(0L);
+
+                // 1) CSV con BOM UTF-8, punto y coma y columnas desplazadas (nro;nombre;codigo_sie;ci_director_nuevo)
+                String csvDesplazado = "\uFEFFnro;nombre;codigo_sie;ci_director_nuevo\n"
+                                + "1;\"U.E. Copacabana; Mañana\";80730091;7000007\n"
+                                + "2;\"U.E. Simón Bolívar\";80730092;4000004\n";
+                MockMultipartFile fileSemi = new MockMultipartFile(
+                                "archivo", "rotacion_puntoycoma.csv", "text/csv",
+                                csvDesplazado.getBytes(StandardCharsets.UTF_8));
+
+                ValidacionReasignacionResponseDTO resSemi = reasignacionService.parsearYValidarArchivo(fileSemi);
+                assertTrue(resSemi.isEsValidoParaEjecutar());
+                assertEquals(2, resSemi.getTotalValidos());
+                assertEquals(0, resSemi.getTotalErrores());
+                assertTrue(resSemi.getFilas().stream().allMatch(ReasignacionFilaDTO::isEsCambioCruzado));
+
+                // 2) CSV delimitado por tabulador (\t) con cabecera con tildes
+                String tsv = "Código SIE\tCédula Director\n80730091\t7000007\n80730092\t4000004\n";
+                MockMultipartFile fileTsv = new MockMultipartFile(
+                                "archivo", "rotacion_tab.csv", "text/csv",
+                                tsv.getBytes(StandardCharsets.UTF_8));
+
+                ValidacionReasignacionResponseDTO resTsv = reasignacionService.parsearYValidarArchivo(fileTsv);
+                assertTrue(resTsv.isEsValidoParaEjecutar());
+                assertEquals(2, resTsv.getTotalValidos());
+        }
+
+        @Test
+        void testParsearArchivoXlsx_FormulasSeparadoresMilesNotacionCientificaYPrimeraFilaSinCabecera() throws Exception {
+                byte[] xlsxBytes;
+                try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                        // Hoja 0 vacía para verificar selección automática de primera hoja con datos
+                        wb.createSheet("Vacia");
+                        Sheet sheet = wb.createSheet("Rotacion");
+                        Row h = sheet.createRow(0);
+                        h.createCell(0).setCellValue("Nro");
+                        h.createCell(1).setCellValue("Nombre Colegio");
+                        h.createCell(2).setCellValue("Código SIE");
+                        h.createCell(3).setCellValue("CI Director Nuevo");
+
+                        Row r1 = sheet.createRow(1);
+                        r1.createCell(0).setCellValue(1);
+                        r1.createCell(1).setCellValue("Copacabana");
+                        r1.createCell(2).setCellFormula("80730090+1");
+                        r1.createCell(3).setCellValue("7,000,007");
+
+                        Row r2 = sheet.createRow(2);
+                        r2.createCell(0).setCellValue(2);
+                        r2.createCell(1).setCellValue("Bolívar");
+                        r2.createCell(2).setCellValue("8.0730092E+07");
+                        r2.createCell(3).setCellValue("4.000.004");
+
+                        wb.write(out);
+                        xlsxBytes = out.toByteArray();
+                }
+
+                when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc())
+                                .thenReturn(List.of(ue1, ue2));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
+                when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
+                when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
+                when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("4000004")).thenReturn(Optional.of(dirA));
+                when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(1L);
+                when(activoFijoRepository.contarActivosCustodioEnUe(7, 2)).thenReturn(1L);
+
+                MockMultipartFile file = new MockMultipartFile(
+                                "archivo", "rotacion_formulas.xlsx",
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                xlsxBytes);
+
+                ValidacionReasignacionResponseDTO res = reasignacionService.parsearYValidarArchivo(file);
+                assertTrue(res.isEsValidoParaEjecutar());
+                assertEquals(2, res.getTotalValidos());
+                assertEquals("80730091", res.getFilas().get(0).getCodigoSie());
+                assertEquals("7000007", res.getFilas().get(0).getCiDirectorNuevo());
+                assertEquals("80730092", res.getFilas().get(1).getCodigoSie());
+                assertEquals("4000004", res.getFilas().get(1).getCiDirectorNuevo());
+
+                // Archivo sin cabecera cuya primera fila tiene texto con dígitos (no debe descartarse como cabecera)
+                String csvSinHeader = "80730091,7000007\n80730092,4000004\n";
+                MockMultipartFile fileSinHeader = new MockMultipartFile(
+                                "archivo", "sin_header.csv", "text/csv",
+                                csvSinHeader.getBytes(StandardCharsets.UTF_8));
+                ValidacionReasignacionResponseDTO resSinHeader = reasignacionService.parsearYValidarArchivo(fileSinHeader);
+                assertEquals(2, resSinHeader.getTotalFilas());
+                assertEquals(2, resSinHeader.getTotalValidos());
+        }
+
+        @Test
+        void testEjecutarReasignacion_RotacionCruzadaTresColegiosConActivosYIpRealEnBitacora() {
+                Usuario dirC = new Usuario();
+                dirC.setIdUsuario(9);
+                dirC.setRol(4);
+                dirC.setCarnetIdentidad("9000009");
+                dirC.setNombres("Elena");
+                dirC.setApellidos("Mamani");
+
+                UnidadEducativa ue3 = new UnidadEducativa();
+                ue3.setIdUe(3);
+                ue3.setCodigoSieAcademico("80730093");
+                ue3.setNombreColegio("U.E. Pedro Domingo Murillo");
+                ue3.setUsuarioDirectorTitularActual(9);
+                dirC.setUnidadEducativa(ue3);
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+                when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc())
+                                .thenReturn(List.of(ue1, ue2, ue3));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
+                when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
+                when(usuarioRepository.findById(9)).thenReturn(Optional.of(dirC));
+                when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
+                when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("9000009")).thenReturn(Optional.of(dirC));
+                when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("4000004")).thenReturn(Optional.of(dirA));
+                when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(6L);
+                when(activoFijoRepository.contarActivosCustodioEnUe(7, 2)).thenReturn(3L);
+                when(activoFijoRepository.contarActivosCustodioEnUe(9, 3)).thenReturn(0L);
+                when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue1));
+                when(unidadEducativaRepository.findById(2)).thenReturn(Optional.of(ue2));
+                when(unidadEducativaRepository.findById(3)).thenReturn(Optional.of(ue3));
+                when(relevoCustodiaRepository.save(any(RelevoCustodia.class))).thenAnswer(inv -> {
+                        RelevoCustodia r = inv.getArgument(0);
+                        r.setIdRelevo(r.getUnidadEducativa().getIdUe() * 100);
+                        return r;
+                });
+
+                EjecutarReasignacionRequestDTO dto = EjecutarReasignacionRequestDTO.builder()
+                                .filas(List.of(
+                                                ReasignacionFilaDTO.builder().codigoSie("80730091").ciDirectorNuevo("7000007")
+                                                                .estadoValidacion("ERROR").mensaje("Residual ignorado").build(),
+                                                ReasignacionFilaDTO.builder().codigoSie("80730092").ciDirectorNuevo("9000009").build(),
+                                                ReasignacionFilaDTO.builder().codigoSie("80730093").ciDirectorNuevo("4000004").build()))
+                                .gestion(2026)
+                                .tipoAsignacion("MASIVA_ARCHIVO")
+                                .build();
+
+                EjecutarReasignacionResponseDTO res = reasignacionService.ejecutarReasignacion(dto, 1, "190.181.45.99");
+
+                assertEquals(3, res.getTotalReasignados());
+                assertEquals(2, res.getTotalRelevosCreados());
+                assertEquals(1, res.getTotalSinRelevo());
+                assertEquals(7, ue1.getUsuarioDirectorTitularActual());
+                assertEquals(9, ue2.getUsuarioDirectorTitularActual());
+                assertEquals(4, ue3.getUsuarioDirectorTitularActual());
+                assertEquals(1, dirB.getUnidadEducativa().getIdUe());
+                assertEquals(2, dirC.getUnidadEducativa().getIdUe());
+                assertEquals(3, dirA.getUnidadEducativa().getIdUe());
+
+                ArgumentCaptor<BitacoraCreateDTO> bitCaptor = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+                verify(bitacoraAuditoriaService).registrarEvento(bitCaptor.capture());
+                assertEquals("190.181.45.99", bitCaptor.getValue().getIpOrigen());
+        }
+
+        @Test
+        void testValidarMasivo_RotacionCruzadaConRelevoAbiertoEnUeA_ExplicaBloqueoEnUeBSinMensajeConfuso() {
+                when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc())
+                                .thenReturn(List.of(ue1, ue2));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
+                when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
+                when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
+                when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("4000004")).thenReturn(Optional.of(dirA));
+                when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                                1, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))).thenReturn(true);
+                when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                                2, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))).thenReturn(false);
+                when(activoFijoRepository.contarActivosCustodioEnUe(7, 2)).thenReturn(2L);
+
+                List<ReasignacionFilaDTO> filas = List.of(
+                                ReasignacionFilaDTO.builder().codigoSie("80730091").ciDirectorNuevo("7000007").build(),
+                                ReasignacionFilaDTO.builder().codigoSie("80730092").ciDirectorNuevo("4000004").build());
+
+                ValidacionReasignacionResponseDTO res = reasignacionService.validarMasivo(filas);
+
+                assertFalse(res.isEsValidoParaEjecutar());
+                assertEquals(2, res.getTotalErrores());
+                ReasignacionFilaDTO fUe1 = res.getFilas().get(0);
+                ReasignacionFilaDTO fUe2 = res.getFilas().get(1);
+                assertEquals("RELEVO_ABIERTO", fUe1.getMotivoError());
+                assertEquals("BLOQUEADO_POR_RELEVO_EN_ROTACION", fUe2.getMotivoError());
+                assertTrue(fUe2.getMensaje().toLowerCase().contains("relevo de custodia abierto"));
+                assertTrue(fUe2.getMensaje().contains("80730091"));
         }
 }
