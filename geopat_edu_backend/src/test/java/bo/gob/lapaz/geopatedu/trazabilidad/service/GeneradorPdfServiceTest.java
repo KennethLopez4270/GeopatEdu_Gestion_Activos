@@ -598,4 +598,74 @@ class GeneradorPdfServiceTest {
             assertTrue(texto.contains("ADVERTENCIA DE DEVOLUCIÓN OBLIGATORIA POR CESACIÓN O TRASLADO"));
         }
     }
+
+    @Test
+    void testGenerarPdfActaTransferenciaEntreUe_ClausulasNormativasYFirmaUbm_YTipoMovimiento9() throws Exception {
+        UnidadEducativa ueOrig = new UnidadEducativa();
+        ueOrig.setNombreColegio("U.E. Copacabana");
+        UnidadEducativa ueDest = new UnidadEducativa();
+        ueDest.setNombreColegio("U.E. Bolívar");
+        Ambiente ambDest = new Ambiente();
+        ambDest.setNombreAmbiente("Aula 3ro B");
+
+        Usuario dirOrig = new Usuario();
+        dirOrig.setNombres("Víctor");
+        dirOrig.setApellidos("Morales");
+        dirOrig.setCarnetIdentidad("4001001");
+        Usuario dirDest = new Usuario();
+        dirDest.setNombres("Carlos");
+        dirDest.setApellidos("Quispe");
+        dirDest.setCarnetIdentidad("7002002");
+        Usuario ubm = new Usuario();
+        ubm.setNombres("Elena");
+        ubm.setApellidos("Paredes");
+        ubm.setCarnetIdentidad("1009001");
+
+        TransferenciaCustodia trf = new TransferenciaCustodia();
+        trf.setCodigoActa("TRF-2026-0042");
+        trf.setUeOrigen(ueOrig);
+        trf.setUeDestino(ueDest);
+        trf.setAmbienteDestino(ambDest);
+        trf.setDirectorOrigen(dirOrig);
+        trf.setDirectorDestino(dirDest);
+        trf.setUsuarioUbm(ubm);
+        trf.setMotivo("Redistribución oficial");
+        trf.setTotalActivos(1);
+        trf.setFechaCreacion(LocalDateTime.of(2026, 11, 27, 10, 0));
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setNombreBien("Pupitre Metálico");
+        ActivoFijo act = new ActivoFijo();
+        act.setCodigoPatrimonial("100000000000042");
+        act.setCatalogoBien(cat);
+        act.setEstadoFisico(1);
+
+        byte[] pdfTrf = generadorPdfService.generarPdfActaTransferenciaEntreUe(trf, List.of(act));
+        try (PdfReader reader = new PdfReader(pdfTrf)) {
+            assertEquals(2, contarImagenesEnPagina(reader, 1));
+            assertPaginacionExacta(reader, 1, reader.getNumberOfPages());
+            String texto = new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " ");
+            assertTrue(texto.contains("Art. 148°") && texto.contains("D.S. 181") && texto.contains("Ley N° 1178"));
+            assertTrue(texto.contains("devolución obligatoria"));
+            assertTrue(texto.contains("AUTORIZACIÓN UBM"));
+            assertTrue(texto.contains("Elena Paredes"));
+        }
+
+        // Verificar formatearTipoMovimiento(9) y cláusula normativa en generarPdfActaMovimiento
+        HistorialMovimiento mov9 = new HistorialMovimiento();
+        mov9.setIdMovimiento(909);
+        mov9.setTipoMovimiento(9);
+        mov9.setEstadoMovimiento(4);
+        mov9.setCodigoVerificacionUuid("uuid-trf-909");
+        mov9.setFechaHoraMovimiento(LocalDateTime.of(2026, 11, 27, 10, 5));
+        mov9.setActivoFijo(act);
+        mov9.setAmbienteDestino(ambDest);
+
+        byte[] pdfMov9 = generadorPdfService.generarPdfActaMovimiento(mov9);
+        try (PdfReader reader = new PdfReader(pdfMov9)) {
+            String texto = new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " ");
+            assertTrue(texto.contains("Transferencia entre Unidades Educativas"));
+            assertTrue(texto.contains("Art. 148°") && texto.contains("D.S. 181") && texto.contains("Ley N° 1178"));
+        }
+    }
 }

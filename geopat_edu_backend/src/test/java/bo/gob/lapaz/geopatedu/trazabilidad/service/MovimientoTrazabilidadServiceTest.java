@@ -87,6 +87,9 @@ class MovimientoTrazabilidadServiceTest {
         @Mock
         private ResolutorCustodioService resolutorCustodioService;
 
+        @Mock
+        private bo.gob.lapaz.geopatedu.trazabilidad.repository.TransferenciaCustodiaRepository transferenciaCustodiaRepository;
+
         @InjectMocks
         private MovimientoTrazabilidadServiceImpl movimientoTrazabilidadService;
 
@@ -1270,5 +1273,278 @@ class MovimientoTrazabilidadServiceTest {
                 List<HistorialMovimientoDTO> lineaTiempo = movimientoTrazabilidadService.obtenerLineaTiempoActivo(500);
                 assertEquals(1, lineaTiempo.size());
                 assertTrue(Boolean.TRUE.equals(lineaTiempo.get(0).getTieneDocumentoSellado()));
+        }
+
+        @Test
+        void testSolicitarTrasladoAmbiente_BloqueaBypassEsDirectorCustodioPorRolNoAutorizadoYUsuarioInactivo() {
+                Usuario conserje = new Usuario();
+                conserje.setIdUsuario(60);
+                conserje.setRol(6);
+                conserje.setMarcaBaja(false);
+
+                Usuario directorInactivo = new Usuario();
+                directorInactivo.setIdUsuario(61);
+                directorInactivo.setRol(4);
+                directorInactivo.setMarcaBaja(true);
+
+                when(usuarioRepository.findById(60)).thenReturn(Optional.of(conserje));
+                when(usuarioRepository.findById(61)).thenReturn(Optional.of(directorInactivo));
+
+                TrasladoAmbienteCreateDTO dtoConserje = TrasladoAmbienteCreateDTO.builder()
+                                .idActivo(5).idAmbienteDestino(2).usuarioSolicitante(60).esDirectorCustodio(true).build();
+                assertThrows(SecurityException.class,
+                                () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(dtoConserje));
+
+                TrasladoAmbienteCreateDTO dtoInactivo = TrasladoAmbienteCreateDTO.builder()
+                                .idActivo(5).idAmbienteDestino(2).usuarioSolicitante(61).esDirectorCustodio(true).build();
+                assertThrows(SecurityException.class,
+                                () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(dtoInactivo));
+        }
+
+        @Test
+        void testSolicitarTrasladoAmbiente_ValidacionesAmbienteDestino_OtroEdificioExclusivoAjenoMismaAula() {
+                SieInfraestructura sie1 = new SieInfraestructura();
+                sie1.setIdSieInfraestructura(1);
+                SieInfraestructura sie2 = new SieInfraestructura();
+                sie2.setIdSieInfraestructura(2);
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue1 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue1.setIdUe(10);
+                ue1.setSieInfraestructura(sie1);
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue2 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue2.setIdUe(20);
+                ue2.setSieInfraestructura(sie1);
+
+                Ambiente origen = new Ambiente();
+                origen.setIdAmbiente(100);
+                origen.setSieInfraestructura(sie1);
+                origen.setUnidadEducativa(ue1);
+                origen.setTipoUso(1);
+                origen.setMarcaBaja(false);
+
+                Ambiente destOtroEdificio = new Ambiente();
+                destOtroEdificio.setIdAmbiente(200);
+                destOtroEdificio.setSieInfraestructura(sie2);
+                destOtroEdificio.setMarcaBaja(false);
+
+                Ambiente destExclusivoAjeno = new Ambiente();
+                destExclusivoAjeno.setIdAmbiente(201);
+                destExclusivoAjeno.setSieInfraestructura(sie1);
+                destExclusivoAjeno.setUnidadEducativa(ue2);
+                destExclusivoAjeno.setTipoUso(1);
+                destExclusivoAjeno.setMarcaBaja(false);
+
+                Usuario director = new Usuario();
+                director.setIdUsuario(4);
+                director.setRol(4);
+                director.setUnidadEducativa(ue1);
+                director.setMarcaBaja(false);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(50);
+                activo.setAmbiente(origen);
+                activo.setUsuarioCustodio(4);
+                activo.setEstadoLegal(1);
+                activo.setMarcaBaja(false);
+
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+                when(activoFijoRepository.findById(50)).thenReturn(Optional.of(activo));
+                when(ambienteRepository.findById(100)).thenReturn(Optional.of(origen));
+                when(ambienteRepository.findById(200)).thenReturn(Optional.of(destOtroEdificio));
+                when(ambienteRepository.findById(201)).thenReturn(Optional.of(destExclusivoAjeno));
+
+                // 1. Misma aula
+                assertThrows(IllegalArgumentException.class, () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(
+                                TrasladoAmbienteCreateDTO.builder().idActivo(50).idAmbienteDestino(100).usuarioSolicitante(4).build()));
+                // 2. Otro edificio SIE
+                assertThrows(IllegalArgumentException.class, () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(
+                                TrasladoAmbienteCreateDTO.builder().idActivo(50).idAmbienteDestino(200).usuarioSolicitante(4).build()));
+                // 3. Exclusivo de otra U.E.
+                assertThrows(IllegalArgumentException.class, () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(
+                                TrasladoAmbienteCreateDTO.builder().idActivo(50).idAmbienteDestino(201).usuarioSolicitante(4).build()));
+        }
+
+        @Test
+        void testTrasladoInterno_BloqueoPorRelevoAbiertoEnSecretariaYAprobacionYDobleAprobacion() {
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue.setIdUe(10);
+
+                Ambiente origen = new Ambiente();
+                origen.setIdAmbiente(101);
+                origen.setUnidadEducativa(ue);
+                origen.setMarcaBaja(false);
+
+                Ambiente destino = new Ambiente();
+                destino.setIdAmbiente(102);
+                destino.setUnidadEducativa(ue);
+                destino.setMarcaBaja(false);
+
+                Usuario secretaria = new Usuario();
+                secretaria.setIdUsuario(5);
+                secretaria.setRol(5);
+                secretaria.setUnidadEducativa(ue);
+                secretaria.setMarcaBaja(false);
+
+                Usuario director = new Usuario();
+                director.setIdUsuario(4);
+                director.setRol(4);
+                director.setUnidadEducativa(ue);
+                director.setMarcaBaja(false);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(77);
+                activo.setAmbiente(origen);
+                activo.setUsuarioCustodio(4);
+                activo.setEstadoLegal(1);
+                activo.setMarcaBaja(false);
+
+                when(usuarioRepository.findById(5)).thenReturn(Optional.of(secretaria));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+                when(ambienteRepository.findById(102)).thenReturn(Optional.of(destino));
+                when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                                org.mockito.ArgumentMatchers.eq(10), any())).thenReturn(true);
+
+                // 1. Secretaría bloqueada por relevo abierto
+                assertThrows(IllegalStateException.class, () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(
+                                TrasladoAmbienteCreateDTO.builder().idActivo(77).idAmbienteDestino(102).usuarioSolicitante(5).build()));
+
+                // 2. Director bloqueado al aprobar solicitud previa cuando hay relevo abierto
+                HistorialMovimiento movPendiente = new HistorialMovimiento();
+                movPendiente.setIdMovimiento(300);
+                movPendiente.setTipoMovimiento(2);
+                movPendiente.setEstadoMovimiento(1);
+                movPendiente.setActivoFijo(activo);
+                movPendiente.setAmbienteOrigen(origen);
+                movPendiente.setAmbienteDestino(destino);
+                when(historialMovimientoRepository.findById(300)).thenReturn(Optional.of(movPendiente));
+
+                assertThrows(IllegalStateException.class, () -> movimientoTrazabilidadService.procesarAutorizacionMovimiento(
+                                300, ResolucionMovimientoDTO.builder().usuarioAutorizador(4).aprobado(true).build()));
+
+                // 3. Doble aprobación bloqueada cuando estadoMovimiento != 1
+                movPendiente.setEstadoMovimiento(4);
+                assertThrows(IllegalStateException.class, () -> movimientoTrazabilidadService.procesarAutorizacionMovimiento(
+                                300, ResolucionMovimientoDTO.builder().usuarioAutorizador(4).aprobado(true).build()));
+        }
+
+        @Test
+        void testTrasladoInterno_SecretariaSolicitaYDirectorApruebaORechaza_NotificaYRegistraBitacora() {
+                SieInfraestructura sie = new SieInfraestructura();
+                sie.setIdSieInfraestructura(1);
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ue.setIdUe(10);
+                ue.setSieInfraestructura(sie);
+
+                Ambiente origen = new Ambiente();
+                origen.setIdAmbiente(101);
+                origen.setNombreAmbiente("Aula 1A");
+                origen.setSieInfraestructura(sie);
+                origen.setUnidadEducativa(ue);
+                origen.setMarcaBaja(false);
+
+                Ambiente destino = new Ambiente();
+                destino.setIdAmbiente(102);
+                destino.setNombreAmbiente("Aula 2B");
+                destino.setSieInfraestructura(sie);
+                destino.setUnidadEducativa(ue);
+                destino.setMarcaBaja(false);
+
+                Usuario secretaria = new Usuario();
+                secretaria.setIdUsuario(5);
+                secretaria.setRol(5);
+                secretaria.setUnidadEducativa(ue);
+                secretaria.setMarcaBaja(false);
+
+                Usuario director = new Usuario();
+                director.setIdUsuario(4);
+                director.setRol(4);
+                director.setUnidadEducativa(ue);
+                director.setMarcaBaja(false);
+
+                CatalogoBien cat = new CatalogoBien();
+                cat.setNombreBien("Pizarra Acrílica");
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(88);
+                activo.setCodigoPatrimonial("100000000000088");
+                activo.setCatalogoBien(cat);
+                activo.setAmbiente(origen);
+                activo.setUsuarioCustodio(4);
+                activo.setEstadoLegal(1);
+                activo.setMarcaBaja(false);
+
+                when(usuarioRepository.findById(5)).thenReturn(Optional.of(secretaria));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+                when(ambienteRepository.findById(102)).thenReturn(Optional.of(destino));
+                when(activoFijoRepository.findById(88)).thenReturn(Optional.of(activo));
+                when(resolutorCustodioService.resolverCustodioPorAmbiente(destino, 4)).thenReturn(4);
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(inv -> {
+                        HistorialMovimiento m = inv.getArgument(0);
+                        if (m.getIdMovimiento() == null) m.setIdMovimiento(401);
+                        return m;
+                });
+
+                // Secretaría envía esDirectorCustodio=true intentando bypass -> debe quedar en estado 1 (pendiente)
+                HistorialMovimientoDTO sol = movimientoTrazabilidadService.solicitarTrasladoAmbiente(
+                                TrasladoAmbienteCreateDTO.builder()
+                                                .idActivo(88).idAmbienteDestino(102).usuarioSolicitante(5)
+                                                .esDirectorCustodio(true).observaciones("Solicitud de apoyo").build());
+                assertEquals(1, sol.getEstadoMovimiento());
+
+                // Director rechaza la solicitud -> notifica a Secretaría (usuario 5) y registra RECHAZO_TRASLADO_INTERNO
+                HistorialMovimiento movGuardado = new HistorialMovimiento();
+                movGuardado.setIdMovimiento(401);
+                movGuardado.setTipoMovimiento(2);
+                movGuardado.setEstadoMovimiento(1);
+                movGuardado.setUsuarioEmisor(5);
+                movGuardado.setActivoFijo(activo);
+                movGuardado.setAmbienteOrigen(origen);
+                movGuardado.setAmbienteDestino(destino);
+                when(historialMovimientoRepository.findById(401)).thenReturn(Optional.of(movGuardado));
+
+                HistorialMovimientoDTO rech = movimientoTrazabilidadService.procesarAutorizacionMovimiento(
+                                401, ResolucionMovimientoDTO.builder()
+                                                .usuarioAutorizador(4).aprobado(false).observaciones("Aula en reparación").build());
+                assertEquals(5, rech.getEstadoMovimiento());
+
+                org.mockito.ArgumentCaptor<NotificacionCreateDTO> notifCaptor = org.mockito.ArgumentCaptor.forClass(NotificacionCreateDTO.class);
+                verify(notificacionService, org.mockito.Mockito.atLeast(2)).crearNotificacion(notifCaptor.capture());
+                assertTrue(notifCaptor.getAllValues().stream()
+                                .anyMatch(n -> Integer.valueOf(5).equals(n.getUsuarioDestino())
+                                                && n.getMensajeAlerta().contains("rechazada")
+                                                && n.getMensajeAlerta().contains("Aula en reparación")));
+
+                org.mockito.ArgumentCaptor<BitacoraCreateDTO> bitCaptor = org.mockito.ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+                verify(bitacoraAuditoriaService, org.mockito.Mockito.atLeast(2)).registrarEvento(bitCaptor.capture());
+                assertTrue(bitCaptor.getAllValues().stream()
+                                .anyMatch(b -> "SOLICITUD_TRASLADO_INTERNO".equals(b.getAccionRealizada())
+                                                && "historial_movimientos".equals(b.getTablaAfectada())));
+                assertTrue(bitCaptor.getAllValues().stream()
+                                .anyMatch(b -> "RECHAZO_TRASLADO_INTERNO".equals(b.getAccionRealizada())
+                                                && "historial_movimientos".equals(b.getTablaAfectada())));
+        }
+
+        @Test
+        void testObtenerDocumentoSelladoMovimiento_FallbackTransferenciaEntreUe() {
+                byte[] pdfTrf = "%PDF-1.4 acta trf".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+                bo.gob.lapaz.geopatedu.trazabilidad.entity.TransferenciaCustodia trf =
+                                new bo.gob.lapaz.geopatedu.trazabilidad.entity.TransferenciaCustodia();
+                trf.setIdTransferencia(99);
+                trf.setMarcaBaja(false);
+                trf.setActaFirmadaPdf(pdfTrf);
+
+                HistorialMovimiento mov = new HistorialMovimiento();
+                mov.setIdMovimiento(9001);
+                mov.setTipoMovimiento(9);
+                mov.setIdTransferencia(99);
+                mov.setEstaSellado(false);
+                mov.setDocumentoRespaldoSellado(null);
+
+                when(historialMovimientoRepository.findById(9001)).thenReturn(Optional.of(mov));
+                when(transferenciaCustodiaRepository.findById(99)).thenReturn(Optional.of(trf));
+
+                byte[] descargado = movimientoTrazabilidadService.obtenerDocumentoSelladoMovimiento(9001);
+                assertNotNull(descargado);
+                assertEquals("%PDF-1.4 acta trf", new String(descargado, java.nio.charset.StandardCharsets.ISO_8859_1));
         }
 }

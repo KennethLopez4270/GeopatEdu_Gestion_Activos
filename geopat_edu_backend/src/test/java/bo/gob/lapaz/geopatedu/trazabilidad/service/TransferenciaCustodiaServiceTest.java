@@ -451,4 +451,156 @@ class TransferenciaCustodiaServiceTest {
         assertEquals("ORIGEN", listaDir.get(0).getRolMiUe());
         assertEquals("TRF-2026-0010", listaDir.get(0).getCodigoActa());
     }
+
+    @Test
+    void testCrearTransferencia_BloqueaRelevoAbiertoEnOrigenODestinoYEstadoLegal2YOperadorInactivo() {
+        // 1. Operador inactivo (marcaBaja = true) -> SecurityException
+        Usuario ubmInactivo = new Usuario();
+        ubmInactivo.setIdUsuario(99);
+        ubmInactivo.setRol(1);
+        ubmInactivo.setMarcaBaja(true);
+        when(usuarioRepository.findById(99)).thenReturn(Optional.of(ubmInactivo));
+
+        TransferenciaCustodiaCreateDTO req = TransferenciaCustodiaCreateDTO.builder()
+                .idUeOrigen(10).idUeDestino(20).idAmbienteDestino(201)
+                .motivo("Transferencia institucional").activosIds(List.of(1001)).build();
+        assertThrows(SecurityException.class, () -> service.crearTransferencia(req, 99));
+
+        // 2. Relevo abierto en UE origen -> IllegalStateException
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ueA));
+        when(unidadEducativaRepository.findById(20)).thenReturn(Optional.of(ueB));
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(eq(10), any())).thenReturn(true);
+        assertThrows(IllegalStateException.class, () -> service.crearTransferencia(req, 1));
+
+        // 3. Relevo abierto en UE destino -> IllegalStateException
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(eq(10), any())).thenReturn(false);
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(eq(20), any())).thenReturn(true);
+        assertThrows(IllegalStateException.class, () -> service.crearTransferencia(req, 1));
+
+        // 4. Activo en trámite transitorio (estadoLegal == 2) -> IllegalArgumentException
+        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(eq(20), any())).thenReturn(false);
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorDestino));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorOrigen));
+        when(ambienteRepository.findById(201)).thenReturn(Optional.of(aulaDestino));
+        activo1.setEstadoLegal(2);
+        when(activoFijoRepository.findById(1001)).thenReturn(Optional.of(activo1));
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.crearTransferencia(req, 1));
+        assertTrue(ex.getMessage().contains("dotación/incorporación"));
+    }
+
+    @Test
+    void testCrearTransferencia_AulaCompartidaUsaResolutorCustodioYRegistraBitacora() {
+        Ambiente aulaCompartida = new Ambiente();
+        aulaCompartida.setIdAmbiente(205);
+        aulaCompartida.setNombreAmbiente("Laboratorio Compartido");
+        aulaCompartida.setSieInfraestructura(sieB);
+        aulaCompartida.setTipoUso(2);
+        aulaCompartida.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorOrigen));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorDestino));
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ueA));
+        when(unidadEducativaRepository.findById(20)).thenReturn(Optional.of(ueB));
+        when(ambienteRepository.findById(205)).thenReturn(Optional.of(aulaCompartida));
+        when(activoFijoRepository.findById(1001)).thenReturn(Optional.of(activo1));
+        when(transferenciaRepository.countByCodigoActaStartingWith(any())).thenReturn(0L);
+        when(transferenciaRepository.existsByCodigoActa(any())).thenReturn(false);
+        when(resolutorCustodioService.resolverCustodioPorAmbiente(aulaCompartida, 7)).thenReturn(9); // UE responsable del edificio
+        when(transferenciaRepository.save(any(TransferenciaCustodia.class))).thenAnswer(inv -> {
+            TransferenciaCustodia t = inv.getArgument(0);
+            t.setIdTransferencia(88);
+            return t;
+        });
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TransferenciaCustodiaCreateDTO req = TransferenciaCustodiaCreateDTO.builder()
+                .idUeOrigen(10).idUeDestino(20).idAmbienteDestino(205)
+                .motivo("Dotación compartida en laboratorio").activosIds(List.of(1001)).build();
+
+        service.crearTransferencia(req, 1);
+
+        assertEquals(9, activo1.getUsuarioCustodio());
+        verify(resolutorCustodioService).resolverCustodioPorAmbiente(aulaCompartida, 7);
+        verify(bitacoraAuditoriaService).registrarEvento(argThat(b ->
+                "CREACION_TRANSFERENCIA_UE".equals(b.getAccionRealizada())
+                        && "transferencias_custodia".equals(b.getTablaAfectada())
+                        && Integer.valueOf(88).equals(b.getIdRegistroAfectado())));
+    }
+
+    @Test
+    void testSubirActaFirmada_SincronizaHistorialMovimientosYRegistraBitacora_YBloqueaSaliente() {
+        TransferenciaCustodia t = new TransferenciaCustodia();
+        t.setIdTransferencia(75);
+        t.setCodigoActa("TRF-2026-0075");
+        t.setUeOrigen(ueA);
+        t.setUeDestino(ueB);
+        t.setDirectorOrigen(directorOrigen);
+        t.setDirectorDestino(directorDestino);
+        t.setEstadoActa("PENDIENTE_FIRMA");
+        t.setTotalActivos(1);
+        t.setMarcaBaja(false);
+
+        HistorialMovimiento movLote = new HistorialMovimiento();
+        movLote.setIdMovimiento(750);
+        movLote.setIdTransferencia(75);
+        movLote.setEstaSellado(false);
+
+        byte[] pdfValido = "%PDF-1.4 acta firmada completa".getBytes(StandardCharsets.ISO_8859_1);
+
+        when(transferenciaRepository.findById(75)).thenReturn(Optional.of(t));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorOrigen));
+        when(relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(eq(4), any())).thenReturn(true);
+
+        // Director saliente en relevo abierto bloqueado
+        assertThrows(IllegalStateException.class, () -> service.subirActaFirmada(75, pdfValido, "acta.pdf", 4));
+
+        // UBM sube acta firmada -> sincroniza historial_movimientos y registra bitácora
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(transferenciaRepository.save(any(TransferenciaCustodia.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(historialMovimientoRepository.findByIdTransferenciaOrderByIdMovimientoAsc(75)).thenReturn(List.of(movLote));
+
+        service.subirActaFirmada(75, pdfValido, "acta_firmada.pdf", 1);
+
+        assertTrue(Boolean.TRUE.equals(movLote.getEstaSellado()));
+        assertArrayEquals(pdfValido, movLote.getDocumentoRespaldoSellado());
+        verify(historialMovimientoRepository).save(movLote);
+        verify(bitacoraAuditoriaService).registrarEvento(argThat(b ->
+                "CARGA_ACTA_TRANSFERENCIA_UE".equals(b.getAccionRealizada())
+                        && "transferencias_custodia".equals(b.getTablaAfectada())));
+    }
+
+    @Test
+    void testConsultaTransferencias_DmeRol3AutorizadoGlobal_Rol2Rechazado() {
+        Usuario dme = new Usuario();
+        dme.setIdUsuario(3);
+        dme.setRol(3);
+        dme.setMarcaBaja(false);
+
+        Usuario rol2Historico = new Usuario();
+        rol2Historico.setIdUsuario(2);
+        rol2Historico.setRol(2);
+        rol2Historico.setMarcaBaja(false);
+
+        TransferenciaCustodia t = new TransferenciaCustodia();
+        t.setIdTransferencia(90);
+        t.setCodigoActa("TRF-2026-0090");
+        t.setUeOrigen(ueA);
+        t.setUeDestino(ueB);
+        t.setEstadoActa("PENDIENTE_FIRMA");
+        t.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(3)).thenReturn(Optional.of(dme));
+        when(usuarioRepository.findById(2)).thenReturn(Optional.of(rol2Historico));
+        when(transferenciaRepository.findByMarcaBajaFalseOrderByFechaCreacionDesc()).thenReturn(List.of(t));
+        when(historialMovimientoRepository.findByIdTransferenciaOrderByIdMovimientoAsc(90)).thenReturn(List.of());
+
+        List<TransferenciaCustodiaDTO> listaDme = service.listarTransferencias(null, null, null, 3);
+        assertEquals(1, listaDme.size());
+        assertEquals("TRF-2026-0090", listaDme.get(0).getCodigoActa());
+
+        assertThrows(SecurityException.class, () -> service.listarTransferencias(null, null, null, 2));
+    }
 }
