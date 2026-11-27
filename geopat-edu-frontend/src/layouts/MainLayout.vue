@@ -88,19 +88,90 @@
             <!-- Separador -->
             <div class="h-6 w-px bg-slate-200"></div>
 
-            <!-- Identidad de Sesión Compacta -->
-            <div class="flex items-center gap-2">
-              <div class="w-8 h-8 rounded-full bg-slate-800 text-sky-300 font-bold text-xs flex items-center justify-center shadow-xs">
-                {{ avatarInitials }}
-              </div>
-              <div class="hidden md:block text-left text-xs">
-                <p class="font-bold text-slate-800 leading-none">{{ authStore.nombreCompleto || 'Usuario' }}</p>
-                <p class="text-[10px] text-slate-400 mt-0.5">{{ nombreUeActual || 'Sede Central' }}</p>
+            <!-- Identidad de Sesión Compacta con Menú de Perfil -->
+            <div class="relative">
+              <button
+                type="button"
+                data-testid="navbar-perfil-btn"
+                @click="menuPerfilAbierto = !menuPerfilAbierto"
+                class="flex items-center gap-2 px-2 py-1 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
+                title="Opciones de cuenta y contraseña"
+              >
+                <div class="w-8 h-8 rounded-full bg-slate-800 text-sky-300 font-bold text-xs flex items-center justify-center shadow-xs">
+                  {{ avatarInitials }}
+                </div>
+                <div class="hidden md:block text-left text-xs">
+                  <p class="font-bold text-slate-800 leading-none">{{ authStore.nombreCompleto || 'Usuario' }}</p>
+                  <p class="text-[10px] text-slate-400 mt-0.5">{{ nombreUeActual || 'Sede Central' }}</p>
+                </div>
+                <ChevronDown :size="14" class="text-slate-400 hidden sm:block" />
+              </button>
+
+              <div
+                v-if="menuPerfilAbierto"
+                data-testid="navbar-perfil-menu"
+                class="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-40"
+              >
+                <div class="px-3.5 py-2 border-b border-slate-100">
+                  <p class="text-xs font-bold text-slate-800 truncate">{{ authStore.nombreCompleto || 'Usuario' }}</p>
+                  <p class="text-[10px] text-slate-500 font-mono">CI: {{ authStore.usuario?.carnetIdentidad || 'S/N' }}</p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="btn-menu-cambiar-contrasena"
+                  @click="abrirModalCambiarContrasena"
+                  class="w-full px-3.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-700 flex items-center gap-2 transition-colors"
+                >
+                  <KeyRound :size="14" class="text-sky-600 shrink-0" />
+                  <span>Cambiar mi contraseña</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="btn-menu-cerrar-sesion"
+                  @click="cerrarSesionDesdeHeader"
+                  class="w-full px-3.5 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50 flex items-center gap-2 transition-colors"
+                >
+                  <LogOut :size="14" class="text-rose-600 shrink-0" />
+                  <span>Cerrar sesión</span>
+                </button>
               </div>
             </div>
           </div>
         </div>
       </header>
+
+      <!-- Banner Discreto de Recomendación de Cambio de Contraseña por Defecto (123456) -->
+      <div
+        v-if="mostrarBannerCambioPassword"
+        data-testid="banner-cambio-password-defecto"
+        class="bg-amber-50 border-b border-amber-200 px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900"
+      >
+        <div class="flex items-center gap-2">
+          <ShieldAlert :size="16" class="text-amber-600 shrink-0" />
+          <span>
+            Está utilizando la contraseña inicial por defecto (<strong>123456</strong>). Por seguridad institucional, le recomendamos actualizarla.
+          </span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            data-testid="btn-banner-cambiar-contrasena"
+            @click="abrirModalCambiarContrasena"
+            class="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors"
+          >
+            Cambiar contraseña
+          </button>
+          <button
+            type="button"
+            data-testid="btn-cerrar-banner-password"
+            @click="bannerPasswordOculto = true"
+            class="p-1 rounded-lg text-amber-700 hover:bg-amber-100 transition-colors"
+            title="Ocultar aviso por esta sesión"
+          >
+            <X :size="14" />
+          </button>
+        </div>
+      </div>
 
       <!-- Banner Persistente de Reloj Legal de 90 Días en Modo Saliente -->
       <div
@@ -172,6 +243,13 @@
       @cerrar="mostrarSelectorContexto = false"
       @reintentar="cargarContextoDirectivo"
     />
+
+    <!-- Modal de Cambio de Contraseña Propio (Disponible para los 5 roles y Modo Saliente) -->
+    <ModalCambiarContrasena
+      :mostrar="mostrarModalContrasena"
+      @cerrar="mostrarModalContrasena = false"
+      @actualizada="alActualizarContrasena"
+    />
   </div>
 </template>
 
@@ -182,7 +260,8 @@ import { useAuthStore } from '@/store/authStore'
 import { useNotificacionStore } from '@/stores/notificacionStore'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import SelectorContextoDirectivo from '@/components/SelectorContextoDirectivo.vue'
-import { Bell, ArrowLeftRight, Clock, School } from 'lucide-vue-next'
+import ModalCambiarContrasena from '@/components/ModalCambiarContrasena.vue'
+import { Bell, ArrowLeftRight, Clock, School, ChevronDown, KeyRound, LogOut, ShieldAlert, X } from 'lucide-vue-next'
 import trazabilidadService from '@/services/trazabilidadService'
 import { toast } from '@/utils/notify'
 
@@ -190,6 +269,31 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const notificacionStore = useNotificacionStore()
+
+const menuPerfilAbierto = ref(false)
+const mostrarModalContrasena = ref(false)
+const bannerPasswordOculto = ref(false)
+
+const mostrarBannerCambioPassword = computed(() =>
+  Boolean(authStore.usuario?.requiereCambioPassword) && !bannerPasswordOculto.value
+)
+
+function abrirModalCambiarContrasena() {
+  menuPerfilAbierto.value = false
+  mostrarModalContrasena.value = true
+}
+
+function alActualizarContrasena() {
+  mostrarModalContrasena.value = false
+  bannerPasswordOculto.value = true
+}
+
+function cerrarSesionDesdeHeader() {
+  menuPerfilAbierto.value = false
+  notificacionStore.resetear()
+  authStore.logout()
+  router.push('/login')
+}
 
 const badgeNotificaciones = computed(() =>
   notificacionStore.noLeidasCount > 99 ? '99+' : String(notificacionStore.noLeidasCount)

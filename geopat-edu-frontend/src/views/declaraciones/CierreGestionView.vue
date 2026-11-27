@@ -26,7 +26,7 @@
       <div class="flex items-center gap-2 mt-4 sm:mt-0 flex-wrap">
         <!-- Botón Destacado para Director Escolar -->
         <button
-          v-if="!esAdminUbm"
+          v-if="!esNivelCentral"
           type="button"
           @click="imprimirInventarioAnualDirecto"
           :disabled="descargandoPdf || activosDeLaUe.length === 0"
@@ -426,9 +426,20 @@
             <span>Al generar el cierre anual, el padrón de bienes se congelará administrativamente para la gestión fiscal indicada.</span>
           </div>
 
+          <div
+            v-if="esDme"
+            data-testid="aviso-solo-consulta-dme"
+            class="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2 shrink-0"
+          >
+            <Eye class="w-4 h-4 text-amber-600 shrink-0" />
+            <span>Solo consulta / supervisión DME</span>
+          </div>
+
           <button
+            v-else
             type="button"
-            @click="ejecutarGeneracionCierre"
+            data-testid="btn-generar-cierre-anual"
+            @click="iniciarGeneracionCierre"
             :disabled="generandoCierre || activosFiltradosPorAlcance.length === 0 || !alcanceActualPermitido"
             class="gp-btn gp-btn-primary shrink-0 font-bold flex items-center gap-2"
           >
@@ -485,7 +496,14 @@
               </p>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span
+                v-if="declaracionActual.emisionAsistidaUbm"
+                data-testid="badge-emision-asistida-etapa2"
+                class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border bg-amber-50 border-amber-300 text-amber-800"
+              >
+                Emisión Asistida UBM
+              </span>
               <span
                 class="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border"
                 :class="obtenerClaseBadgeEstado(declaracionActual.estadoDeclaracion)"
@@ -498,7 +516,18 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 text-xs">
             <div>
               <span class="text-[10px] uppercase text-slate-500 font-bold block">Código UUID de Verificación:</span>
-              <span class="font-mono font-bold text-sky-700 break-all">{{ declaracionActual.codigoVerificacionUuid }}</span>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <span data-testid="etapa2-uuid" class="font-mono font-bold text-sky-700 break-all">{{ declaracionActual.codigoVerificacionUuid }}</span>
+                <button
+                  v-if="declaracionActual.codigoVerificacionUuid"
+                  type="button"
+                  @click="copiarAlPortapapeles(declaracionActual.codigoVerificacionUuid, 'Código UUID')"
+                  class="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-sky-700 shrink-0"
+                  title="Copiar UUID"
+                >
+                  <Copy class="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
             <div>
               <span class="text-[10px] uppercase text-slate-500 font-bold block">Total Bienes Certificados:</span>
@@ -508,6 +537,28 @@
               <span class="text-[10px] uppercase text-slate-500 font-bold block">Fecha de Emisión Digital:</span>
               <span class="text-slate-700 font-medium">{{ formatearFecha(declaracionActual.fechaFirmaDigital || declaracionActual.fechaEmision) }}</span>
             </div>
+          </div>
+
+          <div
+            v-if="declaracionActual.hashSha256Padron"
+            class="mt-3 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+          >
+            <div class="min-w-0">
+              <span class="text-[10px] uppercase text-slate-500 font-bold block">Huella Digital SHA-256 del Padrón:</span>
+              <span data-testid="etapa2-hash-sha256" class="font-mono text-[11px] font-bold text-emerald-700 break-all">
+                {{ declaracionActual.hashSha256Padron }}
+              </span>
+            </div>
+            <button
+              type="button"
+              data-testid="btn-copiar-sha256-etapa2"
+              @click="copiarAlPortapapeles(declaracionActual.hashSha256Padron, 'Huella SHA-256')"
+              class="gp-btn gp-btn-secondary !py-1 !px-2.5 !text-[11px] font-semibold flex items-center gap-1 shrink-0"
+              title="Copiar Huella SHA-256"
+            >
+              <Copy class="w-3.5 h-3.5" />
+              <span>Copiar SHA-256</span>
+            </button>
           </div>
         </div>
 
@@ -695,8 +746,39 @@
 
                 <!-- Unidad Educativa -->
                 <td class="p-3.5">
-                  <span class="font-bold text-slate-900 block">{{ dec.nombreColegio || 'Unidad Educativa' }}</span>
-                  <span class="text-[11px] text-slate-500 font-mono">{{ dec.codigoSieUe ? `SIE: ${dec.codigoSieUe}` : 'Sin código SIE' }}</span>
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-bold text-slate-900">{{ dec.nombreColegio || 'Unidad Educativa' }}</span>
+                    <span
+                      v-if="dec.emisionAsistidaUbm"
+                      data-testid="badge-emision-asistida-etapa3"
+                      class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-50 border border-amber-300 text-amber-800"
+                    >
+                      Emisión Asistida UBM
+                    </span>
+                  </div>
+                  <span class="text-[11px] text-slate-500 font-mono block">{{ dec.codigoSieUe ? `SIE: ${dec.codigoSieUe}` : 'Sin código SIE' }}</span>
+                  <div v-if="dec.codigoVerificacionUuid" class="flex items-center gap-1 mt-0.5 text-[10px] font-mono text-sky-700">
+                    <span :title="dec.codigoVerificacionUuid">UUID: {{ dec.codigoVerificacionUuid.substring(0, 12) }}...</span>
+                    <button
+                      type="button"
+                      @click="copiarAlPortapapeles(dec.codigoVerificacionUuid, 'Código UUID')"
+                      class="text-slate-400 hover:text-sky-700"
+                      title="Copiar UUID"
+                    >
+                      <Copy class="w-3 h-3" />
+                    </button>
+                  </div>
+                  <div v-if="dec.hashSha256Padron" class="flex items-center gap-1 mt-0.5 text-[10px] font-mono text-emerald-700">
+                    <span data-testid="etapa3-hash-sha256" :title="dec.hashSha256Padron">SHA-256: {{ dec.hashSha256Padron.substring(0, 16) }}...</span>
+                    <button
+                      type="button"
+                      @click="copiarAlPortapapeles(dec.hashSha256Padron, 'Huella SHA-256')"
+                      class="text-slate-400 hover:text-emerald-700"
+                      title="Copiar Huella SHA-256"
+                    >
+                      <Copy class="w-3 h-3" />
+                    </button>
+                  </div>
                 </td>
 
                 <!-- Director -->
@@ -996,6 +1078,90 @@
         </div>
       </div>
     </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL DE CONFIRMACIÓN DE EMISIÓN ASISTIDA POR UBM                     -->
+    <!-- ===================================================================== -->
+    <div
+      v-if="mostrarModalAsistidaUbm"
+      data-testid="modal-emision-asistida-ubm"
+      class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+      @click.self="cerrarModalAsistidaUbm"
+    >
+      <div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-slate-800">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div class="flex items-center gap-2">
+            <Shield class="w-5 h-5 text-amber-600" />
+            <h3 class="font-bold text-slate-900 text-sm">Confirmar Emisión Asistida por UBM</h3>
+          </div>
+          <button type="button" @click="cerrarModalAsistidaUbm" class="text-slate-400 hover:text-slate-700">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-1">
+          <p class="font-bold">Unidad Educativa: {{ ueActualNombre }} (SIE: {{ ueActualSie }})</p>
+          <p v-if="directorActual">
+            Director Titular Responsable:
+            <strong>{{ directorActual.nombres }} {{ directorActual.apellidos }}</strong>
+            <span class="font-mono"> (CI: {{ directorActual.carnetIdentidad || 'S/N' }})</span>
+          </p>
+          <p v-else class="text-rose-700 font-semibold">
+            Atención: no se detecta un Director Titular activo vinculado a esta Unidad Educativa.
+          </p>
+          <p class="text-[11px] text-amber-900 pt-1">
+            El borrador generado quedará atribuido al Director Titular y se le enviará una notificación automática para firma, sello físico y remisión del PDF.
+          </p>
+        </div>
+
+        <div>
+          <label class="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1.5">
+            Motivo de Emisión Asistida UBM *
+          </label>
+          <textarea
+            v-model.trim="motivoEmisionAsistida"
+            data-testid="input-motivo-asistida-ubm"
+            rows="3"
+            class="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+            placeholder="Ej. Asistencia técnica presencial en oficina UBM por dificultad de conectividad del Director Titular..."
+          ></textarea>
+        </div>
+
+        <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer text-xs text-slate-700">
+          <input
+            v-model="confirmacionAsistidaUbm"
+            data-testid="check-confirmacion-asistida-ubm"
+            type="checkbox"
+            class="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+          />
+          <span>
+            Confirmo que el Director Titular autoriza esta emisión asistida y que todos los movimientos previos están registrados.
+          </span>
+        </label>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+          <button
+            type="button"
+            @click="cerrarModalAsistidaUbm"
+            :disabled="generandoCierre"
+            class="gp-btn gp-btn-secondary !text-xs"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            data-testid="btn-confirmar-asistida-ubm"
+            @click="confirmarEmisionAsistidaUbm"
+            :disabled="generandoCierre || !confirmacionAsistidaUbm || !motivoEmisionAsistida"
+            class="gp-btn gp-btn-primary !text-xs font-bold flex items-center gap-1.5"
+          >
+            <Loader2 v-if="generandoCierre" class="w-3.5 h-3.5 animate-spin" />
+            <ScrollText v-else class="w-3.5 h-3.5" />
+            <span>Confirmar y Generar Cierre Asistido</span>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -1025,7 +1191,8 @@ import {
   AlertTriangle,
   Layers,
   Eye,
-  School
+  School,
+  Copy
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import { useAuthStore } from '@/store/authStore'
@@ -1035,7 +1202,7 @@ import infraestructuraService from '@/services/infraestructuraService'
 import inventarioService from '@/services/inventarioService'
 import declaracionService from '@/services/declaracionService'
 import { seguridadService } from '@/services/seguridadService'
-import { notifyExito, notifyError, notifyAdvertencia } from '@/utils/notify'
+import { notifyExito, notifyError, notifyAdvertencia, toast } from '@/utils/notify'
 import {
   ALCANCES,
   LABELS_ALCANCE,
@@ -1065,6 +1232,11 @@ const labelsAlcance = LABELS_ALCANCE
 const observacionCierre = ref('Declaración Jurada y balance anual de bienes muebles de la gestión escolar correspondiente.')
 const generandoCierre = ref(false)
 
+// Modal de Emisión Asistida UBM
+const mostrarModalAsistidaUbm = ref(false)
+const motivoEmisionAsistida = ref('')
+const confirmacionAsistidaUbm = ref(false)
+
 // Cuadre de Edificio (UBM)
 const modalCuadreVisible = ref(false)
 const cargandoCuadre = ref(false)
@@ -1086,6 +1258,7 @@ const enviandoDictamenUbm = ref(false)
 
 // Roles
 const esAdminUbm = computed(() => authStore.usuario?.rol === 1)
+const esDme = computed(() => authStore.usuario?.rol === 3)
 const esNivelCentral = computed(() => [1, 3].includes(authStore.usuario?.rol))
 const isDirector = computed(() => authStore.usuario?.rol === 4 || authStore.isDirector)
 
@@ -1477,7 +1650,59 @@ async function abrirModalCuadre() {
 // ==========================================
 // ETAPA 1: GENERACIÓN DE DECLARACIÓN JURADA
 // ==========================================
-async function ejecutarGeneracionCierre() {
+async function copiarAlPortapapeles(texto, etiqueta = 'Código') {
+  if (!texto) return
+  try {
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(String(texto))
+    }
+    toast(`${etiqueta} copiado al portapapeles`, 'success')
+  } catch (e) {
+    toast(`No se pudo copiar ${etiqueta}`, 'warning')
+  }
+}
+
+function cerrarModalAsistidaUbm() {
+  if (generandoCierre.value) return
+  mostrarModalAsistidaUbm.value = false
+  motivoEmisionAsistida.value = ''
+  confirmacionAsistidaUbm.value = false
+}
+
+async function iniciarGeneracionCierre() {
+  if (esDme.value) {
+    await notifyAdvertencia('La Dirección Municipal de Educación (DME) cuenta con acceso de solo consulta y supervisión.', 'Solo Consulta')
+    return
+  }
+  if (!idUeSeleccionada.value) {
+    await notifyAdvertencia('Seleccione una Unidad Educativa.', 'Validación')
+    return
+  }
+  if (!alcanceActualPermitido.value) {
+    await notifyAdvertencia('El tipo de alcance seleccionado no está permitido para esta Unidad Educativa o presenta conflictos.', 'Alcance Inválido')
+    return
+  }
+  if (esAdminUbm.value) {
+    motivoEmisionAsistida.value = ''
+    confirmacionAsistidaUbm.value = false
+    mostrarModalAsistidaUbm.value = true
+    return
+  }
+  await ejecutarGeneracionCierre()
+}
+
+async function confirmarEmisionAsistidaUbm() {
+  if (!confirmacionAsistidaUbm.value || !motivoEmisionAsistida.value.trim()) {
+    await notifyAdvertencia('Debe redactar el motivo y marcar la casilla de confirmación para la emisión asistida por UBM.', 'Confirmación Requerida')
+    return
+  }
+  await ejecutarGeneracionCierre({
+    emisionAsistidaUbm: true,
+    motivoEmisionAsistida: motivoEmisionAsistida.value.trim()
+  })
+}
+
+async function ejecutarGeneracionCierre(opcionesAsistidas = null) {
   if (!idUeSeleccionada.value) {
     await notifyAdvertencia('Seleccione una Unidad Educativa.', 'Validación')
     return
@@ -1503,20 +1728,32 @@ async function ejecutarGeneracionCierre() {
       tipoAlcance: tipoAlcanceSeleccionado.value,
       observacion: observacionCierre.value
     }
+    if (opcionesAsistidas?.emisionAsistidaUbm) {
+      payload.emisionAsistidaUbm = true
+      payload.motivoEmisionAsistida = opcionesAsistidas.motivoEmisionAsistida
+    }
 
     const res = await declaracionService.generarCierreGestion(payload)
 
-    // Agregar a la lista de declaraciones y seleccionar
-    declaracionesHistoricas.value.unshift(res)
+    mostrarModalAsistidaUbm.value = false
+    motivoEmisionAsistida.value = ''
+    confirmacionAsistidaUbm.value = false
+
+    // Recargar historial y asegurar selección de la declaración generada
+    await cargarDeclaraciones()
+    if (!declaracionesHistoricas.value.some(d => d.idDeclaracion === res.idDeclaracion)) {
+      declaracionesHistoricas.value.unshift(res)
+    }
     idDeclaracionSeleccionada.value = res.idDeclaracion
 
-    await notifyExito(`Declaración Jurada Anual de Cierre de Gestión ${gestionSeleccionada.value} (Alcance ${tipoAlcanceSeleccionado.value}) generada exitosamente.\nCódigo UUID asignado: ${res.codigoVerificacionUuid}`, 'Cierre Generado')
+    const detalleHash = res.hashSha256Padron ? `\nHuella SHA-256: ${res.hashSha256Padron}` : ''
+    await notifyExito(`Declaración Jurada Anual de Cierre de Gestión ${gestionSeleccionada.value} (Alcance ${tipoAlcanceSeleccionado.value}) generada exitosamente.\nCódigo UUID asignado: ${res.codigoVerificacionUuid}${detalleHash}`, 'Cierre Generado')
 
     // Pasar automáticamente a Etapa 2
     etapaActiva.value = 2
   } catch (err) {
     console.error('Error al generar cierre anual:', err)
-    await notifyError(err.response?.data?.mensaje || 'Error al generar la Declaración Jurada Anual.')
+    await notifyError(err.response?.data?.mensaje || err.response?.data?.message || 'Error al generar la Declaración Jurada Anual.')
   } finally {
     generandoCierre.value = false
   }

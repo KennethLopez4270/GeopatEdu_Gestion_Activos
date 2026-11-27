@@ -90,6 +90,7 @@ export const useAuthStore = defineStore('auth', () => {
         rol: data.rol,
         idUe: data.idUe,
         nombreColegio: data.nombreColegio,
+        requiereCambioPassword: Boolean(data.requiereCambioPassword),
         tokenClaims: decodedPayload
       }
 
@@ -169,6 +170,15 @@ export const useAuthStore = defineStore('auth', () => {
         sessionStorage.setItem('ueActiva', JSON.stringify(ctx.unidadTitular))
       }
     }
+  }
+
+  function marcarPasswordCambiada() {
+    if (!usuario.value) return
+    usuario.value = {
+      ...usuario.value,
+      requiereCambioPassword: false
+    }
+    localStorage.setItem('usuario', JSON.stringify(usuario.value))
   }
 
   function logout() {
@@ -253,6 +263,7 @@ export const useAuthStore = defineStore('auth', () => {
     login,
     logout,
     initAuth,
+    marcarPasswordCambiada,
     seleccionarContexto,
     setContextoDirectivo
   }

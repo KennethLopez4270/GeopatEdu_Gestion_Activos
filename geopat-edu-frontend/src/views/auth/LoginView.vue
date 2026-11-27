@@ -124,6 +124,29 @@
               <ArrowRight v-if="!authStore.loading" :size="15" />
             </button>
           </div>
+
+          <!-- Enlace y Panel Informativo de Restablecimiento Asistido -->
+          <div class="pt-1 text-center">
+            <button
+              type="button"
+              data-testid="btn-olvido-contrasena"
+              @click="mostrarAyudaRecuperacion = !mostrarAyudaRecuperacion"
+              class="text-xs font-semibold text-sky-400 hover:text-sky-300 underline underline-offset-2 transition-colors cursor-pointer"
+            >
+              ¿Olvidó su contraseña?
+            </button>
+
+            <div
+              v-if="mostrarAyudaRecuperacion"
+              data-testid="panel-recuperacion-asistida"
+              class="mt-3 p-3.5 rounded-xl bg-slate-800/90 border border-sky-500/30 text-left text-[11px] text-slate-300 space-y-1.5 leading-relaxed"
+            >
+              <p class="font-bold text-sky-300">Restablecimiento asistido institucional:</p>
+              <p>&bull; <strong>Secretaría o Conserje:</strong> solicite el restablecimiento al <strong>Director de su Unidad Educativa</strong> o al <strong>Administrador UBM</strong>.</p>
+              <p>&bull; <strong>Director de U.E. o Personal UBM:</strong> solicite el restablecimiento al <strong>Administrador UBM</strong>.</p>
+              <p>&bull; <strong>Personal DME:</strong> solicite el restablecimiento a la <strong>Dirección Municipal de Educación (DME)</strong> o al <strong>Administrador UBM</strong>.</p>
+            </div>
+          </div>
         </form>
 
         <!-- SECCIÓN: LISTA VERTICAL ESCALABLE CON BUSCADOR PARA USUARIOS DE PRUEBA -->
@@ -260,6 +283,7 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 const showPassword = ref(false)
+const mostrarAyudaRecuperacion = ref(false)
 const busquedaUsuario = ref('')
 
 // Usuarios institucionales de prueba por defecto (disponibles inmediatamente en pantalla)

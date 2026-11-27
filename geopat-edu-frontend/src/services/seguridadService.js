@@ -155,6 +155,15 @@ export const seguridadService = {
   },
 
   /**
+   * Permite al usuario autenticado cambiar su propia contraseña (identidad extraída del JWT)
+   * @param {object} payload { passwordActual, passwordNueva, confirmacionPassword }
+   */
+  async cambiarMiContrasena(payload) {
+    const response = await api.patch('/seguridad/usuarios/mi-contrasena', payload)
+    return response.data
+  },
+
+  /**
    * Valida un token JWT con el backend verificando su vigencia y claims
    * @param {string} token Cadena JWT a evaluar
    */
