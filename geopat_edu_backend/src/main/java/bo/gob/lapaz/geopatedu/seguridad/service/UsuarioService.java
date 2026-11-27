@@ -26,9 +26,17 @@ public interface UsuarioService {
 
     PersonalApoyoDTO actualizarPersonalApoyoParaUbm(Integer idUsuario, PersonalApoyoUpdateDTO dto, Integer idUsuarioSolicitante);
 
+    void darBajaPersonalApoyoParaUbm(Integer idUsuario, Integer idUsuarioSolicitante);
+
+    void reactivarPersonalApoyoParaUbm(Integer idUsuario, Integer idUsuarioSolicitante);
+
     List<UsuarioDTO> listarUsuariosActivos();
 
+    List<UsuarioDTO> listarTodosUsuarios();
+
     List<UsuarioDTO> listarUsuariosPorJurisdiccion(Integer idUsuarioSolicitante, Integer rolSolicitante, Integer idUeSolicitante);
+
+    List<UsuarioDTO> listarUsuariosPorJurisdiccion(Integer idUsuarioSolicitante, Integer rolSolicitante, Integer idUeSolicitante, boolean incluirInactivos);
 
     List<UsuarioDTO> listarPorUnidadEducativa(Integer idUe);
 

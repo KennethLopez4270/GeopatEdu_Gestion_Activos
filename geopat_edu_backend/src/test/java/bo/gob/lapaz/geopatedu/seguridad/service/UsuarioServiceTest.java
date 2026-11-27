@@ -685,7 +685,10 @@ class UsuarioServiceTest {
         ArgumentCaptor<BitacoraCreateDTO> bitacoraCaptor = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
         verify(bitacoraAuditoriaService).registrarEvento(bitacoraCaptor.capture());
         assertEquals(1, bitacoraCaptor.getValue().getIdUsuario());
-        assertEquals("EDICION_USUARIO_20", bitacoraCaptor.getValue().getAccionRealizada());
+        assertEquals("EDICION_USUARIO", bitacoraCaptor.getValue().getAccionRealizada());
+        assertEquals("usuarios", bitacoraCaptor.getValue().getTablaAfectada());
+        assertEquals(20, bitacoraCaptor.getValue().getIdRegistroAfectado());
+        assertTrue(bitacoraCaptor.getValue().getDetalleCambio().contains("4000020LP"));
     }
 
     @Test
@@ -1060,7 +1063,10 @@ class UsuarioServiceTest {
 
         ArgumentCaptor<BitacoraCreateDTO> cap = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
         verify(bitacoraAuditoriaService).registrarEvento(cap.capture());
-        assertTrue(cap.getValue().getAccionRealizada().contains("TRASLADO_UE_100_A_200"));
+        assertEquals("TRASLADO_PERSONAL_APOYO", cap.getValue().getAccionRealizada());
+        assertEquals("usuarios", cap.getValue().getTablaAfectada());
+        assertEquals(51, cap.getValue().getIdRegistroAfectado());
+        assertTrue(cap.getValue().getDetalleCambio().contains("U.E. Copacabana"));
     }
 
     @Test

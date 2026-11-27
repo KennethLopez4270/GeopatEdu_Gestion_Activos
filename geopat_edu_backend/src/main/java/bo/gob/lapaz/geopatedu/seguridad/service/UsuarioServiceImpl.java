@@ -301,6 +301,12 @@ public class UsuarioServiceImpl implements UsuarioService {
             }
             guardado.setUnidadEducativa(ue);
         }
+        String detalleCreacion = "Creación de usuario: " + formatearResumenUsuario(guardado)
+                + (directorAnterior != null
+                        ? ". Sustituye al director anterior " + formatearNombreCompleto(directorAnterior) + "."
+                        : ".");
+        registrarBitacoraUsuario(dto.getUsuarioCreacion(), "CREACION_USUARIO", guardado, detalleCreacion);
+
         log.info("Usuario registrado exitosamente con ID: {}", guardado.getIdUsuario());
         return mapToDTO(guardado);
     }
@@ -495,6 +501,11 @@ public class UsuarioServiceImpl implements UsuarioService {
                     });
         }
 
+        String ciAnterior = usuario.getCarnetIdentidad();
+        String nombresAnterior = usuario.getNombres();
+        String apellidosAnterior = usuario.getApellidos();
+        UnidadEducativa ueAnterior = usuario.getUnidadEducativa();
+
         LocalDateTime ahora = LocalDateTime.now();
         usuario.setCarnetIdentidad(ci);
         usuario.setNombres(nombres);
@@ -519,11 +530,17 @@ public class UsuarioServiceImpl implements UsuarioService {
             actualizado.setUnidadEducativa(ueDestino);
         }
 
-        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
-                .idUsuario(idModificador != null ? idModificador : idUsuario)
-                .accionRealizada("EDICION_USUARIO_" + idUsuario)
-                .ipOrigen("INTERNAL")
-                .build());
+        java.util.ArrayList<String> cambios = new java.util.ArrayList<>();
+        if (!Objects.equals(ciAnterior, ci)) cambios.add("carnet de identidad");
+        if (!Objects.equals(nombresAnterior, nombres)) cambios.add("nombres");
+        if (!Objects.equals(apellidosAnterior, apellidos)) cambios.add("apellidos");
+        if (actualizarPassword) cambios.add("contraseña actualizada");
+        if (cambiaRol) cambios.add("rol (de " + nombreRolLegible(rolActual) + " a " + nombreRolLegible(rolNuevo) + ")");
+        if (cambiaUe) cambios.add("Unidad Educativa (de " + formatearUeLegible(ueAnterior) + " a " + formatearUeLegible(ueDestino) + ")");
+        String resumenCambios = cambios.isEmpty() ? "datos confirmados sin variación" : String.join(", ", cambios);
+        String detalleEdicion = "Edición de usuario: " + formatearResumenUsuario(actualizado)
+                + ". Cambios: " + resumenCambios + ".";
+        registrarBitacoraUsuario(idModificador, "EDICION_USUARIO", actualizado, detalleEdicion);
 
         log.info("Usuario ID {} actualizado exitosamente", idUsuario);
         return mapToDTO(actualizado);
@@ -599,15 +616,18 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         if (ueDestinoId != null) {
             ueDestino = unidadEducativaRepository.findById(ueDestinoId)
-                    .orElseThrow(() -> new EntityNotFoundException("Unidad Educativa no encontrada con ID: " + ueDestinoId));
+                    .orElseThrow(
+                            () -> new EntityNotFoundException("Unidad Educativa no encontrada con ID: " + ueDestinoId));
 
             if (Boolean.TRUE.equals(ueDestino.getMarcaBaja())) {
                 throw new IllegalArgumentException(
-                        "La Unidad Educativa seleccionada (" + ueDestino.getNombreColegio() + ") se encuentra inactiva.");
+                        "La Unidad Educativa seleccionada (" + ueDestino.getNombreColegio()
+                                + ") se encuentra inactiva.");
             }
 
             var ocupanteOpt = usuarioRepository
-                    .findFirstByRolAndUnidadEducativa_IdUeAndMarcaBajaFalseAndIdUsuarioNot(rolNuevo, ueDestinoId, idUsuario);
+                    .findFirstByRolAndUnidadEducativa_IdUeAndMarcaBajaFalseAndIdUsuarioNot(rolNuevo, ueDestinoId,
+                            idUsuario);
             if (ocupanteOpt.isPresent()) {
                 Usuario ocupante = ocupanteOpt.get();
                 String nombreCargo = rolNuevo == 5 ? "Secretaría (Rol 5)" : "Conserje (Rol 6)";
@@ -618,6 +638,11 @@ public class UsuarioServiceImpl implements UsuarioService {
                                 + " activo(a): " + nombreOcupante + " (CI: " + ocupante.getCarnetIdentidad() + ").");
             }
         }
+
+        String ciAnterior = objetivo.getCarnetIdentidad();
+        String nombresAnterior = objetivo.getNombres();
+        String apellidosAnterior = objetivo.getApellidos();
+        UnidadEducativa ueAnterior = objetivo.getUnidadEducativa();
 
         objetivo.setCarnetIdentidad(ci);
         objetivo.setNombres(nombres);
@@ -632,30 +657,105 @@ public class UsuarioServiceImpl implements UsuarioService {
 
         Usuario guardado = usuarioRepository.save(objetivo);
 
-        StringBuilder accion = new StringBuilder("EDICION_PERSONAL_APOYO_").append(idUsuario);
+        java.util.ArrayList<String> cambios = new java.util.ArrayList<>();
+        if (!Objects.equals(ciAnterior, ci)) cambios.add("carnet de identidad");
+        if (!Objects.equals(nombresAnterior, nombres)) cambios.add("nombres");
+        if (!Objects.equals(apellidosAnterior, apellidos)) cambios.add("apellidos");
+        if (actualizarPassword) cambios.add("contraseña actualizada");
         if (!Objects.equals(rolActual, rolNuevo)) {
-            accion.append("_CARGO_").append(rolActual).append("_A_").append(rolNuevo);
+            cambios.add("cargo (de " + nombreRolLegible(rolActual) + " a " + nombreRolLegible(rolNuevo) + ")");
         }
+
+        String accion;
+        String detalleCambio;
         if (!Objects.equals(ueAnteriorId, ueDestinoId)) {
             if (ueAnteriorId == null && ueDestinoId != null) {
-                accion.append("_ASIGNACION_UE_").append(ueDestinoId);
+                accion = "TRASLADO_PERSONAL_APOYO";
+                detalleCambio = "Asignación de personal de apoyo: " + formatearNombreCiRol(guardado)
+                        + " a " + formatearUeLegible(ueDestino)
+                        + (cambios.isEmpty() ? "." : ". Otros cambios: " + String.join(", ", cambios) + ".");
             } else if (ueAnteriorId != null && ueDestinoId == null) {
-                accion.append("_DESVINCULACION_UE_").append(ueAnteriorId);
+                accion = "DESVINCULACION_PERSONAL_APOYO";
+                detalleCambio = "Desvinculación de personal de apoyo: " + formatearNombreCiRol(guardado)
+                        + " de " + formatearUeLegible(ueAnterior) + " (queda libre sin U.E. asignada)"
+                        + (cambios.isEmpty() ? "." : ". Otros cambios: " + String.join(", ", cambios) + ".");
             } else {
-                accion.append("_TRASLADO_UE_").append(ueAnteriorId).append("_A_").append(ueDestinoId);
+                accion = "TRASLADO_PERSONAL_APOYO";
+                detalleCambio = "Traslado de personal de apoyo: " + formatearNombreCiRol(guardado)
+                        + " de " + formatearUeLegible(ueAnterior) + " a " + formatearUeLegible(ueDestino)
+                        + (cambios.isEmpty() ? "." : ". Otros cambios: " + String.join(", ", cambios) + ".");
             }
+        } else {
+            accion = "EDICION_PERSONAL_APOYO";
+            String resumenCambios = cambios.isEmpty() ? "datos confirmados sin variación" : String.join(", ", cambios);
+            detalleCambio = "Edición de personal de apoyo: " + formatearResumenUsuario(guardado)
+                    + ". Cambios: " + resumenCambios + ".";
         }
-        String accionFinal = accion.length() > 150 ? accion.substring(0, 150) : accion.toString();
 
-        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
-                .idUsuario(idOperador)
-                .accionRealizada(accionFinal)
-                .ipOrigen("INTERNAL")
-                .build());
+        registrarBitacoraUsuario(idOperador, accion, guardado, detalleCambio);
 
         log.info("UBM ID {} actualizó Personal de Apoyo ID {} (rol {} -> {}, ue {} -> {})",
                 idOperador, idUsuario, rolActual, rolNuevo, ueAnteriorId, ueDestinoId);
         return mapToPersonalApoyoDTO(guardado);
+    }
+
+    @Override
+    @Transactional
+    public void darBajaPersonalApoyoParaUbm(Integer idUsuario, Integer idUsuarioSolicitante) {
+        validarOperadorAdminUbm(idUsuarioSolicitante);
+        Usuario objetivo = usuarioRepository.findById(idUsuario)
+                .orElseThrow(() -> new EntityNotFoundException("Usuario no encontrado con ID: " + idUsuario));
+
+        if (objetivo.getRol() == null || (objetivo.getRol() != 5 && objetivo.getRol() != 6)) {
+            throw new IllegalArgumentException(
+                    "Este endpoint es exclusivo para Personal de Apoyo (Secretaría Rol 5 o Conserje Rol 6).");
+        }
+
+        objetivo.setMarcaBaja(true);
+        objetivo.setFechaModificacion(LocalDateTime.now());
+        objetivo.setUsuarioModificacion(idUsuarioSolicitante);
+        usuarioRepository.save(objetivo);
+
+        registrarBitacoraUsuario(idUsuarioSolicitante, "BAJA_PERSONAL_APOYO", objetivo,
+                "Baja lógica de personal de apoyo: " + formatearResumenUsuario(objetivo) + ".");
+        log.info("UBM ID {} aplicó baja lógica al Personal de Apoyo ID {}", idUsuarioSolicitante, idUsuario);
+    }
+
+    @Override
+    @Transactional
+    public void reactivarPersonalApoyoParaUbm(Integer idUsuario, Integer idUsuarioSolicitante) {
+        validarOperadorAdminUbm(idUsuarioSolicitante);
+        Usuario objetivo = usuarioRepository.findById(idUsuario)
+                .orElseThrow(() -> new EntityNotFoundException("Usuario no encontrado con ID: " + idUsuario));
+
+        if (objetivo.getRol() == null || (objetivo.getRol() != 5 && objetivo.getRol() != 6)) {
+            throw new IllegalArgumentException(
+                    "Este endpoint es exclusivo para Personal de Apoyo (Secretaría Rol 5 o Conserje Rol 6).");
+        }
+
+        UnidadEducativa ue = objetivo.getUnidadEducativa();
+        if (ue != null) {
+            var ocupanteOpt = usuarioRepository
+                    .findFirstByRolAndUnidadEducativa_IdUeAndMarcaBajaFalseAndIdUsuarioNot(
+                            objetivo.getRol(), ue.getIdUe(), idUsuario);
+            if (ocupanteOpt.isPresent()) {
+                Usuario ocupante = ocupanteOpt.get();
+                throw new IllegalArgumentException(
+                        "No se puede reactivar: la Unidad Educativa " + ue.getNombreColegio()
+                                + " ya cuenta con un(a) " + nombreRolLegible(objetivo.getRol())
+                                + " activo(a): " + formatearNombreCompleto(ocupante)
+                                + " (CI: " + ocupante.getCarnetIdentidad() + ").");
+            }
+        }
+
+        objetivo.setMarcaBaja(false);
+        objetivo.setFechaModificacion(LocalDateTime.now());
+        objetivo.setUsuarioModificacion(idUsuarioSolicitante);
+        usuarioRepository.save(objetivo);
+
+        registrarBitacoraUsuario(idUsuarioSolicitante, "REACTIVACION_PERSONAL_APOYO", objetivo,
+                "Reactivación de personal de apoyo: " + formatearResumenUsuario(objetivo) + ".");
+        log.info("UBM ID {} reactivó al Personal de Apoyo ID {}", idUsuarioSolicitante, idUsuario);
     }
 
     private void validarOperadorAdminUbm(Integer idOperador) {
@@ -711,25 +811,49 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<UsuarioDTO> listarTodosUsuarios() {
+        log.info("Listando todos los usuarios (activos e inactivos)");
+        return usuarioRepository.findAllByOrderByApellidosAsc()
+                .stream()
+                .map(this::mapToDTO)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<UsuarioDTO> listarUsuariosPorJurisdiccion(Integer idUsuarioSolicitante, Integer rolSolicitante,
             Integer idUeSolicitante) {
-        log.info("Listando usuarios por jurisdicción: solicitante={}, rol={}, idUe={}",
-                idUsuarioSolicitante, rolSolicitante, idUeSolicitante);
+        return listarUsuariosPorJurisdiccion(idUsuarioSolicitante, rolSolicitante, idUeSolicitante, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UsuarioDTO> listarUsuariosPorJurisdiccion(Integer idUsuarioSolicitante, Integer rolSolicitante,
+            Integer idUeSolicitante, boolean incluirInactivos) {
+        log.info("Listando usuarios por jurisdicción: solicitante={}, rol={}, idUe={}, incluirInactivos={}",
+                idUsuarioSolicitante, rolSolicitante, idUeSolicitante, incluirInactivos);
 
         if (rolSolicitante == null) {
-            return listarUsuariosActivos();
+            return incluirInactivos ? listarTodosUsuarios() : listarUsuariosActivos();
         }
 
         List<Usuario> list;
         switch (rolSolicitante) {
             case 1 -> // Admin UBM: Solo ve Administradores UBM (rol 1) y Directores (rol 4)
-                list = usuarioRepository.findByRolInAndMarcaBajaFalseOrderByApellidosAsc(List.of(1, 4));
+                list = incluirInactivos
+                        ? usuarioRepository.findByRolInOrderByApellidosAsc(List.of(1, 4))
+                        : usuarioRepository.findByRolInAndMarcaBajaFalseOrderByApellidosAsc(List.of(1, 4));
             case 3 -> // DME: Solo ve Personal DME (rol 3)
-                list = usuarioRepository.findByRolAndMarcaBajaFalseOrderByApellidosAsc(3);
+                list = incluirInactivos
+                        ? usuarioRepository.findByRolOrderByApellidosAsc(3)
+                        : usuarioRepository.findByRolAndMarcaBajaFalseOrderByApellidosAsc(3);
             case 4 -> { // Director: Solo ve Secretaría (5) y Conserje (6) de su misma UE
                 if (idUeSolicitante != null && idUeSolicitante > 0) {
-                    list = usuarioRepository.findByRolInAndUnidadEducativa_IdUeAndMarcaBajaFalseOrderByApellidosAsc(
-                            List.of(5, 6), idUeSolicitante);
+                    list = incluirInactivos
+                            ? usuarioRepository.findByRolInAndUnidadEducativa_IdUeOrderByApellidosAsc(
+                                    List.of(5, 6), idUeSolicitante)
+                            : usuarioRepository.findByRolInAndUnidadEducativa_IdUeAndMarcaBajaFalseOrderByApellidosAsc(
+                                    List.of(5, 6), idUeSolicitante);
                 } else {
                     list = Collections.emptyList();
                 }
@@ -763,6 +887,12 @@ public class UsuarioServiceImpl implements UsuarioService {
                     return new EntityNotFoundException("Usuario no encontrado con ID: " + idUsuario);
                 });
 
+        // Bloqueo de auto-baja lógica
+        if (usuarioModificacion != null && Objects.equals(idUsuario, usuarioModificacion)) {
+            log.warn("Auto-baja bloqueada para usuario ID: {}", idUsuario);
+            throw new IllegalArgumentException("No puede dar de baja su propia cuenta de usuario.");
+        }
+
         // Validación estricta de jurisdicción para baja lógica
         if (usuarioModificacion != null) {
             Usuario modificador = usuarioRepository.findById(usuarioModificacion).orElse(null);
@@ -781,23 +911,44 @@ public class UsuarioServiceImpl implements UsuarioService {
                         throw new IllegalArgumentException(
                                 "La Dirección Municipal de Educación solo puede dar de baja lógica a personal de su propia área (Rol 3).");
                     }
-                } else if (rolMod == 4) { // Director solo puede dar baja a rol 5 y 6 de su UE
+                } else if (rolMod == 4) { // Director solo puede dar baja a rol 5 y 6 de su UE titular (no saliente)
                     if (rolTarget != null && rolTarget != 5 && rolTarget != 6) {
                         log.warn("Violación de jurisdicción: Director no puede dar de baja a rol {}", rolTarget);
                         throw new IllegalArgumentException(
                                 "El Director solo puede dar de baja a la Secretaría (Rol 5) y al Conserje (Rol 6) de su establecimiento.");
                     }
-                    Integer ueMod = modificador.getUnidadEducativa() != null
-                            ? modificador.getUnidadEducativa().getIdUe()
-                            : null;
-                    Integer ueTarget = usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getIdUe()
-                            : null;
-                    if (ueMod != null && ueTarget != null && !Objects.equals(ueMod, ueTarget)) {
-                        log.warn("Violación de jurisdicción: Director intentó dar de baja a personal de otra UE");
-                        throw new IllegalArgumentException(
-                                "El Director solo puede dar de baja a funcionarios de su propia Unidad Educativa.");
-                    }
+                    validarDirectorTitularNoSalienteParaGestionPersonal(usuarioModificacion,
+                            usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getIdUe() : null);
                 }
+            }
+        }
+
+        // Integridad patrimonial para Director (Rol 4): no permitir baja si es titular, tiene activos o relevo abierto
+        if (usuario.getRol() != null && usuario.getRol() == 4) {
+            boolean esTitular = unidadEducativaRepository != null
+                    && unidadEducativaRepository.existsByUsuarioDirectorTitularActualAndMarcaBajaFalse(idUsuario);
+            if (esTitular) {
+                log.warn("Baja lógica bloqueada: usuario ID {} es Director Titular activo", idUsuario);
+                throw new IllegalStateException(
+                        "No se puede dar de baja lógica a un Director Titular activo. Realice primero la Reasignación de Directores o un Relevo de Custodia.");
+            }
+
+            boolean tieneActivos = activoFijoRepository != null
+                    && activoFijoRepository.existsByUsuarioCustodioAndMarcaBajaFalse(idUsuario);
+            if (tieneActivos) {
+                log.warn("Baja lógica bloqueada: usuario ID {} mantiene activos en custodia", idUsuario);
+                throw new IllegalStateException(
+                        "No se puede dar de baja lógica al Director porque mantiene activos fijos bajo su custodia vigente. Ejecute primero un Relevo de Custodia.");
+            }
+
+            List<String> estadosAbiertos = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM");
+            boolean tieneRelevoAbierto = relevoCustodiaRepository != null && (
+                    relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(idUsuario, estadosAbiertos)
+                    || relevoCustodiaRepository.existsByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(idUsuario, estadosAbiertos));
+            if (tieneRelevoAbierto) {
+                log.warn("Baja lógica bloqueada: usuario ID {} participa en relevo abierto", idUsuario);
+                throw new IllegalStateException(
+                        "No se puede dar de baja lógica al Director porque participa en un proceso de Relevo de Custodia abierto.");
             }
         }
 
@@ -806,18 +957,8 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuario.setUsuarioModificacion(usuarioModificacion);
         usuarioRepository.save(usuario);
 
-        if (usuario.getRol() != null && usuario.getRol() == 4) {
-            unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(idUsuario).ifPresent(u -> {
-                u.setUsuarioDirectorTitularActual(null);
-                unidadEducativaRepository.save(u);
-            });
-        }
-
-        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
-                .idUsuario(usuarioModificacion)
-                .accionRealizada("BAJA_LOGICA_USUARIO_" + idUsuario)
-                .ipOrigen("INTERNAL")
-                .build());
+        registrarBitacoraUsuario(usuarioModificacion, "BAJA_USUARIO", usuario,
+                "Baja lógica de usuario: " + formatearResumenUsuario(usuario) + ".");
 
         log.info("Baja lógica aplicada con éxito para el usuario ID: {}", idUsuario);
     }
@@ -851,22 +992,14 @@ public class UsuarioServiceImpl implements UsuarioService {
                         throw new IllegalArgumentException(
                                 "La Dirección Municipal de Educación solo puede reactivar a personal de su propia área (Rol 3).");
                     }
-                } else if (rolMod == 4) { // Director solo puede reactivar rol 5 y 6 de su UE
+                } else if (rolMod == 4) { // Director solo puede reactivar rol 5 y 6 de su UE titular (no saliente)
                     if (rolTarget != null && rolTarget != 5 && rolTarget != 6) {
                         log.warn("Violación de jurisdicción: Director no puede reactivar a rol {}", rolTarget);
                         throw new IllegalArgumentException(
                                 "El Director solo puede reactivar a la Secretaría (Rol 5) y al Conserje (Rol 6) de su establecimiento.");
                     }
-                    Integer ueMod = modificador.getUnidadEducativa() != null
-                            ? modificador.getUnidadEducativa().getIdUe()
-                            : null;
-                    Integer ueTarget = usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getIdUe()
-                            : null;
-                    if (ueMod != null && ueTarget != null && !Objects.equals(ueMod, ueTarget)) {
-                        log.warn("Violación de jurisdicción: Director intentó reactivar a personal de otra UE");
-                        throw new IllegalArgumentException(
-                                "El Director solo puede reactivar a funcionarios de su propia Unidad Educativa.");
-                    }
+                    validarDirectorTitularNoSalienteParaGestionPersonal(usuarioModificacion,
+                            usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getIdUe() : null);
                 }
             }
         }
@@ -902,13 +1035,90 @@ public class UsuarioServiceImpl implements UsuarioService {
             }
         }
 
-        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
-                .idUsuario(usuarioModificacion)
-                .accionRealizada("REACTIVACION_USUARIO_" + idUsuario)
-                .ipOrigen("INTERNAL")
-                .build());
+        registrarBitacoraUsuario(usuarioModificacion, "REACTIVACION_USUARIO", usuario,
+                "Reactivación de usuario: " + formatearResumenUsuario(usuario) + ".");
 
         log.info("Reactivación aplicada con éxito para el usuario ID: {}", idUsuario);
+    }
+
+    private void validarDirectorTitularNoSalienteParaGestionPersonal(Integer idDirector, Integer idUeObjetivo) {
+        List<String> estadosAbiertos = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM");
+        if (relevoCustodiaRepository != null
+                && relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                        idDirector, estadosAbiertos)) {
+            throw new SecurityException(
+                    "Acceso denegado: Un Director Saliente con relevo de custodia en curso no puede dar de baja ni reactivar personal de apoyo.");
+        }
+        UnidadEducativa ueTitular = unidadEducativaRepository != null
+                ? unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(idDirector).orElse(null)
+                : null;
+        if (ueTitular == null) {
+            throw new SecurityException(
+                    "Acceso denegado: Solo un Director Titular vigente puede gestionar el estado de personal de su Unidad Educativa.");
+        }
+        if (idUeObjetivo == null || !Objects.equals(ueTitular.getIdUe(), idUeObjetivo)) {
+            throw new IllegalArgumentException(
+                    "El Director solo puede gestionar funcionarios pertenecientes a su propia Unidad Educativa titular.");
+        }
+    }
+
+    private void registrarBitacoraUsuario(Integer idOperador, String accionRealizada, Usuario objetivo, String detalleCambio) {
+        if (bitacoraAuditoriaService == null) {
+            return;
+        }
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(idOperador != null ? idOperador : (objetivo != null ? objetivo.getIdUsuario() : null))
+                .accionRealizada(accionRealizada)
+                .tablaAfectada("usuarios")
+                .idRegistroAfectado(objetivo != null ? objetivo.getIdUsuario() : null)
+                .detalleCambio(detalleCambio)
+                .ipOrigen("INTERNAL")
+                .build());
+    }
+
+    private String nombreRolLegible(Integer rol) {
+        if (rol == null) return "Sin rol";
+        return switch (rol) {
+            case 1 -> "Administrador UBM";
+            case 3 -> "DME";
+            case 4 -> "Director de U.E.";
+            case 5 -> "Secretaría U.E.";
+            case 6 -> "Conserje U.E.";
+            default -> "Rol " + rol;
+        };
+    }
+
+    private String formatearNombreCompleto(Usuario u) {
+        if (u == null) return "";
+        return ((u.getNombres() != null ? u.getNombres() : "") + " "
+                + (u.getApellidos() != null ? u.getApellidos() : "")).trim();
+    }
+
+    private String formatearUeLegible(UnidadEducativa ue) {
+        if (ue == null) return "sin U.E. asignada";
+        String sie = ue.getCodigoSieAcademico() != null && !ue.getCodigoSieAcademico().isBlank()
+                ? " — SIE: " + ue.getCodigoSieAcademico()
+                : "";
+        return ue.getNombreColegio() + sie;
+    }
+
+    private String formatearNombreCiRol(Usuario u) {
+        return formatearNombreCompleto(u) + " (CI: " + u.getCarnetIdentidad()
+                + ", Rol: " + nombreRolLegible(u.getRol()) + ")";
+    }
+
+    private String formatearResumenUsuario(Usuario u) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(formatearNombreCompleto(u))
+                .append(" (CI: ").append(u.getCarnetIdentidad())
+                .append(", Rol: ").append(nombreRolLegible(u.getRol()));
+        if (u.getUnidadEducativa() != null) {
+            sb.append(", ").append(formatearUeLegible(u.getUnidadEducativa()));
+        } else if (u.getRol() != null && (u.getRol() == 4 || u.getRol() == 5 || u.getRol() == 6)) {
+            sb.append(", sin U.E. asignada");
+        }
+        sb.append(")");
+        return sb.toString();
     }
 
     @Override

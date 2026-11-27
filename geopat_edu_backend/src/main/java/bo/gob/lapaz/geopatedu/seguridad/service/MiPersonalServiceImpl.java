@@ -107,8 +107,8 @@ public class MiPersonalServiceImpl implements MiPersonalService {
 
         Usuario guardado = usuarioRepository.save(nuevo);
 
-        registrarBitacoraSegura(idDirectorAutenticado,
-                "REGISTRAR_PERSONAL_APOYO_UE_" + ueTitular.getIdUe() + "_USUARIO_" + guardado.getIdUsuario());
+        String detalleRegistro = "Registro de personal de apoyo: " + formatearResumenPersonal(guardado, ueTitular) + ".";
+        registrarBitacoraSegura(idDirectorAutenticado, "REGISTRO_PERSONAL_APOYO", guardado, detalleRegistro);
 
         log.info("Director ID {} registró al nuevo funcionario ID {} (CI: {}, Rol {}) en la UE ID {}",
                 idDirectorAutenticado, guardado.getIdUsuario(), guardado.getCarnetIdentidad(),
@@ -185,6 +185,9 @@ public class MiPersonalServiceImpl implements MiPersonalService {
                             + nombreOcupante + " (CI: " + ocupante.getCarnetIdentidad() + ").");
         }
 
+        String ciAnterior = objetivo.getCarnetIdentidad();
+        String nombresAnterior = objetivo.getNombres();
+        String apellidosAnterior = objetivo.getApellidos();
         Integer rolAnterior = objetivo.getRol();
         objetivo.setCarnetIdentidad(ci);
         objetivo.setNombres(nombres);
@@ -200,11 +203,18 @@ public class MiPersonalServiceImpl implements MiPersonalService {
 
         Usuario guardado = usuarioRepository.save(objetivo);
 
-        String sufijoCargo = !Objects.equals(rolAnterior, dto.getRol())
-                ? "_CARGO_" + rolAnterior + "_A_" + dto.getRol()
-                : "";
-        registrarBitacoraSegura(idDirectorAutenticado,
-                "EDITAR_PERSONAL_APOYO_UE_" + ueTitular.getIdUe() + "_USUARIO_" + guardado.getIdUsuario() + sufijoCargo);
+        java.util.ArrayList<String> cambios = new java.util.ArrayList<>();
+        if (!Objects.equals(ciAnterior, ci)) cambios.add("carnet de identidad");
+        if (!Objects.equals(nombresAnterior, nombres)) cambios.add("nombres");
+        if (!Objects.equals(apellidosAnterior, apellidos)) cambios.add("apellidos");
+        if (actualizarPassword) cambios.add("contraseña actualizada");
+        if (!Objects.equals(rolAnterior, dto.getRol())) {
+            cambios.add("cargo (de " + nombreRolLegible(rolAnterior) + " a " + nombreRolLegible(dto.getRol()) + ")");
+        }
+        String resumenCambios = cambios.isEmpty() ? "datos confirmados sin variación" : String.join(", ", cambios);
+        String detalleEdicion = "Edición de personal de apoyo: " + formatearResumenPersonal(guardado, ueTitular)
+                + ". Cambios: " + resumenCambios + ".";
+        registrarBitacoraSegura(idDirectorAutenticado, "EDICION_PERSONAL_APOYO", guardado, detalleEdicion);
 
         log.info("Director ID {} editó al funcionario ID {} (Rol {} -> {}) en la UE ID {}",
                 idDirectorAutenticado, guardado.getIdUsuario(), rolAnterior, guardado.getRol(), ueTitular.getIdUe());
@@ -241,8 +251,8 @@ public class MiPersonalServiceImpl implements MiPersonalService {
         objetivo.setFechaModificacion(LocalDateTime.now());
         Usuario guardado = usuarioRepository.save(objetivo);
 
-        registrarBitacoraSegura(idDirectorAutenticado,
-                "VINCULAR_PERSONAL_APOYO_UE_" + ueTitular.getIdUe() + "_USUARIO_" + guardado.getIdUsuario());
+        String detalleVinc = "Vinculación de personal de apoyo: " + formatearResumenPersonal(guardado, ueTitular) + ".";
+        registrarBitacoraSegura(idDirectorAutenticado, "VINCULACION_PERSONAL_APOYO", guardado, detalleVinc);
 
         log.info("Director ID {} vinculó al funcionario ID {} (Rol {}) a la UE ID {}",
                 idDirectorAutenticado, guardado.getIdUsuario(), guardado.getRol(), ueTitular.getIdUe());
@@ -278,8 +288,9 @@ public class MiPersonalServiceImpl implements MiPersonalService {
         objetivo.setFechaModificacion(LocalDateTime.now());
         Usuario guardado = usuarioRepository.save(objetivo);
 
-        registrarBitacoraSegura(idDirectorAutenticado,
-                "DESVINCULAR_PERSONAL_APOYO_UE_" + ueTitular.getIdUe() + "_USUARIO_" + guardado.getIdUsuario());
+        String detalleDesv = "Desvinculación de personal de apoyo: " + formatearNombreYRol(guardado)
+                + " de " + formatearUeLegible(ueTitular) + " (queda libre sin U.E. asignada).";
+        registrarBitacoraSegura(idDirectorAutenticado, "DESVINCULACION_PERSONAL_APOYO", guardado, detalleDesv);
 
         log.info("Director ID {} desvinculó al funcionario ID {} (Rol {}) de la UE ID {} (marcaBaja permanece false)",
                 idDirectorAutenticado, guardado.getIdUsuario(), guardado.getRol(), ueTitular.getIdUe());
@@ -344,16 +355,49 @@ public class MiPersonalServiceImpl implements MiPersonalService {
                 .build();
     }
 
-    private void registrarBitacoraSegura(Integer idUsuario, String accion) {
+    private void registrarBitacoraSegura(Integer idOperador, String accion, Usuario objetivo, String detalleCambio) {
         if (bitacoraAuditoriaService == null) return;
         try {
             bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
-                    .idUsuario(idUsuario)
+                    .idUsuario(idOperador)
                     .accionRealizada(accion)
+                    .tablaAfectada("usuarios")
+                    .idRegistroAfectado(objetivo != null ? objetivo.getIdUsuario() : null)
+                    .detalleCambio(detalleCambio)
                     .codigoUuidRespaldo(UUID.randomUUID().toString())
                     .build());
         } catch (Exception ex) {
             log.warn("Aviso al registrar bitácora en MiPersonalServiceImpl: {}", ex.getMessage());
         }
+    }
+
+    private String nombreRolLegible(Integer rol) {
+        if (rol == null) return "Sin rol";
+        return switch (rol) {
+            case 5 -> "Secretaría U.E.";
+            case 6 -> "Conserje U.E.";
+            default -> "Rol " + rol;
+        };
+    }
+
+    private String formatearUeLegible(UnidadEducativa ue) {
+        if (ue == null) return "sin U.E. asignada";
+        String sie = ue.getCodigoSieAcademico() != null && !ue.getCodigoSieAcademico().isBlank()
+                ? " — SIE: " + ue.getCodigoSieAcademico()
+                : "";
+        return ue.getNombreColegio() + sie;
+    }
+
+    private String formatearNombreYRol(Usuario u) {
+        String nombre = ((u.getNombres() != null ? u.getNombres() : "") + " "
+                + (u.getApellidos() != null ? u.getApellidos() : "")).trim();
+        return nombre + " (CI: " + u.getCarnetIdentidad() + ", Rol: " + nombreRolLegible(u.getRol()) + ")";
+    }
+
+    private String formatearResumenPersonal(Usuario u, UnidadEducativa ue) {
+        String nombre = ((u.getNombres() != null ? u.getNombres() : "") + " "
+                + (u.getApellidos() != null ? u.getApellidos() : "")).trim();
+        return nombre + " (CI: " + u.getCarnetIdentidad() + ", Rol: " + nombreRolLegible(u.getRol())
+                + ", " + formatearUeLegible(ue) + ")";
     }
 }

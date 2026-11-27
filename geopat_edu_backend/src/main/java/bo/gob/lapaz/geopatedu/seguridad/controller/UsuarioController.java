@@ -81,8 +81,7 @@ public class UsuarioController {
     @Operation(summary = "Listar Personal de Apoyo U.E. (Exclusivo Admin UBM)", description = "Retorna todas las Secretarías (Rol 5) y Conserjes (Rol 6), vinculados o libres, sin mezclarlos con el listado principal de Administradores y Directores")
     @GetMapping("/personal-apoyo")
     public ResponseEntity<List<PersonalApoyoDTO>> listarPersonalApoyo(
-            @Parameter(description = "ID del operador Admin UBM (respaldo si no se envía Bearer JWT)")
-            @RequestParam(required = false) Integer idUsuarioSolicitante,
+            @Parameter(description = "ID del operador Admin UBM (respaldo si no se envía Bearer JWT)") @RequestParam(required = false) Integer idUsuarioSolicitante,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         Integer idOperador = resolverIdUsuarioDesdeToken(authHeader, idUsuarioSolicitante);
         log.info("REST: Petición GET /api/seguridad/usuarios/personal-apoyo por operador ID: {}", idOperador);
@@ -92,27 +91,57 @@ public class UsuarioController {
     @Operation(summary = "Actualizar Personal de Apoyo U.E. (Exclusivo Admin UBM)", description = "Permite al Administrador UBM editar datos personales, contraseña opcional, cargo {5,6} y asignar/trasladar/desvincular U.E. validando cupos")
     @PutMapping("/personal-apoyo/{idUsuario}")
     public ResponseEntity<PersonalApoyoDTO> actualizarPersonalApoyo(
-            @Parameter(description = "ID del funcionario de apoyo (Rol 5 o 6) a editar", required = true, example = "51")
-            @PathVariable Integer idUsuario,
+            @Parameter(description = "ID del funcionario de apoyo (Rol 5 o 6) a editar", required = true, example = "51") @PathVariable Integer idUsuario,
             @RequestBody @Valid PersonalApoyoUpdateDTO dto,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         Integer idOperador = resolverIdUsuarioDesdeToken(authHeader, dto.getUsuarioModificacion());
-        log.info("REST: Petición PUT /api/seguridad/usuarios/personal-apoyo/{} por operador ID: {}", idUsuario, idOperador);
+        log.info("REST: Petición PUT /api/seguridad/usuarios/personal-apoyo/{} por operador ID: {}", idUsuario,
+                idOperador);
         return ResponseEntity.ok(usuarioService.actualizarPersonalApoyoParaUbm(idUsuario, dto, idOperador));
     }
 
-    @Operation(summary = "Listar usuarios activos con filtro de jurisdicción", description = "Retorna la lista de usuarios según las competencias del rol solicitante")
+    @Operation(summary = "Baja lógica de Personal de Apoyo U.E. (Exclusivo Admin UBM)", description = "Aplica baja lógica a una Secretaría (Rol 5) o Conserje (Rol 6) registrando bitácora")
+    @PatchMapping("/personal-apoyo/{idUsuario}/baja")
+    public ResponseEntity<Void> darBajaPersonalApoyo(
+            @Parameter(description = "ID del funcionario de apoyo (Rol 5 o 6)", required = true, example = "51")
+            @PathVariable Integer idUsuario,
+            @RequestParam(required = false) Integer usuarioModificacion,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuarioDesdeToken(authHeader, usuarioModificacion);
+        log.info("REST: Petición PATCH /api/seguridad/usuarios/personal-apoyo/{}/baja por operador ID: {}", idUsuario, idOperador);
+        usuarioService.darBajaPersonalApoyoParaUbm(idUsuario, idOperador);
+        return ResponseEntity.ok().build();
+    }
+
+    @Operation(summary = "Reactivar Personal de Apoyo U.E. (Exclusivo Admin UBM)", description = "Reactiva a una Secretaría (Rol 5) o Conserje (Rol 6) validando cupo si tiene U.E. asignada")
+    @PatchMapping("/personal-apoyo/{idUsuario}/reactivar")
+    public ResponseEntity<Void> reactivarPersonalApoyo(
+            @Parameter(description = "ID del funcionario de apoyo (Rol 5 o 6)", required = true, example = "51")
+            @PathVariable Integer idUsuario,
+            @RequestParam(required = false) Integer usuarioModificacion,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuarioDesdeToken(authHeader, usuarioModificacion);
+        log.info("REST: Petición PATCH /api/seguridad/usuarios/personal-apoyo/{}/reactivar por operador ID: {}", idUsuario, idOperador);
+        usuarioService.reactivarPersonalApoyoParaUbm(idUsuario, idOperador);
+        return ResponseEntity.ok().build();
+    }
+
+    @Operation(summary = "Listar usuarios con filtro de jurisdicción", description = "Retorna la lista de usuarios según las competencias del rol solicitante; por defecto solo activos salvo incluirInactivos=true")
     @GetMapping
     public ResponseEntity<List<UsuarioDTO>> listarActivos(
             @Parameter(description = "ID del usuario que realiza la consulta") @RequestParam(required = false) Integer idUsuarioSolicitante,
             @Parameter(description = "Rol del usuario que realiza la consulta") @RequestParam(required = false) Integer rolSolicitante,
-            @Parameter(description = "ID de la Unidad Educativa del solicitante (si aplica)") @RequestParam(required = false) Integer idUeSolicitante) {
-        log.info("REST: Petición GET /api/seguridad/usuarios con rolSolicitante={}", rolSolicitante);
+            @Parameter(description = "ID de la Unidad Educativa del solicitante (si aplica)") @RequestParam(required = false) Integer idUeSolicitante,
+            @Parameter(description = "Incluir también usuarios dados de baja lógica (default false)") @RequestParam(required = false, defaultValue = "false") boolean incluirInactivos) {
+        log.info("REST: Petición GET /api/seguridad/usuarios con rolSolicitante={}, incluirInactivos={}",
+                rolSolicitante, incluirInactivos);
         if (rolSolicitante != null) {
             return ResponseEntity.ok(usuarioService.listarUsuariosPorJurisdiccion(idUsuarioSolicitante, rolSolicitante,
-                    idUeSolicitante));
+                    idUeSolicitante, incluirInactivos));
         }
-        List<UsuarioDTO> usuarios = usuarioService.listarUsuariosActivos();
+        List<UsuarioDTO> usuarios = incluirInactivos
+                ? usuarioService.listarTodosUsuarios()
+                : usuarioService.listarUsuariosActivos();
         return ResponseEntity.ok(usuarios);
     }
 

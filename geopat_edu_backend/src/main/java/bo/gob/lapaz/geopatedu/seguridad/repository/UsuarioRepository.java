@@ -20,6 +20,8 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
 
     List<Usuario> findByMarcaBajaFalseOrderByApellidosAsc();
 
+    List<Usuario> findAllByOrderByApellidosAsc();
+
     List<Usuario> findByUnidadEducativa_IdUeAndMarcaBajaFalse(Integer idUe);
 
     boolean existsByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(Integer rol, Integer idUe);
@@ -34,7 +36,11 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
 
     List<Usuario> findByRolInAndMarcaBajaFalseOrderByApellidosAsc(List<Integer> roles);
 
+    List<Usuario> findByRolOrderByApellidosAsc(Integer rol);
+
     List<Usuario> findByRolAndMarcaBajaFalseOrderByApellidosAsc(Integer rol);
+
+    List<Usuario> findByRolInAndUnidadEducativa_IdUeOrderByApellidosAsc(List<Integer> roles, Integer idUe);
 
     List<Usuario> findByRolInAndUnidadEducativa_IdUeAndMarcaBajaFalseOrderByApellidosAsc(List<Integer> roles, Integer idUe);
 
