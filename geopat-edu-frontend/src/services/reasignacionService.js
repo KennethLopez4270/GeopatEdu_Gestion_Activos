@@ -60,9 +60,7 @@ export const reasignacionService = {
   async validarArchivo(archivo) {
     const formData = new FormData()
     formData.append('archivo', archivo)
-    const response = await api.post('/ubm/reasignacion-directores/validar-archivo', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
-    })
+    const response = await api.post('/ubm/reasignacion-directores/validar-archivo', formData)
     return response.data
   },
 

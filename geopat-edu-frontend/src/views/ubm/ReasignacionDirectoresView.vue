@@ -571,10 +571,10 @@
                     </span>
                     <span
                       v-if="ue.tieneRelevoAbierto"
-                      class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-sky-50 text-sky-800 border border-sky-200"
-                      title="Relevo de custodia en curso; no bloquea el cambio de director"
+                      class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-50 text-rose-800 border border-rose-300"
+                      title="Relevo de custodia en curso: bloquea nuevas reasignaciones de esta U.E. hasta concluirse en /relevo-custodia"
                     >
-                      Relevo #{{ ue.idRelevoAbierto }}
+                      Relevo #{{ ue.idRelevoAbierto }} (bloquea)
                     </span>
                   </div>
                 </td>
@@ -1247,15 +1247,39 @@ async function alCrearDirectorRapido(usuarioCreado) {
   }
 
   const ciNuevo = (usuarioCreado?.carnetIdentidad || '').trim()
-  if (ciNuevo && ueDestino?.idUe != null) {
-    // Valor exacto esperado por opcionesDirectores y asignacionesManuales[idUe]: carnetIdentidad
-    actualizarAsignacionFila(ueDestino.idUe, ciNuevo)
+
+  let uesAAsignar = []
+  if (ueDestino?.idUe != null) {
+    uesAAsignar.push(ueDestino.idUe)
+  }
+
+  if (resumenPlantilla.value) {
+    const previewResuelto = resolverFilasNoRecuperablesTrasAlta(resumenPlantilla.value, {
+      filaOrigen,
+      ciCreado: ciNuevo
+    })
+    if (Array.isArray(previewResuelto?.uesResueltas)) {
+      for (const idUeResuelta of previewResuelto.uesResueltas) {
+        if (!uesAAsignar.includes(idUeResuelta)) {
+          uesAAsignar.push(idUeResuelta)
+        }
+      }
+    }
+  }
+
+  if (ciNuevo && uesAAsignar.length > 0) {
+    const copia = { ...asignacionesManuales.value }
+    for (const idUeObj of uesAAsignar) {
+      copia[idUeObj] = ciNuevo
+    }
+    asignacionesManuales.value = copia
   }
 
   if (resumenPlantilla.value) {
     resumenPlantilla.value = resolverFilasNoRecuperablesTrasAlta(resumenPlantilla.value, {
       filaOrigen,
-      ciCreado: ciNuevo
+      ciCreado: ciNuevo,
+      asignacionesManuales: asignacionesManuales.value
     })
   }
 
@@ -1398,8 +1422,15 @@ async function ejecutarReasignacionFinal() {
 
   ejecutando.value = true
   try {
+    const filasLimpias = (vistaPreviaData.value.filas || [])
+      .filter(f => f.estadoValidacion === 'VALIDO' || f.estadoValidacion === 'SIN_CAMBIO')
+      .map(f => ({
+        codigoSie: f.codigoSie,
+        ciDirectorNuevo: f.ciDirectorNuevo
+      }))
+
     const payload = {
-      filas: vistaPreviaData.value.filas,
+      filas: filasLimpias,
       gestion: new Date().getFullYear(),
       tipoAsignacion: origenCargaActual.value,
       observaciones: 'Reasignación masiva ejecutada por el Administrador UBM.'

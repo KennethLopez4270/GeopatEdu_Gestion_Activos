@@ -80,6 +80,7 @@ export function evaluarEstadoTablaEnVivo(unidades = [], asignacionesManuales = {
 
   // Paso 1: clasificación individual por fila
   const propuestasPorCi = new Map()
+  const idsUeBloqueadasPorRelevo = new Set()
   for (const ue of unidades) {
     const ciPropuesto = asignacionesLimpias[ue.idUe] || ''
     const ciActual = normalizarCi(ue.ciDirectorActual)
@@ -109,6 +110,18 @@ export function evaluarEstadoTablaEnVivo(unidades = [], asignacionesManuales = {
         colegiosConflicto: [],
         colegiosConflictoDetalle: [],
         mensaje: 'Ya es el titular actual (sin cambio)'
+      }
+    } else if (ue.tieneRelevoAbierto) {
+      idsUeBloqueadasPorRelevo.add(ue.idUe)
+      const sufijoRelevo = ue.idRelevoAbierto ? ` (#${ue.idRelevoAbierto})` : ''
+      porUe[ue.idUe] = {
+        estado: 'RELEVO_ABIERTO',
+        esCambioEfectivo: true,
+        tieneConflicto: true,
+        esCambioCruzado: false,
+        colegiosConflicto: [],
+        colegiosConflictoDetalle: [],
+        mensaje: `Tiene un Relevo de Custodia abierto${sufijoRelevo} pendiente de conclusión; conclúyalo en /relevo-custodia antes de reasignar.`
       }
     } else {
       porUe[ue.idUe] = {
@@ -177,6 +190,11 @@ export function evaluarEstadoTablaEnVivo(unidades = [], asignacionesManuales = {
     if (uesFinalesOtras.length > 0) {
       const nombresConflicto = uesFinalesOtras.map(u => formatearNombreUe(u))
       const detalleConflicto = uesFinalesOtras.map(u => crearDetalleUe(u))
+      const bloqueadasPorRelevo = uesFinalesOtras.filter(u => idsUeBloqueadasPorRelevo.has(u.idUe))
+      const mensajeConflicto = bloqueadasPorRelevo.length > 0
+        ? `No puede liberar su titularidad en ${bloqueadasPorRelevo.map(u => formatearNombreUe(u)).join(', ')} porque tiene un Relevo de Custodia abierto`
+        : `Ya es titular de ${nombresConflicto.join(', ')} (no liberada en este lote)`
+
       porUe[ue.idUe] = {
         ...st,
         estado: 'TITULAR_OCUPADO',
@@ -184,7 +202,7 @@ export function evaluarEstadoTablaEnVivo(unidades = [], asignacionesManuales = {
         esCambioCruzado: false,
         colegiosConflicto: nombresConflicto,
         colegiosConflictoDetalle: detalleConflicto,
-        mensaje: `Ya es titular de ${nombresConflicto.join(', ')} (no liberada en este lote)`
+        mensaje: mensajeConflicto
       }
 
       // Marcar también las U.E. cuyo titular actual está en conflicto para que TODAS las filas implicadas muestren alerta
@@ -344,36 +362,68 @@ export function precargarTablaDesdePlantilla(respuestaValidacion, unidades = [],
 /**
  * Remueve de `filasNoRecuperables` la fila exacta que originó el alta (por referencia o
  * `numeroFila + codigoSie`) y cualquier otra fila no recuperable cuyo CI coincida con el
- * director recién creado, actualizando `totalNoRecuperables`.
+ * director recién creado, recalculando `totalNoRecuperables`, `totalCargadasEnTabla` y
+ * `totalValidasCargadas`, y devolviendo `uesResueltas` para auto-asignar todas las filas afectadas.
  *
  * @param {object|null} resumenPlantilla
- * @param {{ filaOrigen?: object|null, ciCreado: string }} opciones
+ * @param {{ filaOrigen?: object|null, ciCreado: string, asignacionesManuales?: Record<string|number, string> }} opciones
  */
-export function resolverFilasNoRecuperablesTrasAlta(resumenPlantilla, { filaOrigen = null, ciCreado = '' } = {}) {
+export function resolverFilasNoRecuperablesTrasAlta(
+  resumenPlantilla,
+  { filaOrigen = null, ciCreado = '', asignacionesManuales = null } = {}
+) {
   if (!resumenPlantilla || !Array.isArray(resumenPlantilla.filasNoRecuperables)) {
     return resumenPlantilla
   }
   const ciNorm = normalizarCi(ciCreado)
-  const restantes = resumenPlantilla.filasNoRecuperables.filter((nr) => {
-    if (filaOrigen && nr === filaOrigen) return false
-    if (
+  const resueltas = []
+  const restantes = []
+
+  for (const nr of resumenPlantilla.filasNoRecuperables) {
+    const esMismaRef = Boolean(filaOrigen && nr === filaOrigen)
+    const esMismaFilaSie = Boolean(
       filaOrigen &&
       filaOrigen.numeroFila != null &&
       nr.numeroFila === filaOrigen.numeroFila &&
       normalizarCi(nr.codigoSie) === normalizarCi(filaOrigen.codigoSie)
-    ) {
-      return false
+    )
+    const esMismoCiNoReg = Boolean(ciNorm && nr.ciNoRegistrado && normalizarCi(nr.ciDirectorNuevo) === ciNorm)
+
+    if (esMismaRef || esMismaFilaSie || esMismoCiNoReg) {
+      resueltas.push(nr)
+    } else {
+      restantes.push(nr)
     }
-    if (ciNorm && nr.ciNoRegistrado && normalizarCi(nr.ciDirectorNuevo) === ciNorm) {
-      return false
+  }
+
+  const uesResueltasSet = new Set()
+  if (filaOrigen?.idUe != null) {
+    uesResueltasSet.add(filaOrigen.idUe)
+  }
+  for (const r of resueltas) {
+    if (r?.idUe != null) {
+      uesResueltasSet.add(r.idUe)
     }
-    return true
-  })
+  }
+  const uesResueltas = Array.from(uesResueltasSet)
+
+  const prevCargadas = Number(resumenPlantilla.totalCargadasEnTabla || 0)
+  const prevValidas = Number(resumenPlantilla.totalValidasCargadas || 0)
+  const nuevasConUe = uesResueltas.length
+
+  const totalCargadasEnTabla = asignacionesManuales && typeof asignacionesManuales === 'object'
+    ? Object.keys(limpiarAsignacionesVacias(asignacionesManuales)).length
+    : prevCargadas + nuevasConUe
+
+  const totalValidasCargadas = prevValidas + nuevasConUe
 
   return {
     ...resumenPlantilla,
     filasNoRecuperables: restantes,
-    totalNoRecuperables: restantes.length
+    totalNoRecuperables: restantes.length,
+    totalCargadasEnTabla,
+    totalValidasCargadas,
+    uesResueltas
   }
 }
 

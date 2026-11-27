@@ -230,7 +230,7 @@ async function guardarDirector() {
       password: form.password,
       rol: 4,
       idUe: null,
-      usuarioCreacion: authStore.usuario?.idUsuario || 1,
+      ...(authStore.usuario?.idUsuario != null ? { usuarioCreacion: authStore.usuario.idUsuario } : {}),
       confirmarCambioDirector: false,
       permitirSinUe: true
     }
