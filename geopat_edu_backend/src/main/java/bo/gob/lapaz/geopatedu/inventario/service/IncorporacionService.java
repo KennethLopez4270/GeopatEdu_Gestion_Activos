@@ -21,5 +21,7 @@ public interface IncorporacionService {
     List<SolicitudIncorporacionDTO> listarPorUsuarioDirector(Integer idUsuario);
 
     byte[] obtenerDocumentoRespaldo(Integer idSolicitudInc);
+
+    byte[] generarPdfActaOficial(Integer idSolicitudInc);
 }
 

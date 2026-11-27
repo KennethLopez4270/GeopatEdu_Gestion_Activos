@@ -125,6 +125,7 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
                     || actUpper.startsWith("HOMOLOGACION_OFICIAL_UBM_LOTE_")
                     || actUpper.equals("DERIVAR_DOTACION_UBM")
                     || actUpper.contains("_DOTACION")
+                    || actUpper.endsWith("_INCORPORACION")
                     || actUpper.equals("REPORTE_ASIGNACIONES_FUNCIONARIO")) {
                 // Conservar la acción descriptiva de usuarios, personal de apoyo, infraestructura, catálogo, migración y dotaciones
                 accionNormalizada = actUpper;

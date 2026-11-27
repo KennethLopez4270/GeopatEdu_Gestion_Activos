@@ -1,6 +1,7 @@
 package bo.gob.lapaz.geopatedu.inventario.service;
 
 import bo.gob.lapaz.geopatedu.infraestructura.entity.Ambiente;
+import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
@@ -18,6 +19,7 @@ import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.DetalleActivoIncorporacionRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.SolicitudIncorporacionRepository;
+import bo.gob.lapaz.geopatedu.inventario.util.CodigoPatrimonialGenerator;
 import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
 import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
@@ -27,17 +29,22 @@ import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
+import bo.gob.lapaz.geopatedu.trazabilidad.service.GeneradorPdfService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.Year;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -45,6 +52,10 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class IncorporacionServiceImpl implements IncorporacionService {
+
+    public static final long MAX_BYTES_PDF = 15L * 1024L * 1024L;
+    public static final long MAX_BYTES_FOTO = 5L * 1024L * 1024L;
+    private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM");
 
     private final SolicitudIncorporacionRepository solicitudIncorporacionRepository;
     private final DetalleActivoIncorporacionRepository detalleActivoIncorporacionRepository;
@@ -59,46 +70,74 @@ public class IncorporacionServiceImpl implements IncorporacionService {
     private final ResolutorCustodioService resolutorCustodioService;
     private final HistorialMovimientoRepository historialMovimientoRepository;
 
+    @Autowired(required = false)
+    private GeneradorPdfService generadorPdfService;
+
     @Override
     @Transactional
     public SolicitudIncorporacionDTO crearSolicitudIncorporacion(SolicitudIncorporacionCreateDTO dto) {
-        log.info("Creando solicitud de incorporación para UE ID: {}, origen: {}", dto.getIdUe(), dto.getOrigenIncorporacion());
+        log.info("Creando solicitud de incorporación para UE ID: {}, origen: {}",
+                dto != null ? dto.getIdUe() : null, dto != null ? dto.getOrigenIncorporacion() : null);
+
+        if (dto == null || dto.getIdUe() == null) {
+            throw new IllegalArgumentException("La Unidad Educativa es obligatoria para tramitar la incorporación.");
+        }
 
         // Restricción de funciones mínimas para Director Saliente en relevo
-        if (relevoCustodiaRepository != null && dto.getUsuarioDirector() != null && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                dto.getIdUe(), dto.getUsuarioDirector(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+        if (relevoCustodiaRepository != null && dto.getUsuarioDirector() != null
+                && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                        dto.getIdUe(), dto.getUsuarioDirector(), ESTADOS_RELEVO_ABIERTO)) {
             throw new IllegalStateException("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada.");
         }
 
-        // Regla HU-05: Validación de acta de respaldo
-        if (dto.getDocumentoActa() == null || dto.getDocumentoActa().length == 0) {
-            log.warn("Solicitud de incorporación rechazada: documentoActa nulo o vacío");
-            throw new IllegalArgumentException("El documento de acta respaldatoria es obligatorio para tramitar la incorporación");
-        }
+        // 1. Validación RBAC activa del solicitante (Rol 4 o 5, activo y perteneciente a la U.E.)
+        Usuario solicitante = validarSolicitanteIncorporacion(dto.getUsuarioDirector(), dto.getIdUe());
 
-        // Regla HU-05: Lista de detalles obligatoria
+        // 2. Regla HU-05: Validación de acta PDF respaldatoria (%PDF y <= 15 MB)
+        validarPdfRespaldo(dto.getDocumentoActa());
+
+        // 3. Regla HU-05: Lista de detalles obligatoria
         if (dto.getDetalles() == null || dto.getDetalles().isEmpty()) {
             log.warn("Solicitud de incorporación rechazada: lista de detalles vacía");
             throw new IllegalArgumentException("La solicitud debe incluir al menos un bien para incorporar");
         }
 
-        // Regla HU-05: Fotografía de evidencia física obligatoria en cada ítem
+        // 4. Regla HU-05: Fotografía de evidencia física obligatoria y <= 5 MB en cada ítem
+        List<byte[]> fotosDecodificadas = new ArrayList<>();
         for (DetalleIncorporacionCreateDTO det : dto.getDetalles()) {
-            boolean tieneBytes = det.getFotoEvidencia() != null && det.getFotoEvidencia().length > 0;
-            boolean tieneBase64 = det.getEvidenciaFoto() != null && !det.getEvidenciaFoto().isBlank();
-            if (!tieneBytes && !tieneBase64) {
-                log.warn("Detalle de bien '{}' rechazado: carece de fotoEvidencia", det.getNombreBien());
-                throw new IllegalArgumentException("Todos los bienes a incorporar deben contar con fotografía de evidencia física");
+            if (det.getNombreBien() == null || det.getNombreBien().isBlank()) {
+                throw new IllegalArgumentException("Todos los bienes a incorporar deben indicar una denominación válida.");
             }
+            byte[] bytesFoto = decodificarYValidarFoto(det);
+            fotosDecodificadas.add(bytesFoto);
         }
 
+        // 5. Validar U.E. activa, ausencia de relevo abierto en la U.E. y existencia de Director Titular activo
         UnidadEducativa ue = unidadEducativaRepository.findById(dto.getIdUe())
                 .orElseThrow(() -> new IllegalArgumentException("Unidad Educativa no encontrada con ID: " + dto.getIdUe()));
+        if (Boolean.TRUE.equals(ue.getMarcaBaja())) {
+            throw new IllegalStateException("La Unidad Educativa '" + ue.getNombreColegio() + "' se encuentra inactiva.");
+        }
+
+        validarSinRelevoAbiertoUe(ue, "registrar la solicitud de incorporación");
+        resolverDirectorTitularActivo(ue);
+
+        // 6. Prevalidar todos los ambientes antes de persistir cabecera
+        List<Ambiente> ambientesResueltos = new ArrayList<>();
+        for (DetalleIncorporacionCreateDTO detDTO : dto.getDetalles()) {
+            if (detDTO.getIdAmbiente() == null) {
+                throw new IllegalArgumentException("Todos los bienes deben tener un ambiente de destino asignado.");
+            }
+            Ambiente amb = ambienteRepository.findById(detDTO.getIdAmbiente())
+                    .orElseThrow(() -> new IllegalArgumentException("Ambiente no encontrado con ID: " + detDTO.getIdAmbiente()));
+            validarAmbienteParaUe(amb, ue);
+            ambientesResueltos.add(amb);
+        }
 
         SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
         solicitud.setUnidadEducativa(ue);
-        solicitud.setUsuarioDirector(dto.getUsuarioDirector());
-        solicitud.setOrigenIncorporacion(dto.getOrigenIncorporacion());
+        solicitud.setUsuarioDirector(solicitante.getIdUsuario());
+        solicitud.setOrigenIncorporacion(dto.getOrigenIncorporacion() != null ? dto.getOrigenIncorporacion() : 2);
         solicitud.setDocumentoActa(dto.getDocumentoActa());
         solicitud.setEstadoTramite(1); // 1 = Pendiente UBM
         solicitud.setFechaRegistro(LocalDateTime.now());
@@ -111,9 +150,10 @@ public class IncorporacionServiceImpl implements IncorporacionService {
         log.info("Solicitud de incorporación registrada con ID: {}", guardada.getIdSolicitudInc());
 
         List<DetalleActivoIncorporacion> detallesGuardados = new ArrayList<>();
-        for (DetalleIncorporacionCreateDTO detDTO : dto.getDetalles()) {
-            Ambiente amb = ambienteRepository.findById(detDTO.getIdAmbiente())
-                    .orElseThrow(() -> new IllegalArgumentException("Ambiente no encontrado con ID: " + detDTO.getIdAmbiente()));
+        for (int i = 0; i < dto.getDetalles().size(); i++) {
+            DetalleIncorporacionCreateDTO detDTO = dto.getDetalles().get(i);
+            Ambiente amb = ambientesResueltos.get(i);
+            byte[] bytesFoto = fotosDecodificadas.get(i);
 
             DetalleActivoIncorporacion detalle = new DetalleActivoIncorporacion();
             detalle.setSolicitudIncorporacion(guardada);
@@ -121,31 +161,39 @@ public class IncorporacionServiceImpl implements IncorporacionService {
 
             CatalogoBien catPre = null;
             if (detDTO.getIdCatalogo() != null) {
-                catPre = catalogoBienRepository.findById(detDTO.getIdCatalogo()).orElse(null);
+                catPre = catalogoBienRepository.findById(detDTO.getIdCatalogo())
+                        .filter(c -> !Boolean.TRUE.equals(c.getMarcaBaja()))
+                        .orElse(null);
             }
             detalle.setCatalogoBien(catPre);
             detalle.setNombreBien(detDTO.getNombreBien().trim());
             detalle.setEstadoFisico(detDTO.getEstadoFisico() != null ? detDTO.getEstadoFisico() : 1);
-            detalle.setDescripcionCaracteristicas(detDTO.getDescripcionCaracteristicas().trim());
+            String descCaract = detDTO.getDescripcionCaracteristicas() != null && !detDTO.getDescripcionCaracteristicas().isBlank()
+                    ? detDTO.getDescripcionCaracteristicas().trim()
+                    : detDTO.getNombreBien().trim();
+            detalle.setDescripcionCaracteristicas(descCaract);
             detalle.setCostoAdquisicion(detDTO.getCostoAdquisicion() != null ? detDTO.getCostoAdquisicion() : java.math.BigDecimal.ZERO);
 
-            byte[] bytesFoto = detDTO.getFotoEvidencia();
             String strFoto = detDTO.getEvidenciaFoto();
-            if ((bytesFoto == null || bytesFoto.length == 0) && strFoto != null && !strFoto.isBlank()) {
-                try {
-                    String cleanBase64 = strFoto.contains(",") ? strFoto.substring(strFoto.indexOf(",") + 1) : strFoto;
-                    bytesFoto = java.util.Base64.getDecoder().decode(cleanBase64.trim());
-                } catch (Exception e) {
-                    bytesFoto = new byte[0];
-                }
-            }
-            detalle.setFotoEvidencia(bytesFoto != null ? bytesFoto : new byte[0]);
-            detalle.setEvidenciaFoto(strFoto != null && !strFoto.isBlank() ? strFoto : (bytesFoto != null && bytesFoto.length > 0 ? "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(bytesFoto) : null));
+            detalle.setFotoEvidencia(bytesFoto);
+            detalle.setEvidenciaFoto(strFoto != null && !strFoto.isBlank()
+                    ? strFoto
+                    : ("data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(bytesFoto)));
 
             detallesGuardados.add(detalleActivoIncorporacionRepository.save(detalle));
         }
 
         log.info("Se registraron {} bienes en el lote de la solicitud #{}", detallesGuardados.size(), guardada.getIdSolicitudInc());
+
+        // Bitácora legible de creación
+        registrarEventoBitacora(
+                solicitante.getIdUsuario(),
+                "CREACION_INCORPORACION",
+                guardada.getIdSolicitudInc(),
+                "Registro de solicitud de incorporación #" + guardada.getIdSolicitudInc()
+                        + " (" + describirOrigenIncorporacion(guardada.getOrigenIncorporacion()) + ") para "
+                        + formatearUeConSie(ue) + " con " + detallesGuardados.size() + " bien(es)."
+        );
 
         // 1. Notificación automática a Administrador UBM (rol = 1)
         try {
@@ -160,30 +208,18 @@ public class IncorporacionServiceImpl implements IncorporacionService {
             log.warn("No se pudo enviar notificación de incorporación a UBM: {}", e.getMessage());
         }
 
-        // 2. Si la solicitud fue registrada por Secretaría (rol = 5), notificar al Director de su U.E. (rol = 4)
-        if (dto.getUsuarioDirector() != null) {
+        // 2. Si la solicitud fue registrada por Secretaría (rol = 5), notificar al Director Titular de su U.E.
+        if (Integer.valueOf(5).equals(solicitante.getRol())) {
             try {
-                usuarioRepository.findById(dto.getUsuarioDirector()).ifPresent(u -> {
-                    if (u.getRol() != null && u.getRol() == 5) {
-                        Integer idUe = u.getUnidadEducativa() != null ? u.getUnidadEducativa().getIdUe() : null;
-                        Integer idDirector = null;
-                        if (idUe != null) {
-                            List<bo.gob.lapaz.geopatedu.seguridad.entity.Usuario> directores =
-                                    usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, idUe);
-                            if (!directores.isEmpty()) {
-                                idDirector = directores.get(0).getIdUsuario();
-                            }
-                        }
-                        notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
-                                .usuarioDestino(idDirector)
-                                .rolDestino(idDirector == null ? 4 : null)
-                                .tipoNotificacion(1)
-                                .tituloAlerta("[NUEVA ALTA REGISTRADA] Solicitud de Incorporación")
-                                .mensajeAlerta("[NUEVA ALTA REGISTRADA] La Secretaría registró una solicitud de incorporación (#"
-                                        + guardada.getIdSolicitudInc() + ") para su revisión y seguimiento.")
-                                .build());
-                    }
-                });
+                Usuario dirTitular = resolverDirectorTitularActivo(ue);
+                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                        .usuarioDestino(dirTitular.getIdUsuario())
+                        .rolDestino(null)
+                        .tipoNotificacion(1)
+                        .tituloAlerta("[NUEVA ALTA REGISTRADA] Solicitud de Incorporación")
+                        .mensajeAlerta("[NUEVA ALTA REGISTRADA] La Secretaría registró una solicitud de incorporación (#"
+                                + guardada.getIdSolicitudInc() + ") para su revisión y seguimiento.")
+                        .build());
             } catch (Exception e) {
                 log.warn("No se pudo enviar notificación de alta al Director: {}", e.getMessage());
             }
@@ -196,38 +232,80 @@ public class IncorporacionServiceImpl implements IncorporacionService {
     @Transactional
     public SolicitudIncorporacionDTO evaluarSolicitudUbm(Integer idSolicitudInc, EvaluacionIncorporacionDTO dto) {
         log.info("Evaluando solicitud de incorporación ID: {} por funcionario UBM ID: {}, aprobado: {}",
-                idSolicitudInc, dto.getUsuarioEvaluadorUbm(), dto.isAprobado());
+                idSolicitudInc, dto != null ? dto.getUsuarioEvaluadorUbm() : null, dto != null && dto.isAprobado());
+
+        if (dto == null) {
+            throw new IllegalArgumentException("Los datos de evaluación son obligatorios.");
+        }
+
+        // 1. Validación RBAC activa: evaluador debe existir, estar activo y ser Rol 1 (UBM)
+        Usuario evaluadorUbm = validarEvaluadorUbm(dto.getUsuarioEvaluadorUbm());
 
         SolicitudIncorporacion solicitud = solicitudIncorporacionRepository.findById(idSolicitudInc)
                 .orElseThrow(() -> new IllegalArgumentException("Solicitud de incorporación no encontrada con ID: " + idSolicitudInc));
 
+        // 2. Validación estricta de estado previo (anti doble aprobación o mutación post-dictamen)
+        if (!Integer.valueOf(1).equals(solicitud.getEstadoTramite())) {
+            throw new IllegalStateException("La solicitud de incorporación #" + idSolicitudInc
+                    + " ya fue dictaminada (estado actual: " + formatearNombreEstadoTramite(solicitud.getEstadoTramite())
+                    + ") y no puede volver a evaluarse.");
+        }
+
         List<DetalleActivoIncorporacion> detalles = detalleActivoIncorporacionRepository
                 .findBySolicitudIncorporacion_IdSolicitudInc(idSolicitudInc);
 
+        UnidadEducativa ue = solicitud.getUnidadEducativa();
+
         if (!dto.isAprobado()) {
+            String motivo = dto.getObservacion() != null ? dto.getObservacion().trim() : "";
+            if (motivo.isEmpty()) {
+                throw new IllegalArgumentException("El motivo u observación técnica es obligatorio para observar o rechazar la solicitud de incorporación.");
+            }
+
             log.info("Solicitud de incorporación #{} OBSERVADA/RECHAZADA", idSolicitudInc);
             solicitud.setEstadoTramite(3); // 3 = Observado
-            solicitud.setUsuarioEvaluadorUbm(dto.getUsuarioEvaluadorUbm());
-            solicitud.setObservacion(dto.getObservacion() != null ? dto.getObservacion().trim() : "Trámite observado por UBM");
+            solicitud.setUsuarioEvaluadorUbm(evaluadorUbm.getIdUsuario());
+            solicitud.setObservacion(motivo);
             SolicitudIncorporacion actualizada = solicitudIncorporacionRepository.save(solicitud);
 
-            // Alerta al director solicitante
-            notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
-                    .usuarioDestino(solicitud.getUsuarioDirector())
-                    .tipoNotificacion(3)
-                    .tituloAlerta("Solicitud de Incorporación Observada")
-                    .mensajeAlerta("Su solicitud #" + idSolicitudInc + " fue observada por UBM: " + solicitud.getObservacion())
-                    .build());
+            registrarEventoBitacora(
+                    evaluadorUbm.getIdUsuario(),
+                    "RECHAZO_INCORPORACION",
+                    idSolicitudInc,
+                    "Observación/rechazo de solicitud de incorporación #" + idSolicitudInc
+                            + " (" + describirOrigenIncorporacion(solicitud.getOrigenIncorporacion()) + ") de "
+                            + formatearUeConSie(ue) + " (" + detalles.size() + " bien(es)). Motivo: " + motivo
+            );
+
+            Usuario dirTitularOpt = buscarDirectorTitularActivoOpcional(ue);
+            notificarSolicitanteYDirector(
+                    solicitud,
+                    dirTitularOpt,
+                    "Solicitud de Incorporación Observada",
+                    "La solicitud de incorporación #" + idSolicitudInc + " fue observada por UBM: " + motivo
+            );
 
             return mapToDTO(actualizada, detalles);
         }
 
-        // Caso APROBADO: Regla HU-06
+        // Caso APROBADO: Validar U.E. activa, sin relevo abierto y con Director Titular activo
+        if (ue == null || Boolean.TRUE.equals(ue.getMarcaBaja())) {
+            throw new IllegalStateException("La Unidad Educativa asociada a la solicitud #" + idSolicitudInc + " no existe o se encuentra inactiva.");
+        }
+        validarSinRelevoAbiertoUe(ue, "aprobar la solicitud de incorporación");
+        Usuario directorTitular = resolverDirectorTitularActivo(ue);
+
         Map<Integer, CatalogacionDetalleDTO> catalogacionesMap = dto.getCatalogaciones() != null
                 ? dto.getCatalogaciones().stream()
                 .filter(c -> c.getIdDetalleInc() != null && c.getIdCatalogo() != null)
                 .collect(Collectors.toMap(CatalogacionDetalleDTO::getIdDetalleInc, c -> c, (a, b) -> b))
                 : Collections.emptyMap();
+
+        String nroActaInc = "ACTA-INC-" + Year.now().getValue() + "-" + String.format("%04d", idSolicitudInc);
+        byte[] respaldoActa = solicitud.getDocumentoActa();
+        boolean tieneRespaldoActa = respaldoActa != null && respaldoActa.length > 0;
+        Set<String> codigosUsadosLote = new HashSet<>();
+        long secuenciaBase = Math.max(1L, activoFijoRepository.count() + 1L);
 
         for (DetalleActivoIncorporacion det : detalles) {
             CatalogacionDetalleDTO cDet = catalogacionesMap.get(det.getIdDetalleInc());
@@ -239,17 +317,38 @@ public class IncorporacionServiceImpl implements IncorporacionService {
             Integer idCatalogo = cDet.getIdCatalogo();
             CatalogoBien cat = catalogoBienRepository.findById(idCatalogo)
                     .orElseThrow(() -> new IllegalArgumentException("Ítem de catálogo no encontrado con ID: " + idCatalogo));
+            if (Boolean.TRUE.equals(cat.getMarcaBaja())) {
+                throw new IllegalArgumentException("El clasificador '" + cat.getNombreBien()
+                        + "' (ID " + idCatalogo + ") se encuentra dado de baja y no puede asignarse a nuevas incorporaciones.");
+            }
 
             det.setCatalogoBien(cat);
             detalleActivoIncorporacionRepository.save(det);
 
-            // Generar o asignar ActivoFijo oficial con código estrictamente numérico de 15 dígitos (Code 128)
+            // Generar o validar código patrimonial Code 128 de 15 dígitos sin colisiones
             String codigoPat;
-            if (cDet.getCodigoPatrimonial() != null && !cDet.getCodigoPatrimonial().isBlank() && !cDet.getCodigoPatrimonial().startsWith("PAT-")) {
+            if (cDet.getCodigoPatrimonial() != null && !cDet.getCodigoPatrimonial().isBlank()
+                    && !cDet.getCodigoPatrimonial().trim().startsWith("PAT-")) {
                 codigoPat = cDet.getCodigoPatrimonial().trim();
+                if (!codigoPat.matches("\\d{15}")) {
+                    throw new IllegalArgumentException("El código patrimonial '" + codigoPat
+                            + "' debe tener exactamente 15 dígitos numéricos (Code 128).");
+                }
+                if (codigosUsadosLote.contains(codigoPat) || activoFijoRepository.existsByCodigoPatrimonial(codigoPat)) {
+                    throw new IllegalArgumentException("El código patrimonial '" + codigoPat
+                            + "' ya se encuentra registrado en el padrón o duplicado dentro del lote.");
+                }
             } else {
-                codigoPat = bo.gob.lapaz.geopatedu.inventario.util.CodigoPatrimonialGenerator.generarCodigo15Digitos(det.getIdDetalleInc());
+                long seq = Math.max(secuenciaBase, det.getIdDetalleInc() != null ? det.getIdDetalleInc().longValue() : secuenciaBase);
+                String candidato = CodigoPatrimonialGenerator.generarCodigo15Digitos(seq);
+                while (codigosUsadosLote.contains(candidato) || activoFijoRepository.existsByCodigoPatrimonial(candidato)) {
+                    seq++;
+                    candidato = CodigoPatrimonialGenerator.generarCodigo15Digitos(seq);
+                }
+                codigoPat = candidato;
+                secuenciaBase = seq + 1;
             }
+            codigosUsadosLote.add(codigoPat);
             log.info("Creando Activo Fijo oficial con código patrimonial de 15 dígitos: {}", codigoPat);
 
             ActivoFijo nuevoActivo = new ActivoFijo();
@@ -258,14 +357,15 @@ public class IncorporacionServiceImpl implements IncorporacionService {
             Integer estFisico = det.getEstadoFisico() != null ? det.getEstadoFisico() : (solicitud.getEstadoFisico() != null ? solicitud.getEstadoFisico() : 1);
             nuevoActivo.setEstadoFisico(estFisico);
             nuevoActivo.setEsOperativo(estFisico == null || estFisico != 4);
+            // Custodio siempre pasa al Director Titular como fallback (nunca a Secretaría Rol 5)
             Integer custodioAsignado = resolutorCustodioService != null
-                    ? resolutorCustodioService.resolverCustodioPorAmbiente(det.getAmbiente(), solicitud.getUsuarioDirector())
-                    : solicitud.getUsuarioDirector();
+                    ? resolutorCustodioService.resolverCustodioPorAmbiente(det.getAmbiente(), directorTitular.getIdUsuario())
+                    : directorTitular.getIdUsuario();
             nuevoActivo.setUsuarioCustodio(custodioAsignado);
             nuevoActivo.setEstadoLegal(1); // 1 = Consolidado GAMLP
             nuevoActivo.setAmbiente(det.getAmbiente());
             nuevoActivo.setCatalogoBien(cat);
-            nuevoActivo.setUsuarioCreacion(dto.getUsuarioEvaluadorUbm());
+            nuevoActivo.setUsuarioCreacion(evaluadorUbm.getIdUsuario());
             nuevoActivo.setFechaCreacion(LocalDateTime.now());
             nuevoActivo.setMarcaBaja(false);
 
@@ -291,51 +391,280 @@ public class IncorporacionServiceImpl implements IncorporacionService {
                 movInicial.setEstadoMovimiento(4); // 4 = APROBADO_UBM
                 movInicial.setUsuarioEmisor(solicitud.getUsuarioDirector());
                 movInicial.setUsuarioReceptor(activoGuardado.getUsuarioCustodio());
-                movInicial.setUsuarioAutorizador(dto.getUsuarioEvaluadorUbm());
+                movInicial.setUsuarioAutorizador(evaluadorUbm.getIdUsuario());
                 movInicial.setAmbienteDestino(activoGuardado.getAmbiente());
                 movInicial.setFechaHoraMovimiento(ahoraAsignacion);
                 movInicial.setFechaAutorizacion(ahoraAsignacion);
                 movInicial.setCodigoVerificacionUuid(UUID.randomUUID().toString());
-                movInicial.setEstaSellado(true);
+                movInicial.setNroResolucionRespaldo(nroActaInc);
+                movInicial.setDocumentoRespaldoSellado(tieneRespaldoActa ? respaldoActa : null);
+                movInicial.setEstaSellado(tieneRespaldoActa);
                 movInicial.setObservaciones("Asignación inicial por " + origenDesc
-                        + " — Solicitud de Incorporación #" + idSolicitudInc);
+                        + " — Acta " + nroActaInc + " (Solicitud #" + idSolicitudInc + ")");
                 historialMovimientoRepository.save(movInicial);
             }
         }
 
-        solicitud.setEstadoTramite(2); // 2 = Procesado
-        solicitud.setUsuarioEvaluadorUbm(dto.getUsuarioEvaluadorUbm());
-        solicitud.setObservacion(dto.getObservacion() != null ? dto.getObservacion().trim() : "Trámite aprobado e incorporado por UBM");
+        solicitud.setEstadoTramite(2); // 2 = Procesado / Aprobado
+        solicitud.setUsuarioEvaluadorUbm(evaluadorUbm.getIdUsuario());
+        solicitud.setObservacion(dto.getObservacion() != null && !dto.getObservacion().isBlank()
+                ? dto.getObservacion().trim() : "Trámite aprobado e incorporado por UBM");
         SolicitudIncorporacion procesada = solicitudIncorporacionRepository.save(solicitud);
 
-        // Registro en bitácora inmutable de auditoría
-        String uuidRespaldo = UUID.randomUUID().toString();
-        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
-                .idUsuario(dto.getUsuarioEvaluadorUbm())
-                .accionRealizada("APROBACION_INCORPORACION_SOLICITUD_" + idSolicitudInc)
-                .codigoUuidRespaldo(uuidRespaldo)
-                .build());
+        // Registro en bitácora legible
+        registrarEventoBitacora(
+                evaluadorUbm.getIdUsuario(),
+                "APROBACION_INCORPORACION",
+                idSolicitudInc,
+                "Aprobación e incorporación oficial (" + nroActaInc + ", "
+                        + describirOrigenIncorporacion(solicitud.getOrigenIncorporacion()) + ") para "
+                        + formatearUeConSie(ue) + ": " + detalles.size() + " bien(es) incorporados al padrón."
+        );
 
-        // Alerta al director solicitante
-        notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
-                .usuarioDestino(solicitud.getUsuarioDirector())
-                .tipoNotificacion(3)
-                .tituloAlerta("Solicitud de Incorporación Aprobada")
-                .mensajeAlerta("Su solicitud #" + idSolicitudInc + " fue aprobada y los bienes han sido incorporados al padrón de activos.")
-                .build());
+        // Alerta a quien registró (y también al Director Titular si fue registrada por Secretaría)
+        notificarSolicitanteYDirector(
+                solicitud,
+                directorTitular,
+                "Solicitud de Incorporación Aprobada",
+                "La solicitud #" + idSolicitudInc + " (" + nroActaInc + ") fue aprobada y los "
+                        + detalles.size() + " bien(es) han sido incorporados al padrón oficial de activos."
+        );
 
-        log.info("Solicitud #{} aprobada y procesada exitosamente", idSolicitudInc);
+        log.info("Solicitud #{} aprobada y procesada exitosamente ({})", idSolicitudInc, nroActaInc);
         return mapToDTO(procesada, detalles);
     }
 
-    private String describirOrigenIncorporacion(Integer origenIncorporacion) {
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] generarPdfActaOficial(Integer idSolicitudInc) {
+        log.info("Generando Acta Oficial GAMLP (PDF) para solicitud de incorporación ID: {}", idSolicitudInc);
+        SolicitudIncorporacion solicitud = solicitudIncorporacionRepository.findById(idSolicitudInc)
+                .orElseThrow(() -> new IllegalArgumentException("Solicitud de incorporación no encontrada con ID: " + idSolicitudInc));
+
+        if (!Integer.valueOf(2).equals(solicitud.getEstadoTramite())) {
+            throw new IllegalStateException("El Acta Oficial de Incorporación solo está disponible para solicitudes aprobadas.");
+        }
+        if (generadorPdfService == null) {
+            throw new IllegalStateException("El servicio de generación de PDF no se encuentra disponible.");
+        }
+
+        List<DetalleActivoIncorporacion> detalles = detalleActivoIncorporacionRepository
+                .findBySolicitudIncorporacion_IdSolicitudInc(idSolicitudInc);
+
+        List<ActivoFijo> activos = new ArrayList<>();
+        if (historialMovimientoRepository != null) {
+            String sufijo = "-" + String.format("%04d", idSolicitudInc);
+            List<HistorialMovimiento> movs = historialMovimientoRepository
+                    .findByTipoMovimientoAndNroResolucionRespaldoEndingWithOrderByIdMovimientoAsc(1, sufijo);
+            if (movs != null) {
+                for (HistorialMovimiento m : movs) {
+                    if (m.getNroResolucionRespaldo() != null
+                            && m.getNroResolucionRespaldo().startsWith("ACTA-INC-")
+                            && m.getActivoFijo() != null) {
+                        activos.add(m.getActivoFijo());
+                    }
+                }
+            }
+        }
+
+        Usuario directorTitular = buscarDirectorTitularActivoOpcional(solicitud.getUnidadEducativa());
+        if (directorTitular == null && solicitud.getUsuarioDirector() != null && usuarioRepository != null) {
+            directorTitular = usuarioRepository.findById(solicitud.getUsuarioDirector()).orElse(null);
+        }
+        Usuario evaluadorUbm = (solicitud.getUsuarioEvaluadorUbm() != null && usuarioRepository != null)
+                ? usuarioRepository.findById(solicitud.getUsuarioEvaluadorUbm()).orElse(null)
+                : null;
+
+        return generadorPdfService.generarPdfActaIncorporacion(solicitud, detalles, activos, directorTitular, evaluadorUbm);
+    }
+
+    public static String describirOrigenIncorporacion(Integer origenIncorporacion) {
         if (origenIncorporacion == null) return "Incorporación Patrimonial";
         return switch (origenIncorporacion) {
-            case 1 -> "Compra Directa Institucional";
-            case 2 -> "Donación Institucional / ONG";
-            case 3 -> "Dotación Ministerio / Aporte Padres";
+            case 2 -> "Donación Externa / ONG";
+            case 3 -> "Recursos Propios / Junta Escolar";
             default -> "Incorporación Patrimonial";
         };
+    }
+
+    // =========================================================================
+    // VALIDACIONES DE INTEGRIDAD, RBAC, RELEVO, AMBIENTES Y BITÁCORA
+    // =========================================================================
+
+    private Usuario validarSolicitanteIncorporacion(Integer idUsuario, Integer idUe) {
+        if (idUsuario == null) {
+            throw new SecurityException("Debe identificarse un usuario activo (Director o Secretaría) para registrar la incorporación.");
+        }
+        Usuario u = usuarioRepository.findById(idUsuario).orElse(null);
+        if (u == null || Boolean.TRUE.equals(u.getMarcaBaja())) {
+            throw new SecurityException("El usuario solicitante no existe o se encuentra inactivo.");
+        }
+        Integer rol = u.getRol();
+        if (!Integer.valueOf(4).equals(rol) && !Integer.valueOf(5).equals(rol)) {
+            throw new SecurityException("Acceso denegado: solo el Director (Rol 4) o Secretaría (Rol 5) de la Unidad Educativa pueden registrar incorporaciones.");
+        }
+        Integer idUeUsuario = u.getUnidadEducativa() != null ? u.getUnidadEducativa().getIdUe() : null;
+        if (idUeUsuario == null || !Objects.equals(idUeUsuario, idUe)) {
+            throw new SecurityException("Acceso denegado: el usuario solicitante no pertenece a la Unidad Educativa indicada.");
+        }
+        return u;
+    }
+
+    private Usuario validarEvaluadorUbm(Integer idEvaluador) {
+        if (idEvaluador == null) {
+            throw new SecurityException("Debe identificarse un funcionario Administrador UBM activo para evaluar la solicitud.");
+        }
+        Usuario evaluador = usuarioRepository.findById(idEvaluador).orElse(null);
+        if (evaluador == null || Boolean.TRUE.equals(evaluador.getMarcaBaja()) || !Integer.valueOf(1).equals(evaluador.getRol())) {
+            throw new SecurityException("Acceso denegado: solo un Administrador UBM activo (Rol 1) puede dictaminar incorporaciones.");
+        }
+        return evaluador;
+    }
+
+    private void validarSinRelevoAbiertoUe(UnidadEducativa ue, String accion) {
+        if (relevoCustodiaRepository != null && ue != null && ue.getIdUe() != null
+                && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(ue.getIdUe(), ESTADOS_RELEVO_ABIERTO)) {
+            throw new IllegalStateException("No se puede " + accion + ": la Unidad Educativa '"
+                    + ue.getNombreColegio() + "' tiene un proceso de Relevo de Custodia abierto.");
+        }
+    }
+
+    private Usuario resolverDirectorTitularActivo(UnidadEducativa ue) {
+        Usuario dir = buscarDirectorTitularActivoOpcional(ue);
+        if (dir == null) {
+            throw new IllegalStateException("La Unidad Educativa '"
+                    + (ue != null && ue.getNombreColegio() != null ? ue.getNombreColegio() : "seleccionada")
+                    + "' no cuenta con un Director Titular activo (Rol 4) para asumir la custodia de los bienes.");
+        }
+        return dir;
+    }
+
+    private Usuario buscarDirectorTitularActivoOpcional(UnidadEducativa ue) {
+        if (ue == null || usuarioRepository == null) return null;
+        if (ue.getUsuarioDirectorTitularActual() != null) {
+            Usuario titular = usuarioRepository.findById(ue.getUsuarioDirectorTitularActual()).orElse(null);
+            if (titular != null && !Boolean.TRUE.equals(titular.getMarcaBaja()) && Integer.valueOf(4).equals(titular.getRol())) {
+                return titular;
+            }
+        }
+        if (ue.getIdUe() != null) {
+            List<Usuario> dirs = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, ue.getIdUe());
+            if (dirs != null && !dirs.isEmpty()) {
+                return dirs.get(0);
+            }
+        }
+        return null;
+    }
+
+    private void validarAmbienteParaUe(Ambiente amb, UnidadEducativa ue) {
+        if (Boolean.TRUE.equals(amb.getMarcaBaja())) {
+            throw new IllegalArgumentException("El ambiente '" + amb.getNombreAmbiente() + "' se encuentra dado de baja.");
+        }
+        SieInfraestructura sieUe = ue.getSieInfraestructura();
+        SieInfraestructura sieAmb = amb.getSieInfraestructura();
+        if (sieUe != null && sieUe.getIdSieInfraestructura() != null) {
+            if (sieAmb == null || !Objects.equals(sieUe.getIdSieInfraestructura(), sieAmb.getIdSieInfraestructura())) {
+                throw new IllegalArgumentException("El ambiente '" + amb.getNombreAmbiente()
+                        + "' no pertenece al edificio escolar de la Unidad Educativa '" + ue.getNombreColegio() + "'.");
+            }
+        }
+        boolean esExclusivo = Integer.valueOf(1).equals(amb.getTipoUso())
+                || (amb.getTipoUso() == null && amb.getUnidadEducativa() != null);
+        if (esExclusivo && amb.getUnidadEducativa() != null
+                && !Objects.equals(amb.getUnidadEducativa().getIdUe(), ue.getIdUe())) {
+            throw new IllegalArgumentException("El ambiente '" + amb.getNombreAmbiente()
+                    + "' es de uso exclusivo de otra Unidad Educativa.");
+        }
+    }
+
+    private void validarPdfRespaldo(byte[] documentoActa) {
+        if (documentoActa == null || documentoActa.length == 0) {
+            log.warn("Solicitud de incorporación rechazada: documentoActa nulo o vacío");
+            throw new IllegalArgumentException("El documento de acta respaldatoria es obligatorio para tramitar la incorporación");
+        }
+        if (documentoActa.length > MAX_BYTES_PDF) {
+            throw new IllegalArgumentException("El documento PDF de respaldo excede el tamaño máximo permitido de 15 MB.");
+        }
+        boolean esPdf = documentoActa.length >= 4
+                && documentoActa[0] == 0x25
+                && documentoActa[1] == 0x50
+                && documentoActa[2] == 0x44
+                && documentoActa[3] == 0x46;
+        if (!esPdf) {
+            throw new IllegalArgumentException("El documento de acta respaldatoria debe ser un archivo PDF válido (cabecera %PDF).");
+        }
+    }
+
+    private byte[] decodificarYValidarFoto(DetalleIncorporacionCreateDTO det) {
+        byte[] bytesFoto = det.getFotoEvidencia();
+        String strFoto = det.getEvidenciaFoto();
+        if ((bytesFoto == null || bytesFoto.length == 0) && strFoto != null && !strFoto.isBlank()) {
+            try {
+                String cleanBase64 = strFoto.contains(",") ? strFoto.substring(strFoto.indexOf(",") + 1) : strFoto;
+                bytesFoto = java.util.Base64.getDecoder().decode(cleanBase64.trim());
+            } catch (Exception e) {
+                throw new IllegalArgumentException("La fotografía de evidencia del bien '" + det.getNombreBien() + "' tiene formato inválido.");
+            }
+        }
+        if (bytesFoto == null || bytesFoto.length == 0) {
+            log.warn("Detalle de bien '{}' rechazado: carece de fotoEvidencia", det.getNombreBien());
+            throw new IllegalArgumentException("Todos los bienes a incorporar deben contar con fotografía de evidencia física");
+        }
+        if (bytesFoto.length > MAX_BYTES_FOTO) {
+            throw new IllegalArgumentException("La fotografía de evidencia del bien '" + det.getNombreBien()
+                    + "' excede el tamaño máximo permitido de 5 MB.");
+        }
+        return bytesFoto;
+    }
+
+    private void notificarSolicitanteYDirector(
+            SolicitudIncorporacion solicitud, Usuario directorTitular, String titulo, String mensaje) {
+        if (notificacionService == null) return;
+        try {
+            if (solicitud.getUsuarioDirector() != null) {
+                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                        .usuarioDestino(solicitud.getUsuarioDirector())
+                        .tipoNotificacion(3)
+                        .tituloAlerta(titulo)
+                        .mensajeAlerta(mensaje)
+                        .build());
+            }
+            if (directorTitular != null && directorTitular.getIdUsuario() != null
+                    && !Objects.equals(directorTitular.getIdUsuario(), solicitud.getUsuarioDirector())) {
+                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                        .usuarioDestino(directorTitular.getIdUsuario())
+                        .tipoNotificacion(3)
+                        .tituloAlerta(titulo)
+                        .mensajeAlerta(mensaje)
+                        .build());
+            }
+        } catch (Exception e) {
+            log.warn("Aviso al notificar dictamen de incorporación #{}: {}", solicitud.getIdSolicitudInc(), e.getMessage());
+        }
+    }
+
+    private void registrarEventoBitacora(Integer idUsuario, String accion, Integer idSolicitudInc, String detalleCambio) {
+        if (bitacoraAuditoriaService == null) return;
+        try {
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(idUsuario)
+                    .accion(accion)
+                    .accionRealizada(accion)
+                    .tablaAfectada("solicitudes_incorporacion")
+                    .idRegistroAfectado(idSolicitudInc)
+                    .detalleCambio(detalleCambio)
+                    .codigoUuidRespaldo(UUID.randomUUID().toString())
+                    .build());
+        } catch (Exception e) {
+            log.warn("Aviso al registrar bitácora {} para solicitud #{}: {}", accion, idSolicitudInc, e.getMessage());
+        }
+    }
+
+    private String formatearUeConSie(UnidadEducativa ue) {
+        if (ue == null) return "Unidad Educativa";
+        String nom = ue.getNombreColegio() != null ? ue.getNombreColegio() : "Unidad Educativa";
+        String sie = ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "S/SIE";
+        return nom + " (SIE: " + sie + ")";
     }
 
     @Override
@@ -474,4 +803,3 @@ public class IncorporacionServiceImpl implements IncorporacionService {
                 .build();
     }
 }
-

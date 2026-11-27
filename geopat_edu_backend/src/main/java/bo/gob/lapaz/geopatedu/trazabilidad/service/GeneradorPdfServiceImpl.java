@@ -6,7 +6,9 @@ import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.inventario.dto.ReporteAsignacionesFuncionarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
+import bo.gob.lapaz.geopatedu.inventario.entity.DetalleActivoIncorporacion;
 import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion;
+import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudIncorporacion;
 import bo.gob.lapaz.geopatedu.trazabilidad.util.EncabezadoOficialPdfHelper;
 import bo.gob.lapaz.geopatedu.trazabilidad.util.PiePaginaOficialPdfEvent;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
@@ -1880,6 +1882,296 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
         } catch (Exception e) {
             log.error("Error al generar Acta de Transferencia entre U.E. en PDF: {}", e.getMessage(), e);
             throw new RuntimeException("Error al generar Acta de Transferencia entre U.E. en PDF", e);
+        }
+    }
+
+    @Override
+    public byte[] generarPdfActaIncorporacion(
+            SolicitudIncorporacion solicitud,
+            List<DetalleActivoIncorporacion> detalles,
+            List<ActivoFijo> activos,
+            Usuario directorTitular,
+            Usuario evaluadorUbm) {
+        Integer idInc = solicitud != null ? solicitud.getIdSolicitudInc() : 0;
+        log.info("Generando Formulario I — Acta de Incorporación de Bienes de Uso en PDF para solicitud ID: {}", idInc);
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            Document document = new Document(PageSize.LETTER, 34, 34, 34, 54);
+            PdfWriter writer = PdfWriter.getInstance(document, baos);
+
+            UnidadEducativa ue = solicitud != null ? solicitud.getUnidadEducativa() : null;
+            LocalDateTime fechaBase = (solicitud != null && solicitud.getFechaRegistro() != null)
+                    ? solicitud.getFechaRegistro() : LocalDateTime.now();
+
+            String nroActa = "ACTA-INC-" + fechaBase.getYear() + "-" + String.format("%04d", idInc != null ? idInc : 0);
+
+            String nomEvaluador = evaluadorUbm != null
+                    ? ((evaluadorUbm.getNombres() != null ? evaluadorUbm.getNombres() : "") + " "
+                        + (evaluadorUbm.getApellidos() != null ? evaluadorUbm.getApellidos() : "")).trim()
+                    : "Técnico Evaluador - UBM";
+            if (nomEvaluador.isBlank()) {
+                nomEvaluador = "Técnico Evaluador - UBM";
+            }
+
+            writer.setPageEvent(new PiePaginaOficialPdfEvent(nomEvaluador, nroActa));
+            document.open();
+
+            Font fontInst = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9.5f, COLOR_PRIMARIO);
+            Font fontInstSub = FontFactory.getFont(FontFactory.HELVETICA, 7.5f, Color.DARK_GRAY);
+            Font fontSeccion = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8.5f, COLOR_PRIMARIO);
+            Font fontBold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.5f, Color.BLACK);
+            Font fontRegular = FontFactory.getFont(FontFactory.HELVETICA, 7.5f, Color.BLACK);
+            Font fontHeaderTabla = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.5f, Color.WHITE);
+            Font fontLegal = FontFactory.getFont(FontFactory.HELVETICA, 7f, Color.DARK_GRAY);
+            Font fontAdvNegrita = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8f, COLOR_PRIMARIO);
+
+            String subalcaldia = "Municipio de La Paz";
+            if (ue != null && ue.getSieInfraestructura() != null
+                    && ue.getSieInfraestructura().getDistritoMunicipal() != null
+                    && ue.getSieInfraestructura().getDistritoMunicipal().getSubalcaldia() != null
+                    && ue.getSieInfraestructura().getDistritoMunicipal().getSubalcaldia().getNombreSubalcaldia() != null) {
+                subalcaldia = ue.getSieInfraestructura().getDistritoMunicipal().getSubalcaldia().getNombreSubalcaldia();
+            }
+            String colegio = ue != null && ue.getNombreColegio() != null ? ue.getNombreColegio() : "Unidad Educativa";
+            String sie = ue != null && ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "N/A";
+            Integer origCod = solicitud != null ? solicitud.getOrigenIncorporacion() : null;
+            String origenTexto = Integer.valueOf(3).equals(origCod)
+                    ? "Recursos Propios / Junta Escolar"
+                    : (Integer.valueOf(2).equals(origCod) ? "Donación Externa / ONG" : "Incorporación Patrimonial");
+
+            // 1. Encabezado Institucional con Logos Oficiales GAMLP
+            document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
+                    "Secretaría Ejecutiva · Dirección de Administración General · Unidad de Bienes Muebles (UBM)",
+                    "FORMULARIO I — ACTA DE INCORPORACIÓN DE BIENES DE USO",
+                    "REGISTRO PATRIMONIAL POR DONACIÓN O RECURSOS PROPIOS"));
+
+            // 1b. Banda de Sector y Recuadro de Control Superior Derecho
+            PdfPTable headerTable = new PdfPTable(2);
+            headerTable.setWidthPercentage(100f);
+            headerTable.setWidths(new float[]{64f, 36f});
+            headerTable.setSpacingAfter(8f);
+
+            PdfPCell cellIzq = new PdfPCell();
+            cellIzq.setBorderColor(COLOR_BORDE);
+            cellIzq.setVerticalAlignment(Element.ALIGN_MIDDLE);
+            cellIzq.setPadding(6f);
+            cellIzq.addElement(new Paragraph("SECTOR: 3 - EDUCACIÓN", fontInst));
+            cellIzq.addElement(new Paragraph("Subalcaldía / Macrodistrito: " + subalcaldia, fontBold));
+            cellIzq.addElement(new Paragraph("Unidad Educativa: " + colegio + " (SIE: " + sie + ")", fontInstSub));
+            headerTable.addCell(cellIzq);
+
+            PdfPCell cellDer = new PdfPCell();
+            cellDer.setBorderColor(COLOR_BORDE);
+            cellDer.setBackgroundColor(COLOR_GRIS_FONDO);
+            cellDer.setPadding(4f);
+            PdfPTable ctrlTable = new PdfPTable(2);
+            ctrlTable.setWidthPercentage(100f);
+            ctrlTable.setWidths(new float[]{46f, 54f});
+            agregarCeldaMeta(ctrlTable, "N° Acta Inc.:", nroActa, fontBold, fontBold);
+            agregarCeldaMeta(ctrlTable, "Día / Mes / Año:",
+                    String.format("%02d / %02d / %04d", fechaBase.getDayOfMonth(), fechaBase.getMonthValue(), fechaBase.getYear()),
+                    fontBold, fontRegular);
+            agregarCeldaMeta(ctrlTable, "Origen:", origenTexto, fontBold, fontRegular);
+            cellDer.addElement(ctrlTable);
+            headerTable.addCell(cellDer);
+            document.add(headerTable);
+
+            // 2. Datos del Responsable de Custodia
+            Paragraph pSecResp = new Paragraph("DATOS DEL RESPONSABLE DE CUSTODIA", fontSeccion);
+            pSecResp.setSpacingAfter(3f);
+            document.add(pSecResp);
+
+            String ciDir = directorTitular != null && directorTitular.getCarnetIdentidad() != null
+                    ? directorTitular.getCarnetIdentidad() : "N/D";
+            String apellidosDir = directorTitular != null && directorTitular.getApellidos() != null
+                    ? directorTitular.getApellidos() : "Por asignar";
+            String nombresDir = directorTitular != null && directorTitular.getNombres() != null
+                    ? directorTitular.getNombres() : "Director Titular";
+
+            PdfPTable respTable = new PdfPTable(4);
+            respTable.setWidthPercentage(100f);
+            respTable.setWidths(new float[]{20f, 30f, 20f, 30f});
+            respTable.setSpacingAfter(8f);
+            agregarCeldaMeta(respTable, "Cédula de Identidad:", ciDir, fontBold, fontRegular);
+            agregarCeldaMeta(respTable, "Cargo / SIE:", "Director(a) de Unidad Educativa · SIE " + sie, fontBold, fontRegular);
+            agregarCeldaMeta(respTable, "Apellidos:", apellidosDir, fontBold, fontRegular);
+            agregarCeldaMeta(respTable, "Nombres:", nombresDir, fontBold, fontRegular);
+            agregarCeldaMeta(respTable, "Área Funcional:", subalcaldia + " / " + colegio, fontBold, fontRegular);
+            agregarCeldaMeta(respTable, "Trámite Origen:", "Solicitud de Incorporación #INC-" + (idInc != null ? idInc : 0), fontBold, fontRegular);
+            document.add(respTable);
+
+            // 3. Tabla de Bienes Incorporados con repetición de encabezados
+            Paragraph pSecDet = new Paragraph("DETALLE DE BIENES DE USO INCORPORADOS AL PADRÓN MUNICIPAL", fontSeccion);
+            pSecDet.setSpacingAfter(3f);
+            document.add(pSecDet);
+
+            PdfPTable tablaActivos = new PdfPTable(5);
+            tablaActivos.setWidthPercentage(100f);
+            tablaActivos.setWidths(new float[]{6f, 20f, 34f, 24f, 16f});
+            tablaActivos.setHeaderRows(1);
+            tablaActivos.setSpacingAfter(8f);
+
+            String[] headersInc = {"Nro.", "Código Patrimonial", "Bien / Clasificador Municipal", "Ambiente / Estado", "Valor Est. (Bs.)"};
+            for (String h : headersInc) {
+                PdfPCell cell = new PdfPCell(new Phrase(h, fontHeaderTabla));
+                cell.setBackgroundColor(COLOR_PRIMARIO);
+                cell.setHorizontalAlignment(Element.ALIGN_CENTER);
+                cell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+                cell.setPadding(4.5f);
+                tablaActivos.addCell(cell);
+            }
+
+            int totalBienes = (activos != null && !activos.isEmpty())
+                    ? activos.size()
+                    : (detalles != null ? detalles.size() : 0);
+
+            if (activos != null && !activos.isEmpty()) {
+                for (int i = 0; i < activos.size(); i++) {
+                    ActivoFijo a = activos.get(i);
+                    DetalleActivoIncorporacion det = (detalles != null && i < detalles.size()) ? detalles.get(i) : null;
+                    Color filaColor = ((i + 1) % 2 == 0) ? COLOR_GRIS_FONDO : Color.WHITE;
+                    String codPat = a.getCodigoPatrimonial() != null ? a.getCodigoPatrimonial() : "-";
+                    CatalogoBien cat = a.getCatalogoBien() != null ? a.getCatalogoBien() : (det != null ? det.getCatalogoBien() : null);
+                    String desc = cat != null
+                            ? ((cat.getNombreBien() != null ? cat.getNombreBien() : "Bien Mueble")
+                                + (cat.getCodigoClasificador() != null ? " [" + cat.getCodigoClasificador() + "]" : ""))
+                            : (det != null && det.getNombreBien() != null ? det.getNombreBien() : "Bien Mueble");
+                    if (det != null && det.getDescripcionCaracteristicas() != null && !det.getDescripcionCaracteristicas().isBlank()) {
+                        desc += " — " + det.getDescripcionCaracteristicas();
+                    }
+                    String amb = a.getAmbiente() != null && a.getAmbiente().getNombreAmbiente() != null
+                            ? a.getAmbiente().getNombreAmbiente()
+                            : (det != null && det.getAmbiente() != null ? det.getAmbiente().getNombreAmbiente() : "Aula Asignada");
+                    String estado = formatearEstadoFisico(a.getEstadoFisico());
+                    String valorStr = (det != null && det.getCostoAdquisicion() != null)
+                            ? String.format("Bs. %.2f", det.getCostoAdquisicion()) : "-";
+
+                    agregarCeldaFila(tablaActivos, String.valueOf(i + 1), Element.ALIGN_CENTER, fontRegular, filaColor);
+                    agregarCeldaFila(tablaActivos, codPat, Element.ALIGN_CENTER, fontBold, filaColor);
+                    agregarCeldaFila(tablaActivos, desc, Element.ALIGN_LEFT, fontRegular, filaColor);
+                    agregarCeldaFila(tablaActivos, amb + " (" + estado + ")", Element.ALIGN_LEFT, fontRegular, filaColor);
+                    agregarCeldaFila(tablaActivos, valorStr, Element.ALIGN_RIGHT, fontRegular, filaColor);
+                }
+            } else if (detalles != null && !detalles.isEmpty()) {
+                for (int i = 0; i < detalles.size(); i++) {
+                    DetalleActivoIncorporacion det = detalles.get(i);
+                    Color filaColor = ((i + 1) % 2 == 0) ? COLOR_GRIS_FONDO : Color.WHITE;
+                    CatalogoBien cat = det.getCatalogoBien();
+                    String desc = (det.getNombreBien() != null ? det.getNombreBien() : "Bien Mueble")
+                            + (cat != null && cat.getCodigoClasificador() != null ? " [" + cat.getCodigoClasificador() + "]" : "");
+                    String amb = det.getAmbiente() != null && det.getAmbiente().getNombreAmbiente() != null
+                            ? det.getAmbiente().getNombreAmbiente() : "Aula Asignada";
+                    String valorStr = det.getCostoAdquisicion() != null
+                            ? String.format("Bs. %.2f", det.getCostoAdquisicion()) : "-";
+
+                    agregarCeldaFila(tablaActivos, String.valueOf(i + 1), Element.ALIGN_CENTER, fontRegular, filaColor);
+                    agregarCeldaFila(tablaActivos, "-", Element.ALIGN_CENTER, fontBold, filaColor);
+                    agregarCeldaFila(tablaActivos, desc, Element.ALIGN_LEFT, fontRegular, filaColor);
+                    agregarCeldaFila(tablaActivos, amb + " (" + formatearEstadoFisico(det.getEstadoFisico()) + ")", Element.ALIGN_LEFT, fontRegular, filaColor);
+                    agregarCeldaFila(tablaActivos, valorStr, Element.ALIGN_RIGHT, fontRegular, filaColor);
+                }
+            } else {
+                PdfPCell empty = new PdfPCell(new Phrase("No se registraron ítems en esta solicitud de incorporación.", fontRegular));
+                empty.setColspan(5);
+                empty.setPadding(8f);
+                tablaActivos.addCell(empty);
+            }
+
+            PdfPCell cellTot = new PdfPCell(new Phrase("TOTAL BIENES INCORPORADOS: " + totalBienes, fontBold));
+            cellTot.setColspan(5);
+            cellTot.setHorizontalAlignment(Element.ALIGN_RIGHT);
+            cellTot.setBackgroundColor(COLOR_GRIS_FONDO);
+            cellTot.setBorderColor(COLOR_BORDE);
+            cellTot.setPadding(5f);
+            tablaActivos.addCell(cellTot);
+            document.add(tablaActivos);
+
+            if (solicitud != null && solicitud.getObservacion() != null && !solicitud.getObservacion().isBlank()) {
+                PdfPTable obsTable = new PdfPTable(1);
+                obsTable.setWidthPercentage(100f);
+                obsTable.setSpacingAfter(6f);
+                PdfPCell obsCell = new PdfPCell(new Phrase("Observaciones / Dictamen UBM: " + solicitud.getObservacion().trim(), fontRegular));
+                obsCell.setBackgroundColor(COLOR_GRIS_FONDO);
+                obsCell.setBorderColor(COLOR_BORDE);
+                obsCell.setPadding(5f);
+                obsTable.addCell(obsCell);
+                document.add(obsTable);
+            }
+
+            // 4. Cláusula Art. 148° D.S. 181 NB-SABS y Ley N° 1178
+            Paragraph pClausulaA = new Paragraph(
+                    "RESPONSABILIDAD POR CUSTODIA Y USO (ART. 148° D.S. 181 NB-SABS Y LEY N° 1178): "
+                    + "En cumplimiento del Art. 148° del D.S. 181 (Normas Básicas del Sistema de Administración de Bienes y Servicios - NB-SABS) "
+                    + "y en estricta sujeción a la Ley N° 1178 de Administración y Control Gubernamentales, los bienes detallados quedan incorporados "
+                    + "al patrimonio del Gobierno Autónomo Municipal de La Paz (GAMLP), asumiendo el Director responsable plena custodia administrativa "
+                    + "y civil por su conservación, uso adecuado y salvaguarda.",
+                    fontLegal);
+            pClausulaA.setAlignment(Element.ALIGN_JUSTIFIED);
+            pClausulaA.setSpacingAfter(6f);
+            document.add(pClausulaA);
+
+            Paragraph pClausulaC = new Paragraph(
+                    "El presente formulario no constituye la totalidad de los bienes asignados al funcionario.",
+                    fontAdvNegrita);
+            pClausulaC.setAlignment(Element.ALIGN_CENTER);
+            pClausulaC.setSpacingAfter(10f);
+            document.add(pClausulaC);
+
+            // 5. Bloques de Firma
+            PdfPTable tablaFirmas = new PdfPTable(2);
+            tablaFirmas.setWidthPercentage(100f);
+            tablaFirmas.setWidths(new float[]{50f, 50f});
+            tablaFirmas.setSpacingBefore(12f);
+            tablaFirmas.setSpacingAfter(10f);
+
+            String nombreCompletoDir = (nombresDir + " " + apellidosDir).trim();
+            PdfPCell cellF1 = new PdfPCell();
+            cellF1.setBorder(PdfPCell.NO_BORDER);
+            Paragraph pF1 = new Paragraph(
+                    "\n\n___________________________________\n"
+                    + "DIRECTOR(A) RESPONSABLE DE CUSTODIA\n"
+                    + nombreCompletoDir + "\n"
+                    + "CI: " + ciDir + "\n"
+                    + colegio + " (SIE: " + sie + ")",
+                    fontBold);
+            pF1.setAlignment(Element.ALIGN_CENTER);
+            cellF1.addElement(pF1);
+
+            PdfPCell cellF2 = new PdfPCell();
+            cellF2.setBorder(PdfPCell.NO_BORDER);
+            Paragraph pF2 = new Paragraph(
+                    "\n\n___________________________________\n"
+                    + "EVALUADOR / HOMOLOGADOR UBM\n"
+                    + nomEvaluador + "\n"
+                    + "Unidad de Bienes Muebles (GAMLP)\n"
+                    + "Firma y Sello Oficial",
+                    fontBold);
+            pF2.setAlignment(Element.ALIGN_CENTER);
+            cellF2.addElement(pF2);
+
+            tablaFirmas.addCell(cellF1);
+            tablaFirmas.addCell(cellF2);
+            document.add(tablaFirmas);
+
+            // 6. Cláusula de Devolución Obligatoria por Cesación o Traslado
+            PdfPTable advTable = new PdfPTable(1);
+            advTable.setWidthPercentage(100f);
+            PdfPCell advCell = new PdfPCell(new Phrase(
+                    "ADVERTENCIA DE DEVOLUCIÓN OBLIGATORIA POR CESACIÓN O TRASLADO: "
+                    + "Al dejar de prestar servicios en el Gobierno Autónomo Municipal de La Paz (GAMLP) o al ser transferido/rotado de Unidad Educativa o dependencia, "
+                    + "el funcionario responsable tiene la obligación ineludible de devolver la totalidad de los activos fijos incorporados y asignados a través de la Unidad de Bienes Muebles (UBM), "
+                    + "bajo alternativa de determinarse responsabilidad por la Función Pública conforme a la Ley N° 1178.",
+                    fontLegal));
+            advCell.setBackgroundColor(COLOR_GRIS_FONDO);
+            advCell.setBorderColor(COLOR_BORDE);
+            advCell.setPadding(5f);
+            advTable.addCell(advCell);
+            document.add(advTable);
+
+            document.close();
+            return baos.toByteArray();
+        } catch (Exception e) {
+            log.error("Error al generar Acta Oficial de Incorporación en PDF: {}", e.getMessage(), e);
+            throw new RuntimeException("Error al generar Acta Oficial de Incorporación en PDF", e);
         }
     }
 }

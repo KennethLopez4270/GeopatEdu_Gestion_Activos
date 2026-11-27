@@ -96,6 +96,19 @@ public class IncorporacionController {
                 .body(pdfBytes);
     }
 
+    @GetMapping("/{idSolicitudInc}/acta-oficial-pdf")
+    @Operation(summary = "Descargar Acta Oficial GAMLP de Incorporación (PDF)", description = "Genera el Formulario I — Acta de Incorporación de Bienes de Uso en PDF oficial GAMLP (disponible solo para solicitudes aprobadas)")
+    public ResponseEntity<byte[]> descargarActaOficialPdf(
+            @Parameter(description = "ID de la solicitud de incorporación aprobada", example = "1")
+            @PathVariable Integer idSolicitudInc) {
+        log.info("REST: Solicitud para generar Acta Oficial GAMLP de incorporación ID: {}", idSolicitudInc);
+        byte[] pdfBytes = incorporacionService.generarPdfActaOficial(idSolicitudInc);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"acta-incorporacion-" + idSolicitudInc + ".pdf\"")
+                .body(pdfBytes);
+    }
+
     @GetMapping("/estado/{estadoTramite}")
     @Operation(summary = "Listar solicitudes por estado de trámite", description = "Retorna solicitudes filtradas por su estado (1: Pendiente UBM, 2: Procesado, 3: Observado)")
     public ResponseEntity<List<SolicitudIncorporacionDTO>> listarPorEstado(

@@ -3,7 +3,9 @@ package bo.gob.lapaz.geopatedu.trazabilidad.service;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.inventario.dto.ReporteAsignacionesFuncionarioDTO;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
+import bo.gob.lapaz.geopatedu.inventario.entity.DetalleActivoIncorporacion;
 import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion;
+import bo.gob.lapaz.geopatedu.inventario.entity.SolicitudIncorporacion;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DeclaracionJurada;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.DetalleDeclaracionActivo;
@@ -113,5 +115,17 @@ public interface GeneradorPdfService {
      * @return Arreglo de bytes del PDF generado
      */
     byte[] generarPdfActaTransferenciaEntreUe(TransferenciaCustodia transferencia, List<ActivoFijo> activos);
+
+    /**
+     * Genera el Formulario I — Acta Oficial de Incorporación de Bienes de Uso (GAMLP)
+     * con logos institucionales, paginación anti-adulteración Página X de Y, tabla de activos
+     * incorporados y cláusulas normativas (Art. 148° D.S. 181 NB-SABS y Ley N° 1178).
+     */
+    byte[] generarPdfActaIncorporacion(
+            SolicitudIncorporacion solicitud,
+            List<DetalleActivoIncorporacion> detalles,
+            List<ActivoFijo> activos,
+            Usuario directorTitular,
+            Usuario evaluadorUbm);
 }
 
