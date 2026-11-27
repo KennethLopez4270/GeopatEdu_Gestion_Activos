@@ -914,4 +914,198 @@ class MigracionHistoricaServiceTest {
 
                 assertThrows(SecurityException.class, () -> migracionHistoricaService.listarTodosLotes(6));
         }
+
+        @Test
+        void testProcesarLoteHistorico_TodosDuplicadosCeroActivosValidos_Lanza400SinPersistirCabecera() {
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(codigoAntiguoActivoRepository
+                                .existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(
+                                                1, "SISPAM-DUP-1", 5))
+                                .thenReturn(true);
+
+                CodigoAntiguoDTO codDup = CodigoAntiguoDTO.builder().tipoCodigo(1).valorCodigo("SISPAM-DUP-1").build();
+                ItemHistoricoCreateDTO itemDup = ItemHistoricoCreateDTO.builder()
+                                .descripcionOriginal("Pupitre repetido")
+                                .codigosAntiguos(List.of(codDup))
+                                .build();
+
+                LoteHistoricoCreateDTO lote = LoteHistoricoCreateDTO.builder()
+                                .usuarioRegistro(1)
+                                .macrodistrito("San Antonio")
+                                .codigoSie("80730091")
+                                .centroEducativo("U.E. Copacabana")
+                                .turno("Mañana")
+                                .nombreDirector("Víctor Morales")
+                                .ciDirector("4000004")
+                                .fechaDocumentoOriginal(LocalDateTime.now())
+                                .activos(List.of(itemDup))
+                                .build();
+
+                IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                                () -> migracionHistoricaService.procesarLoteHistorico(lote));
+                org.junit.jupiter.api.Assertions.assertTrue(
+                                ex.getMessage().contains("No hay activos nuevos para registrar"));
+                org.mockito.Mockito.verify(registroHistoricoCustodioRepository, org.mockito.Mockito.never()).save(any());
+        }
+
+        @Test
+        void testActualizarItemsLote_UbmMapeaCatalogoEnEstado3YConsolidaExitosamente() {
+                RegistroHistoricoCustodio lote3 = new RegistroHistoricoCustodio();
+                lote3.setIdHistoricoCustodio(30);
+                lote3.setCodigoSie("80730091");
+                lote3.setCentroEducativo("U.E. Copacabana");
+                lote3.setEstadoLote(3);
+
+                RegistroHistoricoActivo item = new RegistroHistoricoActivo();
+                item.setIdHistoricoActivo(301);
+                item.setRegistroHistoricoCustodio(lote3);
+                item.setDescripcionOriginal("Mobiliario escolar genérico");
+                item.setUbicacionOriginal("Aula 1A");
+                item.setEstadoOriginal("BUENO");
+
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(15);
+                cat.setNombreBien("Pupitre Unipersonal Escolar");
+                cat.setCodigoClasificador("43110");
+                cat.setMarcaBaja(false);
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(registroHistoricoCustodioRepository.findById(30)).thenReturn(Optional.of(lote3));
+                when(registroHistoricoActivoRepository.findById(301)).thenReturn(Optional.of(item));
+                when(catalogoBienRepository.findById(15)).thenReturn(Optional.of(cat));
+                when(catalogoBienRepository.findByMarcaBajaFalseOrderByNombreBienAsc()).thenReturn(List.of(cat));
+                when(registroHistoricoActivoRepository.findByRegistroHistoricoCustodio_IdHistoricoCustodio(30))
+                                .thenReturn(List.of(item));
+                when(codigoAntiguoActivoRepository.findByRegistroHistoricoActivo_IdHistoricoActivo(301))
+                                .thenReturn(List.of());
+                when(activoHistoricoRepository.findByRegistroHistoricoActivo_IdHistoricoActivo(301))
+                                .thenReturn(Optional.empty());
+
+                RegistroHistoricoActivoDTO dtoEdit = RegistroHistoricoActivoDTO.builder()
+                                .idHistoricoActivo(301)
+                                .descripcionOriginal("Mobiliario escolar genérico")
+                                .ubicacionOriginal("Aula 1A")
+                                .estadoOriginal("BUENO")
+                                .idCatalogoCoincidente(15)
+                                .build();
+
+                List<RegistroHistoricoActivoDTO> resultado = migracionHistoricaService.actualizarItemsLote(30, List.of(dtoEdit), 1);
+
+                assertEquals(1, resultado.size());
+                assertEquals(15, resultado.get(0).getIdCatalogoCoincidente());
+                assertEquals(Boolean.FALSE, resultado.get(0).getSinCatalogoMatch());
+                org.junit.jupiter.api.Assertions.assertTrue(item.getObservacionesExcel().contains("Clasificador: 43110"));
+        }
+
+        @Test
+        void testRechazarLoteUbm_RequiereRol1YMotivo_LiberaCodigosAntiguosParaNuevoLote() {
+                RegistroHistoricoCustodio lote3 = new RegistroHistoricoCustodio();
+                lote3.setIdHistoricoCustodio(2);
+                lote3.setCodigoSie("80730091");
+                lote3.setCentroEducativo("U.E. Copacabana");
+                lote3.setEstadoLote(3);
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioActivo(4, 4, "80730091")));
+                when(registroHistoricoCustodioRepository.findById(2)).thenReturn(Optional.of(lote3));
+                when(registroHistoricoCustodioRepository.save(any(RegistroHistoricoCustodio.class)))
+                                .thenAnswer(i -> i.getArgument(0));
+                when(registroHistoricoActivoRepository.findByRegistroHistoricoCustodio_IdHistoricoCustodio(2))
+                                .thenReturn(List.of());
+
+                // Rol 4 rechazado con SecurityException (403)
+                assertThrows(SecurityException.class,
+                                () -> migracionHistoricaService.rechazarLoteUbm(2, 4, "Intento no autorizado"));
+
+                // Motivo vacío rechazado con IllegalArgumentException (400)
+                assertThrows(IllegalArgumentException.class,
+                                () -> migracionHistoricaService.rechazarLoteUbm(2, 1, "   "));
+
+                // UBM rechaza y anula el lote -> estado 5
+                ResumenCargaHistoricaDTO resRechazo = migracionHistoricaService.rechazarLoteUbm(2, 1, "Planilla con errores de catálogo");
+                assertEquals(5, resRechazo.getEstadoLote());
+                verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
+
+                // Al quedar estado 5, la consulta excluyendo estado 5 retorna false y permite recargar el mismo código
+                when(codigoAntiguoActivoRepository
+                                .existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(
+                                                1, "SISPAM-LIBERADO", 5))
+                                .thenReturn(false);
+                when(registroHistoricoActivoRepository.save(any(RegistroHistoricoActivo.class)))
+                                .thenAnswer(i -> i.getArgument(0));
+
+                LoteHistoricoCreateDTO nuevoLote = LoteHistoricoCreateDTO.builder()
+                                .usuarioRegistro(1)
+                                .macrodistrito("San Antonio")
+                                .codigoSie("80730091")
+                                .centroEducativo("U.E. Copacabana")
+                                .turno("Mañana")
+                                .nombreDirector("Víctor Morales")
+                                .ciDirector("4000004")
+                                .fechaDocumentoOriginal(LocalDateTime.now())
+                                .activos(List.of(ItemHistoricoCreateDTO.builder()
+                                                .descripcionOriginal("Pupitre corregido")
+                                                .codigosAntiguos(List.of(CodigoAntiguoDTO.builder()
+                                                                .tipoCodigo(1).valorCodigo("SISPAM-LIBERADO").build()))
+                                                .build()))
+                                .build();
+
+                ResumenCargaHistoricaDTO recargado = migracionHistoricaService.procesarLoteHistorico(nuevoLote);
+                assertEquals(1, recargado.getTotalInsertados());
+        }
+
+        @Test
+        void testDarVistoBuenoUbmLote_ItemSinCatalogo_Lanza400ConDescripcionYCodigo() {
+                SieInfraestructura infra = new SieInfraestructura();
+                infra.setIdSieInfraestructura(10);
+
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(1);
+                ue.setCodigoSieAcademico("80730091");
+                ue.setNombreColegio("U.E. Copacabana");
+                ue.setUsuarioDirectorTitularActual(4);
+                ue.setSieInfraestructura(infra);
+
+                Ambiente aula = new Ambiente();
+                aula.setIdAmbiente(100);
+                aula.setNombreAmbiente("Aula 1A");
+                aula.setTipoUso(1);
+                aula.setUnidadEducativa(ue);
+
+                RegistroHistoricoCustodio lote3 = new RegistroHistoricoCustodio();
+                lote3.setIdHistoricoCustodio(40);
+                lote3.setCodigoSie("80730091");
+                lote3.setCentroEducativo("U.E. Copacabana");
+                lote3.setEstadoLote(3);
+
+                RegistroHistoricoActivo itemSinCat = new RegistroHistoricoActivo();
+                itemSinCat.setIdHistoricoActivo(401);
+                itemSinCat.setRegistroHistoricoCustodio(lote3);
+                itemSinCat.setDescripcionOriginal("Objeto raro inexistente");
+                itemSinCat.setUbicacionOriginal("Aula 1A");
+                itemSinCat.setEstadoOriginal("BUENO");
+
+                CodigoAntiguoActivo codItem = new CodigoAntiguoActivo();
+                codItem.setTipoCodigo(1);
+                codItem.setValorCodigo("SISPAM-X99");
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(crearUsuarioActivo(4, 4, "80730091")));
+                when(registroHistoricoCustodioRepository.findById(40)).thenReturn(Optional.of(lote3));
+                when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091"))
+                                .thenReturn(Optional.of(ue));
+                when(ambienteRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByNombreAmbienteAsc(10))
+                                .thenReturn(List.of(aula));
+                when(registroHistoricoActivoRepository.findByRegistroHistoricoCustodio_IdHistoricoCustodio(40))
+                                .thenReturn(List.of(itemSinCat));
+                when(activoHistoricoRepository.existsByRegistroHistoricoActivo_IdHistoricoActivo(401)).thenReturn(false);
+                when(catalogoBienRepository.findByMarcaBajaFalseOrderByNombreBienAsc()).thenReturn(List.of());
+                when(codigoAntiguoActivoRepository.findByRegistroHistoricoActivo_IdHistoricoActivo(401))
+                                .thenReturn(List.of(codItem));
+
+                IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                                () -> migracionHistoricaService.darVistoBuenoUbmLote(40, 1));
+                org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("Objeto raro inexistente"));
+                org.junit.jupiter.api.Assertions.assertTrue(ex.getMessage().contains("SISPAM-X99"));
+        }
 }

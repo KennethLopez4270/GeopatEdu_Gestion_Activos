@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.migracion.controller;
 
+import bo.gob.lapaz.geopatedu.common.config.GlobalExceptionHandler;
 import bo.gob.lapaz.geopatedu.migracion.dto.ActivoHistoricoDTO;
 import bo.gob.lapaz.geopatedu.migracion.dto.LoteHistoricoCreateDTO;
 import bo.gob.lapaz.geopatedu.migracion.dto.RegistroHistoricoActivoDTO;
@@ -10,6 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -22,11 +24,13 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(MigracionHistoricaController.class)
+@Import(GlobalExceptionHandler.class)
 class MigracionHistoricaControllerTest {
 
     @Autowired
@@ -202,6 +206,63 @@ class MigracionHistoricaControllerTest {
                 .andExpect(jsonPath("$.totalInsertados").value(5));
 
         verify(migracionHistoricaService).procesarLoteHistorico(loteSimulado);
+    }
+
+    @Test
+    void testProcesarLoteHistorico_CeroActivosNuevos_Responde400() throws Exception {
+        LoteHistoricoCreateDTO req = LoteHistoricoCreateDTO.builder()
+                .usuarioRegistro(1)
+                .macrodistrito("San Antonio")
+                .codigoSie("80730091")
+                .centroEducativo("U.E. Copacabana")
+                .turno("Mañana")
+                .nombreDirector("Victor Hugo Morales")
+                .ciDirector("4000004")
+                .fechaDocumentoOriginal(LocalDateTime.now())
+                .activos(List.of())
+                .build();
+
+        when(migracionHistoricaService.procesarLoteHistorico(any(LoteHistoricoCreateDTO.class)))
+                .thenThrow(new IllegalArgumentException(
+                        "No hay activos nuevos para registrar: todos los códigos del archivo ya se encuentran registrados en el inventario o en un lote activo."));
+
+        mockMvc.perform(post("/api/migracion/historico/lotes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").value(
+                        "No hay activos nuevos para registrar: todos los códigos del archivo ya se encuentran registrados en el inventario o en un lote activo."));
+    }
+
+    @Test
+    void testRechazarLoteUbm_RolUbm_Responde200() throws Exception {
+        ResumenCargaHistoricaDTO res = ResumenCargaHistoricaDTO.builder()
+                .idHistoricoCustodio(2)
+                .estadoLote(5)
+                .codigoSie("80730091")
+                .build();
+
+        when(migracionHistoricaService.rechazarLoteUbm(eq(2), eq(1), eq("Códigos erróneos")))
+                .thenReturn(res);
+
+        mockMvc.perform(patch("/api/migracion/historico/lotes/2/rechazar-ubm")
+                        .param("usuarioUbm", "1")
+                        .param("motivo", "Códigos erróneos"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estadoLote").value(5));
+    }
+
+    @Test
+    void testRechazarLoteUbm_RolNoUbm_Responde403() throws Exception {
+        when(migracionHistoricaService.rechazarLoteUbm(eq(2), eq(4), eq("Intento no autorizado")))
+                .thenThrow(new SecurityException("Acceso denegado: solo un Administrador UBM activo puede rechazar y anular el lote histórico."));
+
+        mockMvc.perform(patch("/api/migracion/historico/lotes/2/rechazar-ubm")
+                        .param("usuarioUbm", "4")
+                        .param("motivo", "Intento no autorizado"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.mensaje").value(
+                        "Acceso denegado: solo un Administrador UBM activo puede rechazar y anular el lote histórico."));
     }
 }
 

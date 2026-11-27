@@ -59,7 +59,7 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
             List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO");
     private static final int ESTADO_LOTE_RECHAZADO_UBM = 5;
     private static final java.util.regex.Pattern PATRON_CLASIFICADOR_OBS =
-            java.util.regex.Pattern.compile("(?i)Clasificador\\s*:\\s*([A-Za-z0-9._-]+)");
+            java.util.regex.Pattern.compile("(?i)Clasificador\\s*:\\s*([A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*)");
 
     private final RegistroHistoricoCustodioRepository registroHistoricoCustodioRepository;
     private final RegistroHistoricoActivoRepository registroHistoricoActivoRepository;
