@@ -44,6 +44,10 @@ public interface MovimientoTrazabilidadService {
 
     RelevoCustodiaDTO subirActaFirmadaRelevo(Integer idMovimiento, byte[] bytesFirmados);
 
+    default RelevoCustodiaDTO subirActaFirmadaRelevo(Integer idMovimiento, byte[] bytesFirmados, Integer idUsuarioOperador) {
+        return subirActaFirmadaRelevo(idMovimiento, bytesFirmados);
+    }
+
     RelevoCustodiaDTO resolverRelevoUbm(Integer idMovimiento, ResolucionRelevoDTO dto);
 
     List<HistorialMovimientoDTO> listarTramitesBajas(Integer idUe);

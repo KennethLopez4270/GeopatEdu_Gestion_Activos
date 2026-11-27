@@ -12,6 +12,8 @@ import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.HistorialAsignacionDirectorRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
+import bo.gob.lapaz.geopatedu.parametros.dto.NotificacionCreateDTO;
+import bo.gob.lapaz.geopatedu.parametros.service.NotificacionService;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.UsuarioDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
@@ -38,6 +40,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.Year;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -61,6 +64,7 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
     private final RelevoCustodiaRepository relevoCustodiaRepository;
     private final ActivoFijoRepository activoFijoRepository;
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
+    private final NotificacionService notificacionService;
 
     @Override
     @Transactional(readOnly = true)
@@ -450,7 +454,19 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
                 continue;
             }
 
-            // Calcular activos en custodia del director saliente (NUNCA bloquea: generará relevo automático)
+            // Bloquear si la U.E. ya tiene un Relevo de Custodia abierto (PENDIENTE_FIRMA o EN_VALIDACION_UBM)
+            if (relevoCustodiaRepository != null
+                    && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                            ue.getIdUe(), List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))) {
+                res.setEstadoValidacion("ERROR");
+                res.setMotivoError("RELEVO_ABIERTO");
+                res.setMensaje("La Unidad Educativa " + formatearUe(ue.getNombreColegio(), ue.getCodigoSieAcademico())
+                        + " tiene un Relevo de Custodia abierto pendiente de conclusión; debe concluirlo antes de reasignar.");
+                filasValidadas.add(res);
+                continue;
+            }
+
+            // Calcular activos en custodia del director saliente (si >0 generará relevo automático)
             if (directorActual != null) {
                 long actCount = activoFijoRepository.contarActivosCustodioEnUe(directorActual.getIdUsuario(), ue.getIdUe());
                 res.setTotalActivosCustodioSaliente(actCount);
@@ -637,8 +653,8 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
         Usuario ubm = usuarioRepository.findById(idUsuarioUbm)
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado con ID: " + idUsuarioUbm));
 
-        if (ubm.getRol() == null || ubm.getRol() != 1) {
-            throw new SecurityException("Operación no autorizada: Solo el Administrador UBM (Rol 1) tiene autorización para reasignar directores.");
+        if (Boolean.TRUE.equals(ubm.getMarcaBaja()) || ubm.getRol() == null || ubm.getRol() != 1) {
+            throw new SecurityException("Operación no autorizada: Solo un Administrador UBM (Rol 1) activo tiene autorización para reasignar directores.");
         }
 
         // 1. Validar el lote completo nuevamente
@@ -658,7 +674,7 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             throw new IllegalArgumentException("No se puede ejecutar la reasignación: " + errorMsg);
         }
 
-        int gestion = (dto.getGestion() != null && dto.getGestion() > 0) ? dto.getGestion() : 2026;
+        int gestion = (dto.getGestion() != null && dto.getGestion() > 0) ? dto.getGestion() : Year.now().getValue();
         String tipoAsignacion = (dto.getTipoAsignacion() != null && !dto.getTipoAsignacion().isBlank())
                 ? dto.getTipoAsignacion() : "MASIVA_ARCHIVO";
 
@@ -678,6 +694,8 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
         int reasignados = 0;
         int relevosCreados = 0;
         int sinRelevo = 0;
+        Integer ultimaAsignacionId = null;
+        List<String> detalleResumen = new ArrayList<>();
         LocalDateTime ahora = LocalDateTime.now();
 
         // 3. Asignar los nuevos directores
@@ -702,8 +720,11 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             entrante.setUsuarioModificacion(idUsuarioUbm);
             usuarioRepository.save(entrante);
 
-            // Si el saliente no está asignado a otra escuela en este mismo lote, desvincular id_ue
-            if (saliente != null && Objects.equals(saliente.getUnidadEducativa() != null ? saliente.getUnidadEducativa().getIdUe() : null, ue.getIdUe())) {
+            // Consistencia con Designación Individual: solo desvincular id_ue del saliente cuando NO tiene activos
+            // en custodia (0 activos) y no asume como entrante en otra U.E. del mismo lote.
+            if (saliente != null
+                    && !f.isRequiereRelevo()
+                    && Objects.equals(saliente.getUnidadEducativa() != null ? saliente.getUnidadEducativa().getIdUe() : null, ue.getIdUe())) {
                 boolean salienteEsEntranteEnOtro = validos.stream().anyMatch(v -> Objects.equals(v.getIdDirectorNuevo(), saliente.getIdUsuario()));
                 if (!salienteEsEntranteEnOtro) {
                     saliente.setUnidadEducativa(null);
@@ -718,41 +739,25 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
             String obsDetalle;
 
             if (saliente != null && f.isRequiereRelevo()) {
-                // Generar o actualizar Relevo de Custodia en PENDIENTE_FIRMA (90 días)
                 SieInfraestructura infra = ue.getSieInfraestructura();
                 boolean esResp = (infra != null && infra.getUeResponsable() != null
                         && Objects.equals(infra.getUeResponsable().getIdUe(), ue.getIdUe()));
                 int tipoAlcance = esResp ? 3 : 1;
 
-                Optional<RelevoCustodia> relevoAbiertoOpt = relevoCustodiaRepository
-                        .findFirstByDirectorSaliente_IdUsuarioAndUnidadEducativa_IdUeAndEstadoRelevoIn(
-                                saliente.getIdUsuario(), ue.getIdUe(), List.of("PENDIENTE_FIRMA"));
+                RelevoCustodia relevo = RelevoCustodia.builder()
+                        .unidadEducativa(ue)
+                        .directorSaliente(saliente)
+                        .directorEntrante(entrante)
+                        .estadoRelevo("PENDIENTE_FIRMA")
+                        .tipoAlcance(tipoAlcance)
+                        .fechaInicioProceso(ahora)
+                        .fechaLimiteEstimada(ahora.plusDays(90))
+                        .build();
 
-                if (relevoAbiertoOpt != null && relevoAbiertoOpt.isPresent()) {
-                    RelevoCustodia relevoExistente = relevoAbiertoOpt.get();
-                    relevoExistente.setDirectorEntrante(entrante);
-                    relevoExistente.setTipoAlcance(tipoAlcance);
-                    relevoExistente.setFechaLimiteEstimada(ahora.plusDays(90));
-                    relevoGuardado = relevoCustodiaRepository.save(relevoExistente);
-                    relevosCreados++;
-                    obsDetalle = "Reasignación formal con actualización del Relevo de Custodia abierto #" + relevoGuardado.getIdRelevo()
-                            + " (" + f.getTotalActivosCustodioSaliente() + " activos pendientes de entrega).";
-                } else {
-                    RelevoCustodia relevo = RelevoCustodia.builder()
-                            .unidadEducativa(ue)
-                            .directorSaliente(saliente)
-                            .directorEntrante(entrante)
-                            .estadoRelevo("PENDIENTE_FIRMA")
-                            .tipoAlcance(tipoAlcance)
-                            .fechaInicioProceso(ahora)
-                            .fechaLimiteEstimada(ahora.plusDays(90))
-                            .build();
-
-                    relevoGuardado = relevoCustodiaRepository.save(relevo);
-                    relevosCreados++;
-                    obsDetalle = "Reasignación formal con apertura automática de Relevo de Custodia #" + relevoGuardado.getIdRelevo()
-                            + " (" + f.getTotalActivosCustodioSaliente() + " activos pendientes de entrega).";
-                }
+                relevoGuardado = relevoCustodiaRepository.save(relevo);
+                relevosCreados++;
+                obsDetalle = "Reasignación formal con apertura automática de Relevo de Custodia #" + relevoGuardado.getIdRelevo()
+                        + " (" + f.getTotalActivosCustodioSaliente() + " activos pendientes de entrega).";
             } else {
                 sinRelevo++;
                 obsDetalle = "Reasignación directa sin relevo (el director saliente no registra activos bajo su custodia en esta UE).";
@@ -771,18 +776,68 @@ public class ReasignacionDirectoresServiceImpl implements ReasignacionDirectores
                     .observaciones(obsDetalle)
                     .build();
 
-            historialAsignacionDirectorRepository.save(hist);
+            HistorialAsignacionDirector histGuardado = historialAsignacionDirectorRepository.save(hist);
+            if (histGuardado != null && histGuardado.getIdAsignacion() != null) {
+                ultimaAsignacionId = histGuardado.getIdAsignacion();
+            }
+
+            String nomEntrante = ((entrante.getNombres() != null ? entrante.getNombres() : "") + " "
+                    + (entrante.getApellidos() != null ? entrante.getApellidos() : "")).trim();
+            detalleResumen.add(formatearUe(ue.getNombreColegio(), ue.getCodigoSieAcademico()) + " -> " + nomEntrante);
+
+            // Notificar a Director Entrante y Saliente
+            if (notificacionService != null) {
+                try {
+                    notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                            .usuarioDestino(entrante.getIdUsuario())
+                            .tipoNotificacion(2)
+                            .tituloAlerta("Designación como Director Titular")
+                            .mensajeAlerta("Ha sido designado(a) como Director Titular de "
+                                    + formatearUe(ue.getNombreColegio(), ue.getCodigoSieAcademico()) + "."
+                                    + (relevoGuardado != null
+                                            ? " Se generó el Relevo de Custodia #" + relevoGuardado.getIdRelevo()
+                                              + " pendiente de entrega-recepción formal."
+                                            : " Sin relevo de custodia pendiente."))
+                            .build());
+                } catch (Exception exNot) {
+                    log.warn("No se pudo notificar al director entrante ID {}: {}", entrante.getIdUsuario(), exNot.getMessage());
+                }
+                if (saliente != null) {
+                    try {
+                        notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                                .usuarioDestino(saliente.getIdUsuario())
+                                .tipoNotificacion(2)
+                                .tituloAlerta("Reasignación Directiva — Entrega de Custodia")
+                                .mensajeAlerta("Se registró su relevo en "
+                                        + formatearUe(ue.getNombreColegio(), ue.getCodigoSieAcademico())
+                                        + " a favor de " + nomEntrante + "."
+                                        + (relevoGuardado != null
+                                                ? " Dispone de 90 días para concluir el Relevo de Custodia #"
+                                                  + relevoGuardado.getIdRelevo() + " (" + f.getTotalActivosCustodioSaliente() + " activos)."
+                                                : " No registra activos pendientes de entrega."))
+                                .build());
+                    } catch (Exception exNot) {
+                        log.warn("No se pudo notificar al director saliente ID {}: {}", saliente.getIdUsuario(), exNot.getMessage());
+                    }
+                }
+            }
+
             reasignados++;
         }
 
         // 4. Registro en Bitácora de Auditoría
         int totalSinCambio = (int) validacion.getFilas().stream().filter(f -> "SIN_CAMBIO".equals(f.getEstadoValidacion())).count();
+        String resumenUes = detalleResumen.size() <= 5
+                ? String.join("; ", detalleResumen)
+                : String.join("; ", detalleResumen.subList(0, 5)) + " (y " + (detalleResumen.size() - 5) + " más)";
         bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
                 .idUsuario(idUsuarioUbm)
                 .accionRealizada("REASIGNACION_MASIVA_DIRECTORES")
-                .detalleCambio("Reasignación masiva de directores procesada: " + reasignados
-                        + " unidades educativas actualizadas, " + relevosCreados + " relevos iniciados, "
-                        + totalSinCambio + " ratificados.")
+                .tablaAfectada("historial_asignacion_directores")
+                .idRegistroAfectado(ultimaAsignacionId)
+                .detalleCambio("Reasignación masiva de directores (Gestión " + gestion + "): " + reasignados
+                        + " U.E. actualizadas, " + relevosCreados + " relevos abiertos, "
+                        + totalSinCambio + " ratificadas. Detalle: " + resumenUes)
                 .ipOrigen("127.0.0.1")
                 .build());
 

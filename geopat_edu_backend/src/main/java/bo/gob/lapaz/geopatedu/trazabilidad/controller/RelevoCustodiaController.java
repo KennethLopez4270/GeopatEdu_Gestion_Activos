@@ -108,15 +108,32 @@ public class RelevoCustodiaController {
     }
 
     @PatchMapping(value = "/{idMovimiento}/subir-acta-firmada", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Etapa 2B: Subir acta firmada y sellada por directores", description = "El Director Entrante adjunta el documento PDF escaneado con firmas y sellos, pasando el trámite a revisión UBM")
+    @Operation(summary = "Etapa 2B: Subir acta firmada y sellada por directores", description = "El Director Entrante o Saliente adjunta el documento PDF escaneado con firmas y sellos, pasando el trámite a revisión UBM")
     public ResponseEntity<RelevoCustodiaDTO> subirActaFirmada(
-            @Parameter(description = "ID del movimiento de relevo", example = "10")
+            @Parameter(description = "ID del movimiento o relevo", example = "10")
             @PathVariable Integer idMovimiento,
             @Parameter(description = "Archivo PDF escaneado con sellos y firmas")
-            @RequestPart("archivoFirmado") MultipartFile archivoFirmado) throws IOException {
+            @RequestPart("archivoFirmado") MultipartFile archivoFirmado,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
         log.info("REST: Subiendo acta firmada para relevo ID: {}", idMovimiento);
+        Integer idOperador = idUsuario;
+        if (idOperador == null && authHeader != null && authHeader.startsWith("Bearer ")) {
+            try {
+                String token = authHeader.substring(7);
+                var claims = jwtService.extraerClaims(token);
+                Object idObj = claims.get("idUsuario");
+                if (idObj instanceof Number num) {
+                    idOperador = num.intValue();
+                } else if (idObj != null) {
+                    idOperador = Integer.parseInt(idObj.toString());
+                }
+            } catch (Exception e) {
+                log.warn("No se pudo extraer idUsuario del token JWT en subirActaFirmada: {}", e.getMessage());
+            }
+        }
         byte[] bytes = (archivoFirmado != null && !archivoFirmado.isEmpty()) ? archivoFirmado.getBytes() : null;
-        RelevoCustodiaDTO resultado = movimientoTrazabilidadService.subirActaFirmadaRelevo(idMovimiento, bytes);
+        RelevoCustodiaDTO resultado = movimientoTrazabilidadService.subirActaFirmadaRelevo(idMovimiento, bytes, idOperador);
         return ResponseEntity.ok(resultado);
     }
 

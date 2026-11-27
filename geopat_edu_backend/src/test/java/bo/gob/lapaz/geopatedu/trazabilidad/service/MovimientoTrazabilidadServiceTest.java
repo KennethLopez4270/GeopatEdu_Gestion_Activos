@@ -646,6 +646,10 @@ class MovimientoTrazabilidadServiceTest {
 
                 HistorialMovimiento mov = new HistorialMovimiento();
                 mov.setIdMovimiento(1);
+                mov.setTipoMovimiento(3);
+                mov.setEstadoMovimiento(3);
+                mov.setEstaSellado(true);
+                mov.setDocumentoRespaldoSellado("%PDF-1.4\nacta_firmada".getBytes());
                 mov.setCodigoVerificacionUuid("RELEVO_UUID_1");
                 mov.setActivoFijo(activo);
                 mov.setUsuarioEmisor(4);
@@ -658,6 +662,7 @@ class MovimientoTrazabilidadServiceTest {
                                 .directorSaliente(saliente)
                                 .directorEntrante(entrante)
                                 .estadoRelevo("EN_VALIDACION_UBM")
+                                .documentoActa("%PDF-1.4\nacta_firmada".getBytes())
                                 .build();
 
                 Usuario operadorUbm = new Usuario();
@@ -809,11 +814,13 @@ class MovimientoTrazabilidadServiceTest {
 
                 bo.gob.lapaz.geopatedu.seguridad.entity.Usuario saliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
                 saliente.setIdUsuario(4);
+                saliente.setRol(4);
                 saliente.setNombres("Víctor");
                 saliente.setApellidos("Morales");
 
                 bo.gob.lapaz.geopatedu.seguridad.entity.Usuario entrante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
                 entrante.setIdUsuario(7);
+                entrante.setRol(4);
                 entrante.setNombres("Marcos");
                 entrante.setApellidos("Camacho");
 
@@ -891,8 +898,10 @@ class MovimientoTrazabilidadServiceTest {
 
                 bo.gob.lapaz.geopatedu.seguridad.entity.Usuario saliente = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
                 saliente.setIdUsuario(4);
+                saliente.setRol(4);
                 bo.gob.lapaz.geopatedu.seguridad.entity.Usuario entrante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
                 entrante.setIdUsuario(7);
+                entrante.setRol(4);
 
                 Ambiente ambExcl = new Ambiente();
                 ambExcl.setIdAmbiente(1);

@@ -260,10 +260,6 @@ class ReasignacionDirectoresServiceTest {
 
                 when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue1));
                 when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
-                when(relevoCustodiaRepository
-                                .findFirstByDirectorSaliente_IdUsuarioAndUnidadEducativa_IdUeAndEstadoRelevoIn(
-                                                4, 1, List.of("PENDIENTE_FIRMA")))
-                                .thenReturn(Optional.empty());
 
                 RelevoCustodia relCreado = RelevoCustodia.builder()
                                 .idRelevo(101)
@@ -401,14 +397,6 @@ class ReasignacionDirectoresServiceTest {
 
                 when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue1));
                 when(unidadEducativaRepository.findById(2)).thenReturn(Optional.of(ue2));
-                when(relevoCustodiaRepository
-                                .findFirstByDirectorSaliente_IdUsuarioAndUnidadEducativa_IdUeAndEstadoRelevoIn(
-                                                4, 1, List.of("PENDIENTE_FIRMA")))
-                                .thenReturn(Optional.empty());
-                when(relevoCustodiaRepository
-                                .findFirstByDirectorSaliente_IdUsuarioAndUnidadEducativa_IdUeAndEstadoRelevoIn(
-                                                7, 2, List.of("PENDIENTE_FIRMA")))
-                                .thenReturn(Optional.empty());
 
                 RelevoCustodia rel1 = RelevoCustodia.builder().idRelevo(101).estadoRelevo("PENDIENTE_FIRMA").build();
                 RelevoCustodia rel2 = RelevoCustodia.builder().idRelevo(102).estadoRelevo("PENDIENTE_FIRMA").build();
@@ -601,32 +589,17 @@ class ReasignacionDirectoresServiceTest {
         }
 
         @Test
-        void testEjecutarReasignacion_ConRelevoPendienteAbiertoMismoSaliente_ActualizaSinDuplicar() {
+        void testEjecutarReasignacion_ConRelevoAbiertoEnUe_BloqueaReasignacion() {
                 ue2.setUsuarioDirectorTitularActual(null);
-                RelevoCustodia relevoAbierto = RelevoCustodia.builder()
-                                .idRelevo(55)
-                                .unidadEducativa(ue1)
-                                .directorSaliente(dirA)
-                                .directorEntrante(dirA)
-                                .estadoRelevo("PENDIENTE_FIRMA")
-                                .tipoAlcance(1)
-                                .fechaInicioProceso(LocalDateTime.now().minusDays(5))
-                                .fechaLimiteEstimada(LocalDateTime.now().plusDays(85))
-                                .build();
 
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
                 when(unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc())
                                 .thenReturn(List.of(ue1, ue2));
                 when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirA));
-                when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirB));
                 when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("7000007")).thenReturn(Optional.of(dirB));
-                when(activoFijoRepository.contarActivosCustodioEnUe(4, 1)).thenReturn(6L);
-                when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue1));
-                when(relevoCustodiaRepository
-                                .findFirstByDirectorSaliente_IdUsuarioAndUnidadEducativa_IdUeAndEstadoRelevoIn(
-                                                4, 1, List.of("PENDIENTE_FIRMA")))
-                                .thenReturn(Optional.of(relevoAbierto));
-                when(relevoCustodiaRepository.save(any(RelevoCustodia.class))).thenAnswer(inv -> inv.getArgument(0));
+                when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                                1, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM")))
+                                .thenReturn(true);
 
                 EjecutarReasignacionRequestDTO dto = EjecutarReasignacionRequestDTO.builder()
                                 .filas(List.of(ReasignacionFilaDTO.builder().codigoSie("80730091")
@@ -635,17 +608,12 @@ class ReasignacionDirectoresServiceTest {
                                 .tipoAsignacion("INTERFAZ_INDIVIDUAL")
                                 .build();
 
-                EjecutarReasignacionResponseDTO res = reasignacionService.ejecutarReasignacion(dto, 1);
+                IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                                () -> reasignacionService.ejecutarReasignacion(dto, 1));
 
-                assertEquals(1, res.getTotalReasignados());
-                assertEquals(1, res.getTotalRelevosCreados());
-
-                ArgumentCaptor<RelevoCustodia> captor = ArgumentCaptor.forClass(RelevoCustodia.class);
-                verify(relevoCustodiaRepository).save(captor.capture());
-                RelevoCustodia guardado = captor.getValue();
-                assertEquals(55, guardado.getIdRelevo());
-                assertEquals(7, guardado.getDirectorEntrante().getIdUsuario());
-                assertTrue(guardado.getFechaLimiteEstimada().isAfter(LocalDateTime.now().plusDays(88)));
+                assertTrue(ex.getMessage().toLowerCase().contains("relevo de custodia abierto"));
+                verify(relevoCustodiaRepository, never()).save(any(RelevoCustodia.class));
+                verify(historialAsignacionDirectorRepository, never()).save(any(HistorialAsignacionDirector.class));
         }
 
     @Test

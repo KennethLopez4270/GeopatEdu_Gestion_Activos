@@ -1244,6 +1244,10 @@ class BajaExpedientePdfServiceTest {
 
         HistorialMovimiento mov1 = new HistorialMovimiento();
         mov1.setIdMovimiento(701);
+        mov1.setTipoMovimiento(3);
+        mov1.setEstadoMovimiento(3);
+        mov1.setEstaSellado(true);
+        mov1.setDocumentoRespaldoSellado(pdfValidoBytes);
         mov1.setCodigoVerificacionUuid("UUID-RELEVO-TEST");
         mov1.setActivoFijo(activoBaja);
         mov1.setUsuarioEmisor(4);
@@ -1251,10 +1255,20 @@ class BajaExpedientePdfServiceTest {
 
         HistorialMovimiento mov2 = new HistorialMovimiento();
         mov2.setIdMovimiento(702);
+        mov2.setTipoMovimiento(3);
+        mov2.setEstadoMovimiento(3);
+        mov2.setEstaSellado(true);
+        mov2.setDocumentoRespaldoSellado(pdfValidoBytes);
         mov2.setCodigoVerificacionUuid("UUID-RELEVO-TEST");
         mov2.setActivoFijo(activoRegular);
         mov2.setUsuarioEmisor(4);
         mov2.setUsuarioReceptor(7);
+
+        Usuario ubmOperador = new Usuario();
+        ubmOperador.setIdUsuario(1);
+        ubmOperador.setRol(1);
+        ubmOperador.setMarcaBaja(false);
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubmOperador));
 
         when(historialMovimientoRepository.findById(701)).thenReturn(Optional.of(mov1));
         when(historialMovimientoRepository.findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc("UUID-RELEVO-TEST"))

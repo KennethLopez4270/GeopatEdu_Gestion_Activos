@@ -398,7 +398,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
             // 1. Membrete Institucional GAMLP con Logos Oficiales
             document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
-                    "DIRECCIÓN MUNICIPAL DE EDUCACIÓN · UNIDAD DE BIENES MUEBLES (UBM)",
+                    "UNIDAD DE BIENES MUEBLES (UBM) — DIRECCIÓN DE ADMINISTRACIÓN GENERAL",
                     "ACTA OFICIAL DE ENTREGA-RECEPCIÓN Y CONFORMIDAD DE CUSTODIA PATRIMONIAL"));
 
             // 2. Metadatos del Trámite
@@ -411,6 +411,9 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                     ? (ue.getSieInfraestructura().getNombreEdificio() != null ? ue.getSieInfraestructura().getNombreEdificio() : "SIE") +
                       " (" + ue.getSieInfraestructura().getCodigoSieInfraestructura() + ")"
                     : "No especificado";
+            String codigoSieAcademicoTexto = (ue != null && ue.getCodigoSieAcademico() != null && !ue.getCodigoSieAcademico().isBlank())
+                    ? ue.getCodigoSieAcademico()
+                    : "N/A";
             String colegioTexto = ue != null ? ue.getNombreColegio() : "Unidad Educativa";
             String turnoTexto = ue != null ? formatearTurno(ue.getTurno()) : "N/A";
             String fechaTexto = (movimiento != null && movimiento.getFechaHoraMovimiento() != null)
@@ -439,18 +442,21 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                     : 0;
 
             agregarCeldaMeta(metaTable, "Edificio Escolar (Predio):", sieTexto, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Código SIE Académico:", codigoSieAcademicoTexto, fontBold, fontBold);
             agregarCeldaMeta(metaTable, "Unidad Educativa:", colegioTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Turno Escolar:", turnoTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Alcance del Relevo:", textoAlcanceRelevo, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Fecha de Elaboración:", fechaTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Código Verificación UUID:", uuidTexto, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Total Bienes en Padrón:", String.valueOf(activos != null ? activos.size() : 0), fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Director Saliente (Entrega):", salienteTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Director Entrante (Recibe):", entranteTexto, fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Total Bienes en Padrón:", String.valueOf(activos != null ? activos.size() : 0), fontBold, fontRegular);
             if (totalEnBaja > 0) {
                 agregarCeldaMeta(metaTable, "Bienes en Trámite de Baja:", totalEnBaja + " activos (congelados)", fontBold, fontRegular);
+                agregarCeldaMeta(metaTable, "Régimen de Entrega:", esRespEdificio ? "Custodia Titular + Áreas Compartidas" : "Custodia Exclusiva de Turno", fontBold, fontRegular);
             } else {
                 agregarCeldaMeta(metaTable, "Régimen de Entrega:", esRespEdificio ? "Custodia Titular + Áreas Compartidas" : "Custodia Exclusiva de Turno", fontBold, fontRegular);
+                agregarCeldaMeta(metaTable, "Estado del Trámite:", "Entrega-Recepción de Custodia", fontBold, fontRegular);
             }
 
             document.add(metaTable);
@@ -459,6 +465,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             PdfPTable tablaActivos = new PdfPTable(6);
             tablaActivos.setWidthPercentage(100f);
             tablaActivos.setWidths(new float[]{6f, 20f, 32f, 18f, 12f, 12f});
+            tablaActivos.setHeaderRows(1);
             tablaActivos.setSpacingAfter(12f);
 
             String[] headers = {"N°", "Código Patrimonial", "Descripción del Bien", "Aula / Ambiente", "Régimen Uso", "Estado Físico"};
@@ -505,12 +512,17 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
             document.add(tablaActivos);
 
-            // 4. Cláusula Legal de Entrega-Recepción
+            // 4. Cláusula Legal de Entrega-Recepción (Art. 148° D.S. 0181 NB-SABS, Ley N° 1178 y Devolución Obligatoria)
             String textoLegal = "CONFORMIDAD Y COMPROMISO DE CUSTODIA PATRIMONIAL:\n" +
                     "En la ciudad de La Paz, en la fecha consignada, se suscribe la presente Acta Oficial en cumplimiento estricto del " +
-                    "D.S. 0181 (Normas Básicas del Sistema de Administración de Bienes y Servicios) y el Reglamento Municipal de Bienes del GAMLP. " +
-                    "La autoridad saliente hace entrega formal del inventario activo inventariado, y la autoridad entrante declara recibirlo conforme " +
-                    "tras la verificación física in situ, asumiendo plena custodia administrativa y patrimonial de los mismos.";
+                    "Art. 148° del Decreto Supremo N° 0181 (Normas Básicas del Sistema de Administración de Bienes y Servicios — NB-SABS), " +
+                    "la Ley N° 1178 (SAFCO) de Administración y Control Gubernamentales y el Reglamento Municipal de Bienes del GAMLP. " +
+                    "La autoridad saliente hace entrega formal del inventario activo detallado, y la autoridad entrante declara recibirlo conforme " +
+                    "tras la verificación física in situ, asumiendo plena custodia administrativa, guarda, conservación y responsabilidad patrimonial sobre los mismos.\n\n" +
+                    "CLÁUSULA DE DEVOLUCIÓN OBLIGATORIA POR CESACIÓN O TRASLADO: " +
+                    "Al cesar en sus funciones, ser trasladado o reasignado a otra Unidad Educativa, la autoridad receptora queda obligada " +
+                    "a efectuar la devolución formal e íntegra de los bienes recibidos mediante Acta de Relevo homologada por la UBM, " +
+                    "dentro del plazo institucional vigente y bajo responsabilidad administrativa, ejecutiva o civil prevista en la Ley N° 1178.";
 
             if (totalEnBaja > 0) {
                 textoLegal += "\n\nNOTA DE CUSTODIA PREVENTIVA: Se hace constar expresamente que " + totalEnBaja +
@@ -524,22 +536,21 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             pLegal.setSpacingAfter(14f);
             document.add(pLegal);
 
-            // 5. Dos Bloques Formales de Firma (Director Saliente y Director Entrante)
-            PdfPTable firmasTable = new PdfPTable(2);
+            // 5. Tres Bloques Formales de Firma (Director Saliente, Director Entrante y Homologación UBM)
+            PdfPTable firmasTable = new PdfPTable(3);
             firmasTable.setWidthPercentage(100f);
-            firmasTable.setWidths(new float[]{50f, 50f});
+            firmasTable.setWidths(new float[]{33.33f, 33.33f, 33.34f});
             firmasTable.setSpacingAfter(12f);
 
             PdfPCell cellSaliente = new PdfPCell();
             cellSaliente.setBorder(PdfPCell.NO_BORDER);
             cellSaliente.setHorizontalAlignment(Element.ALIGN_CENTER);
-            String nomSaliente = saliente != null ? saliente.getNombres() + " " + saliente.getApellidos() : "Director Saliente";
-            String ciSaliente = saliente != null ? saliente.getCarnetIdentidad() : "N/A";
+            String nomSaliente = saliente != null ? ((saliente.getNombres() != null ? saliente.getNombres() : "") + " " + (saliente.getApellidos() != null ? saliente.getApellidos() : "")).trim() : "Director Saliente";
+            String ciSaliente = saliente != null && saliente.getCarnetIdentidad() != null ? saliente.getCarnetIdentidad() : "N/A";
             Paragraph pFirmaSaliente = new Paragraph(
-                    "\n\n\n_________________________________________\n" +
-                    "FIRMA Y SELLO REDONDO\n" +
+                    "\n\n\n___________________________\n" +
                     "DIRECTOR(A) SALIENTE (ENTREGÓ)\n" +
-                    "Prof. " + nomSaliente + "\n" +
+                    nomSaliente + "\n" +
                     "CI: " + ciSaliente,
                     fontBold
             );
@@ -550,19 +561,32 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             PdfPCell cellEntrante = new PdfPCell();
             cellEntrante.setBorder(PdfPCell.NO_BORDER);
             cellEntrante.setHorizontalAlignment(Element.ALIGN_CENTER);
-            String nomEntrante = entrante != null ? entrante.getNombres() + " " + entrante.getApellidos() : "Director Entrante";
-            String ciEntrante = entrante != null ? entrante.getCarnetIdentidad() : "N/A";
+            String nomEntrante = entrante != null ? ((entrante.getNombres() != null ? entrante.getNombres() : "") + " " + (entrante.getApellidos() != null ? entrante.getApellidos() : "")).trim() : "Director Entrante";
+            String ciEntrante = entrante != null && entrante.getCarnetIdentidad() != null ? entrante.getCarnetIdentidad() : "N/A";
             Paragraph pFirmaEntrante = new Paragraph(
-                    "\n\n\n_________________________________________\n" +
-                    "FIRMA Y SELLO REDONDO\n" +
+                    "\n\n\n___________________________\n" +
                     "DIRECTOR(A) ENTRANTE (RECIBIÓ)\n" +
-                    "Prof. " + nomEntrante + "\n" +
+                    nomEntrante + "\n" +
                     "CI: " + ciEntrante,
                     fontBold
             );
             pFirmaEntrante.setAlignment(Element.ALIGN_CENTER);
             cellEntrante.addElement(pFirmaEntrante);
             firmasTable.addCell(cellEntrante);
+
+            PdfPCell cellUbm = new PdfPCell();
+            cellUbm.setBorder(PdfPCell.NO_BORDER);
+            cellUbm.setHorizontalAlignment(Element.ALIGN_CENTER);
+            Paragraph pFirmaUbm = new Paragraph(
+                    "\n\n\n___________________________\n" +
+                    "HOMOLOGACIÓN Y V°B° UBM\n" +
+                    "Unidad de Bienes Muebles\n" +
+                    "Dirección de Administración General",
+                    fontBold
+            );
+            pFirmaUbm.setAlignment(Element.ALIGN_CENTER);
+            cellUbm.addElement(pFirmaUbm);
+            firmasTable.addCell(cellUbm);
 
             document.add(firmasTable);
 
