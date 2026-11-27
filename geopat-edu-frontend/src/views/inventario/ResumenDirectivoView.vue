@@ -1318,10 +1318,10 @@
 
     <!-- MODAL 7: VALIDACIÓN DE ACTA FIRMADA POR UBM (Admin UBM - Estado 5) -->
     <div v-if="mostrarModalValidacion && dotacionSeleccionada" class="gp-modal-backdrop" @click.self="mostrarModalValidacion = false">
-      <div class="gp-modal !max-w-xl">
-        <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+      <div class="gp-modal !max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex items-center justify-between shrink-0">
           <div>
-            <h3 class="font-bold text-slate-900 text-base">Validación Técnica de Acta Firmada</h3>
+            <h3 class="font-bold text-slate-900 text-base">Validación Técnica y Contrafirma UBM</h3>
             <p class="text-xs text-slate-500 mt-0.5">Trámite #DOT-{{ dotacionSeleccionada.idSolicitudDotacion }} &bull; {{ dotacionSeleccionada.nombreColegio }}</p>
           </div>
           <button @click="mostrarModalValidacion = false" class="p-1 rounded-lg text-slate-400 hover:text-slate-600">
@@ -1329,7 +1329,7 @@
           </button>
         </div>
 
-        <form @submit.prevent="ejecutarValidacionUbm" class="p-5 space-y-4">
+        <form @submit.prevent="ejecutarValidacionUbm" class="p-5 space-y-4 overflow-y-auto">
           <!-- Datos de la Dotación y Enlace de Descarga -->
           <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
             <div class="flex items-center justify-between">
@@ -1340,12 +1340,13 @@
               <span class="text-slate-600">Bienes entregados:</span>
               <span class="font-bold text-slate-800">{{ dotacionSeleccionada.cantidadEntregada || dotacionSeleccionada.cantidadSolicitada }} {{ dotacionSeleccionada.nombreBien }}</span>
             </div>
-            <div class="pt-2 border-t border-slate-200 flex items-center justify-between">
+            <div class="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
               <span class="text-slate-600 font-medium">Documento cargado por Director:</span>
               <button
                 type="button"
                 @click="descargarActaFirmada(dotacionSeleccionada)"
                 :disabled="descargandoActaFirmadaId === dotacionSeleccionada.idSolicitudDotacion"
+                data-testid="btn-descargar-acta-director-modal"
                 class="gp-btn gp-btn-secondary text-xs py-1 px-2.5 flex items-center gap-1.5"
               >
                 <Loader2 v-if="descargandoActaFirmadaId === dotacionSeleccionada.idSolicitudDotacion" class="w-3.5 h-3.5 animate-spin" />
@@ -1411,10 +1412,69 @@
             </div>
           </div>
 
-          <!-- Información explicativa según Decisión -->
-          <div v-if="decisionValidacion === 'APROBAR'" class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 leading-relaxed">
-            <span class="font-bold block mb-0.5">Consolidación en Padrón Maestro:</span>
-            Los bienes pasarán a estado legal vigente (Consolidado GAMLP) y se sumarán oficialmente al balance de cobertura pedagógica del predio escolar.
+          <!-- Flujo obligatorio de 2 pasos para APROBAR (Contrafirma UBM) -->
+          <div v-if="decisionValidacion === 'APROBAR'" class="space-y-3">
+            <div class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 leading-relaxed space-y-2">
+              <div class="font-bold flex items-center gap-1.5 text-emerald-800">
+                <ShieldCheck class="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Consolidación en Padrón Maestro (Contrafirma UBM Obligatoria)</span>
+              </div>
+              <p>Para finalizar la dotación y consolidar los bienes en el padrón oficial, complete los 2 pasos siguientes:</p>
+              <div class="p-2.5 bg-white/80 border border-emerald-200 rounded-lg flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span class="font-bold text-emerald-900">Paso 1:</span>
+                  <span class="text-slate-700"> Descargue el acta firmada por el Director para estampar el sello y firma oficial de la UBM.</span>
+                </div>
+                <button
+                  type="button"
+                  @click="descargarActaFirmada(dotacionSeleccionada)"
+                  :disabled="descargandoActaFirmadaId === dotacionSeleccionada.idSolicitudDotacion"
+                  data-testid="btn-paso1-descargar-acta"
+                  class="gp-btn gp-btn-secondary text-xs py-1 px-2.5 flex items-center gap-1.5 shrink-0"
+                >
+                  <FileDown class="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Descargar Acta del Director</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Paso 2: Carga obligatoria del PDF contrafirmado -->
+            <div class="p-3.5 bg-slate-50 border-2 border-dashed rounded-xl space-y-2.5" :class="actaContrafirmadaBase64 ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-300'">
+              <div class="flex items-center justify-between gap-2">
+                <label for="input-acta-contrafirmada-ubm" class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <UploadCloud class="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Paso 2: Adjuntar Acta PDF Contrafirmada (Director + UBM) <span class="text-rose-500">*</span></span>
+                </label>
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full" :class="actaContrafirmadaBase64 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">
+                  {{ actaContrafirmadaBase64 ? 'PDF Listo' : 'Obligatorio (máx. 15 MB)' }}
+                </span>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">
+                Suba el documento PDF escaneado que contiene <strong>ambas firmas y sellos oficiales</strong> (Director de la U.E. y Responsable UBM). Este archivo reemplazará el documento intermedio como respaldo legal definitivo.
+              </p>
+              <input
+                id="input-acta-contrafirmada-ubm"
+                data-testid="input-acta-contrafirmada-ubm"
+                type="file"
+                accept="application/pdf,.pdf"
+                @change="onArchivoActaContrafirmadaSeleccionado"
+                class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer"
+              />
+              <div v-if="actaContrafirmadaBase64" data-testid="resumen-acta-contrafirmada" class="flex items-center justify-between gap-2 p-2 bg-white border border-emerald-200 rounded-lg text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                  <FileCheck class="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span class="font-semibold text-slate-800 truncate">{{ nombreArchivoContrafirmado }}</span>
+                  <span class="text-[11px] text-slate-500 shrink-0">({{ formatearTamanoArchivo(tamanoArchivoContrafirmado) }})</span>
+                </div>
+                <button
+                  type="button"
+                  @click="limpiarActaContrafirmada"
+                  class="text-[11px] font-semibold text-rose-600 hover:text-rose-700 shrink-0"
+                >
+                  Quitar
+                </button>
+              </div>
+            </div>
           </div>
 
           <div v-else-if="decisionValidacion === 'OBSERVAR'" class="p-3 bg-orange-50 border border-orange-200 rounded-xl text-xs text-orange-900 leading-relaxed">
@@ -1449,8 +1509,9 @@
             </button>
             <button
               type="submit"
-              :disabled="procesandoValidacion || (decisionValidacion !== 'APROBAR' && !motivoValidacion.trim())"
-              class="gp-btn gp-btn-primary"
+              data-testid="btn-confirmar-validacion-ubm"
+              :disabled="procesandoValidacion || (decisionValidacion === 'APROBAR' && (!actaContrafirmadaBase64 || dotacionSeleccionada.tieneDirectorTitularActivo === false)) || (decisionValidacion !== 'APROBAR' && !motivoValidacion.trim())"
+              class="gp-btn gp-btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
               :class="{
                 'bg-emerald-600 hover:bg-emerald-700': decisionValidacion === 'APROBAR',
                 'bg-orange-600 hover:bg-orange-700': decisionValidacion === 'OBSERVAR',
@@ -1461,7 +1522,7 @@
               <CheckCircle2 v-else-if="decisionValidacion === 'APROBAR'" class="w-4 h-4" />
               <AlertTriangle v-else-if="decisionValidacion === 'OBSERVAR'" class="w-4 h-4" />
               <XCircle v-else class="w-4 h-4" />
-              <span>{{ procesandoValidacion ? 'Procesando Dictamen...' : 'Registrar Dictamen UBM' }}</span>
+              <span>{{ procesandoValidacion ? 'Procesando Dictamen...' : (decisionValidacion === 'APROBAR' ? 'Validar y Finalizar Dotación' : 'Registrar Dictamen UBM') }}</span>
             </button>
           </div>
         </form>
@@ -1596,6 +1657,10 @@ const decisionValidacion = ref('APROBAR')
 const motivoValidacion = ref('')
 const procesandoValidacion = ref(false)
 const descargandoActaFirmadaId = ref(null)
+const actaContrafirmadaBase64 = ref('')
+const nombreArchivoContrafirmado = ref('')
+const tamanoArchivoContrafirmado = ref(0)
+const MAX_BYTES_PDF_CONTRAFIRMADO = 15 * 1024 * 1024
 
 const formSolicitud = ref({
   idCatalogo: null,
@@ -2251,10 +2316,56 @@ async function ejecutarFirmaDirector() {
   }
 }
 
+function formatearTamanoArchivo(bytes) {
+  const n = Number(bytes || 0)
+  if (n >= 1024 * 1024) {
+    return `${(n / (1024 * 1024)).toFixed(2)} MB`
+  }
+  return `${Math.max(1, Math.round(n / 1024))} KB`
+}
+
+function limpiarActaContrafirmada() {
+  actaContrafirmadaBase64.value = ''
+  nombreArchivoContrafirmado.value = ''
+  tamanoArchivoContrafirmado.value = 0
+}
+
+function onArchivoActaContrafirmadaSeleccionado(e) {
+  const file = e.target?.files?.[0]
+  if (!file) {
+    limpiarActaContrafirmada()
+    return
+  }
+
+  const esPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')
+  if (!esPdf) {
+    limpiarActaContrafirmada()
+    if (e.target) e.target.value = ''
+    notifyAdvertencia('Solo se permiten documentos en formato PDF (.pdf) para el acta contrafirmada.', 'Formato Inválido')
+    return
+  }
+
+  if (file.size <= 0 || file.size > MAX_BYTES_PDF_CONTRAFIRMADO) {
+    limpiarActaContrafirmada()
+    if (e.target) e.target.value = ''
+    notifyAdvertencia('El acta contrafirmada en PDF no debe superar 15 MB de tamaño.', 'Tamaño Excedido')
+    return
+  }
+
+  const reader = new FileReader()
+  reader.onload = (event) => {
+    actaContrafirmadaBase64.value = event.target?.result || ''
+    nombreArchivoContrafirmado.value = file.name
+    tamanoArchivoContrafirmado.value = file.size
+  }
+  reader.readAsDataURL(file)
+}
+
 function abrirModalValidacionUbm(d) {
   dotacionSeleccionada.value = d
   decisionValidacion.value = d.tieneDirectorTitularActivo === false ? 'OBSERVAR' : 'APROBAR'
   motivoValidacion.value = ''
+  limpiarActaContrafirmada()
   mostrarModalValidacion.value = true
 }
 
@@ -2262,6 +2373,10 @@ async function ejecutarValidacionUbm() {
   if (!dotacionSeleccionada.value) return
   if (decisionValidacion.value === 'APROBAR' && dotacionSeleccionada.value.tieneDirectorTitularActivo === false) {
     notifyAdvertencia('No se puede consolidar la dotación: la Unidad Educativa debe tener un Director Titular activo vinculado.', 'Director Titular Requerido')
+    return
+  }
+  if (decisionValidacion.value === 'APROBAR' && !actaContrafirmadaBase64.value) {
+    notifyAdvertencia('Debe adjuntar el Acta de Dotación PDF con ambas firmas (Director y sello/firma oficial UBM) para finalizar la dotación.', 'Contrafirma UBM Obligatoria')
     return
   }
   if (decisionValidacion.value !== 'APROBAR' && !motivoValidacion.value.trim()) {
@@ -2278,12 +2393,17 @@ async function ejecutarValidacionUbm() {
   procesandoValidacion.value = true
 
   try {
-    await inventarioService.validarActaUbm(idDotacion, {
+    const payload = {
       usuarioUbm,
       decision: decisionValidacion.value,
       motivo: motivoValidacion.value.trim()
-    })
+    }
+    if (decisionValidacion.value === 'APROBAR') {
+      payload.actaContrafirmadaBase64 = actaContrafirmadaBase64.value
+    }
+    await inventarioService.validarActaUbm(idDotacion, payload)
     notifyExito('Dictamen de validación UBM registrado exitosamente.')
+    limpiarActaContrafirmada()
     mostrarModalValidacion.value = false
     await cargarDatos()
   } catch (err) {
