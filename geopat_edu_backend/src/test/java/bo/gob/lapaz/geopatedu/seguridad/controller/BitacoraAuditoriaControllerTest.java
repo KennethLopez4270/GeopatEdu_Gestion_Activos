@@ -99,5 +99,40 @@ class BitacoraAuditoriaControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status").value(403));
     }
+
+    @Test
+    void testListarTodo_ConRangoFechas_EnviaParametrosAlServicio() throws Exception {
+        BitacoraDTO dto = BitacoraDTO.builder()
+                .idLog(412)
+                .idUsuario(1)
+                .accionRealizada("CREACION_ACTIVO")
+                .ipOrigen("127.0.0.1")
+                .fechaHora(LocalDateTime.of(2026, 11, 15, 10, 30))
+                .build();
+
+        java.time.LocalDate desde = java.time.LocalDate.of(2026, 11, 1);
+        java.time.LocalDate hasta = java.time.LocalDate.of(2026, 11, 30);
+        when(bitacoraAuditoriaService.listarTodo(desde, hasta)).thenReturn(List.of(dto));
+
+        mockMvc.perform(get("/api/auditoria/logs")
+                        .param("fechaDesde", "2026-11-01")
+                        .param("fechaHasta", "2026-11-30"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idLog").value(412));
+    }
+
+    @Test
+    void testListarTodo_RangoFechasInvertido_Responde400() throws Exception {
+        java.time.LocalDate desde = java.time.LocalDate.of(2026, 12, 1);
+        java.time.LocalDate hasta = java.time.LocalDate.of(2026, 11, 1);
+        when(bitacoraAuditoriaService.listarTodo(desde, hasta))
+                .thenThrow(new IllegalArgumentException("La fecha inicial no puede ser posterior a la fecha final."));
+
+        mockMvc.perform(get("/api/auditoria/logs")
+                        .param("fechaDesde", "2026-12-01")
+                        .param("fechaHasta", "2026-11-01"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").value("La fecha inicial no puede ser posterior a la fecha final."));
+    }
 }
 

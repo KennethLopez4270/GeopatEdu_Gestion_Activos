@@ -373,5 +373,85 @@ class BitacoraAuditoriaServiceTest {
         assertEquals("CAMBIO_CONTRASENA_PROPIA", resultado.get(0).getAccion());
         assertEquals("GENERACION_CIERRE_GESTION_ASISTIDA_UBM", resultado.get(1).getAccion());
     }
+
+    @Test
+    void testRegistrarEvento_ReintentaAnteColisionUuidYGarantizaUnicidad() {
+        BitacoraCreateDTO dto = BitacoraCreateDTO.builder()
+                .idUsuario(1)
+                .accionRealizada("CREACION_ACTIVO")
+                .ipOrigen("127.0.0.1")
+                .codigoUuidRespaldo(null)
+                .build();
+
+        when(bitacoraAuditoriaRepository.existsByCodigoUuidRespaldo(org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(true, true, false);
+        when(bitacoraAuditoriaRepository.save(any(BitacoraAuditoria.class))).thenAnswer(inv -> {
+            BitacoraAuditoria saved = inv.getArgument(0);
+            saved.setIdLog(901);
+            return saved;
+        });
+
+        BitacoraDTO res = bitacoraAuditoriaService.registrarEvento(dto);
+
+        assertNotNull(res.getCodigoUuidRespaldo());
+        assertEquals(36, res.getCodigoUuidRespaldo().length());
+        verify(bitacoraAuditoriaRepository, org.mockito.Mockito.times(3))
+                .existsByCodigoUuidRespaldo(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void testRegistrarEvento_UuidExternoDuplicado_RegeneraUuidUnico() {
+        BitacoraCreateDTO dto = BitacoraCreateDTO.builder()
+                .idUsuario(1)
+                .accionRealizada("CREACION_ACTIVO")
+                .codigoUuidRespaldo("uuid-ya-existente")
+                .build();
+
+        when(bitacoraAuditoriaRepository.existsByCodigoUuidRespaldo("uuid-ya-existente")).thenReturn(true);
+        when(bitacoraAuditoriaRepository.existsByCodigoUuidRespaldo(
+                org.mockito.ArgumentMatchers.argThat(u -> u != null && !"uuid-ya-existente".equals(u))))
+                .thenReturn(false);
+        when(bitacoraAuditoriaRepository.save(any(BitacoraAuditoria.class))).thenAnswer(inv -> {
+            BitacoraAuditoria saved = inv.getArgument(0);
+            saved.setIdLog(902);
+            return saved;
+        });
+
+        BitacoraDTO res = bitacoraAuditoriaService.registrarEvento(dto);
+
+        assertNotNull(res.getCodigoUuidRespaldo());
+        org.junit.jupiter.api.Assertions.assertNotEquals("uuid-ya-existente", res.getCodigoUuidRespaldo());
+    }
+
+    @Test
+    void testListarTodo_FiltraPorRangoFechasInclusivo() {
+        java.time.LocalDate desde = java.time.LocalDate.of(2026, 11, 1);
+        java.time.LocalDate hasta = java.time.LocalDate.of(2026, 11, 30);
+
+        when(bitacoraAuditoriaRepository.findByFechaHoraBetweenOrderByFechaHoraDesc(
+                desde.atStartOfDay(), hasta.atTime(java.time.LocalTime.MAX)))
+                .thenReturn(List.of(log1));
+        when(bitacoraAuditoriaRepository.findByFechaHoraGreaterThanEqualOrderByFechaHoraDesc(
+                desde.atStartOfDay()))
+                .thenReturn(List.of(log1));
+        when(bitacoraAuditoriaRepository.findByFechaHoraLessThanEqualOrderByFechaHoraDesc(
+                hasta.atTime(java.time.LocalTime.MAX)))
+                .thenReturn(List.of(log1));
+
+        assertEquals(1, bitacoraAuditoriaService.listarTodo(desde, hasta).size());
+        assertEquals(1, bitacoraAuditoriaService.listarTodo(desde, null).size());
+        assertEquals(1, bitacoraAuditoriaService.listarTodo(null, hasta).size());
+    }
+
+    @Test
+    void testListarTodo_FechaDesdePosteriorAFechaHasta_LanzaIllegalArgumentException() {
+        java.time.LocalDate desde = java.time.LocalDate.of(2026, 12, 10);
+        java.time.LocalDate hasta = java.time.LocalDate.of(2026, 11, 10);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> bitacoraAuditoriaService.listarTodo(desde, hasta));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                ex.getMessage().contains("La fecha inicial no puede ser posterior a la fecha final"));
+    }
 }
 
