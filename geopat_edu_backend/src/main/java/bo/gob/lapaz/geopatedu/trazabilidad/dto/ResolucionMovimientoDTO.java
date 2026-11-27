@@ -1,17 +1,20 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.dto;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-import lombok.NoArgsConstructor;
 
 @Data
 @Builder
-@NoArgsConstructor
 @AllArgsConstructor
 @Schema(description = "Dictamen de aprobación, rechazo o pase de estado para un trámite de movimiento (HU-10, HU-11, HU-12)")
 public class ResolucionMovimientoDTO {
+
+    @JsonCreator
+    public ResolucionMovimientoDTO() {
+    }
 
     @Schema(description = "ID del usuario que autoriza o dictamina (Director o UBM)", example = "2", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer usuarioAutorizador;

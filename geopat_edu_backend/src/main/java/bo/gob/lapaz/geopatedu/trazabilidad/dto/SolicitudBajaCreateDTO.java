@@ -1,17 +1,20 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.dto;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-import lombok.NoArgsConstructor;
 
 @Data
 @Builder
-@NoArgsConstructor
 @AllArgsConstructor
 @Schema(description = "Solicitud de baja definitiva por daño irreparable o pérdida (HU-12)")
 public class SolicitudBajaCreateDTO {
+
+    @JsonCreator
+    public SolicitudBajaCreateDTO() {
+    }
 
     @Schema(description = "ID del activo fijo a dar de baja", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer idActivo;

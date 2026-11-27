@@ -1,19 +1,22 @@
 package bo.gob.lapaz.geopatedu.inventario.dto;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-import lombok.NoArgsConstructor;
 
 import java.util.List;
 
 @Data
 @Builder
-@NoArgsConstructor
 @AllArgsConstructor
 @Schema(description = "Dictamen de evaluación técnica UBM para trámite de incorporación de bienes (HU-06)")
 public class EvaluacionIncorporacionDTO {
+
+    @JsonCreator
+    public EvaluacionIncorporacionDTO() {
+    }
 
     @Schema(description = "ID del usuario evaluador técnico UBM", example = "5", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer usuarioEvaluadorUbm;

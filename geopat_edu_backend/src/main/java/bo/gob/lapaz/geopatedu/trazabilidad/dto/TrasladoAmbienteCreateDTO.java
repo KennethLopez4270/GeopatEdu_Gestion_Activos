@@ -1,19 +1,22 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.dto;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-import lombok.NoArgsConstructor;
 
 import java.util.List;
 
 @Data
 @Builder
-@NoArgsConstructor
 @AllArgsConstructor
 @Schema(description = "Solicitud de traslado interno de activo entre ambientes de un mismo edificio escolar (HU-10)")
 public class TrasladoAmbienteCreateDTO {
+
+    @JsonCreator
+    public TrasladoAmbienteCreateDTO() {
+    }
 
     @Schema(description = "ID del activo fijo individual a trasladar", example = "1")
     private Integer idActivo;

@@ -1,17 +1,20 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.dto;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
-import lombok.NoArgsConstructor;
 
 @Data
 @Builder
-@NoArgsConstructor
 @AllArgsConstructor
 @Schema(description = "Resolución y dictamen final de la Unidad de Bienes Municipales (UBM) para relevo de custodia (Etapa 3)")
 public class ResolucionRelevoDTO {
+
+    @JsonCreator
+    public ResolucionRelevoDTO() {
+    }
 
     @Schema(description = "ID del usuario administrador o técnico UBM que dictamina", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
     private Integer idUsuarioUbm;

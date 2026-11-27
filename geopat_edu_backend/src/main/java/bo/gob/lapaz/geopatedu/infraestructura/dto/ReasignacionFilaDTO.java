@@ -1,10 +1,10 @@
 package bo.gob.lapaz.geopatedu.infraestructura.dto;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
-import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.util.List;
@@ -12,10 +12,13 @@ import java.util.List;
 @Getter
 @Setter
 @Builder
-@NoArgsConstructor
 @AllArgsConstructor
 @Schema(description = "Detalle de una fila para reasignación de director escolar")
 public class ReasignacionFilaDTO {
+
+    @JsonCreator
+    public ReasignacionFilaDTO() {
+    }
 
     @Schema(description = "Número de fila original (1-based) cuando proviene de una plantilla CSV/Excel", example = "2")
     private Integer numeroFila;
