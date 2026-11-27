@@ -105,7 +105,7 @@ public class SolicitudDotacionDTO {
     @Schema(description = "Nombre del aula o ambiente destino")
     private String nombreAmbienteDestino;
 
-    @Schema(description = "Número correlativo del Acta de Asignación generada", example = "ACTA-DOT-2026-0001")
+    @Schema(description = "Número correlativo anual de 5 dígitos del Acta de Asignación generada", example = "ACTA-DOT-2026-00001")
     private String numeroActaAsignacion;
 
     @Schema(description = "Lista de códigos patrimoniales de 15 dígitos generados para esta dotación")

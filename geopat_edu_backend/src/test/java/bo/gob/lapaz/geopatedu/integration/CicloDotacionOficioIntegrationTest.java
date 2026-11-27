@@ -327,11 +327,14 @@ public class CicloDotacionOficioIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(result -> assertEquals("application/pdf", result.getResponse().getContentType()));
 
-        // 8. PASO 4: UBM valida y APRUEBA formalmente el acta
+        // 8. PASO 4: UBM valida y APRUEBA formalmente el acta adjuntando PDF contrafirmado (ambas firmas)
+        String actaContrafirmadaBase64 = "data:application/pdf;base64,"
+                + java.util.Base64.getEncoder().encodeToString("%PDF-1.4\n%Acta Contrafirmada Director + UBM\n%%EOF".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         DotacionValidarActaDTO validarReq = DotacionValidarActaDTO.builder()
                 .decision("APROBAR")
-                .motivo("Acta de dotación revisada y conforme con sellos de dirección")
+                .motivo("Acta de dotación revisada y conforme con sellos de dirección y UBM")
                 .usuarioUbm(ubmSaved.getIdUsuario())
+                .actaContrafirmadaBase64(actaContrafirmadaBase64)
                 .build();
 
         mockMvc.perform(patch("/api/inventario/dotaciones/" + idDotacion + "/validar-acta-ubm")

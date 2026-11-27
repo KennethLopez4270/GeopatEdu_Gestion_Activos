@@ -21,4 +21,20 @@ public class DotacionValidarActaDTO {
 
     @Schema(description = "ID del funcionario de la UBM que dictamina la validación", example = "1")
     private Integer usuarioUbm;
+
+    @Schema(description = "Documento PDF final contrafirmado por UBM (ambas firmas: Director + UBM) en Base64; obligatorio cuando decision = APROBAR")
+    private String actaContrafirmadaBase64;
+
+    @Schema(description = "Alias opcional del documento PDF final contrafirmado por UBM en Base64")
+    private String documentoFinalBase64;
+
+    public String obtenerActaContrafirmadaBase64() {
+        if (actaContrafirmadaBase64 != null && !actaContrafirmadaBase64.isBlank()) {
+            return actaContrafirmadaBase64;
+        }
+        if (documentoFinalBase64 != null && !documentoFinalBase64.isBlank()) {
+            return documentoFinalBase64;
+        }
+        return null;
+    }
 }

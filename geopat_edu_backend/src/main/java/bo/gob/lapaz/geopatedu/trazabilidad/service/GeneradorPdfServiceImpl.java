@@ -1365,7 +1365,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
         log.info("Generando Formulario I (Asignación) de Dotación en PDF Tamaño Carta para solicitud ID: {}",
                 dotacion != null ? dotacion.getIdSolicitudDotacion() : "N/A");
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.LETTER, 34, 34, 34, 54);
+            Document document = new Document(PageSize.LETTER, 36, 36, 36, 54);
             PdfWriter writer = PdfWriter.getInstance(document, baos);
 
             UnidadEducativa ue = dotacion != null ? dotacion.getUnidadEducativa() : null;
@@ -1375,7 +1375,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
             String nroActa = (dotacion != null && dotacion.getNumeroActaAsignacion() != null && !dotacion.getNumeroActaAsignacion().isBlank())
                     ? dotacion.getNumeroActaAsignacion().trim()
-                    : ("ACTA-DOT-" + fechaBase.getYear() + "-" + String.format("%04d",
+                    : ("ACTA-DOT-" + fechaBase.getYear() + "-" + String.format("%05d",
                             dotacion != null && dotacion.getIdSolicitudDotacion() != null ? dotacion.getIdSolicitudDotacion() : 0));
 
             String nomOperadorUbm = operadorUbm != null
@@ -1419,7 +1419,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             // 1b. Banda de Sector y Recuadro de Control Superior Derecho
             PdfPTable headerTable = new PdfPTable(2);
             headerTable.setWidthPercentage(100f);
-            headerTable.setWidths(new float[]{64f, 36f});
+            headerTable.setWidths(new float[]{58f, 42f});
             headerTable.setSpacingAfter(8f);
 
             PdfPCell cellIzq = new PdfPCell();
@@ -1437,7 +1437,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             cellDer.setPadding(4f);
             PdfPTable ctrlTable = new PdfPTable(2);
             ctrlTable.setWidthPercentage(100f);
-            ctrlTable.setWidths(new float[]{46f, 54f});
+            ctrlTable.setWidths(new float[]{42f, 58f});
             agregarCeldaMeta(ctrlTable, "N° Acta Asig.:", nroActa, fontBold, fontBold);
             agregarCeldaMeta(ctrlTable, "Día / Mes / Año:",
                     String.format("%02d / %02d / %04d", fechaBase.getDayOfMonth(), fechaBase.getMonthValue(), fechaBase.getYear()),
@@ -1483,8 +1483,9 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
             PdfPTable tablaActivos = new PdfPTable(5);
             tablaActivos.setWidthPercentage(100f);
-            tablaActivos.setWidths(new float[]{6f, 20f, 31f, 21f, 22f});
+            tablaActivos.setWidths(new float[]{6f, 22f, 30f, 21f, 21f});
             tablaActivos.setHeaderRows(1);
+            tablaActivos.setSplitLate(false);
             tablaActivos.setSpacingAfter(8f);
 
             String[] headersDot = {"Nro.", "Código", "Descripción", "Ambiente / Otr. Códigos", "Observaciones"};
@@ -1548,7 +1549,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
             document.add(tablaActivos);
 
-            // 4. Cláusula (a): Art. 148° D.S. 181 NB-SABS y Ley N° 1178
+            // 4. Cláusula (a): Art. 148° D.S. 181 NB-SABS y Ley N° 1178 (envuelta en tabla 100% para evitar recorte en margen derecho)
+            PdfPTable clausulaATable = new PdfPTable(1);
+            clausulaATable.setWidthPercentage(100f);
+            clausulaATable.setSpacingAfter(6f);
             Paragraph pClausulaA = new Paragraph(
                     "RESPONSABILIDAD POR CUSTODIA Y USO (ART. 148° D.S. 181 NB-SABS Y LEY N° 1178): "
                     + "En cumplimiento del Art. 148° del D.S. 181 (Normas Básicas del Sistema de Administración de Bienes y Servicios - NB-SABS) "
@@ -1557,8 +1561,16 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                     + "la pérdida, destrucción, daño o maltrato de los bienes de uso detallados en el presente formulario.",
                     fontLegal);
             pClausulaA.setAlignment(Element.ALIGN_JUSTIFIED);
-            pClausulaA.setSpacingAfter(6f);
-            document.add(pClausulaA);
+            pClausulaA.setLeading(10f);
+            PdfPCell cellClausulaA = new PdfPCell();
+            cellClausulaA.setBorder(PdfPCell.NO_BORDER);
+            cellClausulaA.setPaddingLeft(0f);
+            cellClausulaA.setPaddingRight(2f);
+            cellClausulaA.setPaddingTop(0f);
+            cellClausulaA.setPaddingBottom(0f);
+            cellClausulaA.addElement(pClausulaA);
+            clausulaATable.addCell(cellClausulaA);
+            document.add(clausulaATable);
 
             // 5. Cláusula (c): Advertencia destacada en negrita
             Paragraph pClausulaC = new Paragraph(
@@ -1613,9 +1625,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                     + "el funcionario responsable tiene la obligación ineludible de devolver la totalidad de los activos fijos asignados a través de la Unidad de Bienes Muebles (UBM), "
                     + "bajo alternativa de determinarse responsabilidad por la Función Pública conforme a la Ley N° 1178.",
                     fontLegal));
+            advCell.setHorizontalAlignment(Element.ALIGN_JUSTIFIED);
             advCell.setBackgroundColor(COLOR_GRIS_FONDO);
             advCell.setBorderColor(COLOR_BORDE);
-            advCell.setPadding(5f);
+            advCell.setPadding(6f);
             advTable.addCell(advCell);
             document.add(advTable);
 
@@ -2084,7 +2097,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             // 1b. Banda de Sector y Recuadro de Control Superior Derecho
             PdfPTable headerTable = new PdfPTable(2);
             headerTable.setWidthPercentage(100f);
-            headerTable.setWidths(new float[]{64f, 36f});
+            headerTable.setWidths(new float[]{58f, 42f});
             headerTable.setSpacingAfter(8f);
 
             PdfPCell cellIzq = new PdfPCell();
@@ -2102,7 +2115,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             cellDer.setPadding(4f);
             PdfPTable ctrlTable = new PdfPTable(2);
             ctrlTable.setWidthPercentage(100f);
-            ctrlTable.setWidths(new float[]{46f, 54f});
+            ctrlTable.setWidths(new float[]{42f, 58f});
             agregarCeldaMeta(ctrlTable, "N° Acta Inc.:", nroActa, fontBold, fontBold);
             agregarCeldaMeta(ctrlTable, "Día / Mes / Año:",
                     String.format("%02d / %02d / %04d", fechaBase.getDayOfMonth(), fechaBase.getMonthValue(), fechaBase.getYear()),
@@ -2298,9 +2311,10 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                     + "el funcionario responsable tiene la obligación ineludible de devolver la totalidad de los activos fijos incorporados y asignados a través de la Unidad de Bienes Muebles (UBM), "
                     + "bajo alternativa de determinarse responsabilidad por la Función Pública conforme a la Ley N° 1178.",
                     fontLegal));
+            advCell.setHorizontalAlignment(Element.ALIGN_JUSTIFIED);
             advCell.setBackgroundColor(COLOR_GRIS_FONDO);
             advCell.setBorderColor(COLOR_BORDE);
-            advCell.setPadding(5f);
+            advCell.setPadding(6f);
             advTable.addCell(advCell);
             document.add(advTable);
 
