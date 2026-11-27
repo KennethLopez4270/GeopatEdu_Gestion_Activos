@@ -134,5 +134,42 @@ class BitacoraAuditoriaServiceTest {
         assertEquals("BAJA_USUARIO", resultado.get(1).getAccion());
         assertEquals("TRASLADO_AULA", resultado.get(2).getAccion());
     }
+
+    @Test
+    void testNormalizacionAccion_Modulos3y4NoSeReclasificanErroneamente() {
+        List<String> accionesModulos3y4 = List.of(
+                "CREACION_EDIFICIO",
+                "EDICION_EDIFICIO",
+                "DESIGNACION_UE_RESPONSABLE",
+                "CREACION_UE",
+                "EDICION_UE",
+                "ACTUALIZACION_MATRICULA_UE",
+                "DESIGNACION_DIRECTOR_TITULAR",
+                "CREACION_AMBIENTE",
+                "EDICION_AMBIENTE",
+                "BAJA_AMBIENTE"
+        );
+
+        List<BitacoraAuditoria> registros = new java.util.ArrayList<>();
+        int id = 100;
+        for (String accion : accionesModulos3y4) {
+            BitacoraAuditoria item = new BitacoraAuditoria(id++, 1, accion, "INTERNAL", null, null, LocalDateTime.now());
+            item.setTablaAfectada(accion.contains("EDIFICIO") || accion.contains("RESPONSABLE")
+                    ? "sie_infraestructura"
+                    : (accion.contains("AMBIENTE") ? "ambientes" : "unidades_educativas"));
+            item.setDetalleCambio("Detalle legible de " + accion);
+            registros.add(item);
+        }
+
+        when(bitacoraAuditoriaRepository.findAllByOrderByFechaHoraDesc()).thenReturn(registros);
+
+        List<BitacoraDTO> resultado = bitacoraAuditoriaService.listarTodo();
+        assertEquals(accionesModulos3y4.size(), resultado.size());
+
+        for (int i = 0; i < accionesModulos3y4.size(); i++) {
+            assertEquals(accionesModulos3y4.get(i), resultado.get(i).getAccion(),
+                    "La acción " + accionesModulos3y4.get(i) + " no debe reclasificarse erróneamente");
+        }
+    }
 }
 

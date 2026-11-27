@@ -140,6 +140,24 @@ describe('router - Guardianes de Navegación y RBAC (Roles 1 a 6)', () => {
     expect(router.currentRoute.value.path).toBe('/dashboard')
   })
 
+  it('debe redirigir /infraestructura a /infraestructura-catastro para UBM/DME (1, 3) y a /gestion-ambientes para Director/Secretaría (4, 5)', async () => {
+    for (const r of [1, 3]) {
+      await router.push('/')
+      authStore.token = TOKEN_FUTURO
+      authStore.usuario = { idUsuario: r, rol: r }
+      await router.push('/infraestructura')
+      expect(router.currentRoute.value.path).toBe('/infraestructura-catastro')
+    }
+
+    for (const r of [4, 5]) {
+      await router.push('/')
+      authStore.token = TOKEN_FUTURO
+      authStore.usuario = { idUsuario: r, rol: r, idUe: 10 }
+      await router.push('/infraestructura')
+      expect(router.currentRoute.value.path).toBe('/gestion-ambientes')
+    }
+  })
+
   it('debe permitir /relevo-custodia a Rol 1, 3 y 4, y bloquear a Rol 5 y 6', async () => {
     for (const r of [1, 3, 4]) {
       await router.push('/')

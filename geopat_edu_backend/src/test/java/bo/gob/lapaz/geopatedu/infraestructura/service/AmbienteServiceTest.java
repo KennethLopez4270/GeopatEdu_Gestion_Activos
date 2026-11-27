@@ -50,6 +50,9 @@ class AmbienteServiceTest {
     @Mock
     private ActivoFijoRepository activoFijoRepository;
 
+    @Mock
+    private bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService bitacoraAuditoriaService;
+
     @InjectMocks
     private AmbienteServiceImpl ambienteService;
 
@@ -503,5 +506,116 @@ class AmbienteServiceTest {
 
         assertThrows(SecurityException.class, () -> ambienteService.darBajaLogicaAmbiente(10, 1));
         verify(ambienteRepository, never()).save(any(Ambiente.class));
+    }
+
+    @Test
+    void testActualizarAmbiente_CambioTipoUsoConActivosVigentes_LanzaIllegalStateException() {
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(15);
+        amb.setNombreAmbiente("Aula 105");
+        amb.setTipoUso(1); // Exclusivo
+        amb.setSieInfraestructura(infra);
+        amb.setUnidadEducativa(ue);
+        amb.setMarcaBaja(false);
+
+        AmbienteUpdateDTO dto = AmbienteUpdateDTO.builder()
+                .nombreAmbiente("Aula 105")
+                .tipoUso(2) // Intento de cambio a Compartido con activos adentro
+                .usuarioModificacion(4)
+                .build();
+
+        when(ambienteRepository.findById(15)).thenReturn(Optional.of(amb));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+        when(activoFijoRepository.countByAmbiente_IdAmbienteAndMarcaBajaFalse(15)).thenReturn(4L);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> ambienteService.actualizarAmbiente(15, dto));
+        assertTrue(ex.getMessage().contains("4 activo(s) vigente(s)"));
+        verify(ambienteRepository, never()).save(any(Ambiente.class));
+    }
+
+    @Test
+    void testAmbienteCompartido_PorUeNoResponsableOSinResponsable_LanzaSecurityException() {
+        UnidadEducativa ueTarde = new UnidadEducativa();
+        ueTarde.setIdUe(20);
+        ueTarde.setNombreColegio("Colegio Copacabana Tarde");
+        ueTarde.setSieInfraestructura(infra);
+        ueTarde.setUsuarioDirectorTitularActual(40);
+        ueTarde.setMarcaBaja(false);
+
+        Usuario dirTarde = new Usuario();
+        dirTarde.setIdUsuario(40);
+        dirTarde.setRol(4);
+        dirTarde.setMarcaBaja(false);
+        dirTarde.setUnidadEducativa(ueTarde);
+
+        Ambiente ambCompartido = new Ambiente();
+        ambCompartido.setIdAmbiente(30);
+        ambCompartido.setNombreAmbiente("Laboratorio Compartido");
+        ambCompartido.setTipoUso(2);
+        ambCompartido.setSieInfraestructura(infra); // Responsable es ue (id=10), NO ueTarde (id=20)
+        ambCompartido.setMarcaBaja(false);
+
+        when(ambienteRepository.findById(30)).thenReturn(Optional.of(ambCompartido));
+        when(usuarioRepository.findById(40)).thenReturn(Optional.of(dirTarde));
+
+        SecurityException exEdit = assertThrows(SecurityException.class,
+                () -> ambienteService.actualizarAmbiente(30, AmbienteUpdateDTO.builder()
+                        .nombreAmbiente("Intento No Responsable")
+                        .usuarioModificacion(40)
+                        .build()));
+        assertTrue(exEdit.getMessage().contains("responsable de lo compartido"));
+
+        assertThrows(SecurityException.class, () -> ambienteService.darBajaLogicaAmbiente(30, 40));
+
+        // Edificio sin UE responsable asignada -> bloquea también a cualquier director
+        infra.setUeResponsable(null);
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+        SecurityException exSinResp = assertThrows(SecurityException.class,
+                () -> ambienteService.darBajaLogicaAmbiente(30, 4));
+        assertTrue(exSinResp.getMessage().contains("UBM debe designar primero"));
+    }
+
+    @Test
+    void testTotalActivosEnAmbienteDTO_YBitacoraLegibleEnCrudAmbiente() {
+        Ambiente amb = new Ambiente();
+        amb.setIdAmbiente(50);
+        amb.setNombreAmbiente("Aula 202");
+        amb.setTipoUso(1);
+        amb.setSieInfraestructura(infra);
+        amb.setUnidadEducativa(ue);
+        amb.setMarcaBaja(false);
+
+        when(ambienteRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByNombreAmbienteAsc(1))
+                .thenReturn(List.of(amb));
+        when(activoFijoRepository.countByAmbiente_IdAmbienteAndMarcaBajaFalse(50)).thenReturn(7L);
+
+        List<AmbienteDTO> lista = ambienteService.listarPorInfraestructura(1);
+        assertEquals(1, lista.size());
+        assertEquals(7L, lista.get(0).getTotalActivos());
+
+        // Verificar bitácora legible en baja lógica
+        Ambiente ambVacio = new Ambiente();
+        ambVacio.setIdAmbiente(51);
+        ambVacio.setNombreAmbiente("Depósito Antiguo");
+        ambVacio.setTipoUso(1);
+        ambVacio.setSieInfraestructura(infra);
+        ambVacio.setUnidadEducativa(ue);
+        ambVacio.setMarcaBaja(false);
+
+        when(ambienteRepository.findById(51)).thenReturn(Optional.of(ambVacio));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+        when(activoFijoRepository.countByAmbiente_IdAmbienteAndMarcaBajaFalse(51)).thenReturn(0L);
+        when(ambienteRepository.save(any(Ambiente.class))).thenAnswer(i -> i.getArgument(0));
+
+        ambienteService.darBajaLogicaAmbiente(51, 4);
+
+        org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO> captor =
+                org.mockito.ArgumentCaptor.forClass(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService).registrarEvento(captor.capture());
+        assertEquals("ambientes", captor.getValue().getTablaAfectada());
+        assertEquals("BAJA_AMBIENTE", captor.getValue().getAccionRealizada());
+        assertEquals(51, captor.getValue().getIdRegistroAfectado());
+        assertTrue(captor.getValue().getDetalleCambio().contains("Depósito Antiguo"));
     }
 }

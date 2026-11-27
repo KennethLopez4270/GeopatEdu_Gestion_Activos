@@ -3,6 +3,8 @@ import {
   parsearWktAPuntos,
   serializarPuntosAWkt,
   calcularCentroide,
+  esWktDentroDeLimite,
+  MAX_WKT_POLIGONO_LENGTH,
   COORDENADAS_DEFECTO_LA_PAZ
 } from '@/utils/wktPoligono'
 
@@ -106,6 +108,28 @@ describe('wktPoligono.spec.js - Parseo y Serialización de Geometrías PostGIS W
     it('retorna centroide por defecto de La Paz ante entrada vacía', () => {
       const centro = calcularCentroide([])
       expect(centro).toEqual(COORDENADAS_DEFECTO_LA_PAZ)
+    })
+  })
+
+  describe('esWktDentroDeLimite (límite BD varchar(255))', () => {
+    it('acepta polígonos de hasta 255 caracteres y rechaza los que exceden el límite', () => {
+      expect(MAX_WKT_POLIGONO_LENGTH).toBe(255)
+      const poligonoNormal = serializarPuntosAWkt([
+        { lat: -16.502, lng: -68.135 },
+        { lat: -16.502, lng: -68.134 },
+        { lat: -16.503, lng: -68.134 },
+        { lat: -16.503, lng: -68.135 }
+      ])
+      expect(esWktDentroDeLimite(poligonoNormal)).toBe(true)
+
+      // 14 vértices a 5 decimales supera los 255 caracteres
+      const muchosPuntos = Array.from({ length: 14 }, (_, i) => ({
+        lat: -16.5 - i * 0.0001,
+        lng: -68.13 - i * 0.0001
+      }))
+      const wktLargo = serializarPuntosAWkt(muchosPuntos)
+      expect(wktLargo.length).toBeGreaterThan(255)
+      expect(esWktDentroDeLimite(wktLargo)).toBe(false)
     })
   })
 })
