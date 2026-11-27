@@ -182,7 +182,21 @@
                 </div>
               </td>
               <td>
-                <div class="text-xs text-slate-700 font-medium">
+                <span
+                  v-if="u.rol === 4 && !u.idUe && !u.marcaBaja"
+                  :data-testid="`badge-sin-ue-director-${u.idUsuario}`"
+                  class="gp-badge gp-badge-warning text-[11px]"
+                >
+                  Sin U.E. (Disponible)
+                </span>
+                <span
+                  v-else-if="u.rol === 4 && !u.idUe && u.marcaBaja"
+                  :data-testid="`badge-sin-ue-director-${u.idUsuario}`"
+                  class="gp-badge gp-badge-neutral text-[11px]"
+                >
+                  Sin U.E.
+                </span>
+                <div v-else class="text-xs text-slate-700 font-medium">
                   {{ u.nombreColegio || 'Nivel Central GAMLP' }}
                 </div>
               </td>
@@ -707,23 +721,52 @@
             <!-- Selector de Unidad Educativa (si es Rol 4, 5 o 6) con SearchableSelect -->
             <div v-if="requiereUe" class="p-3.5 rounded-xl bg-purple-50/70 border border-purple-200/80 space-y-2">
               <label class="gp-label text-purple-900 font-bold mb-0">
-                Unidad Educativa Asignada {{ ueOpcionalEnEdicion ? '(Opcional)' : '*' }}
+                Unidad Educativa Asignada {{ esUeOpcionalDirector ? '(Opcional)' : '*' }}
               </label>
               <SearchableSelect
                 v-model="formUsuario.idUe"
                 :options="opcionesUnidadesSelect"
                 :disabled="bloqueoUeModal"
-                :allow-clear="ueOpcionalEnEdicion"
+                :allow-clear="esUeOpcionalDirector"
+                :clear-value="null"
                 data-testid="select-ue-usuario"
-                placeholder="Seleccione o busque una Unidad Educativa..."
+                :placeholder="esUeOpcionalDirector
+                  ? 'Sin U.E. asignada (Opcional) o busque un colegio...'
+                  : 'Seleccione o busque una Unidad Educativa...'"
                 search-placeholder="Buscar por nombre de colegio o código SIE..."
                 empty-message="No se encontró ninguna unidad educativa"
               />
               <p class="text-[11px] text-purple-700/80">
-                {{ ueOpcionalEnEdicion
-                  ? 'Este director aún no tiene Unidad Educativa asignada; puede dejarlo disponible en catálogo o asignarle una U.E. acéfala.'
+                {{ esUeOpcionalDirector
+                  ? 'Puede seleccionar una Unidad Educativa ahora o limpiar el campo (X) para dejar al director disponible sin U.E.'
                   : 'Seleccione el colegio oficial para este funcionario.' }}
               </p>
+            </div>
+
+            <!-- Banner de advertencia ámbar cuando se registra un Director (Rol 4) sin U.E. -->
+            <div
+              v-if="!modoEdicion && formUsuario.rol === 4 && !formUsuario.idUe"
+              data-testid="aviso-director-sin-ue"
+              class="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs leading-relaxed space-y-2.5"
+            >
+              <div class="flex items-start gap-2.5">
+                <AlertCircle :size="18" class="text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <p class="font-bold text-amber-950">Registro de Director sin Unidad Educativa</p>
+                  <p class="mt-0.5">
+                    Aviso: Está registrando este Director sin Unidad Educativa asignada. Quedará disponible en el sistema y podrá asignarle una U.E. más adelante desde Editar Usuario, Infraestructura o Reasignación de Directores.
+                  </p>
+                </div>
+              </div>
+              <label class="flex items-center gap-2 pt-2 border-t border-amber-200/80 cursor-pointer select-none font-semibold text-amber-950">
+                <input
+                  v-model="confirmarSinUe"
+                  data-testid="check-confirmar-sin-ue"
+                  type="checkbox"
+                  class="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                />
+                <span>Confirmo registrar al director sin U.E. por ahora</span>
+              </label>
             </div>
 
             <!-- Advertencia si la U.E. ya cuenta con un director titular actual -->
@@ -842,7 +885,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useAuthStore } from '@/store/authStore'
 import { seguridadService } from '@/services/seguridadService'
 import { infraestructuraService } from '@/services/infraestructuraService'
@@ -908,6 +951,7 @@ const usuarioEditando = ref(null)
 const mostrarPasswordModal = ref(false)
 const errorModal = ref(null)
 const rolFijoModal = ref(false)
+const confirmarSinUe = ref(false)
 const directorABajar = ref(null)
 const procesandoBaja = ref(false)
 
@@ -966,6 +1010,20 @@ const bloqueoUeModal = computed(() => {
 const ueOpcionalEnEdicion = computed(() => {
   return modoEdicion.value && usuarioEditando.value?.rol === 4 && usuarioEditando.value?.idUe == null
 })
+
+const esUeOpcionalDirector = computed(() => {
+  return (!modoEdicion.value && formUsuario.rol === 4) || ueOpcionalEnEdicion.value
+})
+
+watch(
+  [() => formUsuario.rol, () => formUsuario.idUe],
+  () => {
+    confirmarSinUe.value = false
+    if (errorModal.value && errorModal.value.includes('sin Unidad Educativa')) {
+      errorModal.value = null
+    }
+  }
+)
 
 const opcionesRolModal = computed(() => {
   const opciones = []
@@ -1412,6 +1470,7 @@ function abrirModalNuevoUsuario(rolPredeterminado = null) {
   usuarioEditando.value = null
   errorModal.value = null
   mostrarPasswordModal.value = false
+  confirmarSinUe.value = false
   formUsuario.carnetIdentidad = ''
   formUsuario.nombres = ''
   formUsuario.apellidos = ''
@@ -1436,6 +1495,7 @@ function abrirModalEditarUsuario(u) {
   usuarioEditando.value = u
   errorModal.value = null
   mostrarPasswordModal.value = false
+  confirmarSinUe.value = false
   formUsuario.carnetIdentidad = u.carnetIdentidad || ''
   formUsuario.nombres = u.nombres || ''
   formUsuario.apellidos = u.apellidos || ''
@@ -1450,6 +1510,7 @@ function cerrarModal() {
   mostrarModal.value = false
   modoEdicion.value = false
   usuarioEditando.value = null
+  confirmarSinUe.value = false
   errorModal.value = null
 }
 
@@ -1532,8 +1593,14 @@ async function guardarEdicionUsuario() {
 async function guardarNuevoUsuario() {
   errorModal.value = null
 
+  const registrarSinUe = formUsuario.rol === 4 && !formUsuario.idUe
+  if (registrarSinUe && !confirmarSinUe.value) {
+    errorModal.value = 'Debe marcar la confirmación para registrar al Director sin Unidad Educativa asignada.'
+    return
+  }
+
   let confirmarCambioDirector = false
-  if (formUsuario.rol === 4 && directorTitularExistente.value) {
+  if (!registrarSinUe && formUsuario.rol === 4 && directorTitularExistente.value) {
     const nombreAnterior = directorTitularExistente.value
     const nombreNuevo = `${formUsuario.nombres} ${formUsuario.apellidos}`.trim() || 'este nuevo director'
     const nombreColegio = unidadSeleccionada.value?.nombreColegio || 'la Unidad Educativa'
@@ -1561,9 +1628,10 @@ async function guardarNuevoUsuario() {
       apellidos: (formUsuario.apellidos || '').trim(),
       password: formUsuario.password,
       rol: formUsuario.rol,
-      idUe: requiereUe.value ? formUsuario.idUe : null,
+      idUe: requiereUe.value ? (formUsuario.idUe || null) : null,
       usuarioCreacion: authStore.usuario?.idUsuario || 1,
-      confirmarCambioDirector
+      confirmarCambioDirector: registrarSinUe ? false : confirmarCambioDirector,
+      ...(registrarSinUe ? { permitirSinUe: true } : {})
     }
 
     await seguridadService.registrarUsuario(payload)
