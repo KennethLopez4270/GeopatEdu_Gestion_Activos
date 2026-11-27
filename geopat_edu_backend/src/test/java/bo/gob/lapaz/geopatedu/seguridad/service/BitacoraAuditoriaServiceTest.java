@@ -171,5 +171,40 @@ class BitacoraAuditoriaServiceTest {
                     "La acción " + accionesModulos3y4.get(i) + " no debe reclasificarse erróneamente");
         }
     }
+
+    @Test
+    void testNormalizacionAccion_Modulos5y6NoSeReclasificanErroneamente() {
+        List<String> accionesModulos5y6 = List.of(
+                "DERIVAR_DOTACION_UBM",
+                "HOMOLOGACION_OFICIAL_UBM_LOTE",
+                "BAJA_CATALOGO",
+                "CREACION_CATALOGO",
+                "EDICION_CATALOGO",
+                "REACTIVACION_CATALOGO",
+                "CARGA_LOTE_MIGRACION",
+                "VISTO_BUENO_DIRECTOR_MIGRACION",
+                "OBSERVACION_DIRECTOR_MIGRACION",
+                "RECHAZAR_SOLICITUD_DOTACION_DME"
+        );
+
+        List<BitacoraAuditoria> registros = new java.util.ArrayList<>();
+        int id = 200;
+        for (String accion : accionesModulos5y6) {
+            BitacoraAuditoria item = new BitacoraAuditoria(id++, 1, accion, "INTERNAL", null, null, LocalDateTime.now());
+            item.setTablaAfectada("catalogo_bienes");
+            item.setDetalleCambio("Detalle legible de " + accion);
+            registros.add(item);
+        }
+
+        when(bitacoraAuditoriaRepository.findAllByOrderByFechaHoraDesc()).thenReturn(registros);
+
+        List<BitacoraDTO> resultado = bitacoraAuditoriaService.listarTodo();
+        assertEquals(accionesModulos5y6.size(), resultado.size());
+
+        for (int i = 0; i < accionesModulos5y6.size(); i++) {
+            assertEquals(accionesModulos5y6.get(i), resultado.get(i).getAccion(),
+                    "La acción " + accionesModulos5y6.get(i) + " no debe reclasificarse como RESOLUCION_UBM o SOLICITUD_BAJA");
+        }
+    }
 }
 

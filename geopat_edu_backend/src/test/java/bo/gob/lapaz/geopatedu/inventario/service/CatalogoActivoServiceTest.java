@@ -921,4 +921,81 @@ class CatalogoActivoServiceTest {
         assertEquals("Equipamiento Audiovisual y Multimedia", resultado.get(0).getNombreCategoria());
         assertTrue(!"Clasificador General".equals(resultado.get(0).getNombreCategoria()));
     }
+
+    @Test
+    void testRegistrarItemCatalogo_CodigoDuplicado_LanzaIllegalArgumentException() {
+        Usuario adminUbm = new Usuario();
+        adminUbm.setIdUsuario(1);
+        adminUbm.setRol(1);
+        adminUbm.setMarcaBaja(false);
+
+        CatalogoBienCreateDTO dto = CatalogoBienCreateDTO.builder()
+                .codigoClasificador(" 43110 ")
+                .nombreBien("Pupitre Duplicado")
+                .categoria(1)
+                .nivelRecomendado(2)
+                .descripcion("Descripción válida")
+                .usuarioCreacion(1)
+                .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(catalogoBienRepository.existsByCodigoClasificadorIgnoreCase("43110")).thenReturn(true);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> catalogoActivoService.registrarItemCatalogo(dto));
+        assertTrue(ex.getMessage().contains("43110"));
+    }
+
+    @Test
+    void testEditarBajaYReactivarCatalogo_RegistraBitacoraLegible() {
+        Usuario adminUbm = new Usuario();
+        adminUbm.setIdUsuario(1);
+        adminUbm.setRol(1);
+        adminUbm.setMarcaBaja(false);
+
+        CatalogoBien existente = new CatalogoBien();
+        existente.setIdCatalogo(50);
+        existente.setCodigoClasificador("43110");
+        existente.setNombreBien("Pupitre Escolar");
+        existente.setCategoria(1);
+        existente.setNivelRecomendado(2);
+        existente.setDescripcion("Pupitre estándar");
+        existente.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(catalogoBienRepository.findById(50)).thenReturn(Optional.of(existente));
+        when(catalogoBienRepository.existsByCodigoClasificadorIgnoreCaseAndIdCatalogoNot("43111", 50)).thenReturn(false);
+        when(catalogoBienRepository.save(any(CatalogoBien.class))).thenAnswer(i -> i.getArgument(0));
+
+        bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienUpdateDTO upd =
+                bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienUpdateDTO.builder()
+                        .codigoClasificador("43111")
+                        .nombreBien("Pupitre Escolar Reforzado")
+                        .categoria(1)
+                        .nivelRecomendado(3)
+                        .descripcion("Estructura metálica reforzada")
+                        .usuarioModificacion(1)
+                        .build();
+
+        CatalogoBienDTO editado = catalogoActivoService.actualizarItemCatalogo(50, upd);
+        assertEquals("43111", editado.getCodigoClasificador());
+        assertEquals(3, editado.getNivelRecomendado());
+        assertEquals("Secundaria", editado.getNombreNivelRecomendado());
+
+        CatalogoBienDTO bajado = catalogoActivoService.darBajaItemCatalogo(50, 1);
+        assertTrue(Boolean.TRUE.equals(bajado.getMarcaBaja()));
+
+        CatalogoBienDTO reactivado = catalogoActivoService.reactivarItemCatalogo(50, 1);
+        assertTrue(Boolean.FALSE.equals(reactivado.getMarcaBaja()));
+
+        org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO> captor =
+                org.mockito.ArgumentCaptor.forClass(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService, org.mockito.Mockito.times(3)).registrarEvento(captor.capture());
+
+        List<bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO> logs = captor.getAllValues();
+        assertEquals("EDICION_CATALOGO", logs.get(0).getAccionRealizada());
+        assertEquals("catalogo_bienes", logs.get(0).getTablaAfectada());
+        assertEquals("BAJA_CATALOGO", logs.get(1).getAccionRealizada());
+        assertEquals("REACTIVACION_CATALOGO", logs.get(2).getAccionRealizada());
+    }
 }

@@ -2310,7 +2310,7 @@ import {
   esModoSalienteFila as esModoSalienteFilaPura,
   evaluarPermisosOperacionActivo
 } from '@/utils/filtrosInventario'
-import { notifyExito, notifyError, notifyAdvertencia, toast } from '@/utils/notify'
+import { notifyExito, notifyError, notifyAdvertencia, confirmar, toast } from '@/utils/notify'
 import {
   Package,
   Search,

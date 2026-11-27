@@ -1189,4 +1189,40 @@ class MovimientoTrazabilidadServiceTest {
                                 .orElseThrow();
                 assertEquals("COMPLETADO", dtoComp.getNivelAlerta());
         }
+
+        @Test
+        void testObtenerDocumentoSelladoMovimiento_FallbackActaFirmadaBase64EnDotacionPrevia() {
+                bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion dotacion =
+                                new bo.gob.lapaz.geopatedu.inventario.entity.SolicitudDotacion();
+                dotacion.setIdSolicitudDotacion(13);
+                dotacion.setNumeroActaAsignacion("ACTA-DOT-2026-0013");
+                dotacion.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0xLjQK");
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(500);
+                activo.setCodigoPatrimonial("100000000000500");
+                activo.setSolicitudDotacion(dotacion);
+
+                HistorialMovimiento mov = new HistorialMovimiento();
+                mov.setIdMovimiento(5001);
+                mov.setActivoFijo(activo);
+                mov.setTipoMovimiento(1); // Asignación Inicial
+                mov.setEstadoMovimiento(4);
+                mov.setEstaSellado(true);
+                mov.setNroResolucionRespaldo("ACTA-DOT-2026-0013");
+                mov.setDocumentoRespaldoSellado(null); // Consolidada previamente antes del fix
+
+                when(historialMovimientoRepository.findById(5001)).thenReturn(Optional.of(mov));
+                when(historialMovimientoRepository.findByActivoFijo_IdActivoOrderByFechaHoraMovimientoDesc(500))
+                                .thenReturn(List.of(mov));
+
+                byte[] bytes = movimientoTrazabilidadService.obtenerDocumentoSelladoMovimiento(5001);
+                assertNotNull(bytes);
+                assertTrue(bytes.length > 0);
+                assertTrue(new String(bytes, java.nio.charset.StandardCharsets.UTF_8).startsWith("%PDF-1.4"));
+
+                List<HistorialMovimientoDTO> lineaTiempo = movimientoTrazabilidadService.obtenerLineaTiempoActivo(500);
+                assertEquals(1, lineaTiempo.size());
+                assertTrue(Boolean.TRUE.equals(lineaTiempo.get(0).getTieneDocumentoSellado()));
+        }
 }

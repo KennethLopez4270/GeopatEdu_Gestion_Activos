@@ -1365,10 +1365,151 @@ class SolicitudDotacionServiceTest {
                         assertEquals(amb, mov.getAmbienteDestino());
                         assertEquals("ACTA-DOT-2026-0074", mov.getNroResolucionRespaldo());
                         assertTrue(Boolean.TRUE.equals(mov.getEstaSellado()));
+                        assertNotNull(mov.getDocumentoRespaldoSellado());
+                        assertTrue(mov.getDocumentoRespaldoSellado().length > 0);
                         assertNotNull(mov.getFechaHoraMovimiento());
                         assertNotNull(mov.getFechaAutorizacion());
                         assertNotNull(mov.getCodigoVerificacionUuid());
                         assertTrue(mov.getObservaciones().contains("Dotación Escolar"));
                 }
+        }
+
+        @Test
+        void testAprobarYRegistrarDotacion_BloqueaDobleDespachoSiEstadoNoEs2() {
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(90);
+                sol.setEstadoFlujo(3); // Ya despachada
+
+                DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
+                                .usuarioUbm(1)
+                                .idAmbienteDestino(10)
+                                .cantidad(5)
+                                .build();
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(solicitudDotacionRepository.findById(90)).thenReturn(Optional.of(sol));
+
+                IllegalStateException ex = assertThrows(IllegalStateException.class,
+                                () -> solicitudDotacionService.aprobarYRegistrarDotacion(90, dto));
+                assertTrue(ex.getMessage().contains("estado 2"));
+                verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
+        }
+
+        @Test
+        void testRechazarSolicitudDotacion_DmeEnEstado1YBloqueoEnEstado2() {
+                SolicitudDotacion solEstado1 = new SolicitudDotacion();
+                solEstado1.setIdSolicitudDotacion(91);
+                solEstado1.setEstadoFlujo(1);
+                solEstado1.setUsuarioDirector(10);
+
+                SolicitudDotacion solEstado2 = new SolicitudDotacion();
+                solEstado2.setIdSolicitudDotacion(92);
+                solEstado2.setEstadoFlujo(2);
+
+                when(usuarioRepository.findById(3)).thenReturn(Optional.of(crearUsuarioConRol(3, 3)));
+                when(solicitudDotacionRepository.findById(91)).thenReturn(Optional.of(solEstado1));
+                when(solicitudDotacionRepository.findById(92)).thenReturn(Optional.of(solEstado2));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class)))
+                                .thenAnswer(i -> i.getArgument(0));
+
+                bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO dtoDme = bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO
+                                .builder()
+                                .usuarioUbm(3)
+                                .motivoRechazo("Requerimiento fuera de cronograma POA")
+                                .build();
+
+                SolicitudDotacionDTO res = solicitudDotacionService.rechazarSolicitudDotacion(91, dtoDme);
+                assertEquals(4, res.getEstadoFlujo());
+                assertEquals(3, res.getUsuarioDirEducacion());
+
+                assertThrows(IllegalStateException.class,
+                                () -> solicitudDotacionService.rechazarSolicitudDotacion(92, dtoDme));
+        }
+
+        @Test
+        void testRechazarSolicitudDotacion_UbmBloqueadoEnEstado1() {
+                SolicitudDotacion solEstado1 = new SolicitudDotacion();
+                solEstado1.setIdSolicitudDotacion(93);
+                solEstado1.setEstadoFlujo(1);
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(solicitudDotacionRepository.findById(93)).thenReturn(Optional.of(solEstado1));
+
+                bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO dtoUbm = bo.gob.lapaz.geopatedu.inventario.dto.DotacionRechazoDTO
+                                .builder()
+                                .usuarioUbm(1)
+                                .motivoRechazo("Intento de rechazo prematuro")
+                                .build();
+
+                assertThrows(IllegalStateException.class,
+                                () -> solicitudDotacionService.rechazarSolicitudDotacion(93, dtoUbm));
+        }
+
+        @Test
+        void testAprobarYRegistrarDotacion_BloqueaSiUeTieneRelevoAbierto() {
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(15);
+                ue.setNombreColegio("U.E. En Relevo");
+                ue.setUsuarioDirectorTitularActual(10);
+
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(94);
+                sol.setUnidadEducativa(ue);
+                sol.setEstadoFlujo(2);
+
+                DotacionAprobarRegistrarDTO dto = DotacionAprobarRegistrarDTO.builder()
+                                .usuarioUbm(1)
+                                .idAmbienteDestino(10)
+                                .cantidad(3)
+                                .build();
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(solicitudDotacionRepository.findById(94)).thenReturn(Optional.of(sol));
+                when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
+                                org.mockito.ArgumentMatchers.eq(15), any())).thenReturn(true);
+
+                IllegalStateException ex = assertThrows(IllegalStateException.class,
+                                () -> solicitudDotacionService.aprobarYRegistrarDotacion(94, dto));
+                assertTrue(ex.getMessage().contains("Relevo de Custodia abierto"));
+                verify(activoFijoRepository, never()).save(any(ActivoFijo.class));
+        }
+
+        @Test
+        void testListarPorUnidadEducativa_ResuelveCategorias3a7YTurno4Continuo() {
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(25);
+                ue.setNombreColegio("U.E. Turno Continuo");
+                ue.setTurno(4);
+
+                CatalogoBien cat5 = new CatalogoBien();
+                cat5.setIdCatalogo(5);
+                cat5.setNombreBien("Balón Deportivo");
+                cat5.setCategoria(5);
+
+                CatalogoBien cat6 = new CatalogoBien();
+                cat6.setIdCatalogo(6);
+                cat6.setNombreBien("Trompeta Banda");
+                cat6.setCategoria(6);
+
+                SolicitudDotacion d1 = new SolicitudDotacion();
+                d1.setIdSolicitudDotacion(95);
+                d1.setUnidadEducativa(ue);
+                d1.setCatalogoBien(cat5);
+                d1.setEstadoFlujo(1);
+
+                SolicitudDotacion d2 = new SolicitudDotacion();
+                d2.setIdSolicitudDotacion(96);
+                d2.setUnidadEducativa(ue);
+                d2.setCatalogoBien(cat6);
+                d2.setEstadoFlujo(2);
+
+                when(solicitudDotacionRepository.findByUnidadEducativa_IdUeOrderByFechaSolicitudDesc(25))
+                                .thenReturn(List.of(d1, d2));
+
+                List<SolicitudDotacionDTO> lista = solicitudDotacionService.listarPorUnidadEducativa(25);
+                assertEquals(2, lista.size());
+                assertEquals("Continuo", lista.get(0).getTurno());
+                assertEquals("Equipamiento Deportivo y Educación Física", lista.get(0).getNombreCategoria());
+                assertEquals("Equipamiento de Educación Musical", lista.get(1).getNombreCategoria());
         }
 }
