@@ -29,6 +29,21 @@ public interface VerificacionPerimetralRepository extends JpaRepository<Verifica
     List<VerificacionPerimetral> findByPerteneceUeFalseOrderByFechaVerificacionDesc();
 
     /**
+     * Consulta integral del historial de verificaciones perimetrales de un activo
+     * con LEFT JOIN FETCH para evitar consultas N+1 sobre verificador, ambientes,
+     * predio SIE y unidad educativa de contexto.
+     */
+    @Query("SELECT v FROM VerificacionPerimetral v "
+            + "LEFT JOIN FETCH v.usuarioVerificador "
+            + "LEFT JOIN FETCH v.ambienteEscaneado "
+            + "LEFT JOIN FETCH v.ambienteRegistrado "
+            + "LEFT JOIN FETCH v.sieInfraestructura "
+            + "LEFT JOIN FETCH v.unidadEducativaContexto "
+            + "WHERE v.activo.idActivo = :idActivo "
+            + "ORDER BY v.fechaVerificacion DESC")
+    List<VerificacionPerimetral> findHistorialCompletoByActivoId(@Param("idActivo") Integer idActivo);
+
+    /**
      * Evaluación espacial geodésica real en PostGIS (SRID 4326 -> geography) con tolerancia de 25 metros.
      * Orden estricto de ST_MakePoint(longitud, latitud).
      * Retorna una fila con [dentro_perimetro (Boolean), distancia_metros (Double)].

@@ -15,7 +15,9 @@ import bo.gob.lapaz.geopatedu.inspeccion.dto.ResultadoInspeccionAmbienteDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.ResumenInspeccionUeDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.ValidarUbicacionRequestDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.ValidarUbicacionResponseDTO;
+import bo.gob.lapaz.geopatedu.inspeccion.dto.VerificacionPerimetralHistorialDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.entity.VerificacionPerimetral;
+import jakarta.persistence.EntityNotFoundException;
 import bo.gob.lapaz.geopatedu.inspeccion.repository.VerificacionPerimetralRepository;
 import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
@@ -1165,6 +1167,79 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
 
         throw new SecurityException(
                 "Acceso denegado: no tiene jurisdicción territorial sobre el predio o unidad educativa solicitada.");
+    }
+
+    // =========================================================================
+    // HISTORIAL DE VERIFICACIONES PERIMETRALES POR ACTIVO (SIN N+1 + ANTI-IDOR)
+    // =========================================================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<VerificacionPerimetralHistorialDTO> listarHistorialPorActivo(
+            Integer idActivo, Integer idUsuarioOperador) {
+        Usuario operador = resolverYValidarOperador(idUsuarioOperador, false);
+        if (idActivo == null) {
+            throw new EntityNotFoundException("Activo fijo no encontrado.");
+        }
+        ActivoFijo activo = activoFijoRepository.findById(idActivo)
+                .orElseThrow(() -> new EntityNotFoundException("Activo fijo no encontrado con ID: " + idActivo));
+
+        boolean esGlobal = ROLES_GLOBALES.contains(operador.getRol());
+        boolean esCustodioDirecto = activo.getUsuarioCustodio() != null
+                && Objects.equals(operador.getIdUsuario(), activo.getUsuarioCustodio());
+
+        if (!esGlobal && !esCustodioDirecto) {
+            Ambiente ambiente = activo.getAmbiente();
+            SieInfraestructura predio = ambiente != null ? ambiente.getSieInfraestructura() : null;
+            UnidadEducativa ue = ambiente != null ? ambiente.getUnidadEducativa() : null;
+            Integer idSieObjetivo = predio != null
+                    ? predio.getIdSieInfraestructura()
+                    : (ue != null && ue.getSieInfraestructura() != null
+                            ? ue.getSieInfraestructura().getIdSieInfraestructura()
+                            : null);
+            Integer idUeObjetivo = ue != null ? ue.getIdUe() : null;
+            boolean esExclusivo = ue != null && ambiente != null && !Objects.equals(ambiente.getTipoUso(), 2);
+            validarAlcanceTerritorial(operador, idSieObjetivo, idUeObjetivo, esExclusivo);
+        }
+
+        List<VerificacionPerimetral> verificaciones = verificacionRepository.findHistorialCompletoByActivoId(idActivo);
+        if (verificaciones == null || verificaciones.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        return verificaciones.stream().map(v -> VerificacionPerimetralHistorialDTO.builder()
+                .idVerificacion(v.getIdVerificacion())
+                .fechaVerificacion(v.getFechaVerificacion())
+                .modoEscaneo(v.getModoEscaneo())
+                .idUsuarioVerificador(v.getUsuarioVerificador() != null
+                        ? v.getUsuarioVerificador().getIdUsuario()
+                        : null)
+                .nombreVerificador(v.getUsuarioVerificador() != null
+                        ? formatearNombreUsuario(v.getUsuarioVerificador())
+                        : null)
+                .dentroPerimetro(v.getDentroPerimetro())
+                .distanciaPerimetroM(v.getDistanciaPerimetroM())
+                .precisionGpsM(v.getPrecisionGpsM())
+                .latitud(v.getLatitud())
+                .longitud(v.getLongitud())
+                .coincideAmbiente(v.getCoincideAmbiente())
+                .perteneceUe(v.getPerteneceUe())
+                .tipoDiscrepancia(v.getTipoDiscrepancia())
+                .lugarHallazgo(v.getLugarHallazgo())
+                .ambienteEscaneado(v.getAmbienteEscaneado() != null
+                        ? v.getAmbienteEscaneado().getNombreAmbiente()
+                        : null)
+                .ambienteRegistrado(v.getAmbienteRegistrado() != null
+                        ? v.getAmbienteRegistrado().getNombreAmbiente()
+                        : null)
+                .edificioSie(v.getSieInfraestructura() != null
+                        ? v.getSieInfraestructura().getNombreEdificio()
+                        : null)
+                .unidadEducativaContexto(v.getUnidadEducativaContexto() != null
+                        ? v.getUnidadEducativaContexto().getNombreColegio()
+                        : null)
+                .observacion(v.getObservacion())
+                .build()).toList();
     }
 
     // =========================================================================

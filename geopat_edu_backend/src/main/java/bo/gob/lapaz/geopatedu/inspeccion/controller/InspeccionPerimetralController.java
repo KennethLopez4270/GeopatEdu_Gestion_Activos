@@ -10,7 +10,10 @@ import bo.gob.lapaz.geopatedu.inspeccion.dto.ResultadoInspeccionAmbienteDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.ResumenInspeccionUeDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.ValidarUbicacionRequestDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.ValidarUbicacionResponseDTO;
+import bo.gob.lapaz.geopatedu.inspeccion.dto.VerificacionPerimetralHistorialDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.service.InspeccionPerimetralService;
+
+import java.util.List;
 import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -101,6 +104,16 @@ public class InspeccionPerimetralController {
         Integer idOperador = resolverIdUsuario(authHeader, idUsuario);
         return ResponseEntity.ok(inspeccionPerimetralService.listarDiscrepanciasUbicacion(
                 idUePropietaria, idEdificioHallazgo, tipoDiscrepancia, busqueda, idOperador));
+    }
+
+    @GetMapping("/activo/{idActivo}/historial")
+    @Operation(summary = "Historial cronológico de verificaciones perimetrales GPS de un activo fijo")
+    public ResponseEntity<List<VerificacionPerimetralHistorialDTO>> listarHistorialPorActivo(
+            @PathVariable Integer idActivo,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuario(authHeader, idUsuario);
+        return ResponseEntity.ok(inspeccionPerimetralService.listarHistorialPorActivo(idActivo, idOperador));
     }
 
     @GetMapping("/ambiente/{idAmbiente}/constancia-pdf")

@@ -9,6 +9,9 @@ import bo.gob.lapaz.geopatedu.inspeccion.dto.ResultadoInspeccionAmbienteDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.ResumenInspeccionUeDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.ValidarUbicacionRequestDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.ValidarUbicacionResponseDTO;
+import bo.gob.lapaz.geopatedu.inspeccion.dto.VerificacionPerimetralHistorialDTO;
+
+import java.util.List;
 
 public interface InspeccionPerimetralService {
 
@@ -31,4 +34,6 @@ public interface InspeccionPerimetralService {
             Integer idUsuarioOperador);
 
     byte[] generarConstanciaPdfAmbiente(Integer idAmbiente, Integer idUsuarioOperador);
+
+    List<VerificacionPerimetralHistorialDTO> listarHistorialPorActivo(Integer idActivo, Integer idUsuarioOperador);
 }
