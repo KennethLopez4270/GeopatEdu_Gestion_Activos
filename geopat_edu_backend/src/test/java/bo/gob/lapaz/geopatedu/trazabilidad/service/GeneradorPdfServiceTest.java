@@ -832,4 +832,77 @@ class GeneradorPdfServiceTest {
             assertTrue(texto.contains("HOMOLOGACIÓN Y V°B° UBM"));
         }
     }
+
+    @Test
+    void testGenerarPdfDeclaracionJuradaAnual_LogosPaginacionUbmTurnoContinuoNormativaYFirmas() throws Exception {
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setIdSieInfraestructura(1);
+        infra.setCodigoSieInfraestructura("80730001");
+        infra.setNombreEdificio("Módulo Educativo Central");
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setNombreColegio("U.E. República de Cuba");
+        ue.setCodigoSieAcademico("80731010");
+        ue.setTurno(4); // Turno Continuo
+        ue.setSieInfraestructura(infra);
+
+        Usuario director = new Usuario();
+        director.setIdUsuario(4);
+        director.setNombres("Elena");
+        director.setApellidos("Paredes Mamani");
+        director.setCarnetIdentidad("6123456 LP");
+
+        Ambiente aula = new Ambiente();
+        aula.setNombreAmbiente("Aula 2do Secundaria");
+        aula.setTipoUso(1);
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setNombreBien("Mesa Escolar Metálica");
+
+        List<ActivoFijo> activos = new ArrayList<>();
+        for (int i = 1; i <= 40; i++) {
+            ActivoFijo a = new ActivoFijo();
+            a.setIdActivo(i);
+            a.setCodigoPatrimonial(String.format("10000000002%04d", i));
+            a.setCatalogoBien(cat);
+            a.setAmbiente(aula);
+            a.setEstadoFisico(1);
+            a.setEsOperativo(true);
+            activos.add(a);
+        }
+
+        DeclaracionJurada dec = new DeclaracionJurada();
+        dec.setIdDeclaracion(99);
+        dec.setGestion(2026);
+        dec.setTipoAlcance(3);
+        dec.setCodigoVerificacionUuid("UUID-CIERRE-M14-99");
+        dec.setTotalActivosValidados(40);
+        dec.setTotalOperativos(40);
+        dec.setTotalNoOperativos(0);
+        dec.setTotalBajas(0);
+        dec.setFechaFirmaDigital(LocalDateTime.of(2026, 11, 27, 11, 0));
+
+        byte[] pdf = generadorPdfService.generarPdfDeclaracionJuradaAnual(dec, ue, director, activos);
+        assertNotNull(pdf);
+
+        try (PdfReader reader = new PdfReader(pdf)) {
+            int totalPaginas = reader.getNumberOfPages();
+            assertTrue(totalPaginas >= 2, "Una declaración anual con 40 activos debe ocupar al menos 2 páginas");
+            assertEquals(2, contarImagenesEnPagina(reader, 1), "Debe incrustar ambos logos oficiales GAMLP");
+
+            StringBuilder sb = new StringBuilder();
+            PdfTextExtractor extractor = new PdfTextExtractor(reader);
+            for (int p = 1; p <= totalPaginas; p++) {
+                assertPaginacionExacta(reader, p, totalPaginas);
+                sb.append(extractor.getTextFromPage(p)).append(" ");
+            }
+            String texto = sb.toString().replaceAll("\\s+", " ");
+            assertTrue(texto.contains("UNIDAD DE BIENES MUEBLES (UBM) — DIRECCIÓN DE ADMINISTRACIÓN GENERAL"));
+            assertTrue(texto.contains("Continuo"), "Debe formatear el turno 4 como Continuo");
+            assertTrue(texto.contains("Art. 148°") && texto.contains("0181") && texto.contains("1178"));
+            assertTrue(texto.contains("DEVOLUCIÓN OBLIGATORIA"));
+            assertTrue(texto.contains("Elena Paredes Mamani") && texto.contains("6123456 LP"));
+        }
+    }
 }

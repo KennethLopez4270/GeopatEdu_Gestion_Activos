@@ -226,5 +226,25 @@ describe('router - Guardianes de Navegación y RBAC (Roles 1 a 6)', () => {
     await router.push('/visto-bueno')
     expect(router.currentRoute.value.path).toBe('/visto-bueno')
   })
+
+  it('debe bloquear /visor en Modo Director Saliente y rechazar Rol 2 legado en /inspeccion-perimetral', async () => {
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = { idUsuario: 4, rol: 4, idUe: 10 }
+    authStore.seleccionarContexto('SALIENTE', { idUe: 10, nombreColegio: 'U.E. Saliente' }, { diasRestantes: 15 })
+
+    await router.push('/visor')
+    expect(router.currentRoute.value.path).toBe('/inventario')
+
+    // Rol 2 legado no debe figurar en rolesPermitidos ni poder ingresar a /inspeccion-perimetral
+    const rutaInspeccion = router.getRoutes().find((r) => r.name === 'inspeccion-perimetral')
+    expect(rutaInspeccion.meta.rolesPermitidos).toEqual([1, 3, 4, 5, 6])
+    expect(rutaInspeccion.meta.rolesPermitidos).not.toContain(2)
+
+    authStore.seleccionarContexto('TITULAR', { idUe: 10, nombreColegio: 'U.E. Titular' }, null)
+    await router.push('/dashboard')
+    authStore.usuario = { idUsuario: 2, rol: 2, idUe: 10 }
+    await router.push('/inspeccion-perimetral')
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+  })
 })
 

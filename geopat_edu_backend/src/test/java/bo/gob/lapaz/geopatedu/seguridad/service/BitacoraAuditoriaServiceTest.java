@@ -304,5 +304,35 @@ class BitacoraAuditoriaServiceTest {
                     "La acción " + accionesModulo12.get(i) + " debe preservarse sin colapsarse en RELEVO_CUSTODIA");
         }
     }
+
+    @Test
+    void testNormalizacionAccion_Modulos13y14NoSeColapsan() {
+        List<String> accionesModulos13y14 = List.of(
+                "INSPECCION_PERIMETRAL_AMBIENTE",
+                "GENERACION_CIERRE_GESTION",
+                "CARGA_PDF_CIERRE_GESTION",
+                "APROBACION_CIERRE_UBM",
+                "OBSERVACION_CIERRE_UBM"
+        );
+
+        List<BitacoraAuditoria> registros = new java.util.ArrayList<>();
+        int id = 600;
+        for (String accion : accionesModulos13y14) {
+            BitacoraAuditoria item = new BitacoraAuditoria(id++, 1, accion, "INTERNAL", null, null, LocalDateTime.now());
+            item.setTablaAfectada(accion.startsWith("INSPECCION") ? "verificaciones_perimetrales" : "declaraciones_juradas");
+            item.setDetalleCambio("Detalle legible de " + accion);
+            registros.add(item);
+        }
+
+        when(bitacoraAuditoriaRepository.findAllByOrderByFechaHoraDesc()).thenReturn(registros);
+
+        List<BitacoraDTO> resultado = bitacoraAuditoriaService.listarTodo();
+        assertEquals(accionesModulos13y14.size(), resultado.size());
+
+        for (int i = 0; i < accionesModulos13y14.size(); i++) {
+            assertEquals(accionesModulos13y14.get(i), resultado.get(i).getAccion(),
+                    "La acción " + accionesModulos13y14.get(i) + " debe preservarse sin colapsarse en CIERRE_GESTION");
+        }
+    }
 }
 
