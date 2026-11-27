@@ -11,16 +11,32 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
+import java.util.UUID;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
 
+    private static final int MAX_REINTENTOS_UUID = 20;
+
     private final BitacoraAuditoriaRepository bitacoraAuditoriaRepository;
     private final UsuarioRepository usuarioRepository;
+
+    private String generarUuidUnicoRespaldo() {
+        for (int intento = 0; intento < MAX_REINTENTOS_UUID; intento++) {
+            String candidato = UUID.randomUUID().toString();
+            if (!bitacoraAuditoriaRepository.existsByCodigoUuidRespaldo(candidato)) {
+                return candidato;
+            }
+            log.warn("Colisión detectada al generar UUID de bitácora (intento {}): {}", intento + 1, candidato);
+        }
+        throw new IllegalStateException("No se pudo generar un código UUID único de respaldo para la bitácora de auditoría.");
+    }
 
     @Override
     @Transactional
@@ -35,7 +51,12 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
         logEntity.setDetalleCambio(dto.getDetalleCambio());
         logEntity.setIpOrigen(dto.getIpOrigen() != null ? dto.getIpOrigen() : "127.0.0.1");
         logEntity.setCoordenadasGps(dto.getCoordenadasGps());
-        logEntity.setCodigoUuidRespaldo(dto.getCodigoUuidRespaldo());
+
+        String uuidExterno = dto.getCodigoUuidRespaldo() != null ? dto.getCodigoUuidRespaldo().trim() : "";
+        String uuidFinal = (!uuidExterno.isEmpty() && !bitacoraAuditoriaRepository.existsByCodigoUuidRespaldo(uuidExterno))
+                ? uuidExterno
+                : generarUuidUnicoRespaldo();
+        logEntity.setCodigoUuidRespaldo(uuidFinal);
         logEntity.setFechaHora(LocalDateTime.now());
 
         BitacoraAuditoria guardado = bitacoraAuditoriaRepository.save(logEntity);
@@ -46,9 +67,36 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
     @Override
     @Transactional(readOnly = true)
     public List<BitacoraDTO> listarTodo() {
-        log.info("Consultando todos los eventos de bitácora ordenados descendentemente");
-        List<BitacoraDTO> eventos = bitacoraAuditoriaRepository.findAllByOrderByFechaHoraDesc()
-                .stream()
+        return listarTodo(null, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<BitacoraDTO> listarTodo(LocalDate fechaDesde, LocalDate fechaHasta) {
+        if (fechaDesde != null && fechaHasta != null && fechaDesde.isAfter(fechaHasta)) {
+            throw new IllegalArgumentException("La fecha inicial no puede ser posterior a la fecha final.");
+        }
+
+        List<BitacoraAuditoria> registros;
+        if (fechaDesde != null && fechaHasta != null) {
+            LocalDateTime inicio = fechaDesde.atStartOfDay();
+            LocalDateTime fin = fechaHasta.atTime(LocalTime.MAX);
+            log.info("Consultando eventos de bitácora entre {} y {}", inicio, fin);
+            registros = bitacoraAuditoriaRepository.findByFechaHoraBetweenOrderByFechaHoraDesc(inicio, fin);
+        } else if (fechaDesde != null) {
+            LocalDateTime inicio = fechaDesde.atStartOfDay();
+            log.info("Consultando eventos de bitácora desde {}", inicio);
+            registros = bitacoraAuditoriaRepository.findByFechaHoraGreaterThanEqualOrderByFechaHoraDesc(inicio);
+        } else if (fechaHasta != null) {
+            LocalDateTime fin = fechaHasta.atTime(LocalTime.MAX);
+            log.info("Consultando eventos de bitácora hasta {}", fin);
+            registros = bitacoraAuditoriaRepository.findByFechaHoraLessThanEqualOrderByFechaHoraDesc(fin);
+        } else {
+            log.info("Consultando todos los eventos de bitácora ordenados descendentemente");
+            registros = bitacoraAuditoriaRepository.findAllByOrderByFechaHoraDesc();
+        }
+
+        List<BitacoraDTO> eventos = registros.stream()
                 .map(this::mapToDTO)
                 .toList();
         log.info("Se recuperaron {} eventos de bitácora", eventos.size());
