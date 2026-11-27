@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.inventario.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.inventario.dto.DotacionActaFirmadaArchivoDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DotacionAprobarRegistrarDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.DotacionConfirmarRecepcionDTO;
@@ -43,6 +44,12 @@ public class SolicitudDotacionController {
     @PostMapping
     @Operation(summary = "Crear solicitud de dotación de mobiliario", description = "Registra una nueva petición de dotación de mobiliario escolar emitida por el director (HU-14)")
     public ResponseEntity<SolicitudDotacionDTO> crearSolicitudDotacion(@RequestBody SolicitudDotacionCreateDTO dto) {
+        Integer fallbackOp = dto.getUsuarioDirector() != null ? dto.getUsuarioDirector() : dto.getUsuarioSolicitante();
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, fallbackOp);
+        if (idOperador != null) {
+            dto.setUsuarioDirector(idOperador);
+            dto.setUsuarioSolicitante(idOperador);
+        }
         log.info("REST: Solicitud para registrar petición de dotación para UE ID: {}", dto.getIdUe());
         SolicitudDotacionDTO creada = solicitudDotacionService.crearSolicitudDotacion(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(creada);
@@ -55,8 +62,9 @@ public class SolicitudDotacionController {
             @PathVariable Integer idSolicitudDotacion,
             @Parameter(description = "ID del funcionario de la Dirección de Educación que deriva el trámite", example = "3")
             @RequestParam Integer usuarioDirEducacion) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, usuarioDirEducacion);
         log.info("REST: Solicitud para derivar dotación ID: {} a UBM", idSolicitudDotacion);
-        SolicitudDotacionDTO derivada = solicitudDotacionService.derivarAUbm(idSolicitudDotacion, usuarioDirEducacion);
+        SolicitudDotacionDTO derivada = solicitudDotacionService.derivarAUbm(idSolicitudDotacion, idOperador);
         return ResponseEntity.ok(derivada);
     }
 
@@ -69,8 +77,9 @@ public class SolicitudDotacionController {
             @RequestParam Integer usuarioUbm,
             @Parameter(description = "Indica si se aprueba (true) o rechaza (false)", example = "true")
             @RequestParam boolean aprobado) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, usuarioUbm);
         log.info("REST: Solicitud para dictaminar dotación ID: {} (aprobado: {})", idSolicitudDotacion, aprobado);
-        SolicitudDotacionDTO dictaminada = solicitudDotacionService.dictaminarPorUbm(idSolicitudDotacion, usuarioUbm, aprobado);
+        SolicitudDotacionDTO dictaminada = solicitudDotacionService.dictaminarPorUbm(idSolicitudDotacion, idOperador, aprobado);
         return ResponseEntity.ok(dictaminada);
     }
 
@@ -79,6 +88,12 @@ public class SolicitudDotacionController {
     public ResponseEntity<SolicitudDotacionDTO> rechazarSolicitudDotacion(
             @PathVariable Integer idSolicitudDotacion,
             @RequestBody DotacionRechazoDTO dto) {
+        Integer fallbackOp = dto.getUsuarioUbm() != null ? dto.getUsuarioUbm() : dto.getUsuarioOperador();
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, fallbackOp);
+        if (idOperador != null) {
+            dto.setUsuarioUbm(idOperador);
+            dto.setUsuarioOperador(idOperador);
+        }
         log.info("REST: Solicitud para rechazar dotación ID: {}", idSolicitudDotacion);
         SolicitudDotacionDTO rechazada = solicitudDotacionService.rechazarSolicitudDotacion(idSolicitudDotacion, dto);
         return ResponseEntity.ok(rechazada);
@@ -89,6 +104,7 @@ public class SolicitudDotacionController {
     public ResponseEntity<SolicitudDotacionDTO> aprobarYRegistrarDotacion(
             @PathVariable Integer idSolicitudDotacion,
             @RequestBody DotacionAprobarRegistrarDTO dto) {
+        dto.setUsuarioUbm(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioUbm()));
         log.info("REST: Solicitud para aprobar dotación ID: {} y registrar activos dotados", idSolicitudDotacion);
         SolicitudDotacionDTO aprobada = solicitudDotacionService.aprobarYRegistrarDotacion(idSolicitudDotacion, dto);
         return ResponseEntity.ok(aprobada);
@@ -99,6 +115,7 @@ public class SolicitudDotacionController {
     public ResponseEntity<SolicitudDotacionDTO> confirmarRecepcionDirector(
             @PathVariable Integer idSolicitudDotacion,
             @RequestBody DotacionConfirmarRecepcionDTO dto) {
+        dto.setUsuarioDirector(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioDirector()));
         log.info("REST: Director confirmando recepción de dotación ID: {}", idSolicitudDotacion);
         SolicitudDotacionDTO confirmada = solicitudDotacionService.confirmarRecepcionDirector(idSolicitudDotacion, dto);
         return ResponseEntity.ok(confirmada);
@@ -109,6 +126,9 @@ public class SolicitudDotacionController {
     public ResponseEntity<SolicitudDotacionDTO> validarActaUbm(
             @PathVariable Integer idSolicitudDotacion,
             @RequestBody DotacionValidarActaDTO dto) {
+        if (dto != null) {
+            dto.setUsuarioUbm(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioUbm()));
+        }
         log.info("REST: UBM validando acta de dotación ID: {} con decisión: {}", idSolicitudDotacion, dto != null ? dto.getDecision() : null);
         SolicitudDotacionDTO validada = solicitudDotacionService.validarActaUbm(idSolicitudDotacion, dto);
         return ResponseEntity.ok(validada);
@@ -171,6 +191,11 @@ public class SolicitudDotacionController {
     @PostMapping("/oficio")
     @Operation(summary = "Crear dotación de oficio por DME", description = "Permite a la Dirección Municipal de Educación asignar mobiliario directamente sin pedido previo del Director, derivándolo de inmediato a UBM")
     public ResponseEntity<SolicitudDotacionDTO> crearDotacionOficio(@RequestBody SolicitudDotacionCreateDTO dto) {
+        Integer fallbackOp = dto.getUsuarioSolicitante() != null ? dto.getUsuarioSolicitante() : dto.getUsuarioDirector();
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, fallbackOp);
+        if (idOperador != null) {
+            dto.setUsuarioSolicitante(idOperador);
+        }
         log.info("REST: Solicitud de dotación de oficio por DME para UE ID: {}", dto.getIdUe());
         SolicitudDotacionDTO creada = solicitudDotacionService.crearDotacionOficio(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(creada);

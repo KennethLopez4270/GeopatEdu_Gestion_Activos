@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.inventario.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.inventario.dto.EvaluacionIncorporacionDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudIncorporacionCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.SolicitudIncorporacionDTO;
@@ -50,8 +51,13 @@ public class IncorporacionController {
 
     @PostMapping
     @Operation(summary = "Crear solicitud de incorporación por donación", description = "Registra un nuevo trámite de incorporación con acta notariada y lote de bienes con evidencia fotográfica (HU-05)")
-    public ResponseEntity<SolicitudIncorporacionDTO> crearSolicitudIncorporacion(@RequestBody SolicitudIncorporacionCreateDTO dto) {
-        log.info("REST: Solicitud para registrar trámite de incorporación para UE ID: {}", dto.getIdUe());
+    public ResponseEntity<SolicitudIncorporacionDTO> crearSolicitudIncorporacion(
+            @RequestBody SolicitudIncorporacionCreateDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setUsuarioDirector(resolverIdUsuario(dto.getUsuarioDirector(), authHeader));
+        }
+        log.info("REST: Solicitud para registrar trámite de incorporación para UE ID: {}", dto != null ? dto.getIdUe() : null);
         SolicitudIncorporacionDTO creada = incorporacionService.crearSolicitudIncorporacion(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(creada);
     }
@@ -61,7 +67,11 @@ public class IncorporacionController {
     public ResponseEntity<SolicitudIncorporacionDTO> evaluarSolicitudUbm(
             @Parameter(description = "ID de la solicitud de incorporación", example = "1")
             @PathVariable Integer idSolicitudInc,
-            @RequestBody EvaluacionIncorporacionDTO dto) {
+            @RequestBody EvaluacionIncorporacionDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setUsuarioEvaluadorUbm(resolverIdUsuario(dto.getUsuarioEvaluadorUbm(), authHeader));
+        }
         log.info("REST: Solicitud para dictaminar trámite de incorporación ID: {}", idSolicitudInc);
         SolicitudIncorporacionDTO evaluada = incorporacionService.evaluarSolicitudUbm(idSolicitudInc, dto);
         return ResponseEntity.ok(evaluada);
@@ -206,19 +216,7 @@ public class IncorporacionController {
     }
 
     private Integer resolverIdUsuario(Integer idUsuario, String authHeader) {
-        if (idUsuario != null) return idUsuario;
-        if (jwtService != null && authHeader != null && authHeader.startsWith("Bearer ")) {
-            try {
-                String token = authHeader.substring(7);
-                var claims = jwtService.extraerClaims(token);
-                Object idObj = claims.get("idUsuario");
-                if (idObj instanceof Number num) return num.intValue();
-                if (idObj != null) return Integer.parseInt(idObj.toString());
-            } catch (Exception e) {
-                log.warn("No se pudo extraer idUsuario del token JWT: {}", e.getMessage());
-            }
-        }
-        return null;
+        return OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idUsuario);
     }
 }
 

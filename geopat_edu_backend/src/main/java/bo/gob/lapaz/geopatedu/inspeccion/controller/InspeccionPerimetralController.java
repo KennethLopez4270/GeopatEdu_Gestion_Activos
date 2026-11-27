@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.inspeccion.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.DiscrepanciasUbicacionResponseDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.EscaneoLibreRequestDTO;
 import bo.gob.lapaz.geopatedu.inspeccion.dto.EscaneoLibreResponseDTO;
@@ -118,19 +119,6 @@ public class InspeccionPerimetralController {
     }
 
     private Integer resolverIdUsuario(String authHeader, Integer idUsuarioParam) {
-        if (authHeader != null && authHeader.startsWith("Bearer ") && jwtService != null) {
-            try {
-                var claims = jwtService.extraerClaims(authHeader.substring(7).trim());
-                Object idObj = claims.get("idUsuario");
-                if (idObj instanceof Number num) {
-                    return num.intValue();
-                } else if (idObj != null) {
-                    return Integer.valueOf(idObj.toString());
-                }
-            } catch (Exception ex) {
-                log.debug("No se pudo extraer idUsuario del token en InspeccionPerimetralController: {}", ex.getMessage());
-            }
-        }
-        return idUsuarioParam;
+        return OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idUsuarioParam);
     }
 }

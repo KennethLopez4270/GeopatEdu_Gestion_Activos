@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.inventario.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienDTO;
 import bo.gob.lapaz.geopatedu.inventario.service.CatalogoActivoService;
@@ -36,6 +37,7 @@ public class CatalogoMunicipalController {
     @PostMapping
     @Operation(summary = "Registrar nuevo ítem en el clasificador (Ruta Directa)", description = "Crea un ítem en el clasificador institucional GAMLP")
     public ResponseEntity<CatalogoBienDTO> registrarItemCatalogo(@RequestBody CatalogoBienCreateDTO dto) {
+        dto.setUsuarioCreacion(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioCreacion()));
         log.info("REST: Petición POST /api/inventario/catalogo para bien: {}", dto.getNombreBien());
         CatalogoBienDTO creado = catalogoActivoService.registrarItemCatalogo(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(creado);

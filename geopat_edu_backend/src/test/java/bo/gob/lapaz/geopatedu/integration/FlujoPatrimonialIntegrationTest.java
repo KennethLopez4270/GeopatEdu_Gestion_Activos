@@ -26,6 +26,7 @@ import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.BitacoraAuditoriaRepository;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionJuradaCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.SolicitudBajaCreateDTO;
 import tools.jackson.databind.JsonNode;
@@ -99,7 +100,14 @@ public class FlujoPatrimonialIntegrationTest {
     private BitacoraAuditoriaRepository bitacoraAuditoriaRepository;
 
     @Autowired
+    private JwtService jwtService;
+
+    @Autowired
     private bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository historialMovimientoRepository;
+
+    private String bearer(Usuario usuario) {
+        return "Bearer " + jwtService.generarToken(usuario);
+    }
 
     private static Subalcaldia subalcaldiaBase;
     private static DistritoMunicipal distritoBase;
@@ -225,6 +233,7 @@ public class FlujoPatrimonialIntegrationTest {
 
         // Validar token emitido mediante el endpoint institucional
         mockMvc.perform(get("/api/seguridad/usuarios/validar-token")
+                        .header("Authorization", "Bearer " + jwtToken)
                         .param("token", jwtToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.valido").value(true))
@@ -245,6 +254,7 @@ public class FlujoPatrimonialIntegrationTest {
                 .build();
 
         MvcResult regResult = mockMvc.perform(post("/api/infraestructura/edificios")
+                        .header("Authorization", bearer(usuarioDme))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(nuevaInfra)))
                 .andExpect(status().isCreated())
@@ -263,6 +273,7 @@ public class FlujoPatrimonialIntegrationTest {
                 .build();
 
         mockMvc.perform(post("/api/infraestructura/edificios/validar-geofencing")
+                        .header("Authorization", bearer(usuarioDme))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dentroReq)))
                 .andExpect(status().isOk())
@@ -276,6 +287,7 @@ public class FlujoPatrimonialIntegrationTest {
                 .build();
 
         mockMvc.perform(post("/api/infraestructura/edificios/validar-geofencing")
+                        .header("Authorization", bearer(usuarioDme))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(fueraReq)))
                 .andExpect(status().isOk())
@@ -299,6 +311,7 @@ public class FlujoPatrimonialIntegrationTest {
                 .build();
 
         MvcResult result = mockMvc.perform(post("/api/inventario/activos")
+                        .header("Authorization", bearer(usuarioAdmin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(activoReq)))
                 .andExpect(status().isCreated())
@@ -333,6 +346,7 @@ public class FlujoPatrimonialIntegrationTest {
 
         // 1. Crear
         MvcResult postRes = mockMvc.perform(post("/api/inventario/dotaciones")
+                        .header("Authorization", bearer(usuarioDirector))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dotReq)))
                 .andExpect(status().isCreated())
@@ -345,12 +359,14 @@ public class FlujoPatrimonialIntegrationTest {
 
         // 2. Derivar a UBM por Dirección de Educación (rol 3)
         mockMvc.perform(patch("/api/inventario/dotaciones/" + idDotacion + "/derivar-ubm")
+                        .header("Authorization", bearer(usuarioDme))
                         .param("usuarioDirEducacion", usuarioDme.getIdUsuario().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estadoFlujo").value(2)); // 2 = Derivado a UBM
 
         // 3. Dictaminar por Administrador UBM (aprobado = true)
         mockMvc.perform(patch("/api/inventario/dotaciones/" + idDotacion + "/dictaminar")
+                        .header("Authorization", bearer(usuarioAdmin))
                         .param("usuarioUbm", usuarioAdmin.getIdUsuario().toString())
                         .param("aprobado", "true"))
                 .andExpect(status().isOk())
@@ -385,6 +401,7 @@ public class FlujoPatrimonialIntegrationTest {
                 .build();
 
         mockMvc.perform(post("/api/migracion/historico/lotes")
+                        .header("Authorization", bearer(usuarioAdmin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(lote1)))
                 .andExpect(status().isCreated())
@@ -420,6 +437,7 @@ public class FlujoPatrimonialIntegrationTest {
 
         // El servicio debe contrastar contra la tabla codigos_antiguos_activo de la BD H2 y descartar el duplicado
         mockMvc.perform(post("/api/migracion/historico/lotes")
+                        .header("Authorization", bearer(usuarioAdmin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(lote2)))
                 .andExpect(status().isCreated())
@@ -458,6 +476,7 @@ public class FlujoPatrimonialIntegrationTest {
                 .build();
 
         mockMvc.perform(post("/api/trazabilidad/movimientos/solicitud-baja")
+                        .header("Authorization", bearer(usuarioDirector))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(bajaReq)))
                 .andExpect(status().isCreated())
@@ -485,6 +504,7 @@ public class FlujoPatrimonialIntegrationTest {
                 .build();
 
         MvcResult emitResult = mockMvc.perform(post("/api/trazabilidad/declaraciones-juradas")
+                        .header("Authorization", bearer(usuarioDirector))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(ddjjReq)))
                 .andExpect(status().isCreated())
@@ -499,7 +519,8 @@ public class FlujoPatrimonialIntegrationTest {
         assertFalse(uuidEsperado.isBlank());
 
         // Descargar PDF original mediante GET
-        MvcResult pdfResult = mockMvc.perform(get("/api/trazabilidad/declaraciones-juradas/" + idDeclaracion + "/pdf-original"))
+        MvcResult pdfResult = mockMvc.perform(get("/api/trazabilidad/declaraciones-juradas/" + idDeclaracion + "/pdf-original")
+                        .header("Authorization", bearer(usuarioDirector)))
                 .andExpect(status().isOk())
                 .andReturn();
 
@@ -566,6 +587,7 @@ public class FlujoPatrimonialIntegrationTest {
                         .build();
 
         mockMvc.perform(put("/api/infraestructura/edificios/" + infraBase.getIdSieInfraestructura() + "/responsable-compartido")
+                        .header("Authorization", bearer(usuarioAdmin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(desReq)))
                 .andExpect(status().isOk())
@@ -587,6 +609,7 @@ public class FlujoPatrimonialIntegrationTest {
                         .build();
 
         mockMvc.perform(post("/api/declaraciones/generar")
+                        .header("Authorization", bearer(usuarioDirector))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(cierreReq)))
                 .andExpect(status().isCreated())
@@ -596,6 +619,7 @@ public class FlujoPatrimonialIntegrationTest {
 
         // 6. Consulta de Cuadre de Inventario del Edificio por UBM
         mockMvc.perform(get("/api/declaraciones/edificio/" + infraBase.getIdSieInfraestructura() + "/cuadre")
+                        .header("Authorization", bearer(usuarioAdmin))
                         .param("gestion", "2027"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.idSieInfraestructura").value(infraBase.getIdSieInfraestructura()))
@@ -708,6 +732,7 @@ public class FlujoPatrimonialIntegrationTest {
                         .build();
 
         mockMvc.perform(post("/api/inventario/activos")
+                        .header("Authorization", bearer(usuarioAdmin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(altaDto)))
                 .andExpect(status().isCreated())
@@ -737,6 +762,7 @@ public class FlujoPatrimonialIntegrationTest {
                         .build();
 
         mockMvc.perform(post("/api/trazabilidad/movimientos/traslado")
+                        .header("Authorization", bearer(dir1))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(trasladoReq)))
                 .andExpect(status().isCreated())
@@ -755,6 +781,7 @@ public class FlujoPatrimonialIntegrationTest {
                         .build();
 
         mockMvc.perform(put("/api/infraestructura/edificios/" + infra9.getIdSieInfraestructura() + "/responsable-compartido")
+                        .header("Authorization", bearer(usuarioAdmin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(cambioReq)))
                 .andExpect(status().isOk())

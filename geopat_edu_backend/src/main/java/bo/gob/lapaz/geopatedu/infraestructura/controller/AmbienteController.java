@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.infraestructura.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteCreateDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteUpdateDTO;
@@ -51,6 +52,7 @@ public class AmbienteController {
     @PostMapping
     @Operation(summary = "Registrar nuevo ambiente", description = "Registra un aula o espacio físico con su aforo y clasificación dentro de un edificio escolar (Exclusivo Director Rol 4 titular o Secretaría Rol 5 del predio)")
     public ResponseEntity<AmbienteDTO> registrar(@RequestBody AmbienteCreateDTO dto) {
+        dto.setUsuarioCreacion(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioCreacion()));
         log.info("REST: Solicitud para registrar ambiente '{}' en edificio ID: {}",
                 dto.getNombreAmbiente(), dto.getIdSieInfraestructura());
         AmbienteDTO creado = ambienteService.registrarAmbiente(dto);
@@ -94,6 +96,7 @@ public class AmbienteController {
             @Parameter(description = "ID del ambiente escolar", example = "1")
             @PathVariable Integer idAmbiente,
             @RequestBody AmbienteUpdateDTO dto) {
+        dto.setUsuarioModificacion(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioModificacion()));
         log.info("REST: Solicitud para actualizar ambiente ID: {}", idAmbiente);
         AmbienteDTO actualizado = ambienteService.actualizarAmbiente(idAmbiente, dto);
         return ResponseEntity.ok(actualizado);
@@ -106,8 +109,9 @@ public class AmbienteController {
             @PathVariable Integer idAmbiente,
             @Parameter(description = "ID del usuario que realiza la baja", example = "1")
             @RequestParam Integer usuarioModificacion) {
-        log.info("REST: Solicitud para dar baja lógica a ambiente ID: {} por usuario: {}", idAmbiente, usuarioModificacion);
-        ambienteService.darBajaLogicaAmbiente(idAmbiente, usuarioModificacion);
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, usuarioModificacion);
+        log.info("REST: Solicitud para dar baja lógica a ambiente ID: {} por usuario: {}", idAmbiente, idOperador);
+        ambienteService.darBajaLogicaAmbiente(idAmbiente, idOperador);
         return ResponseEntity.noContent().build();
     }
 }

@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ContextoJurisdiccionDirectivaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO;
@@ -48,25 +49,7 @@ public class RelevoCustodiaController {
             @RequestParam(required = false) Integer idUsuario,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         log.info("REST: Consultando contexto directivo para idUsuario: {}", idUsuario);
-        Integer idTarget = idUsuario;
-        if (idTarget == null && authHeader != null && authHeader.startsWith("Bearer ")) {
-            try {
-                String token = authHeader.substring(7);
-                var claims = jwtService.extraerClaims(token);
-                Object idObj = claims.get("idUsuario");
-                if (idObj instanceof Number num) {
-                    idTarget = num.intValue();
-                } else if (idObj != null) {
-                    idTarget = Integer.parseInt(idObj.toString());
-                }
-            } catch (Exception e) {
-                log.warn("No se pudo extraer idUsuario del token JWT: {}", e.getMessage());
-            }
-        }
-
-        if (idTarget == null) {
-            idTarget = 4;
-        }
+        Integer idTarget = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idUsuario);
 
         ContextoJurisdiccionDirectivaDTO contexto = movimientoTrazabilidadService.obtenerContextoJurisdiccionDirectiva(idTarget);
         return ResponseEntity.ok(contexto);
@@ -88,8 +71,14 @@ public class RelevoCustodiaController {
 
     @PostMapping("/iniciar")
     @Operation(summary = "Etapa 1: Iniciar acta de relevo de custodia directiva", description = "El Director Saliente inicia el traspaso institucional de bienes hacia la nueva autoridad escolar")
-    public ResponseEntity<RelevoCustodiaDTO> iniciarRelevo(@RequestBody IniciarRelevoDTO dto) {
-        log.info("REST: Iniciando relevo de custodia para UE ID: {}", dto.getIdUe());
+    public ResponseEntity<RelevoCustodiaDTO> iniciarRelevo(
+            @RequestBody IniciarRelevoDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setIdUsuarioSaliente(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(
+                    jwtService, authHeader, dto.getIdUsuarioSaliente()));
+        }
+        log.info("REST: Iniciando relevo de custodia para UE ID: {}", dto != null ? dto.getIdUe() : null);
         RelevoCustodiaDTO resultado = movimientoTrazabilidadService.iniciarRelevoCustodia(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(resultado);
     }
@@ -117,21 +106,7 @@ public class RelevoCustodiaController {
             @RequestParam(required = false) Integer idUsuario,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
         log.info("REST: Subiendo acta firmada para relevo ID: {}", idMovimiento);
-        Integer idOperador = idUsuario;
-        if (idOperador == null && authHeader != null && authHeader.startsWith("Bearer ")) {
-            try {
-                String token = authHeader.substring(7);
-                var claims = jwtService.extraerClaims(token);
-                Object idObj = claims.get("idUsuario");
-                if (idObj instanceof Number num) {
-                    idOperador = num.intValue();
-                } else if (idObj != null) {
-                    idOperador = Integer.parseInt(idObj.toString());
-                }
-            } catch (Exception e) {
-                log.warn("No se pudo extraer idUsuario del token JWT en subirActaFirmada: {}", e.getMessage());
-            }
-        }
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idUsuario);
         byte[] bytes = (archivoFirmado != null && !archivoFirmado.isEmpty()) ? archivoFirmado.getBytes() : null;
         RelevoCustodiaDTO resultado = movimientoTrazabilidadService.subirActaFirmadaRelevo(idMovimiento, bytes, idOperador);
         return ResponseEntity.ok(resultado);
@@ -145,19 +120,13 @@ public class RelevoCustodiaController {
             @RequestBody ResolucionRelevoDTO dto,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         log.info("REST: Dictaminando relevo ID: {} por UBM, aprobado: {}", idMovimiento, dto != null && dto.isAprobado());
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            try {
-                String token = authHeader.substring(7);
-                var claims = jwtService.extraerClaims(token);
-                Integer rol = claims.get("rol", Integer.class);
-                if (rol != null && rol != 1) {
-                    throw new SecurityException("Operación no autorizada: Solo el Administrador UBM (Rol 1) puede dictaminar resoluciones de relevo de custodia");
-                }
-            } catch (SecurityException se) {
-                throw se;
-            } catch (Exception e) {
-                log.warn("No se pudo validar rol desde token JWT: {}", e.getMessage());
-            }
+        OperadorAutenticadoResolver.exigirRolUbmSiAutenticadoEstatico(
+                jwtService,
+                authHeader,
+                "Operación no autorizada: Solo el Administrador UBM (Rol 1) puede dictaminar resoluciones de relevo de custodia");
+        if (dto != null) {
+            dto.setIdUsuarioUbm(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(
+                    jwtService, authHeader, dto.getIdUsuarioUbm()));
         }
         RelevoCustodiaDTO resultado = movimientoTrazabilidadService.resolverRelevoUbm(idMovimiento, dto);
         return ResponseEntity.ok(resultado);

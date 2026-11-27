@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.infraestructura.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.EjecutarReasignacionRequestDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.EjecutarReasignacionResponseDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.HistorialAsignacionDTO;
@@ -105,54 +106,21 @@ public class ReasignacionDirectoresController {
             @RequestParam(required = false) Integer idUsuarioUbm,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         log.info("REST: Ejecutando reasignación en lote");
+        OperadorAutenticadoResolver.exigirRolUbmSiAutenticadoEstatico(
+                jwtService,
+                authHeader,
+                "Operación no autorizada: Solo el Administrador UBM (Rol 1) tiene autorización para ejecutar reasignaciones de directores");
 
-        Integer idTarget = idUsuarioUbm;
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            try {
-                String token = authHeader.substring(7);
-                var claims = jwtService.extraerClaims(token);
-                Integer rol = claims.get("rol", Integer.class);
-                if (rol != null && rol != 1) {
-                    throw new SecurityException("Operación no autorizada: Solo el Administrador UBM (Rol 1) tiene autorización para ejecutar reasignaciones de directores");
-                }
-                if (idTarget == null) {
-                    Object idObj = claims.get("idUsuario");
-                    if (idObj instanceof Number num) {
-                        idTarget = num.intValue();
-                    } else if (idObj != null) {
-                        idTarget = Integer.parseInt(idObj.toString());
-                    }
-                }
-            } catch (SecurityException se) {
-                throw se;
-            } catch (Exception e) {
-                log.warn("No se pudo extraer idUsuario del token JWT: {}", e.getMessage());
-            }
-        }
-
-        if (idTarget == null) {
-            idTarget = 1; // Fallback al Administrador UBM principal en dev/test
-        }
-
+        Integer idTarget = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idUsuarioUbm);
         EjecutarReasignacionResponseDTO resultado = reasignacionDirectoresService.ejecutarReasignacion(dto, idTarget);
         return ResponseEntity.status(HttpStatus.OK).body(resultado);
     }
 
     private void validarRolUbmDesdeToken(String authHeader) {
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            try {
-                String token = authHeader.substring(7);
-                var claims = jwtService.extraerClaims(token);
-                Integer rol = claims.get("rol", Integer.class);
-                if (rol != null && rol != 1) {
-                    throw new SecurityException("Operación no autorizada: Solo el Administrador UBM (Rol 1) tiene autorización para gestionar reasignaciones de directores");
-                }
-            } catch (SecurityException se) {
-                throw se;
-            } catch (Exception e) {
-                log.warn("No se pudo validar rol desde token JWT: {}", e.getMessage());
-            }
-        }
+        OperadorAutenticadoResolver.exigirRolUbmSiAutenticadoEstatico(
+                jwtService,
+                authHeader,
+                "Operación no autorizada: Solo el Administrador UBM (Rol 1) tiene autorización para gestionar reasignaciones de directores");
     }
 
     @GetMapping("/historial")

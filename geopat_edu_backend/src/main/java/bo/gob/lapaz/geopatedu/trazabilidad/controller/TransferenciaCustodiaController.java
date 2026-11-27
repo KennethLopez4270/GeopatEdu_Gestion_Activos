@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TransferenciaCustodiaCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TransferenciaCustodiaDTO;
@@ -125,18 +126,6 @@ public class TransferenciaCustodiaController {
     }
 
     private Integer resolverIdUsuario(Integer idUsuario, String authHeader) {
-        if (idUsuario != null) return idUsuario;
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            try {
-                String token = authHeader.substring(7);
-                var claims = jwtService.extraerClaims(token);
-                Object idObj = claims.get("idUsuario");
-                if (idObj instanceof Number num) return num.intValue();
-                if (idObj != null) return Integer.parseInt(idObj.toString());
-            } catch (Exception e) {
-                log.warn("No se pudo extraer idUsuario del token JWT: {}", e.getMessage());
-            }
-        }
-        return null;
+        return OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idUsuario);
     }
 }

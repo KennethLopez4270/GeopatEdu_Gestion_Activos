@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.parametros.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.parametros.dto.CategoriaBienDTO;
 import bo.gob.lapaz.geopatedu.parametros.dto.CategoriaBienRequestDTO;
 import bo.gob.lapaz.geopatedu.parametros.dto.ConceptoDTO;
@@ -47,9 +48,12 @@ public class ConceptoController {
 
     @Operation(summary = "Crear nuevo concepto paramétrico", description = "Registra un nuevo concepto en un grupo de catálogo")
     @PostMapping
-    public ResponseEntity<ConceptoDTO> crearConcepto(@RequestBody ConceptoDTO dto) {
-        log.info("REST: Petición POST /api/parametros/conceptos para grupo: {}", dto.getGrupoId());
-        ConceptoDTO creado = conceptoService.crearConcepto(dto, 1);
+    public ResponseEntity<ConceptoDTO> crearConcepto(
+            @RequestBody ConceptoDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = validarYResolverOperadorUbm(authHeader, null);
+        log.info("REST: Petición POST /api/parametros/conceptos para grupo: {} por operador {}", dto.getGrupoId(), idOperador);
+        ConceptoDTO creado = conceptoService.crearConcepto(dto, idOperador);
         return ResponseEntity.status(HttpStatus.CREATED).body(creado);
     }
 
@@ -120,28 +124,10 @@ public class ConceptoController {
     }
 
     private Integer validarYResolverOperadorUbm(String authHeader, Integer idUsuarioFallback) {
-        Integer idTarget = idUsuarioFallback;
-        if (authHeader != null && authHeader.startsWith("Bearer ") && jwtService != null) {
-            String token = authHeader.substring(7).trim();
-            try {
-                var claims = jwtService.extraerClaims(token);
-                Integer rol = claims.get("rol", Integer.class);
-                if (rol != null && rol != 1) {
-                    throw new SecurityException(
-                            "Acceso denegado: solo el Administrador UBM (Rol 1) puede administrar categorías de bienes.");
-                }
-                Object idObj = claims.get("idUsuario");
-                if (idObj instanceof Number num) {
-                    idTarget = num.intValue();
-                } else if (idObj != null) {
-                    idTarget = Integer.valueOf(idObj.toString());
-                }
-            } catch (SecurityException se) {
-                throw se;
-            } catch (Exception ex) {
-                log.warn("No se pudo extraer claims JWT en ConceptoController: {}", ex.getMessage());
-            }
-        }
-        return idTarget;
+        OperadorAutenticadoResolver.exigirRolUbmSiAutenticadoEstatico(
+                jwtService,
+                authHeader,
+                "Acceso denegado: solo el Administrador UBM (Rol 1) puede administrar parámetros y categorías.");
+        return OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idUsuarioFallback);
     }
 }

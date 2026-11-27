@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.migracion.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.migracion.dto.ActivoHistoricoDTO;
 import bo.gob.lapaz.geopatedu.migracion.dto.HomologacionItemDTO;
 import bo.gob.lapaz.geopatedu.migracion.dto.ItemHistoricoCreateDTO;
@@ -77,11 +78,12 @@ public class MigracionHistoricaController {
             @Parameter(description = "Fecha de emisión original del documento (opcional)", example = "2020-02-15T09:00:00")
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fechaDocumentoOriginal) {
 
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, usuarioRegistro);
         log.info("REST: Solicitud de carga masiva Excel para SIE: {}, establecimiento: {}", codigoSie, centroEducativo);
 
         LoteHistoricoCreateDTO loteDTO = lectorExcelService.procesarPlanillaExcel(
                 archivoExcel,
-                usuarioRegistro,
+                idOperador,
                 macrodistrito,
                 codigoSie,
                 centroEducativo,
@@ -98,6 +100,7 @@ public class MigracionHistoricaController {
     @PostMapping({"/lotes", "/lotes/manual"})
     @Operation(summary = "Procesar y cargar lote masivo de inventario histórico", description = "Carga una planilla histórica con depuración automática de registros nulos y códigos duplicados (HU-04)")
     public ResponseEntity<ResumenCargaHistoricaDTO> procesarLoteHistorico(@RequestBody LoteHistoricoCreateDTO dto) {
+        dto.setUsuarioRegistro(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioRegistro()));
         log.info("REST: Solicitud para procesar lote histórico para SIE: {}", dto.getCodigoSie());
         ResumenCargaHistoricaDTO resumen = migracionHistoricaService.procesarLoteHistorico(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(resumen);
@@ -106,6 +109,7 @@ public class MigracionHistoricaController {
     @PostMapping("/vincular")
     @Operation(summary = "Vincular activo histórico con activo patrimonial oficial", description = "Establece el enlace de trazabilidad entre un bien heredado y su nuevo código oficial en el padrón moderno")
     public ResponseEntity<ActivoHistoricoDTO> vincularConActivoOficial(@RequestBody VinculacionHistoricaCreateDTO dto) {
+        dto.setUsuarioEjecutor(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioEjecutor()));
         log.info("REST: Solicitud para vincular activo histórico ID: {} con oficial ID: {}",
                 dto.getIdHistoricoActivo(), dto.getIdActivo());
         ActivoHistoricoDTO vinculacion = migracionHistoricaService.vincularConActivoOficial(dto);
@@ -151,8 +155,9 @@ public class MigracionHistoricaController {
     public ResponseEntity<ResumenCargaHistoricaDTO> darVistoBuenoDirector(
             @PathVariable Integer idHistoricoCustodio,
             @RequestParam Integer usuarioDirector) {
-        log.info("REST: Director {} da Visto Bueno a lote {}", usuarioDirector, idHistoricoCustodio);
-        return ResponseEntity.ok(migracionHistoricaService.darVistoBuenoDirector(idHistoricoCustodio, usuarioDirector));
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, usuarioDirector);
+        log.info("REST: Director {} da Visto Bueno a lote {}", idOperador, idHistoricoCustodio);
+        return ResponseEntity.ok(migracionHistoricaService.darVistoBuenoDirector(idHistoricoCustodio, idOperador));
     }
 
     @PutMapping("/lotes/{idHistoricoCustodio}/items")
@@ -170,8 +175,9 @@ public class MigracionHistoricaController {
             @PathVariable Integer idHistoricoCustodio,
             @RequestParam Integer usuarioDirector,
             @RequestParam(required = false) String motivoObservacion) {
-        log.info("REST: Director {} observando lote {}", usuarioDirector, idHistoricoCustodio);
-        return ResponseEntity.ok(migracionHistoricaService.observarLoteDirector(idHistoricoCustodio, usuarioDirector, motivoObservacion));
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, usuarioDirector);
+        log.info("REST: Director {} observando lote {}", idOperador, idHistoricoCustodio);
+        return ResponseEntity.ok(migracionHistoricaService.observarLoteDirector(idHistoricoCustodio, idOperador, motivoObservacion));
     }
 
     @PatchMapping("/lotes/{idHistoricoCustodio}/visto-bueno-ubm")
@@ -179,8 +185,9 @@ public class MigracionHistoricaController {
     public ResponseEntity<ResumenCargaHistoricaDTO> darVistoBuenoUbmLote(
             @PathVariable Integer idHistoricoCustodio,
             @RequestParam Integer usuarioUbm) {
-        log.info("REST: UBM {} da Visto Bueno a lote {}", usuarioUbm, idHistoricoCustodio);
-        return ResponseEntity.ok(migracionHistoricaService.darVistoBuenoUbmLote(idHistoricoCustodio, usuarioUbm));
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, usuarioUbm);
+        log.info("REST: UBM {} da Visto Bueno a lote {}", idOperador, idHistoricoCustodio);
+        return ResponseEntity.ok(migracionHistoricaService.darVistoBuenoUbmLote(idHistoricoCustodio, idOperador));
     }
 
     @PutMapping("/activos/{idHistoricoActivo}")
@@ -195,6 +202,7 @@ public class MigracionHistoricaController {
     @PostMapping("/homologar")
     @Operation(summary = "Homologar ítem histórico e incorporar al padrón oficial", description = "UBM homologa el bien asignándole catálogo y ambiente, creando el Activo Fijo oficial")
     public ResponseEntity<ActivoHistoricoDTO> homologarItemHistorico(@RequestBody HomologacionItemDTO dto) {
+        dto.setUsuarioEjecutor(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioEjecutor()));
         log.info("REST: Homologando ítem histórico {} al padrón oficial", dto.getIdHistoricoActivo());
         return ResponseEntity.status(HttpStatus.CREATED).body(migracionHistoricaService.homologarItemHistorico(dto));
     }

@@ -1,15 +1,20 @@
 package bo.gob.lapaz.geopatedu.seguridad.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraDTO;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
+import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -22,11 +27,19 @@ import java.util.List;
 @Tag(name = "Seguridad - Bitácora de Auditoría", description = "Consulta inmutable de logs transaccionales y verificación UUID")
 public class BitacoraAuditoriaController {
 
+    private static final String MSG_SOLO_UBM =
+            "Acceso denegado: Únicamente el Administrador UBM (Rol 1) puede consultar la Bitácora de Auditoría.";
+
     private final BitacoraAuditoriaService bitacoraAuditoriaService;
+
+    @Autowired(required = false)
+    private JwtService jwtService;
 
     @Operation(summary = "Listar todos los eventos de auditoría", description = "Retorna el historial completo de eventos del sistema ordenados cronológicamente de forma descendente")
     @GetMapping({"", "/logs"})
-    public ResponseEntity<List<BitacoraDTO>> listarTodo() {
+    public ResponseEntity<List<BitacoraDTO>> listarTodo(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        OperadorAutenticadoResolver.exigirRolUbmSiAutenticadoEstatico(jwtService, authHeader, MSG_SOLO_UBM);
         log.info("REST: Petición GET /api/auditoria/logs");
         List<BitacoraDTO> bitacora = bitacoraAuditoriaService.listarTodo();
         return ResponseEntity.ok(bitacora);
@@ -36,7 +49,9 @@ public class BitacoraAuditoriaController {
     @GetMapping("/usuario/{idUsuario}")
     public ResponseEntity<List<BitacoraDTO>> listarPorUsuario(
             @Parameter(description = "Identificador único del usuario", required = true, example = "1")
-            @PathVariable Integer idUsuario) {
+            @PathVariable Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        OperadorAutenticadoResolver.exigirRolUbmSiAutenticadoEstatico(jwtService, authHeader, MSG_SOLO_UBM);
         log.info("REST: Petición GET /api/seguridad/bitacora/usuario/{}", idUsuario);
         List<BitacoraDTO> bitacora = bitacoraAuditoriaService.listarPorUsuario(idUsuario);
         return ResponseEntity.ok(bitacora);
@@ -46,7 +61,9 @@ public class BitacoraAuditoriaController {
     @GetMapping("/uuid/{uuid}")
     public ResponseEntity<BitacoraDTO> buscarPorUuid(
             @Parameter(description = "Código UUID de respaldo", required = true, example = "550e8400-e29b-41d4-a716-446655440000")
-            @PathVariable String uuid) {
+            @PathVariable String uuid,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        OperadorAutenticadoResolver.exigirRolUbmSiAutenticadoEstatico(jwtService, authHeader, MSG_SOLO_UBM);
         log.info("REST: Petición GET /api/seguridad/bitacora/uuid/{}", uuid);
         BitacoraDTO bitacora = bitacoraAuditoriaService.buscarPorUuid(uuid);
         return ResponseEntity.ok(bitacora);

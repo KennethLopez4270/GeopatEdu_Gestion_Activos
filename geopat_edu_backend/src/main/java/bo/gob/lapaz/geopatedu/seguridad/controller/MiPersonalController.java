@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.seguridad.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.seguridad.dto.MiPersonalResumenDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoUpdateDTO;
@@ -97,19 +98,6 @@ public class MiPersonalController {
     }
 
     private Integer resolverIdUsuario(String authHeader, Integer idParam) {
-        if (authHeader != null && authHeader.startsWith("Bearer ") && jwtService != null) {
-            try {
-                var claims = jwtService.extraerClaims(authHeader.substring(7).trim());
-                Object idObj = claims.get("idUsuario");
-                if (idObj instanceof Number num) {
-                    return num.intValue();
-                } else if (idObj != null) {
-                    return Integer.valueOf(idObj.toString());
-                }
-            } catch (Exception ex) {
-                log.debug("No se pudo extraer idUsuario del token en MiPersonalController: {}", ex.getMessage());
-            }
-        }
-        return idParam;
+        return OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idParam);
     }
 }

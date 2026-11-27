@@ -83,9 +83,11 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
     }
 
     private BitacoraDTO mapToDTO(BitacoraAuditoria entity) {
-        String nombreUsuario = "Usuario #" + entity.getIdUsuario();
+        String nombreUsuario = entity.getIdUsuario() != null
+                ? "Usuario #" + entity.getIdUsuario()
+                : "Acceso No Identificado";
         Integer rol = null;
-        String rolDesc = "Funcionario Municipal";
+        String rolDesc = entity.getIdUsuario() != null ? "Funcionario Municipal" : "Externo / No Autenticado";
 
         if (usuarioRepository != null && entity.getIdUsuario() != null) {
             try {
@@ -149,7 +151,8 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
                     || actUpper.equals("GENERACION_CIERRE_GESTION")
                     || actUpper.equals("CARGA_PDF_CIERRE_GESTION")
                     || actUpper.equals("APROBACION_CIERRE_UBM")
-                    || actUpper.equals("OBSERVACION_CIERRE_UBM")) {
+                    || actUpper.equals("OBSERVACION_CIERRE_UBM")
+                    || actUpper.equals("INTENTO_LOGIN_FALLIDO")) {
                 // Conservar la acción descriptiva de usuarios, personal de apoyo, infraestructura, catálogo, migración y dotaciones
                 accionNormalizada = actUpper;
             } else if (actUpper.contains("CREAC") || actUpper.contains("ALTA") || actUpper.contains("REGISTRO")) accionNormalizada = "CREACION";

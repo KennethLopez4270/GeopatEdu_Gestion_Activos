@@ -26,7 +26,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -146,7 +148,8 @@ class UsuarioServiceTest {
         when(usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse("1234567")).thenReturn(Optional.of(usuario));
         when(passwordEncoder.matches("wrongpassword", "$2a$10$hashedPassword")).thenReturn(false);
 
-        assertThrows(IllegalArgumentException.class, () -> usuarioService.autenticar(dto));
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> usuarioService.autenticar(dto));
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
     }
 
     @Test
@@ -318,6 +321,7 @@ class UsuarioServiceTest {
 
         when(jwtService.validarToken("valid.token")).thenReturn(true);
         when(jwtService.extraerClaims("valid.token")).thenReturn(claims);
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuario));
 
         TokenValidacionDTO result = usuarioService.validarToken("valid.token");
 

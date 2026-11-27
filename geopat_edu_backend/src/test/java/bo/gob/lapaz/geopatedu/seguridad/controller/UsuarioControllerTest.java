@@ -1,6 +1,7 @@
 package bo.gob.lapaz.geopatedu.seguridad.controller;
 
 import bo.gob.lapaz.geopatedu.common.config.GlobalExceptionHandler;
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
@@ -260,9 +261,10 @@ class UsuarioControllerTest {
                 when(usuarioService.generarHashPassword(eq("admin123"))).thenReturn("$2a$10$hashedAdmin");
 
                 mockMvc.perform(get("/api/seguridad/usuarios/generar-hash")
+                                .requestAttr(OperadorAutenticadoResolver.ATTR_ROL, 1)
                                 .param("password", "admin123"))
                                 .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.password").value("admin123"))
+                                .andExpect(jsonPath("$.password").doesNotExist())
                                 .andExpect(jsonPath("$.hash").value("$2a$10$hashedAdmin"));
         }
 
@@ -399,36 +401,36 @@ class UsuarioControllerTest {
                                 .andExpect(jsonPath("$.idUe").value(20));
         }
 
-    @Test
-    void testListarConIncluirInactivosTrue_YEndpointsBajaReactivarPersonalApoyo() throws Exception {
-        UsuarioDTO inactivo = UsuarioDTO.builder()
-                .idUsuario(77)
-                .carnetIdentidad("7700077")
-                .nombres("Inactivo")
-                .apellidos("Prueba")
-                .rol(4)
-                .marcaBaja(true)
-                .build();
+        @Test
+        void testListarConIncluirInactivosTrue_YEndpointsBajaReactivarPersonalApoyo() throws Exception {
+                UsuarioDTO inactivo = UsuarioDTO.builder()
+                                .idUsuario(77)
+                                .carnetIdentidad("7700077")
+                                .nombres("Inactivo")
+                                .apellidos("Prueba")
+                                .rol(4)
+                                .marcaBaja(true)
+                                .build();
 
-        when(usuarioService.listarUsuariosPorJurisdiccion(eq(1), eq(1), eq(null), eq(true)))
-                .thenReturn(List.of(inactivo));
+                when(usuarioService.listarUsuariosPorJurisdiccion(eq(1), eq(1), eq(null), eq(true)))
+                                .thenReturn(List.of(inactivo));
 
-        mockMvc.perform(get("/api/seguridad/usuarios")
-                        .param("idUsuarioSolicitante", "1")
-                        .param("rolSolicitante", "1")
-                        .param("incluirInactivos", "true"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].idUsuario").value(77))
-                .andExpect(jsonPath("$[0].marcaBaja").value(true));
+                mockMvc.perform(get("/api/seguridad/usuarios")
+                                .param("idUsuarioSolicitante", "1")
+                                .param("rolSolicitante", "1")
+                                .param("incluirInactivos", "true"))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$[0].idUsuario").value(77))
+                                .andExpect(jsonPath("$[0].marcaBaja").value(true));
 
-        mockMvc.perform(patch("/api/seguridad/usuarios/personal-apoyo/51/baja")
-                        .param("usuarioModificacion", "1"))
-                .andExpect(status().isOk());
-        verify(usuarioService).darBajaPersonalApoyoParaUbm(eq(51), eq(1));
+                mockMvc.perform(patch("/api/seguridad/usuarios/personal-apoyo/51/baja")
+                                .param("usuarioModificacion", "1"))
+                                .andExpect(status().isOk());
+                verify(usuarioService).darBajaPersonalApoyoParaUbm(eq(51), eq(1));
 
-        mockMvc.perform(patch("/api/seguridad/usuarios/personal-apoyo/51/reactivar")
-                        .param("usuarioModificacion", "1"))
-                .andExpect(status().isOk());
-        verify(usuarioService).reactivarPersonalApoyoParaUbm(eq(51), eq(1));
-    }
+                mockMvc.perform(patch("/api/seguridad/usuarios/personal-apoyo/51/reactivar")
+                                .param("usuarioModificacion", "1"))
+                                .andExpect(status().isOk());
+                verify(usuarioService).reactivarPersonalApoyoParaUbm(eq(51), eq(1));
+        }
 }

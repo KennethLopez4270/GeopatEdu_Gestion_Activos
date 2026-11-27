@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.DocumentoAdjuntoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.HistorialMovimientoDTO;
@@ -61,8 +62,13 @@ public class BajaActivoController {
 
     @PostMapping(value = "/danos/reportar", consumes = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "Paso 1: Registrar reporte de daño en aula con evidencia fotográfica (JSON)", description = "Permite a Conserje, Secretaría o Director reportar deterioro, actualizando estado físico y notificando al Director")
-    public ResponseEntity<HistorialMovimientoDTO> reportarDano(@RequestBody ReporteDanoCreateDTO dto) {
-        log.info("REST: Solicitud JSON de reporte de daño para activo ID: {}", dto.getIdActivo());
+    public ResponseEntity<HistorialMovimientoDTO> reportarDano(
+            @RequestBody ReporteDanoCreateDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setUsuarioReporto(resolverIdUsuario(dto.getUsuarioReporto(), authHeader));
+        }
+        log.info("REST: Solicitud JSON de reporte de daño para activo ID: {}", dto != null ? dto.getIdActivo() : null);
         HistorialMovimientoDTO resultado = movimientoTrazabilidadService.reportarDanoActivo(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(resultado);
     }
@@ -87,8 +93,10 @@ public class BajaActivoController {
             @Parameter(description = "Código del tipo o motivo de baja patrimonial (conceptos grupo_id = 17)", example = "1")
             @RequestParam(value = "tipoBaja", required = false) Integer tipoBaja,
             @Parameter(description = "Archivo PDF escaneado con antecedentes o informe técnico (máx 15MB)")
-            @RequestPart(value = "archivoExpedientePdf", required = false) MultipartFile archivoExpedientePdf) throws IOException {
+            @RequestPart(value = "archivoExpedientePdf", required = false) MultipartFile archivoExpedientePdf,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
         log.info("REST: Solicitud multipart de reporte de daño para activo ID: {}", idActivo);
+        Integer idOperador = resolverIdUsuario(usuarioReporto, authHeader);
         byte[] bytesPdf = null;
         String nombrePdf = null;
         if (archivoExpedientePdf != null) {
@@ -101,7 +109,7 @@ public class BajaActivoController {
 
         ReporteDanoCreateDTO dto = ReporteDanoCreateDTO.builder()
                 .idActivo(idActivo)
-                .usuarioReporto(usuarioReporto)
+                .usuarioReporto(idOperador)
                 .nuevoEstadoFisico(nuevoEstadoFisico)
                 .esOperativo(esOperativo)
                 .observacion(observacion)
@@ -121,7 +129,11 @@ public class BajaActivoController {
     public ResponseEntity<HistorialMovimientoDTO> vistoBuenoDirector(
             @Parameter(description = "ID del movimiento de daño/baja", example = "10")
             @PathVariable Integer idMovimiento,
-            @RequestBody VistoBuenoDirectorDTO dto) {
+            @RequestBody VistoBuenoDirectorDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setIdUsuarioDirector(resolverIdUsuario(dto.getIdUsuarioDirector(), authHeader));
+        }
         log.info("REST: Procesando visto bueno directivo JSON para movimiento ID: {}", idMovimiento);
         HistorialMovimientoDTO resultado = movimientoTrazabilidadService.procesarVistoBuenoDirector(idMovimiento, dto);
         return ResponseEntity.ok(resultado);
@@ -141,8 +153,10 @@ public class BajaActivoController {
             @Parameter(description = "Código del tipo o motivo de baja patrimonial (conceptos grupo_id = 17)", example = "1")
             @RequestParam(value = "tipoBaja", required = false) Integer tipoBaja,
             @Parameter(description = "Archivo PDF escaneado del expediente (máx 15MB, obligatorio si no fue subido antes)")
-            @RequestPart(value = "archivoExpedientePdf", required = false) MultipartFile archivoExpedientePdf) throws IOException {
+            @RequestPart(value = "archivoExpedientePdf", required = false) MultipartFile archivoExpedientePdf,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
         log.info("REST: Visto bueno directivo multipart para movimiento ID: {}, acción: {}", idMovimiento, accion);
+        Integer idOperador = resolverIdUsuario(idUsuarioDirector, authHeader);
         byte[] bytesPdf = null;
         String nombrePdf = null;
         if (archivoExpedientePdf != null) {
@@ -154,7 +168,7 @@ public class BajaActivoController {
         }
 
         VistoBuenoDirectorDTO dto = VistoBuenoDirectorDTO.builder()
-                .idUsuarioDirector(idUsuarioDirector)
+                .idUsuarioDirector(idOperador)
                 .accion(accion)
                 .observacionesDirectivas(observacionesDirectivas)
                 .tipoBaja(tipoBaja)
@@ -171,14 +185,16 @@ public class BajaActivoController {
     public ResponseEntity<HistorialMovimientoDTO> subirOReemplazarExpedientePdf(
             @PathVariable Integer idMovimiento,
             @RequestParam Integer idUsuario,
-            @RequestPart("archivo") MultipartFile archivo) throws IOException {
-        log.info("REST: Subiendo o reemplazando expediente PDF para movimiento ID: {} por usuario ID: {}", idMovimiento, idUsuario);
+            @RequestPart("archivo") MultipartFile archivo,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
+        Integer idOperador = resolverIdUsuario(idUsuario, authHeader);
+        log.info("REST: Subiendo o reemplazando expediente PDF para movimiento ID: {} por usuario ID: {}", idMovimiento, idOperador);
         if (archivo == null || archivo.isEmpty() || archivo.getSize() == 0) {
             throw new IllegalArgumentException("El archivo PDF del expediente está vacío (0 bytes)");
         }
         byte[] bytes = archivo.getBytes();
         String nombre = archivo.getOriginalFilename();
-        HistorialMovimientoDTO resultado = movimientoTrazabilidadService.adjuntarOReemplazarExpedientePdf(idMovimiento, idUsuario, bytes, nombre);
+        HistorialMovimientoDTO resultado = movimientoTrazabilidadService.adjuntarOReemplazarExpedientePdf(idMovimiento, idOperador, bytes, nombre);
         return ResponseEntity.ok(resultado);
     }
 
@@ -207,9 +223,13 @@ public class BajaActivoController {
     public ResponseEntity<HistorialMovimientoDTO> resolverBajaUbm(
             @Parameter(description = "ID del movimiento de daño/baja", example = "10")
             @PathVariable Integer idMovimiento,
-            @RequestBody ResolucionBajaUbmDTO dto) {
+            @RequestBody ResolucionBajaUbmDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setIdUsuarioUbm(resolverIdUsuario(dto.getIdUsuarioUbm(), authHeader));
+        }
         log.info("REST: Dictaminando baja ID: {} por UBM, aprobado: {}, rechazoDefinitivo: {}, accion: {}",
-                idMovimiento, dto.isAprobado(), dto.getRechazoDefinitivo(), dto.getAccion());
+                idMovimiento, dto != null && dto.isAprobado(), dto != null ? dto.getRechazoDefinitivo() : null, dto != null ? dto.getAccion() : null);
         HistorialMovimientoDTO resultado = movimientoTrazabilidadService.resolverBajaUbm(idMovimiento, dto);
         return ResponseEntity.ok(resultado);
     }
@@ -225,7 +245,9 @@ public class BajaActivoController {
             @RequestParam(value = "nroResolucion", required = false) String nroResolucion,
             @RequestParam(value = "dictamenUbm", required = false) String dictamenUbm,
             @RequestParam(value = "tipoBaja", required = false) Integer tipoBaja,
-            @RequestPart(value = "archivoResolucionPdf", required = false) MultipartFile archivoResolucionPdf) throws IOException {
+            @RequestPart(value = "archivoResolucionPdf", required = false) MultipartFile archivoResolucionPdf,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
+        Integer idOperador = resolverIdUsuario(idUsuarioUbm, authHeader);
         log.info("REST: Dictaminando baja multipart ID: {} por UBM, accion: {}", idMovimiento, accion);
         byte[] bytesPdf = null;
         if (archivoResolucionPdf != null) {
@@ -235,7 +257,7 @@ public class BajaActivoController {
             bytesPdf = archivoResolucionPdf.getBytes();
         }
         ResolucionBajaUbmDTO dto = ResolucionBajaUbmDTO.builder()
-                .idUsuarioUbm(idUsuarioUbm)
+                .idUsuarioUbm(idOperador)
                 .aprobado(aprobado)
                 .rechazoDefinitivo(rechazoDefinitivo)
                 .accion(accion)
@@ -337,19 +359,7 @@ public class BajaActivoController {
     }
 
     private Integer resolverIdUsuario(Integer idUsuario, String authHeader) {
-        if (idUsuario != null) return idUsuario;
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            try {
-                String token = authHeader.substring(7);
-                var claims = jwtService.extraerClaims(token);
-                Object idObj = claims.get("idUsuario");
-                if (idObj instanceof Number num) return num.intValue();
-                if (idObj != null) return Integer.parseInt(idObj.toString());
-            } catch (Exception e) {
-                log.warn("No se pudo extraer idUsuario del token JWT: {}", e.getMessage());
-            }
-        }
-        return null;
+        return OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idUsuario);
     }
 }
 

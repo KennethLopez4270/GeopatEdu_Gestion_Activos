@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionJuradaDTO;
@@ -52,8 +53,13 @@ public class CierreGestionController {
 
     @PostMapping("/generar")
     @Operation(summary = "Etapa 1: Generar Declaración Jurada Anual de Cierre", description = "El Director calcula el balance patrimonial de su UE, congela el inventario y genera el código UUID con PDF Carta preliminar")
-    public ResponseEntity<DeclaracionJuradaDTO> generarDeclaracionAnual(@RequestBody DeclaracionCierreAnualCreateDTO dto) {
-        log.info("REST: Generando cierre de gestión para UE ID: {} por director ID: {}", dto.getIdUe(), dto.getUsuarioDirector());
+    public ResponseEntity<DeclaracionJuradaDTO> generarDeclaracionAnual(
+            @RequestBody DeclaracionCierreAnualCreateDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setUsuarioDirector(resolverIdUsuario(authHeader, dto.getUsuarioDirector()));
+        }
+        log.info("REST: Generando cierre de gestión para UE ID: {} por director ID: {}", dto != null ? dto.getIdUe() : null, dto != null ? dto.getUsuarioDirector() : null);
         DeclaracionJuradaDTO creada = declaracionJuradaService.generarCierreGestionAnual(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(creada);
     }
@@ -107,8 +113,12 @@ public class CierreGestionController {
     public ResponseEntity<DeclaracionJuradaDTO> validarUbm(
             @Parameter(description = "ID de la declaración jurada", example = "1")
             @PathVariable Integer idDeclaracion,
-            @RequestBody ValidacionUbmDeclaracionDTO dto) {
-        log.info("REST: Validando cierre anual ID: {} por UBM, aprobado: {}", idDeclaracion, dto.isAprobado());
+            @RequestBody ValidacionUbmDeclaracionDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setIdUsuarioUbm(resolverIdUsuario(authHeader, dto.getIdUsuarioUbm()));
+        }
+        log.info("REST: Validando cierre anual ID: {} por UBM, aprobado: {}", idDeclaracion, dto != null && dto.isAprobado());
         DeclaracionJuradaDTO resultado = declaracionJuradaService.validarCierreUbm(idDeclaracion, dto);
         return ResponseEntity.ok(resultado);
     }
@@ -125,20 +135,7 @@ public class CierreGestionController {
     }
 
     private Integer resolverIdUsuario(String authHeader, Integer idUsuarioParam) {
-        if (authHeader != null && authHeader.startsWith("Bearer ") && jwtService != null) {
-            try {
-                var claims = jwtService.extraerClaims(authHeader.substring(7).trim());
-                Object idObj = claims.get("idUsuario");
-                if (idObj instanceof Number num) {
-                    return num.intValue();
-                } else if (idObj != null) {
-                    return Integer.valueOf(idObj.toString());
-                }
-            } catch (Exception ex) {
-                log.debug("No se pudo extraer idUsuario del token en CierreGestionController: {}", ex.getMessage());
-            }
-        }
-        return idUsuarioParam;
+        return OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idUsuarioParam);
     }
 }
 

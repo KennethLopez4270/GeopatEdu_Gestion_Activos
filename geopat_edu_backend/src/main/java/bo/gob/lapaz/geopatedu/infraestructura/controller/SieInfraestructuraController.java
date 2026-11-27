@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.infraestructura.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.DistritoMunicipalDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraCreateDTO;
@@ -55,6 +56,7 @@ public class SieInfraestructuraController {
     @PostMapping
     @Operation(summary = "Registrar nueva infraestructura física", description = "Crea un nuevo edificio escolar vinculado a un distrito municipal con su polígono georreferenciado (Exclusivo DME Rol 3)")
     public ResponseEntity<SieInfraestructuraDTO> registrar(@RequestBody SieInfraestructuraCreateDTO dto) {
+        dto.setUsuarioCreacion(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioCreacion()));
         log.info("REST: Solicitud para registrar infraestructura con código SIE: {}", dto.getCodigoSieInfraestructura());
         SieInfraestructuraDTO creada = sieInfraestructuraService.registrarInfraestructura(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(creada);
@@ -97,6 +99,7 @@ public class SieInfraestructuraController {
             @Parameter(description = "ID del edificio de infraestructura", example = "1")
             @PathVariable Integer idSieInfraestructura,
             @RequestBody bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarResponsableDTO dto) {
+        dto.setUsuarioUbm(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioUbm()));
         log.info("REST: Solicitud para designar responsable de compartidos en edificio ID: {}", idSieInfraestructura);
         return ResponseEntity.ok(sieInfraestructuraService.designarUeResponsable(idSieInfraestructura, dto));
     }
@@ -107,6 +110,7 @@ public class SieInfraestructuraController {
             @Parameter(description = "ID del edificio de infraestructura", example = "1")
             @PathVariable Integer idSieInfraestructura,
             @RequestBody bo.gob.lapaz.geopatedu.infraestructura.dto.SieInfraestructuraUpdateDTO dto) {
+        dto.setUsuarioModificacion(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioModificacion()));
         log.info("REST: Solicitud para actualizar infraestructura ID: {}", idSieInfraestructura);
         return ResponseEntity.ok(sieInfraestructuraService.actualizarInfraestructura(idSieInfraestructura, dto));
     }

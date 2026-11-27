@@ -16,6 +16,7 @@ import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
@@ -81,6 +82,13 @@ public class RelevoCustodiaIntegrationTest {
 
     @Autowired
     private RelevoCustodiaRepository relevoCustodiaRepository;
+
+    @Autowired
+    private JwtService jwtService;
+
+    private String bearer(Usuario usuario) {
+        return "Bearer " + jwtService.generarToken(usuario);
+    }
 
     @Test
     @DisplayName("Flujo de integracion E2E: Iniciar relevo -> Subir acta -> Resolver por UBM con verificacion HTTP")
@@ -194,6 +202,7 @@ public class RelevoCustodiaIntegrationTest {
                 .build();
 
         MvcResult iniciarRes = mockMvc.perform(post("/api/trazabilidad/relevos/iniciar")
+                        .header("Authorization", bearer(saliente))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(iniciarDto)))
                 .andExpect(status().isCreated())
@@ -217,6 +226,7 @@ public class RelevoCustodiaIntegrationTest {
 
         mockMvc.perform(multipart("/api/trazabilidad/relevos/{idMovimiento}/subir-acta-firmada", idMovimiento)
                         .file(actaFile)
+                        .header("Authorization", bearer(saliente))
                         .with(request -> {
                             request.setMethod("PATCH");
                             return request;
@@ -234,6 +244,7 @@ public class RelevoCustodiaIntegrationTest {
                 .build();
 
         mockMvc.perform(patch("/api/trazabilidad/relevos/{idMovimiento}/resolver-ubm", idMovimiento)
+                        .header("Authorization", bearer(ubm))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(resolucionDto)))
                 .andExpect(status().isOk())
@@ -243,6 +254,7 @@ public class RelevoCustodiaIntegrationTest {
         // ETAPA 4: Verificacion por HTTP de los efectos institucionales
         // 4A. Contexto directivo del Entrante (ahora es Titular con acceso pleno)
         mockMvc.perform(get("/api/trazabilidad/relevos/mi-contexto-directivo")
+                        .header("Authorization", bearer(entrante))
                         .param("idUsuario", entrante.getIdUsuario().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.idUsuario").value(entrante.getIdUsuario()))
@@ -253,13 +265,15 @@ public class RelevoCustodiaIntegrationTest {
 
         // 4B. Contexto directivo del Saliente (relevo APROBADO_FINAL -> ya no figura como saliente)
         mockMvc.perform(get("/api/trazabilidad/relevos/mi-contexto-directivo")
+                        .header("Authorization", bearer(saliente))
                         .param("idUsuario", saliente.getIdUsuario().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.idUsuario").value(saliente.getIdUsuario()))
                 .andExpect(jsonPath("$.ueSalienteEnRelevo").doesNotExist());
 
         // 4C. Consulta HTTP de activos del Director Entrante: debe incluir el activo transferido
-        mockMvc.perform(get("/api/inventario/activos/director/{idDirector}", entrante.getIdUsuario()))
+        mockMvc.perform(get("/api/inventario/activos/director/{idDirector}", entrante.getIdUsuario())
+                        .header("Authorization", bearer(entrante)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.idActivo == " + activo.getIdActivo() + ")].usuarioCustodio")
                         .value(entrante.getIdUsuario()));

@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.infraestructura.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaCreateDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaDTO;
 import bo.gob.lapaz.geopatedu.infraestructura.dto.UnidadEducativaUpdateDTO;
@@ -35,6 +36,7 @@ public class UnidadEducativaController {
     @PostMapping
     @Operation(summary = "Registrar nueva unidad educativa", description = "Asocia una nueva unidad educativa y turno a un edificio escolar existente")
     public ResponseEntity<UnidadEducativaDTO> registrar(@RequestBody UnidadEducativaCreateDTO dto) {
+        dto.setUsuarioCreacion(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioCreacion()));
         log.info("REST: Solicitud para registrar UE con código SIE académico: {}", dto.getCodigoSieAcademico());
         UnidadEducativaDTO creada = unidadEducativaService.registrarUnidadEducativa(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(creada);
@@ -65,8 +67,9 @@ public class UnidadEducativaController {
             @RequestParam Integer cantidadEstudiantes,
             @Parameter(description = "ID del usuario que realiza la modificación", example = "1")
             @RequestParam Integer usuarioModificacion) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, usuarioModificacion);
         log.info("REST: Solicitud para actualizar matrícula de UE ID: {} a {} alumnos", idUe, cantidadEstudiantes);
-        UnidadEducativaDTO actualizada = unidadEducativaService.actualizarMatricula(idUe, cantidadEstudiantes, usuarioModificacion);
+        UnidadEducativaDTO actualizada = unidadEducativaService.actualizarMatricula(idUe, cantidadEstudiantes, idOperador);
         return ResponseEntity.ok(actualizada);
     }
 
@@ -76,6 +79,7 @@ public class UnidadEducativaController {
             @Parameter(description = "ID de la Unidad Educativa", example = "1")
             @PathVariable Integer idUe,
             @RequestBody UnidadEducativaUpdateDTO dto) {
+        dto.setUsuarioModificacion(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioModificacion()));
         log.info("REST: Solicitud para actualizar datos de UE ID: {}", idUe);
         UnidadEducativaDTO actualizada = unidadEducativaService.actualizarUnidadEducativa(idUe, dto);
         return ResponseEntity.ok(actualizada);
@@ -87,6 +91,7 @@ public class UnidadEducativaController {
             @Parameter(description = "ID de la Unidad Educativa", example = "1")
             @PathVariable Integer idUe,
             @RequestBody bo.gob.lapaz.geopatedu.infraestructura.dto.DesignarDirectorTitularDTO dto) {
+        dto.setUsuarioUbm(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioUbm()));
         log.info("REST: Solicitud UBM para designar director titular de UE ID: {}", idUe);
         UnidadEducativaDTO actualizada = unidadEducativaService.designarDirectorTitular(idUe, dto);
         return ResponseEntity.ok(actualizada);

@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.inventario.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoCreateDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.ActivoFijoDTO;
 import bo.gob.lapaz.geopatedu.inventario.dto.CatalogoBienCreateDTO;
@@ -46,29 +47,13 @@ public class CatalogoActivoController {
     private JwtService jwtService;
 
     private Integer resolverIdSolicitante(String authHeader, Integer idUsuarioSolicitanteParam) {
-        if (jwtService != null && authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7).trim();
-            try {
-                if (jwtService.validarToken(token)) {
-                    Claims claims = jwtService.extraerClaims(token);
-                    Object rawId = claims.get("idUsuario");
-                    if (rawId instanceof Number n) {
-                        return n.intValue();
-                    }
-                    if (rawId != null) {
-                        return Integer.parseInt(rawId.toString());
-                    }
-                }
-            } catch (Exception ex) {
-                log.debug("No se pudo extraer idUsuario del token JWT: {}", ex.getMessage());
-            }
-        }
-        return idUsuarioSolicitanteParam;
+        return OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idUsuarioSolicitanteParam);
     }
 
     @PostMapping("/catalogo")
     @Operation(summary = "Registrar nuevo ítem en el Catálogo de Bienes", description = "Crea un ítem normalizado en el catálogo institucional para clasificación de activos")
     public ResponseEntity<CatalogoBienDTO> registrarItemCatalogo(@RequestBody CatalogoBienCreateDTO dto) {
+        dto.setUsuarioCreacion(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, null, dto.getUsuarioCreacion()));
         log.info("REST: Solicitud para registrar ítem en catálogo: {}", dto.getNombreBien());
         CatalogoBienDTO creado = catalogoActivoService.registrarItemCatalogo(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(creado);
@@ -90,6 +75,7 @@ public class CatalogoActivoController {
     public ResponseEntity<CatalogoBienDTO> actualizarItemCatalogo(
             @PathVariable Integer id,
             @RequestBody CatalogoBienUpdateDTO dto) {
+        dto.setUsuarioModificacion(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, null, dto.getUsuarioModificacion()));
         log.info("REST: Solicitud para actualizar ítem de catálogo ID: {}", id);
         return ResponseEntity.ok(catalogoActivoService.actualizarItemCatalogo(id, dto));
     }
@@ -99,8 +85,9 @@ public class CatalogoActivoController {
     public ResponseEntity<CatalogoBienDTO> darBajaItemCatalogo(
             @PathVariable Integer id,
             @RequestParam(required = false) Integer usuarioModificacion) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, null, usuarioModificacion);
         log.info("REST: Solicitud para dar de baja ítem de catálogo ID: {}", id);
-        return ResponseEntity.ok(catalogoActivoService.darBajaItemCatalogo(id, usuarioModificacion));
+        return ResponseEntity.ok(catalogoActivoService.darBajaItemCatalogo(id, idOperador));
     }
 
     @PatchMapping("/catalogo/{id}/reactivar")
@@ -108,8 +95,9 @@ public class CatalogoActivoController {
     public ResponseEntity<CatalogoBienDTO> reactivarItemCatalogo(
             @PathVariable Integer id,
             @RequestParam(required = false) Integer usuarioModificacion) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, null, usuarioModificacion);
         log.info("REST: Solicitud para reactivar ítem de catálogo ID: {}", id);
-        return ResponseEntity.ok(catalogoActivoService.reactivarItemCatalogo(id, usuarioModificacion));
+        return ResponseEntity.ok(catalogoActivoService.reactivarItemCatalogo(id, idOperador));
     }
 
     @GetMapping
@@ -122,6 +110,7 @@ public class CatalogoActivoController {
     @PostMapping
     @Operation(summary = "Registrar activo fijo individual", description = "Registra un activo fijo con su código patrimonial, ambiente y custodio legal")
     public ResponseEntity<ActivoFijoDTO> registrarActivoIndividual(@RequestBody ActivoFijoCreateDTO dto) {
+        dto.setUsuarioCreacion(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, null, dto.getUsuarioCreacion()));
         log.info("REST: Solicitud para registrar activo fijo con código patrimonial: {}", dto.getCodigoPatrimonial());
         ActivoFijoDTO creado = catalogoActivoService.registrarActivoIndividual(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(creado);
@@ -172,8 +161,9 @@ public class CatalogoActivoController {
             @RequestParam Integer estadoFisico,
             @Parameter(description = "ID del usuario que realiza la modificación", example = "1")
             @RequestParam Integer usuarioModificacion) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, null, usuarioModificacion);
         log.info("REST: Solicitud para actualizar estado físico de activo ID: {} a {}", idActivo, estadoFisico);
-        ActivoFijoDTO actualizado = catalogoActivoService.actualizarEstadoFisico(idActivo, estadoFisico, usuarioModificacion);
+        ActivoFijoDTO actualizado = catalogoActivoService.actualizarEstadoFisico(idActivo, estadoFisico, idOperador);
         return ResponseEntity.ok(actualizado);
     }
 
@@ -186,8 +176,9 @@ public class CatalogoActivoController {
             @RequestParam Boolean esOperativo,
             @Parameter(description = "ID del usuario que realiza la modificación", example = "1")
             @RequestParam Integer usuarioModificacion) {
-        log.info("REST: Solicitud para cambiar operatividad de activo ID: {} a {} por usuario {}", idActivo, esOperativo, usuarioModificacion);
-        ActivoFijoDTO actualizado = catalogoActivoService.cambiarOperatividad(idActivo, esOperativo, usuarioModificacion);
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, null, usuarioModificacion);
+        log.info("REST: Solicitud para cambiar operatividad de activo ID: {} a {} por usuario {}", idActivo, esOperativo, idOperador);
+        ActivoFijoDTO actualizado = catalogoActivoService.cambiarOperatividad(idActivo, esOperativo, idOperador);
         return ResponseEntity.ok(actualizado);
     }
 
@@ -197,6 +188,7 @@ public class CatalogoActivoController {
             @Parameter(description = "ID del activo fijo", example = "1")
             @PathVariable Integer idActivo,
             @RequestBody bo.gob.lapaz.geopatedu.inventario.dto.ActualizarEstadoActivoDTO dto) {
+        dto.setIdUsuario(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, null, dto.getIdUsuario()));
         log.info("REST: Solicitud para actualizar estado físico de activo ID: {}", idActivo);
         ActivoFijoDTO actualizado = catalogoActivoService.actualizarEstadoActivo(idActivo, dto);
         return ResponseEntity.ok(actualizado);
@@ -208,6 +200,7 @@ public class CatalogoActivoController {
             @Parameter(description = "ID del activo fijo", example = "1")
             @PathVariable Integer idActivo,
             @RequestBody bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto) {
+        dto.setIdUsuario(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, null, dto.getIdUsuario()));
         log.info("REST: Solicitud para gestionar activo en aula ID: {}", idActivo);
         ActivoFijoDTO actualizado = catalogoActivoService.gestionarActivoEnAula(idActivo, dto);
         return ResponseEntity.ok(actualizado);

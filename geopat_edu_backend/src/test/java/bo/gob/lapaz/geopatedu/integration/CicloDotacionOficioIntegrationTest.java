@@ -23,6 +23,7 @@ import bo.gob.lapaz.geopatedu.inventario.service.CatalogoActivoService;
 import bo.gob.lapaz.geopatedu.inventario.util.CodigoPatrimonialGenerator;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -88,7 +89,14 @@ public class CicloDotacionOficioIntegrationTest {
     private CatalogoActivoService catalogoActivoService;
 
     @Autowired
+    private JwtService jwtService;
+
+    @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    private String bearer(Usuario usuario) {
+        return "Bearer " + jwtService.generarToken(usuario);
+    }
 
     @org.junit.jupiter.api.BeforeEach
     void reiniciarSecuenciasH2() {
@@ -237,6 +245,7 @@ public class CicloDotacionOficioIntegrationTest {
                 .build();
 
         MvcResult postOficioRes = mockMvc.perform(post("/api/inventario/dotaciones/oficio")
+                        .header("Authorization", bearer(dmeSaved))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(oficioReq)))
                 .andExpect(status().isCreated())
@@ -263,6 +272,7 @@ public class CicloDotacionOficioIntegrationTest {
                 .build();
 
         MvcResult aprobarRes = mockMvc.perform(post("/api/inventario/dotaciones/" + idDotacion + "/aprobar-y-registrar")
+                        .header("Authorization", bearer(ubmSaved))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(aprobarReq)))
                 .andExpect(status().isOk())
@@ -304,6 +314,7 @@ public class CicloDotacionOficioIntegrationTest {
                 .build();
 
         mockMvc.perform(patch("/api/inventario/dotaciones/" + idDotacion + "/confirmar-recepcion-director")
+                        .header("Authorization", bearer(dirSaved))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(recReq)))
                 .andExpect(status().isOk())
@@ -311,7 +322,8 @@ public class CicloDotacionOficioIntegrationTest {
                 .andExpect(jsonPath("$.tieneActaFirmada").value(true));
 
         // Verificar descarga del acta firmada por el nuevo endpoint
-        mockMvc.perform(get("/api/inventario/dotaciones/" + idDotacion + "/acta-firmada"))
+        mockMvc.perform(get("/api/inventario/dotaciones/" + idDotacion + "/acta-firmada")
+                        .header("Authorization", bearer(dirSaved)))
                 .andExpect(status().isOk())
                 .andExpect(result -> assertEquals("application/pdf", result.getResponse().getContentType()));
 
@@ -323,6 +335,7 @@ public class CicloDotacionOficioIntegrationTest {
                 .build();
 
         mockMvc.perform(patch("/api/inventario/dotaciones/" + idDotacion + "/validar-acta-ubm")
+                        .header("Authorization", bearer(ubmSaved))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(validarReq)))
                 .andExpect(status().isOk())

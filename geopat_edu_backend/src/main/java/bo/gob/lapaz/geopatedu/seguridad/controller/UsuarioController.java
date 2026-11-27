@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.seguridad.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.seguridad.dto.AuthResponseDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.LoginRequestDTO;
 import bo.gob.lapaz.geopatedu.seguridad.dto.PersonalApoyoDTO;
@@ -60,7 +61,11 @@ public class UsuarioController {
 
     @Operation(summary = "Registrar nuevo usuario", description = "Crea un nuevo usuario en el sistema aplicando las reglas de vinculación a Unidad Educativa según el rol (HU-02)")
     @PostMapping
-    public ResponseEntity<UsuarioDTO> registrar(@RequestBody @Valid UsuarioCreateDTO dto) {
+    public ResponseEntity<UsuarioDTO> registrar(
+            @RequestBody @Valid UsuarioCreateDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuarioDesdeToken(authHeader, dto.getUsuarioCreacion());
+        dto.setUsuarioCreacion(idOperador);
         log.info("REST: Petición POST /api/seguridad/usuarios para CI: {}, rol: {}", dto.getCarnetIdentidad(),
                 dto.getRol());
         UsuarioDTO creado = usuarioService.registrarUsuario(dto);
@@ -71,7 +76,10 @@ public class UsuarioController {
     @PutMapping("/{idUsuario}")
     public ResponseEntity<UsuarioDTO> actualizar(
             @Parameter(description = "ID del usuario a actualizar", required = true, example = "2") @PathVariable Integer idUsuario,
-            @RequestBody @Valid UsuarioUpdateDTO dto) {
+            @RequestBody @Valid UsuarioUpdateDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuarioDesdeToken(authHeader, dto.getUsuarioModificacion());
+        dto.setUsuarioModificacion(idOperador);
         log.info("REST: Petición PUT /api/seguridad/usuarios/{} para CI: {}, rol: {}", idUsuario,
                 dto.getCarnetIdentidad(), dto.getRol());
         UsuarioDTO actualizado = usuarioService.actualizarUsuario(idUsuario, dto);
@@ -103,12 +111,12 @@ public class UsuarioController {
     @Operation(summary = "Baja lógica de Personal de Apoyo U.E. (Exclusivo Admin UBM)", description = "Aplica baja lógica a una Secretaría (Rol 5) o Conserje (Rol 6) registrando bitácora")
     @PatchMapping("/personal-apoyo/{idUsuario}/baja")
     public ResponseEntity<Void> darBajaPersonalApoyo(
-            @Parameter(description = "ID del funcionario de apoyo (Rol 5 o 6)", required = true, example = "51")
-            @PathVariable Integer idUsuario,
+            @Parameter(description = "ID del funcionario de apoyo (Rol 5 o 6)", required = true, example = "51") @PathVariable Integer idUsuario,
             @RequestParam(required = false) Integer usuarioModificacion,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         Integer idOperador = resolverIdUsuarioDesdeToken(authHeader, usuarioModificacion);
-        log.info("REST: Petición PATCH /api/seguridad/usuarios/personal-apoyo/{}/baja por operador ID: {}", idUsuario, idOperador);
+        log.info("REST: Petición PATCH /api/seguridad/usuarios/personal-apoyo/{}/baja por operador ID: {}", idUsuario,
+                idOperador);
         usuarioService.darBajaPersonalApoyoParaUbm(idUsuario, idOperador);
         return ResponseEntity.ok().build();
     }
@@ -116,12 +124,12 @@ public class UsuarioController {
     @Operation(summary = "Reactivar Personal de Apoyo U.E. (Exclusivo Admin UBM)", description = "Reactiva a una Secretaría (Rol 5) o Conserje (Rol 6) validando cupo si tiene U.E. asignada")
     @PatchMapping("/personal-apoyo/{idUsuario}/reactivar")
     public ResponseEntity<Void> reactivarPersonalApoyo(
-            @Parameter(description = "ID del funcionario de apoyo (Rol 5 o 6)", required = true, example = "51")
-            @PathVariable Integer idUsuario,
+            @Parameter(description = "ID del funcionario de apoyo (Rol 5 o 6)", required = true, example = "51") @PathVariable Integer idUsuario,
             @RequestParam(required = false) Integer usuarioModificacion,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         Integer idOperador = resolverIdUsuarioDesdeToken(authHeader, usuarioModificacion);
-        log.info("REST: Petición PATCH /api/seguridad/usuarios/personal-apoyo/{}/reactivar por operador ID: {}", idUsuario, idOperador);
+        log.info("REST: Petición PATCH /api/seguridad/usuarios/personal-apoyo/{}/reactivar por operador ID: {}",
+                idUsuario, idOperador);
         usuarioService.reactivarPersonalApoyoParaUbm(idUsuario, idOperador);
         return ResponseEntity.ok().build();
     }
@@ -132,12 +140,17 @@ public class UsuarioController {
             @Parameter(description = "ID del usuario que realiza la consulta") @RequestParam(required = false) Integer idUsuarioSolicitante,
             @Parameter(description = "Rol del usuario que realiza la consulta") @RequestParam(required = false) Integer rolSolicitante,
             @Parameter(description = "ID de la Unidad Educativa del solicitante (si aplica)") @RequestParam(required = false) Integer idUeSolicitante,
-            @Parameter(description = "Incluir también usuarios dados de baja lógica (default false)") @RequestParam(required = false, defaultValue = "false") boolean incluirInactivos) {
+            @Parameter(description = "Incluir también usuarios dados de baja lógica (default false)") @RequestParam(required = false, defaultValue = "false") boolean incluirInactivos,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        JwtService jwt = jwtServiceProvider != null ? jwtServiceProvider.getIfAvailable() : null;
+        Integer idEfectivo = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwt, authHeader, idUsuarioSolicitante);
+        Integer rolEfectivo = OperadorAutenticadoResolver.resolverRolEstatico(jwt, authHeader, rolSolicitante);
+        Integer ueEfectiva = OperadorAutenticadoResolver.resolverIdUeEstatico(jwt, authHeader, idUeSolicitante);
         log.info("REST: Petición GET /api/seguridad/usuarios con rolSolicitante={}, incluirInactivos={}",
-                rolSolicitante, incluirInactivos);
-        if (rolSolicitante != null) {
-            return ResponseEntity.ok(usuarioService.listarUsuariosPorJurisdiccion(idUsuarioSolicitante, rolSolicitante,
-                    idUeSolicitante, incluirInactivos));
+                rolEfectivo, incluirInactivos);
+        if (rolEfectivo != null) {
+            return ResponseEntity.ok(usuarioService.listarUsuariosPorJurisdiccion(idEfectivo, rolEfectivo,
+                    ueEfectiva, incluirInactivos));
         }
         List<UsuarioDTO> usuarios = incluirInactivos
                 ? usuarioService.listarTodosUsuarios()
@@ -159,13 +172,15 @@ public class UsuarioController {
     public ResponseEntity<Void> darBajaLogica(
             @Parameter(description = "ID del usuario a dar de baja", required = true, example = "2") @PathVariable Integer idUsuario,
             @Parameter(description = "ID del usuario administrador que ejecuta la acción", required = true, example = "1") @RequestParam Integer usuarioModificacion,
-            @Parameter(description = "Estado lógico deseado (true: baja lógica, false: reactivar)", example = "true") @RequestParam(required = false, defaultValue = "true") Boolean marcaBaja) {
+            @Parameter(description = "Estado lógico deseado (true: baja lógica, false: reactivar)", example = "true") @RequestParam(required = false, defaultValue = "true") Boolean marcaBaja,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuarioDesdeToken(authHeader, usuarioModificacion);
         log.info("REST: Petición PATCH /api/seguridad/usuarios/{}/baja con marcaBaja: {} por usuarioModificacion: {}",
-                idUsuario, marcaBaja, usuarioModificacion);
+                idUsuario, marcaBaja, idOperador);
         if (Boolean.FALSE.equals(marcaBaja)) {
-            usuarioService.reactivarUsuario(idUsuario, usuarioModificacion);
+            usuarioService.reactivarUsuario(idUsuario, idOperador);
         } else {
-            usuarioService.darBajaLogica(idUsuario, usuarioModificacion);
+            usuarioService.darBajaLogica(idUsuario, idOperador);
         }
         return ResponseEntity.ok().build();
     }
@@ -174,10 +189,12 @@ public class UsuarioController {
     @PatchMapping("/{idUsuario}/reactivar")
     public ResponseEntity<Void> reactivarUsuario(
             @Parameter(description = "ID del usuario a reactivar", required = true, example = "2") @PathVariable Integer idUsuario,
-            @Parameter(description = "ID del usuario administrador que ejecuta la reactivación", required = true, example = "1") @RequestParam Integer usuarioModificacion) {
+            @Parameter(description = "ID del usuario administrador que ejecuta la reactivación", required = true, example = "1") @RequestParam Integer usuarioModificacion,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuarioDesdeToken(authHeader, usuarioModificacion);
         log.info("REST: Petición PATCH /api/seguridad/usuarios/{}/reactivar por usuarioModificacion: {}", idUsuario,
-                usuarioModificacion);
-        usuarioService.reactivarUsuario(idUsuario, usuarioModificacion);
+                idOperador);
+        usuarioService.reactivarUsuario(idUsuario, idOperador);
         return ResponseEntity.ok().build();
     }
 
@@ -190,30 +207,24 @@ public class UsuarioController {
         return ResponseEntity.ok(respuesta);
     }
 
-    @Operation(summary = "Generar hash BCrypt (utilitario)", description = "Genera el hash BCrypt de una contraseña en texto plano para desarrollo o inicialización")
+    @Operation(summary = "Generar hash BCrypt (exclusivo Admin UBM)", description = "Genera el hash BCrypt de una contraseña únicamente para Administrador UBM (Rol 1) sin devolver el texto plano")
     @GetMapping("/generar-hash")
     public ResponseEntity<Map<String, String>> generarHash(
-            @Parameter(description = "Contraseña en texto plano a cifrar", required = true, example = "admin123") @RequestParam String password) {
-        log.info("REST: Petición GET /api/seguridad/usuarios/generar-hash");
+            @Parameter(description = "Contraseña a cifrar", required = true) @RequestParam String password,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        JwtService jwt = jwtServiceProvider != null ? jwtServiceProvider.getIfAvailable() : null;
+        Integer rol = OperadorAutenticadoResolver.resolverRolEstatico(jwt, authHeader, null);
+        if (rol == null || rol != 1) {
+            throw new SecurityException(
+                    "Acceso denegado: Únicamente el Administrador UBM (Rol 1) puede generar hashes BCrypt.");
+        }
+        log.info("REST: Petición GET /api/seguridad/usuarios/generar-hash autorizada para Rol 1");
         String hash = usuarioService.generarHashPassword(password);
-        return ResponseEntity.ok(Map.of("password", password, "hash", hash));
+        return ResponseEntity.ok(Map.of("hash", hash));
     }
 
     private Integer resolverIdUsuarioDesdeToken(String authHeader, Integer idFallback) {
         JwtService jwtService = jwtServiceProvider != null ? jwtServiceProvider.getIfAvailable() : null;
-        if (authHeader != null && authHeader.startsWith("Bearer ") && jwtService != null) {
-            try {
-                var claims = jwtService.extraerClaims(authHeader.substring(7).trim());
-                Object idObj = claims.get("idUsuario");
-                if (idObj instanceof Number num) {
-                    return num.intValue();
-                } else if (idObj != null) {
-                    return Integer.valueOf(idObj.toString());
-                }
-            } catch (Exception ex) {
-                log.debug("No se pudo extraer idUsuario del token en UsuarioController: {}", ex.getMessage());
-            }
-        }
-        return idFallback;
+        return OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idFallback);
     }
 }

@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.CierreSelladoDeclaracionDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionJuradaCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionJuradaDTO;
@@ -36,7 +37,10 @@ public class DeclaracionJuradaController {
     @PostMapping
     @Operation(summary = "Emitir Declaración Jurada digital con código UUID", description = "Genera un acta certificada de custodia congelando el estado físico y operatividad de los bienes bajo responsabilidad del director (HU-13)")
     public ResponseEntity<DeclaracionJuradaDTO> emitirDeclaracionJurada(@RequestBody DeclaracionJuradaCreateDTO dto) {
-        log.info("REST: Solicitud para emitir declaración jurada para edificio ID: {}", dto.getIdSieInfraestructura());
+        if (dto != null) {
+            dto.setUsuarioDirector(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioDirector()));
+        }
+        log.info("REST: Solicitud para emitir declaración jurada para edificio ID: {}", dto != null ? dto.getIdSieInfraestructura() : null);
         DeclaracionJuradaDTO creada = declaracionJuradaService.emitirDeclaracionJurada(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(creada);
     }
@@ -47,6 +51,9 @@ public class DeclaracionJuradaController {
             @Parameter(description = "ID de la declaración jurada", example = "1")
             @PathVariable Integer idDeclaracion,
             @RequestBody CierreSelladoDeclaracionDTO dto) {
+        if (dto != null) {
+            dto.setUsuarioEjecutor(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, dto.getUsuarioEjecutor()));
+        }
         log.info("REST: Solicitud para registrar documento sellado en declaración jurada ID: {}", idDeclaracion);
         DeclaracionJuradaDTO sellada = declaracionJuradaService.registrarDocumentoSellado(idDeclaracion, dto);
         return ResponseEntity.ok(sellada);
@@ -114,10 +121,11 @@ public class DeclaracionJuradaController {
             @org.springframework.web.bind.annotation.RequestParam Integer usuarioEjecutor,
             @Parameter(description = "Archivo PDF escaneado con sellos y firmas físicas")
             @org.springframework.web.bind.annotation.RequestPart("archivoSellado") org.springframework.web.multipart.MultipartFile archivoSellado) throws java.io.IOException {
-        log.info("REST: Subida de archivo sellado para declaración jurada ID: {} por usuario ID: {}", idDeclaracion, usuarioEjecutor);
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, null, usuarioEjecutor);
+        log.info("REST: Subida de archivo sellado para declaración jurada ID: {} por usuario ID: {}", idDeclaracion, idOperador);
         byte[] bytes = (archivoSellado != null && !archivoSellado.isEmpty()) ? archivoSellado.getBytes() : null;
         CierreSelladoDeclaracionDTO dto = CierreSelladoDeclaracionDTO.builder()
-                .usuarioEjecutor(usuarioEjecutor)
+                .usuarioEjecutor(idOperador)
                 .documentoSellado(bytes)
                 .build();
         DeclaracionJuradaDTO sellada = declaracionJuradaService.registrarDocumentoSellado(idDeclaracion, dto);

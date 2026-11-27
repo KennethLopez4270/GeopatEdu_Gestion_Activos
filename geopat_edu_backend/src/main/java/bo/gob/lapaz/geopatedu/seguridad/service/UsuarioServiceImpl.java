@@ -22,9 +22,11 @@ import io.jsonwebtoken.Claims;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -46,40 +48,44 @@ public class UsuarioServiceImpl implements UsuarioService {
     private final ActivoFijoRepository activoFijoRepository;
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public AuthResponseDTO autenticar(LoginRequestDTO dto) {
         return autenticar(dto, "127.0.0.1");
     }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public AuthResponseDTO autenticar(LoginRequestDTO dto, String ipCliente) {
         // Ignorar el campo ipOrigen provisto por el cliente para evitar spoofing; tomar
         // la IP real de la petición HTTP.
-        // Nota técnica: Detrás de un reverse proxy / API Gateway (p. ej. NGINX,
-        // Cloudflare o AWS ALB)
-        // se debe configurar el manejo del header 'X-Forwarded-For' (o
-        // ForwardedHeaderFilter de Spring)
-        // para extraer la IP pública original del cliente.
         String ipRegistro = (ipCliente != null && !ipCliente.isBlank()) ? ipCliente : "127.0.0.1";
-        log.info("Intento de inicio de sesión para CI: {} desde IP real: {}", dto.getCarnetIdentidad(), ipRegistro);
-        Usuario usuario = usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse(dto.getCarnetIdentidad())
-                .orElseThrow(() -> {
-                    log.warn("Autenticación fallida: usuario no encontrado o inactivo para CI: {}",
-                            dto.getCarnetIdentidad());
-                    return new IllegalArgumentException("Credenciales inválidas");
-                });
+        String ciIngresado = dto.getCarnetIdentidad() != null ? dto.getCarnetIdentidad().trim() : "";
+        log.info("Intento de inicio de sesión para CI: {} desde IP real: {}", ciIngresado, ipRegistro);
+        Usuario usuario = usuarioRepository.findByCarnetIdentidadAndMarcaBajaFalse(ciIngresado)
+                .orElse(null);
 
-        if (!passwordEncoder.matches(dto.getPassword(), usuario.getContrasenaHash())) {
-            log.warn("Autenticación fallida: contraseña incorrecta para CI: {}", dto.getCarnetIdentidad());
-            throw new IllegalArgumentException("Credenciales inválidas");
+        if (usuario == null) {
+            log.warn("Autenticación fallida: usuario no encontrado o inactivo para CI: {}", ciIngresado);
+            registrarIntentoLoginFallido(null, ciIngresado, ipRegistro, "usuario inexistente o inactivo");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales inválidas");
         }
 
-        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
-                .idUsuario(usuario.getIdUsuario())
-                .accionRealizada("INICIO_SESION")
-                .ipOrigen(ipRegistro)
-                .build());
+        if (!passwordEncoder.matches(dto.getPassword(), usuario.getContrasenaHash())) {
+            log.warn("Autenticación fallida: contraseña incorrecta para CI: {}", ciIngresado);
+            registrarIntentoLoginFallido(usuario, ciIngresado, ipRegistro, "contraseña incorrecta");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales inválidas");
+        }
+
+        if (bitacoraAuditoriaService != null) {
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(usuario.getIdUsuario())
+                    .accionRealizada("INICIO_SESION")
+                    .tablaAfectada("usuarios")
+                    .idRegistroAfectado(usuario.getIdUsuario())
+                    .detalleCambio("Inicio de sesión exitoso: " + formatearNombreCiRol(usuario) + ".")
+                    .ipOrigen(ipRegistro)
+                    .build());
+        }
 
         String token = jwtService.generarToken(usuario);
         log.info("Inicio de sesión exitoso para usuario ID: {} (rol: {}) con JWT generado", usuario.getIdUsuario(),
@@ -96,6 +102,23 @@ public class UsuarioServiceImpl implements UsuarioService {
                         usuario.getUnidadEducativa() != null ? usuario.getUnidadEducativa().getNombreColegio() : null)
                 .token(token)
                 .build();
+    }
+
+    private void registrarIntentoLoginFallido(Usuario usuario, String ci, String ipRegistro, String motivo) {
+        if (bitacoraAuditoriaService == null) {
+            return;
+        }
+        String detalle = usuario != null
+                ? "Intento de inicio de sesión fallido para " + formatearNombreCiRol(usuario) + " (" + motivo + ")."
+                : "Intento de inicio de sesión fallido para CI: " + ci + " (" + motivo + ").";
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(usuario != null ? usuario.getIdUsuario() : null)
+                .accionRealizada("INTENTO_LOGIN_FALLIDO")
+                .tablaAfectada("usuarios")
+                .idRegistroAfectado(usuario != null ? usuario.getIdUsuario() : null)
+                .detalleCambio(detalle)
+                .ipOrigen(ipRegistro)
+                .build());
     }
 
     @Override
@@ -531,12 +554,19 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         java.util.ArrayList<String> cambios = new java.util.ArrayList<>();
-        if (!Objects.equals(ciAnterior, ci)) cambios.add("carnet de identidad");
-        if (!Objects.equals(nombresAnterior, nombres)) cambios.add("nombres");
-        if (!Objects.equals(apellidosAnterior, apellidos)) cambios.add("apellidos");
-        if (actualizarPassword) cambios.add("contraseña actualizada");
-        if (cambiaRol) cambios.add("rol (de " + nombreRolLegible(rolActual) + " a " + nombreRolLegible(rolNuevo) + ")");
-        if (cambiaUe) cambios.add("Unidad Educativa (de " + formatearUeLegible(ueAnterior) + " a " + formatearUeLegible(ueDestino) + ")");
+        if (!Objects.equals(ciAnterior, ci))
+            cambios.add("carnet de identidad");
+        if (!Objects.equals(nombresAnterior, nombres))
+            cambios.add("nombres");
+        if (!Objects.equals(apellidosAnterior, apellidos))
+            cambios.add("apellidos");
+        if (actualizarPassword)
+            cambios.add("contraseña actualizada");
+        if (cambiaRol)
+            cambios.add("rol (de " + nombreRolLegible(rolActual) + " a " + nombreRolLegible(rolNuevo) + ")");
+        if (cambiaUe)
+            cambios.add("Unidad Educativa (de " + formatearUeLegible(ueAnterior) + " a " + formatearUeLegible(ueDestino)
+                    + ")");
         String resumenCambios = cambios.isEmpty() ? "datos confirmados sin variación" : String.join(", ", cambios);
         String detalleEdicion = "Edición de usuario: " + formatearResumenUsuario(actualizado)
                 + ". Cambios: " + resumenCambios + ".";
@@ -658,10 +688,14 @@ public class UsuarioServiceImpl implements UsuarioService {
         Usuario guardado = usuarioRepository.save(objetivo);
 
         java.util.ArrayList<String> cambios = new java.util.ArrayList<>();
-        if (!Objects.equals(ciAnterior, ci)) cambios.add("carnet de identidad");
-        if (!Objects.equals(nombresAnterior, nombres)) cambios.add("nombres");
-        if (!Objects.equals(apellidosAnterior, apellidos)) cambios.add("apellidos");
-        if (actualizarPassword) cambios.add("contraseña actualizada");
+        if (!Objects.equals(ciAnterior, ci))
+            cambios.add("carnet de identidad");
+        if (!Objects.equals(nombresAnterior, nombres))
+            cambios.add("nombres");
+        if (!Objects.equals(apellidosAnterior, apellidos))
+            cambios.add("apellidos");
+        if (actualizarPassword)
+            cambios.add("contraseña actualizada");
         if (!Objects.equals(rolActual, rolNuevo)) {
             cambios.add("cargo (de " + nombreRolLegible(rolActual) + " a " + nombreRolLegible(rolNuevo) + ")");
         }
@@ -923,7 +957,8 @@ public class UsuarioServiceImpl implements UsuarioService {
             }
         }
 
-        // Integridad patrimonial para Director (Rol 4): no permitir baja si es titular, tiene activos o relevo abierto
+        // Integridad patrimonial para Director (Rol 4): no permitir baja si es titular,
+        // tiene activos o relevo abierto
         if (usuario.getRol() != null && usuario.getRol() == 4) {
             boolean esTitular = unidadEducativaRepository != null
                     && unidadEducativaRepository.existsByUsuarioDirectorTitularActualAndMarcaBajaFalse(idUsuario);
@@ -942,9 +977,10 @@ public class UsuarioServiceImpl implements UsuarioService {
             }
 
             List<String> estadosAbiertos = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM");
-            boolean tieneRelevoAbierto = relevoCustodiaRepository != null && (
-                    relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(idUsuario, estadosAbiertos)
-                    || relevoCustodiaRepository.existsByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(idUsuario, estadosAbiertos));
+            boolean tieneRelevoAbierto = relevoCustodiaRepository != null && (relevoCustodiaRepository
+                    .existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(idUsuario, estadosAbiertos)
+                    || relevoCustodiaRepository.existsByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(idUsuario,
+                            estadosAbiertos));
             if (tieneRelevoAbierto) {
                 log.warn("Baja lógica bloqueada: usuario ID {} participa en relevo abierto", idUsuario);
                 throw new IllegalStateException(
@@ -1062,7 +1098,8 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
     }
 
-    private void registrarBitacoraUsuario(Integer idOperador, String accionRealizada, Usuario objetivo, String detalleCambio) {
+    private void registrarBitacoraUsuario(Integer idOperador, String accionRealizada, Usuario objetivo,
+            String detalleCambio) {
         if (bitacoraAuditoriaService == null) {
             return;
         }
@@ -1077,7 +1114,8 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     private String nombreRolLegible(Integer rol) {
-        if (rol == null) return "Sin rol";
+        if (rol == null)
+            return "Sin rol";
         return switch (rol) {
             case 1 -> "Administrador UBM";
             case 3 -> "DME";
@@ -1089,13 +1127,15 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     private String formatearNombreCompleto(Usuario u) {
-        if (u == null) return "";
+        if (u == null)
+            return "";
         return ((u.getNombres() != null ? u.getNombres() : "") + " "
                 + (u.getApellidos() != null ? u.getApellidos() : "")).trim();
     }
 
     private String formatearUeLegible(UnidadEducativa ue) {
-        if (ue == null) return "sin U.E. asignada";
+        if (ue == null)
+            return "sin U.E. asignada";
         String sie = ue.getCodigoSieAcademico() != null && !ue.getCodigoSieAcademico().isBlank()
                 ? " — SIE: " + ue.getCodigoSieAcademico()
                 : "";
@@ -1134,10 +1174,21 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         Claims claims = jwtService.extraerClaims(token);
+        Integer idUsuario = claims.get("idUsuario", Integer.class);
+        if (idUsuario != null && usuarioRepository != null) {
+            Usuario usuarioActivo = usuarioRepository.findById(idUsuario).orElse(null);
+            if (usuarioActivo == null || Boolean.TRUE.equals(usuarioActivo.getMarcaBaja())) {
+                log.warn("Token rechazado en validarToken: usuario ID {} inexistente o con baja lógica", idUsuario);
+                return TokenValidacionDTO.builder()
+                        .valido(false)
+                        .mensaje("La cuenta asociada al token se encuentra inactiva o dada de baja")
+                        .build();
+            }
+        }
         return TokenValidacionDTO.builder()
                 .valido(true)
                 .carnetIdentidad(claims.getSubject())
-                .idUsuario(claims.get("idUsuario", Integer.class))
+                .idUsuario(idUsuario)
                 .rol(claims.get("rol", Integer.class))
                 .nombres(claims.get("nombres", String.class))
                 .apellidos(claims.get("apellidos", String.class))

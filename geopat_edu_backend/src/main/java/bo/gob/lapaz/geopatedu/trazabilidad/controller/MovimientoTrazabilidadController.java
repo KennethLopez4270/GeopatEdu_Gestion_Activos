@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.trazabilidad.controller;
 
+import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.HistorialMovimientoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.InspeccionAulaRequestDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.InspeccionGpsCreateDTO;
@@ -50,16 +51,26 @@ public class MovimientoTrazabilidadController {
 
     @PostMapping("/inspeccion-gps")
     @Operation(summary = "Registrar inspección física in situ con Geofencing GPS", description = "Valida que el técnico se encuentre dentro de la geocerca perimetral escolar (HU-08) y actualiza el estado físico")
-    public ResponseEntity<HistorialMovimientoDTO> registrarInspeccionInSitu(@RequestBody InspeccionGpsCreateDTO dto) {
-        log.info("REST: Solicitud de inspección in situ para activo ID: {}", dto.getIdActivo());
+    public ResponseEntity<HistorialMovimientoDTO> registrarInspeccionInSitu(
+            @RequestBody InspeccionGpsCreateDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setUsuarioInspector(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, dto.getUsuarioInspector()));
+        }
+        log.info("REST: Solicitud de inspección in situ para activo ID: {}", dto != null ? dto.getIdActivo() : null);
         HistorialMovimientoDTO resultado = movimientoTrazabilidadService.registrarInspeccionInSitu(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(resultado);
     }
 
     @PostMapping("/inspecciones")
     @Operation(summary = "Registrar inspección física de aula in situ con geocerca GPS", description = "Valida Ray-Casting perimetral y actualiza estado de los activos")
-    public ResponseEntity<HistorialMovimientoDTO> registrarInspeccionAula(@RequestBody InspeccionAulaRequestDTO dto) {
-        log.info("REST: Solicitud de inspección de aula ID: {}", dto.getIdAmbiente());
+    public ResponseEntity<HistorialMovimientoDTO> registrarInspeccionAula(
+            @RequestBody InspeccionAulaRequestDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setIdUsuario(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, dto.getIdUsuario()));
+        }
+        log.info("REST: Solicitud de inspección de aula ID: {}", dto != null ? dto.getIdAmbiente() : null);
         HistorialMovimientoDTO resultado = movimientoTrazabilidadService.registrarInspeccionAula(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(resultado);
     }
@@ -75,7 +86,12 @@ public class MovimientoTrazabilidadController {
 
     @PostMapping({"/traslado", "/traslado-ambiente"})
     @Operation(summary = "Solicitar o ejecutar traslado entre ambientes", description = "Valida incompatibilidad de niveles escolares y regla de congelamiento por baja (HU-10)")
-    public ResponseEntity<HistorialMovimientoDTO> solicitarTrasladoAmbiente(@RequestBody TrasladoAmbienteCreateDTO dto) {
+    public ResponseEntity<HistorialMovimientoDTO> solicitarTrasladoAmbiente(
+            @RequestBody TrasladoAmbienteCreateDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setUsuarioSolicitante(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, dto.getUsuarioSolicitante()));
+        }
         log.info("REST: Solicitud de traslado de ambiente");
         HistorialMovimientoDTO resultado = movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(resultado);
@@ -92,24 +108,39 @@ public class MovimientoTrazabilidadController {
 
     @PostMapping("/traspaso-custodia")
     @Operation(summary = "Iniciar traspaso de custodia", description = "Pone los activos en estado 'Custodia Pendiente' y notifica al usuario receptor (HU-11)")
-    public ResponseEntity<List<HistorialMovimientoDTO>> iniciarTraspasoCustodia(@RequestBody TraspasoCustodiaCreateDTO dto) {
-        log.info("REST: Solicitud de traspaso de custodia para {} activos", dto.getIdsActivos() != null ? dto.getIdsActivos().size() : 0);
+    public ResponseEntity<List<HistorialMovimientoDTO>> iniciarTraspasoCustodia(
+            @RequestBody TraspasoCustodiaCreateDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setUsuarioEmisor(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, dto.getUsuarioEmisor()));
+        }
+        log.info("REST: Solicitud de traspaso de custodia para {} activos", dto != null && dto.getIdsActivos() != null ? dto.getIdsActivos().size() : 0);
         List<HistorialMovimientoDTO> resultado = movimientoTrazabilidadService.iniciarTraspasoCustodia(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(resultado);
     }
 
     @PostMapping("/reasignacion-masiva")
     @Operation(summary = "Ejecutar reasignación masiva de custodia UBM", description = "Reasigna institucionalmente todos los bienes de un director saliente a una nueva autoridad mediante resolución (HU-11)")
-    public ResponseEntity<Integer> ejecutarReasignacionMasivaUbm(@RequestBody ReasignacionMasivaUbmDTO dto) {
-        log.info("REST: Solicitud de reasignación masiva para edificio ID: {}", dto.getIdSieInfraestructura());
+    public ResponseEntity<Integer> ejecutarReasignacionMasivaUbm(
+            @RequestBody ReasignacionMasivaUbmDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setUsuarioAutorizadorUbm(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, dto.getUsuarioAutorizadorUbm()));
+        }
+        log.info("REST: Solicitud de reasignación masiva para edificio ID: {}", dto != null ? dto.getIdSieInfraestructura() : null);
         int totalReasignados = movimientoTrazabilidadService.ejecutarReasignacionMasivaUbm(dto);
         return ResponseEntity.ok(totalReasignados);
     }
 
     @PostMapping("/solicitud-baja")
     @Operation(summary = "Solicitar baja definitiva de activo", description = "Congela el activo en estado 'Pendiente Baja' con fotografía técnica obligatoria y dispara alerta a UBM (HU-12)")
-    public ResponseEntity<HistorialMovimientoDTO> solicitarBajaActivo(@RequestBody SolicitudBajaCreateDTO dto) {
-        log.info("REST: Solicitud de baja para activo ID: {}", dto.getIdActivo());
+    public ResponseEntity<HistorialMovimientoDTO> solicitarBajaActivo(
+            @RequestBody SolicitudBajaCreateDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setUsuarioEmisor(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, dto.getUsuarioEmisor()));
+        }
+        log.info("REST: Solicitud de baja para activo ID: {}", dto != null ? dto.getIdActivo() : null);
         HistorialMovimientoDTO resultado = movimientoTrazabilidadService.solicitarBajaActivo(dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(resultado);
     }
@@ -119,7 +150,11 @@ public class MovimientoTrazabilidadController {
     public ResponseEntity<HistorialMovimientoDTO> procesarAutorizacionMovimiento(
             @Parameter(description = "ID del movimiento a resolver", example = "10")
             @PathVariable Integer idMovimiento,
-            @RequestBody ResolucionMovimientoDTO dto) {
+            @RequestBody ResolucionMovimientoDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        if (dto != null) {
+            dto.setUsuarioAutorizador(OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, dto.getUsuarioAutorizador()));
+        }
         log.info("REST: Solicitud de dictamen para movimiento ID: {}", idMovimiento);
         HistorialMovimientoDTO resultado = movimientoTrazabilidadService.procesarAutorizacionMovimiento(idMovimiento, dto);
         return ResponseEntity.ok(resultado);
@@ -156,21 +191,7 @@ public class MovimientoTrazabilidadController {
             @RequestParam(required = false) Integer idUsuario,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         log.info("REST: Solicitud de descarga de expediente PDF para movimiento ID: {}", idMovimiento);
-        Integer idTarget = idUsuario;
-        if (idTarget == null && authHeader != null && authHeader.startsWith("Bearer ")) {
-            try {
-                String token = authHeader.substring(7);
-                var claims = jwtService.extraerClaims(token);
-                Object idObj = claims.get("idUsuario");
-                if (idObj instanceof Number num) {
-                    idTarget = num.intValue();
-                } else if (idObj != null) {
-                    idTarget = Integer.parseInt(idObj.toString());
-                }
-            } catch (Exception e) {
-                log.warn("No se pudo extraer idUsuario del token JWT: {}", e.getMessage());
-            }
-        }
+        Integer idTarget = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idUsuario);
 
         byte[] pdf = movimientoTrazabilidadService.descargarExpedientePdf(idMovimiento, idTarget);
         String nombreResuelto = movimientoTrazabilidadService.obtenerNombreExpedientePdf(idMovimiento);
@@ -214,12 +235,14 @@ public class MovimientoTrazabilidadController {
             @Parameter(description = "Observaciones adicionales de la autoridad")
             @RequestParam(required = false) String observaciones,
             @Parameter(description = "Archivo PDF escaneado con sellos y firmas físicas")
-            @RequestPart("archivoSellado") MultipartFile archivoSellado) throws IOException {
+            @RequestPart("archivoSellado") MultipartFile archivoSellado,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
         log.info("REST: Solicitud de autorización con archivo sellado para movimiento ID: {}", idMovimiento);
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, usuarioAutorizador);
         byte[] bytesSellado = (archivoSellado != null && !archivoSellado.isEmpty()) ? archivoSellado.getBytes() : null;
 
         ResolucionMovimientoDTO dto = ResolucionMovimientoDTO.builder()
-                .usuarioAutorizador(usuarioAutorizador)
+                .usuarioAutorizador(idOperador)
                 .aprobado(aprobado)
                 .nuevoEstadoMovimiento(nuevoEstadoMovimiento)
                 .nroResolucionRespaldo(nroResolucionRespaldo)
