@@ -4089,6 +4089,9 @@ function obtenerEtiquetaDocumentoSellado(mov) {
   if (mov?.tipoMovimiento === 1 && ref.startsWith('ACTA-DOT-')) {
     return 'Acta de Dotación Firmada'
   }
+  if (mov?.tipoMovimiento === 3) {
+    return 'Acta de Relevo Firmada'
+  }
   if (ref.startsWith('ACTA-INC-')) {
     return 'Acta de Incorporación / Donación'
   }

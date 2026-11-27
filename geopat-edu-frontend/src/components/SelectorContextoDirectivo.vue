@@ -362,7 +362,7 @@
     <!-- Pie Informativo -->
     <footer class="relative z-10 py-3 text-center border-t border-slate-800/80 bg-slate-900/60 backdrop-blur-xs">
       <p class="text-[11px] text-slate-400">
-        Plataforma Oficial de Gestión de Activos Fijos y Espacios Escolares &bull; GAMLP 2026
+        Plataforma Oficial de Gestión de Activos Fijos y Espacios Escolares &bull; GAMLP {{ anioActual }}
       </p>
     </footer>
   </div>
@@ -374,6 +374,8 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
 import { formatearTurno } from '@/utils/formatoEducativo'
+
+const anioActual = new Date().getFullYear()
 import {
   Building2,
   User,

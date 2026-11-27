@@ -143,7 +143,7 @@
 
       <!-- Pestaña 3: Aprobación Final UBM e Historial -->
       <button
-        v-if="!authStore.isDme && authStore.userRole !== 2"
+        v-if="!authStore.isDme"
         type="button"
         @click="seccionActiva = 'bandeja'"
         class="px-5 py-3 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition-all relative whitespace-nowrap"
@@ -287,7 +287,7 @@
               <span>Inventario Escolar a Transferir</span>
             </h3>
             <p class="text-xs text-slate-500 mt-1">
-              Colegio: <strong class="text-slate-800">{{ authStore.usuario?.nombreColegio || 'Unidad Educativa' }}</strong>
+              Colegio: <strong class="text-slate-800">{{ nombreColegioActivo }}</strong>
             </p>
           </div>
 
@@ -306,7 +306,7 @@
               <span class="text-[11px] text-slate-500 block mb-2 font-semibold uppercase tracking-wider">
                 Composición por Estado Físico:
               </span>
-              <div class="grid grid-cols-3 gap-2 text-center text-xs">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
                 <div class="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">
                   <span class="text-[10px] text-emerald-600 block font-bold">Bueno</span>
                   <strong class="text-emerald-700">{{ totalBuenos }}</strong>
@@ -315,9 +315,13 @@
                   <span class="text-[10px] text-amber-600 block font-bold">Regular</span>
                   <strong class="text-amber-700">{{ totalRegulares }}</strong>
                 </div>
+                <div class="p-2.5 rounded-lg bg-orange-50 border border-orange-200 text-orange-800">
+                  <span class="text-[10px] text-orange-600 block font-bold">Malo</span>
+                  <strong class="text-orange-700">{{ totalMalos }}</strong>
+                </div>
                 <div class="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800">
-                  <span class="text-[10px] text-rose-600 block font-bold">Malo</span>
-                  <strong class="text-rose-700">{{ totalMalos }}</strong>
+                  <span class="text-[10px] text-rose-600 block font-bold">Irreparable</span>
+                  <strong class="text-rose-700">{{ totalIrreparables }}</strong>
                 </div>
               </div>
             </div>
@@ -430,7 +434,13 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-200 gap-2">
           <div>
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="gp-badge gp-badge-warning text-[10px] font-bold">
+              <span
+                v-if="relevo.estadoRelevo === 'OBSERVADO_RECHAZADO' || relevo.estadoTramite === 5"
+                class="gp-badge gp-badge-danger text-[10px] font-bold"
+              >
+                OBSERVADO POR UBM &bull; REQUIERE NUEVA CARGA DE ACTA
+              </span>
+              <span v-else class="gp-badge gp-badge-warning text-[10px] font-bold">
                 ESPACIO 2 &bull; RECEPCIÓN PENDIENTE DE FIRMAS
               </span>
               <span
@@ -677,7 +687,7 @@
             <h3 class="font-bold text-slate-900 text-sm">Historial General de Transferencias de Custodia Directiva</h3>
           </div>
           <span class="text-xs text-slate-500 font-mono">
-            Total expedientes: <strong>{{ relevos.length }}</strong>
+            Total expedientes: <strong>{{ relevosVisibles.length }}</strong>
           </span>
         </div>
 
@@ -697,7 +707,7 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200 text-slate-800">
-              <tr v-if="relevos.length === 0">
+              <tr v-if="relevosVisibles.length === 0">
                 <td colspan="9" class="text-center py-8 text-xs text-slate-500">
                   No se registran trámites de transferencia de custodia en la base de datos.
                 </td>
@@ -986,29 +996,29 @@
                 <!-- U.E. -->
                 <td class="py-3 px-4">
                   <p class="font-bold text-slate-900">{{ p.nombreColegio }}</p>
-                  <p class="text-[10px] text-slate-400 font-mono">Edificio SIE: {{ p.idSieInfraestructura || 'N/A' }}</p>
+                  <p class="text-[10px] text-slate-400 font-mono">SIE: {{ p.codigoSie || 'N/A' }}</p>
                 </td>
 
                 <!-- Saliente -->
                 <td class="py-3 px-4">
                   <p class="font-semibold text-slate-800">{{ p.nombreDirectorSaliente || 'No asignado' }}</p>
-                  <p class="text-[10px] text-slate-400 font-mono">CI: {{ p.ciDirectorSaliente || 'N/A' }}</p>
+                  <p class="text-[10px] text-slate-400 font-mono">CI: {{ p.carnetDirectorSaliente || 'N/A' }}</p>
                 </td>
 
                 <!-- Entrante -->
                 <td class="py-3 px-4">
                   <p class="font-semibold text-slate-800">{{ p.nombreDirectorEntrante || 'Por asignar' }}</p>
-                  <p class="text-[10px] text-slate-400 font-mono">CI: {{ p.ciDirectorEntrante || 'N/A' }}</p>
+                  <p class="text-[10px] text-slate-400 font-mono">CI: {{ p.carnetDirectorEntrante || 'N/A' }}</p>
                 </td>
 
                 <!-- Fecha Inicio -->
                 <td class="py-3 px-4 font-mono text-slate-700">
-                  {{ p.fechaInicioProceso || 'N/D' }}
+                  {{ formatFecha(p.fechaCambioDirector) }}
                 </td>
 
                 <!-- Fecha Límite -->
                 <td class="py-3 px-4 font-mono text-slate-700">
-                  {{ p.fechaLimite || 'N/D' }}
+                  {{ formatFecha(p.fechaLimite) }}
                 </td>
 
                 <!-- Días / Plazo -->
@@ -1023,9 +1033,9 @@
                 <td class="py-3 px-4 text-center">
                   <span
                     class="inline-block px-2 py-0.5 rounded-full font-black text-xs"
-                    :class="p.activosPendientes > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'"
+                    :class="(p.activosPendientesCustodia || 0) > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'"
                   >
-                    {{ p.activosPendientes }}
+                    {{ p.activosPendientesCustodia ?? 0 }}
                   </span>
                 </td>
 
@@ -1042,7 +1052,7 @@
                 <!-- Estado Relevo -->
                 <td class="py-3 px-4 text-center">
                   <span class="text-slate-600 font-medium text-[11px]">
-                    {{ p.estadoRelevoTexto }}
+                    {{ formatearEstadoRelevo(p.estadoRelevo) }}
                   </span>
                 </td>
               </tr>
@@ -1102,7 +1112,7 @@
             <input
               v-model.trim="nroResolucionDictamen"
               type="text"
-              placeholder="Ej. RES-UBM-2026-REL-015"
+              :placeholder="`Ej. RES-UBM-${anioActual}-REL-001`"
               class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-sky-500/20"
             />
           </div>
@@ -1131,7 +1141,7 @@
           <button
             type="button"
             @click="confirmarDictamenUbm"
-            :disabled="dictaminando || (esAprobacionDictamen && !nroResolucionDictamen)"
+            :disabled="dictaminando || (esAprobacionDictamen && !nroResolucionDictamen) || (!esAprobacionDictamen && !observacionesDictamen)"
             class="gp-btn text-xs font-bold"
             :class="esAprobacionDictamen ? 'gp-btn-success' : 'gp-btn-danger'"
           >
@@ -1266,10 +1276,33 @@ const plazosFiltrados = computed(() => {
       (p.nombreColegio && p.nombreColegio.toLowerCase().includes(q)) ||
       (p.nombreDirectorSaliente && p.nombreDirectorSaliente.toLowerCase().includes(q)) ||
       (p.nombreDirectorEntrante && p.nombreDirectorEntrante.toLowerCase().includes(q)) ||
-      (p.idSieInfraestructura && String(p.idSieInfraestructura).includes(q))
+      (p.codigoSie && String(p.codigoSie).toLowerCase().includes(q)) ||
+      (p.carnetDirectorSaliente && String(p.carnetDirectorSaliente).toLowerCase().includes(q)) ||
+      (p.carnetDirectorEntrante && String(p.carnetDirectorEntrante).toLowerCase().includes(q))
     )
   }
   return lista
+})
+
+const anioActual = new Date().getFullYear()
+
+const idUeActiva = computed(() => {
+  return authStore.ueActiva?.idUe || authStore.usuario?.idUe || null
+})
+
+const nombreColegioActivo = computed(() => {
+  return authStore.ueActiva?.nombreColegio || authStore.usuario?.nombreColegio || 'Unidad Educativa'
+})
+
+const relevosVisibles = computed(() => {
+  const lista = relevos.value || []
+  if (!authStore.isDirector) return lista
+  const miId = authStore.usuario?.idUsuario
+  const miUe = idUeActiva.value
+  return lista.filter(r =>
+    (miId != null && (r.idUsuarioSaliente === miId || r.idUsuarioEntrante === miId)) ||
+    (miUe != null && r.idUe === miUe)
+  )
 })
 
 const {
@@ -1280,7 +1313,7 @@ const {
   paginatedItems: relevosPaginados,
   goToPage: irAPaginaRelevos,
   setPageSize: cambiarTamanoRelevos
-} = usePagination(relevos, { initialPageSize: 20 })
+} = usePagination(relevosVisibles, { initialPageSize: 20 })
 
 const {
   currentPage: paginaPlazos,
@@ -1303,9 +1336,20 @@ function obtenerClaseBadgeAlertaPlazo(nivel) {
   }
 }
 
+function formatearEstadoRelevo(estado) {
+  switch (estado) {
+    case 'PENDIENTE_FIRMA': return 'Pendiente Firma'
+    case 'EN_VALIDACION_UBM': return 'En Validación UBM'
+    case 'APROBADO_FINAL': return 'Aprobado / Homologado'
+    case 'OBSERVADO_RECHAZADO': return 'Observado / Rechazado'
+    default: return estado || 'Pendiente'
+  }
+}
+
 // Responsable de lo compartido y alcance normativo del relevo
 const esUeResponsable = computed(() => {
-  const miUeId = authStore.usuario?.idUe || 1
+  const miUeId = idUeActiva.value
+  if (!miUeId) return false
   return edificios.value.some(e => e.idUeResponsable === miUeId)
 })
 
@@ -1330,21 +1374,26 @@ function toggleDetalleActivos(idMovimiento) {
 const mostrarModalDictamen = ref(false)
 const esAprobacionDictamen = ref(true)
 const relevoParaDictamen = ref(null)
-const nroResolucionDictamen = ref('RES-UBM-2026-REL-015')
+const nroResolucionDictamen = ref('')
 const observacionesDictamen = ref('')
 
 // Cálculos
 const relevosPendientesFirma = computed(() => {
-  return relevos.value.filter(r => r.estadoTramite === 2 || r.estadoRelevo === 'PENDIENTE_FIRMA')
+  return relevosVisibles.value.filter(r =>
+    r.estadoTramite === 2 ||
+    r.estadoTramite === 5 ||
+    r.estadoRelevo === 'PENDIENTE_FIRMA' ||
+    r.estadoRelevo === 'OBSERVADO_RECHAZADO'
+  )
 })
 
 const relevosPendientesUbm = computed(() => {
-  return relevos.value.filter(r => r.estadoTramite === 3 || r.estadoRelevo === 'EN_VALIDACION_UBM')
+  return relevosVisibles.value.filter(r => r.estadoTramite === 3 || r.estadoRelevo === 'EN_VALIDACION_UBM')
 })
 
 const relevoActivoComoSaliente = computed(() => {
   const miId = authStore.usuario?.idUsuario
-  return relevos.value.find(r =>
+  return relevosVisibles.value.find(r =>
     r.idUsuarioSaliente === miId &&
     (r.estadoTramite === 2 || r.estadoTramite === 3 || r.estadoRelevo === 'PENDIENTE_FIRMA' || r.estadoRelevo === 'EN_VALIDACION_UBM')
   )
@@ -1352,7 +1401,7 @@ const relevoActivoComoSaliente = computed(() => {
 
 const relevoActivoComoEntrante = computed(() => {
   const miId = authStore.usuario?.idUsuario
-  return relevos.value.find(r =>
+  return relevosVisibles.value.find(r =>
     r.idUsuarioEntrante === miId &&
     (r.estadoTramite === 2 || r.estadoTramite === 3 || r.estadoRelevo === 'PENDIENTE_FIRMA' || r.estadoRelevo === 'EN_VALIDACION_UBM')
   )
@@ -1369,29 +1418,33 @@ function formatFecha(fechaStr) {
 }
 
 const totalBuenos = computed(() => {
-  return activosUe.value.filter(a => a.estadoFisico === 1 || a.estadoFisico === 701).length
+  return activosUe.value.filter(a => a.estadoFisico === 1).length
 })
 
 const totalRegulares = computed(() => {
-  return activosUe.value.filter(a => a.estadoFisico === 2 || a.estadoFisico === 702).length
+  return activosUe.value.filter(a => a.estadoFisico === 2).length
 })
 
 const totalMalos = computed(() => {
-  return activosUe.value.filter(a => a.estadoFisico === 3 || a.estadoFisico === 703).length
+  return activosUe.value.filter(a => a.estadoFisico === 3).length
+})
+
+const totalIrreparables = computed(() => {
+  return activosUe.value.filter(a => a.estadoFisico === 4).length
 })
 
 const totalAmbientesUe = computed(() => {
   const ids = new Set(activosUe.value.map(a => a.ambiente?.idAmbiente).filter(Boolean))
-  return ids.size || 1
+  return ids.size || 0
 })
 
 const opcionesDirectoresEntrantes = computed(() => {
   const miId = authStore.usuario?.idUsuario
   return usuariosDirectores.value
-    .filter(u => u.rol === 4 && u.idUsuario !== miId)
+    .filter(u => u.rol === 4 && u.idUsuario !== miId && !u.marcaBaja)
     .map(u => ({
       value: u.idUsuario,
-      label: `Prof. ${u.nombres} ${u.apellidos}`,
+      label: `${u.nombres} ${u.apellidos}`,
       sublabel: `CI: ${u.carnetIdentidad} • ${u.unidadEducativa?.nombreColegio || 'Director Escolar Habilitado'}`,
       badge: 'DIRECTOR HABILITADO'
     }))
@@ -1434,7 +1487,7 @@ function obtenerClaseNumeroStepper(etapa) {
 async function cargarDatos() {
   cargando.value = true
   try {
-    const idUe = authStore.usuario?.idUe || 1
+    const idUe = idUeActiva.value
 
     // 1. Cargar lista de relevos y edificios
     const [respRelevos, respEdificios] = await Promise.allSettled([
@@ -1448,8 +1501,10 @@ async function cargarDatos() {
     if (respEdificios.status === 'fulfilled') edificios.value = respEdificios.value || []
 
     // 2. Cargar activos de la escuela (para resumen de inventario de Espacio 1)
-    if (authStore.isDirector) {
+    if (authStore.isDirector && idUe) {
       activosUe.value = await inventarioService.listarActivosPorUnidadEducativa(idUe)
+    } else if (authStore.isDirector) {
+      activosUe.value = []
     }
 
     // 3. Cargar usuarios para selector de director entrante
@@ -1476,12 +1531,18 @@ async function cargarDatos() {
 // Acciones Espacio 1: Generar Transferencia de Custodia
 async function iniciarTramiteRelevo() {
   if (!idUsuarioEntrante.value) return
+  const idUe = idUeActiva.value
+  const idSaliente = authStore.usuario?.idUsuario
+  if (!idUe || !idSaliente) {
+    await notifyError('No se pudo determinar la Unidad Educativa o el usuario activo de la sesión.')
+    return
+  }
 
   iniciandoRelevo.value = true
   try {
     const dto = {
-      idUe: authStore.usuario?.idUe || 1,
-      idUsuarioSaliente: authStore.usuario?.idUsuario || 4,
+      idUe,
+      idUsuarioSaliente: idSaliente,
       idUsuarioEntrante: idUsuarioEntrante.value,
       observaciones: observacionesInicio.value.trim() || 'Corte de gestión y transferencia formal de inventario físico escolar'
     }
@@ -1517,9 +1578,20 @@ async function descargarActaPreliminar(relevo) {
 // Acciones Espacio 2: Selección y Subida de PDF Firmado
 function onArchivoFirmadoSeleccionado(event, idMovimiento) {
   const file = event.target.files?.[0]
-  if (file) {
-    archivoSeleccionadoPorRelevo.value[idMovimiento] = file
+  if (!file) return
+  const esPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
+  if (!esPdf) {
+    notifyError('El documento adjunto debe estar en formato PDF (.pdf).')
+    if (event.target) event.target.value = ''
+    return
   }
+  const maxBytes = 15 * 1024 * 1024
+  if (file.size > maxBytes) {
+    notifyError('El archivo PDF excede el tamaño máximo permitido de 15 MB.')
+    if (event.target) event.target.value = ''
+    return
+  }
+  archivoSeleccionadoPorRelevo.value[idMovimiento] = file
 }
 
 async function subirActaFirmada(relevo) {
@@ -1534,7 +1606,7 @@ async function subirActaFirmada(relevo) {
     seccionActiva.value = 'bandeja'
   } catch (error) {
     console.error('Error al subir acta firmada:', error)
-    await notifyError('Error al adjuntar el documento firmado.')
+    await notifyError(error.response?.data?.mensaje || 'Error al adjuntar el documento firmado.')
   } finally {
     subiendoPdf.value = false
   }
@@ -1544,7 +1616,8 @@ async function subirActaFirmada(relevo) {
 function abrirModalResolucion(relevo, esAprobacion) {
   relevoParaDictamen.value = relevo
   esAprobacionDictamen.value = esAprobacion
-  nroResolucionDictamen.value = 'RES-UBM-2026-REL-015'
+  const correlativo = String(relevo?.idRelevo || relevo?.idMovimiento || 1).padStart(3, '0')
+  nroResolucionDictamen.value = `RES-UBM-${new Date().getFullYear()}-REL-${correlativo}`
   observacionesDictamen.value = esAprobacion
     ? 'Expediente técnico revisado con acta oficial debidamente suscrita por ambas autoridades escolares.'
     : 'Acta remitida presenta falta de sellos legibles o inconsistencia en conteo físico in situ.'
@@ -1558,11 +1631,20 @@ function cerrarModalDictamen() {
 
 async function confirmarDictamenUbm() {
   if (!relevoParaDictamen.value) return
+  const idUsuarioUbm = authStore.usuario?.idUsuario
+  if (!idUsuarioUbm) {
+    await notifyError('No se pudo identificar al usuario Administrador UBM en sesión.')
+    return
+  }
+  if (!esAprobacionDictamen.value && !observacionesDictamen.value.trim()) {
+    await notifyError('Debe consignar observaciones técnicas para observar el trámite.')
+    return
+  }
 
   dictaminando.value = true
   try {
     const dto = {
-      idUsuarioUbm: authStore.usuario?.idUsuario || 1,
+      idUsuarioUbm,
       aprobado: esAprobacionDictamen.value,
       nroResolucion: nroResolucionDictamen.value,
       observaciones: observacionesDictamen.value
@@ -1573,11 +1655,19 @@ async function confirmarDictamenUbm() {
     await cargarDatos()
   } catch (error) {
     console.error('Error al dictaminar resolución UBM:', error)
-    await notifyError('Error al procesar la aprobación de la UBM.')
+    await notifyError(error.response?.data?.mensaje || 'Error al procesar la aprobación de la UBM.')
   } finally {
     dictaminando.value = false
   }
 }
+
+watch(idUeActiva, (nuevaUe, viejaUe) => {
+  if (authStore.isDirector && nuevaUe && nuevaUe !== viejaUe) {
+    inventarioService.listarActivosPorUnidadEducativa(nuevaUe)
+      .then((res) => { activosUe.value = res || [] })
+      .catch(() => {})
+  }
+})
 
 async function descargarPdfSellado(relevo) {
   try {

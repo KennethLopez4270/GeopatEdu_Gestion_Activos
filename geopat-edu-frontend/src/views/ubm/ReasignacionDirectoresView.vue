@@ -1400,7 +1400,7 @@ async function ejecutarReasignacionFinal() {
   try {
     const payload = {
       filas: vistaPreviaData.value.filas,
-      gestion: 2026,
+      gestion: new Date().getFullYear(),
       tipoAsignacion: origenCargaActual.value,
       observaciones: 'Reasignación masiva ejecutada por el Administrador UBM.'
     }

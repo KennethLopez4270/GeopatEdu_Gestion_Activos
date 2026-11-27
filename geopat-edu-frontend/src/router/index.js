@@ -167,7 +167,7 @@ const routes = [
         path: 'relevo-custodia',
         name: 'relevo-custodia',
         component: RelevoCustodiaView,
-        meta: { requiresAuth: true, title: 'Relevo Custodia Directiva', rolesPermitidos: [1, 2, 3, 4] }
+        meta: { requiresAuth: true, title: 'Relevo Custodia Directiva', rolesPermitidos: [1, 3, 4] }
       },
 
       // 6. Daños y Bajas

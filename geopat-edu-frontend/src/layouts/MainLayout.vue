@@ -32,7 +32,7 @@
                 title="Haga clic para cambiar de Unidad Educativa o pasar a entrega de custodia"
               >
                 <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span class="truncate max-w-[150px] sm:max-w-[200px]">Titular: {{ authStore.ueActiva?.nombreColegio || authStore.usuario?.nombreColegio }}</span>
+                <span class="truncate max-w-[150px] sm:max-w-[200px]">Titular: {{ nombreUeActual }}</span>
                 <ArrowLeftRight :size="13" class="text-emerald-600 shrink-0" />
               </button>
 
@@ -49,6 +49,17 @@
                 <span class="font-bold">({{ authStore.relevoDiasRestantes }}d)</span>
                 <ArrowLeftRight :size="13" class="shrink-0" />
               </button>
+            </div>
+
+            <!-- Insignia de Unidad Educativa Activa en Navbar (Director, Secretaría y Conserje) -->
+            <div
+              v-else-if="mostrarBadgeUeNavbar"
+              data-testid="navbar-ue-badge"
+              class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-sky-200 bg-sky-50 text-sky-900 text-xs font-semibold shadow-2xs"
+              :title="nombreUeActual"
+            >
+              <School :size="14" class="text-sky-600 shrink-0" />
+              <span class="truncate max-w-[160px] sm:max-w-[240px]">{{ nombreUeActual }}</span>
             </div>
 
             <!-- Indicador de Nivel de Acceso y Permisos -->
@@ -77,7 +88,7 @@
               </div>
               <div class="hidden md:block text-left text-xs">
                 <p class="font-bold text-slate-800 leading-none">{{ authStore.nombreCompleto || 'Usuario' }}</p>
-                <p class="text-[10px] text-slate-400 mt-0.5">{{ authStore.usuario?.nombreColegio || 'Sede Central' }}</p>
+                <p class="text-[10px] text-slate-400 mt-0.5">{{ nombreUeActual || 'Sede Central' }}</p>
               </div>
             </div>
           </div>
@@ -163,7 +174,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/authStore'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import SelectorContextoDirectivo from '@/components/SelectorContextoDirectivo.vue'
-import { Bell, ArrowLeftRight, Clock } from 'lucide-vue-next'
+import { Bell, ArrowLeftRight, Clock, School } from 'lucide-vue-next'
 import trazabilidadService from '@/services/trazabilidadService'
 import { toast } from '@/utils/notify'
 
@@ -211,6 +222,17 @@ const tieneMultiplesContextos = computed(() => {
   return (contextoDirectivo.value?.unidadTitular && pendientes.length > 0) || pendientes.length > 1
 })
 
+const nombreUeActual = computed(() => {
+  if (authStore.isDirector && authStore.ueActiva?.nombreColegio) {
+    return authStore.ueActiva.nombreColegio
+  }
+  return authStore.usuario?.nombreColegio || ''
+})
+
+const mostrarBadgeUeNavbar = computed(() => {
+  return authStore.isCustodioEscolar && Boolean(nombreUeActual.value)
+})
+
 function abrirModalContexto() {
   mostrarSelectorContexto.value = true
 }
@@ -238,8 +260,10 @@ function elegirContextoSaliente(item) {
     '/carga-plantillas',
     '/movimiento-interno',
     '/gestion-ambientes',
+    '/reporte-danos',
+    '/visto-bueno',
     '/usuarios',
-    '/auditoria'
+    '/mi-personal'
   ]
   if (rutasBloqueadas.some((r) => route.path.startsWith(r))) {
     router.push({ name: 'inventario' })
