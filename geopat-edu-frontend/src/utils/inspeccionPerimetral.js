@@ -61,6 +61,19 @@ export function formatearEstadoGps(gps) {
 }
 
 /**
+ * Enmascara un código patrimonial dejando visibles únicamente los últimos 4 dígitos
+ * (ej. "100000000000942" -> "•••••••••••0942") para evitar copia visual/manual en inspección física.
+ * @param {string|number|null|undefined} codigo
+ * @returns {string}
+ */
+export function enmascararCodigoPatrimonial(codigo) {
+  const str = String(codigo || '').trim()
+  if (!str) return '••••'
+  if (str.length <= 4) return '•'.repeat(str.length)
+  return `${'•'.repeat(str.length - 4)}${str.slice(-4)}`
+}
+
+/**
  * Clasifica los códigos escaneados en una sesión de Escaneo por Ambiente.
  * @param {Array} padronEsperado Activos registrados oficialmente en el aula
  * @param {Array<string>} codigosEscaneados Lista de códigos patrimoniales escaneados

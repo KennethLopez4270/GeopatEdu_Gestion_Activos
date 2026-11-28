@@ -381,35 +381,26 @@
             ></div>
           </div>
 
-          <form @submit.prevent="agregarCodigoEscaneadoAmbiente" class="flex flex-col sm:flex-row gap-2.5">
-            <div class="relative flex-1">
-              <input
-                ref="inputAmbienteRef"
-                v-model.trim="codigoAmbienteInput"
-                type="text"
-                maxlength="20"
-                placeholder="Escanee código de barras del bien en este ambiente y presione Enter..."
-                class="gp-input pl-9 font-mono text-sm"
-              />
-              <Scan class="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                data-testid="btn-escanear-camara-ambiente"
+                @click="toggleCamaraAmbiente"
+                class="gp-btn gp-btn-primary text-xs sm:text-sm py-2.5 px-4 font-bold"
+              >
+                <Camera class="w-4 h-4" />
+                <span>{{ mostrarCamara && destinoCamara === 'ambiente' ? 'Detener Escáner de Cámara' : 'Escanear con Cámara' }}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              @click="abrirCamara('ambiente')"
-              class="gp-btn gp-btn-secondary text-xs shrink-0"
+            <p
+              data-testid="aviso-auditoria-solo-camara"
+              class="text-[11px] text-slate-500 flex items-center gap-1.5"
             >
-              <Camera class="w-4 h-4" />
-              <span>Cámara</span>
-            </button>
-            <button
-              type="submit"
-              :disabled="!codigoAmbienteInput"
-              class="gp-btn gp-btn-primary text-xs shrink-0"
-            >
-              <Plus class="w-4 h-4" />
-              <span>Marcar Verificado</span>
-            </button>
-          </form>
+              <ShieldCheck class="w-3.5 h-3.5 text-sky-600 shrink-0" />
+              <span>Por control de auditoría física, la verificación solo admite lectura óptica por cámara sobre la etiqueta Code 128 del bien (ingreso manual deshabilitado).</span>
+            </p>
+          </div>
 
           <div>
             <input
@@ -491,7 +482,18 @@
                   </td>
                 </tr>
                 <tr v-for="item in verificadosAulaPaginados" :key="item.idActivo">
-                  <td class="font-mono font-bold text-emerald-700">{{ item.codigoPatrimonial }}</td>
+                  <td class="font-mono font-bold text-emerald-700">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span>{{ item.codigoPatrimonial }}</span>
+                      <span
+                        data-testid="badge-escaneo-camara"
+                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 font-sans"
+                      >
+                        <Camera class="w-3 h-3" />
+                        <span>Escaneo Cámara</span>
+                      </span>
+                    </div>
+                  </td>
                   <td class="font-semibold text-slate-800">{{ item.nombreBien }}</td>
                   <td>
                     <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold" :class="obtenerClaseBadgeCategoria(item.categoria)">
@@ -537,7 +539,13 @@
                   </td>
                 </tr>
                 <tr v-for="item in pendientesAulaPaginados" :key="item.idActivo">
-                  <td class="font-mono font-semibold text-slate-700">{{ item.codigoPatrimonial }}</td>
+                  <td
+                    data-testid="codigo-pendiente-enmascarado"
+                    class="font-mono font-semibold text-slate-700 select-none"
+                    @copy.prevent
+                  >
+                    {{ enmascararCodigoPatrimonial(item.codigoPatrimonial) }}
+                  </td>
                   <td class="text-slate-800">{{ item.nombreBien }}</td>
                   <td class="text-[11px] text-slate-500">
                     {{ item.ultimaFechaVerificacion ? formatearFechaHora(item.ultimaFechaVerificacion) : 'Sin registro' }}
@@ -954,7 +962,9 @@
     <BarcodeCameraScannerModal
       v-if="mostrarCamara"
       v-model="mostrarCamara"
+      :solo-camara="destinoCamara === 'ambiente'"
       @scan="onCodigoEscaneadoCamara"
+      @camera-error="onErrorCamara"
       @close="mostrarCamara = false"
     />
   </div>
@@ -976,7 +986,8 @@ import {
   puedeOperarEscaneo,
   obtenerPestanaInicialInspeccion,
   formatearEstadoGps,
-  clasificarEscaneoAmbiente
+  clasificarEscaneoAmbiente,
+  enmascararCodigoPatrimonial
 } from '@/utils/inspeccionPerimetral'
 import { confirmar, toast, notifyError } from '@/utils/notify'
 import L from 'leaflet'
@@ -1073,10 +1084,8 @@ const consultandoLibre = ref(false)
 const errorLibre = ref(null)
 const resultadoLibre = ref(null)
 
-// Pestaña 2: Escaneo por Ambiente
-const inputAmbienteRef = ref(null)
+// Pestaña 2: Escaneo por Ambiente (100% escaneo óptico por cámara, sin ingreso manual)
 const padronAmbiente = ref(null)
-const codigoAmbienteInput = ref('')
 const codigosSesionAmbiente = ref([])
 const detectadosOtroAmbiente = ref([])
 const observacionAmbiente = ref('')
@@ -1084,6 +1093,9 @@ const errorAmbiente = ref(null)
 const alertasUbicacionAmbiente = ref([])
 const guardandoInspeccion = ref(false)
 const descargandoPdf = ref(false)
+const COOLDOWN_ESCANEO_MS = 1800
+let ultimoCodigoCamaraAmbiente = ''
+let ultimoTimestampCamaraAmbiente = 0
 
 // Pestaña 3: Historial, Resumen y Registro Global de Discrepancias (UBM/Inspector)
 const cargandoResumen = ref(false)
@@ -1188,8 +1200,6 @@ function cambiarPestana(tab) {
     cargarResumenUe()
   } else if (tab === 'libre') {
     nextTick(() => inputLibreRef.value?.focus())
-  } else if (tab === 'ambiente') {
-    nextTick(() => inputAmbienteRef.value?.focus())
   }
 }
 
@@ -1346,14 +1356,32 @@ function abrirCamara(destino) {
   mostrarCamara.value = true
 }
 
+function toggleCamaraAmbiente() {
+  if (mostrarCamara.value && destinoCamara.value === 'ambiente') {
+    mostrarCamara.value = false
+    return
+  }
+  errorAmbiente.value = null
+  abrirCamara('ambiente')
+}
+
+function onErrorCamara(mensaje) {
+  const texto = mensaje || 'No se pudo acceder a la cámara del dispositivo. Verifique que los permisos de cámara estén habilitados en el navegador.'
+  if (destinoCamara.value === 'ambiente') {
+    errorAmbiente.value = texto
+  } else {
+    errorLibre.value = texto
+  }
+  toast(texto, 'error')
+}
+
 function onCodigoEscaneadoCamara(codigo) {
   mostrarCamara.value = false
   if (destinoCamara.value === 'libre') {
     codigoLibre.value = codigo
     ejecutarEscaneoLibre(registrarAutoLibre.value)
   } else {
-    codigoAmbienteInput.value = codigo
-    agregarCodigoEscaneadoAmbiente()
+    procesarCodigoCamaraAmbiente(codigo)
   }
 }
 
@@ -1426,61 +1454,41 @@ async function cargarPadronAmbiente({ limpiarAlertas = true } = {}) {
       idEdificioSeleccionado.value = padronAmbiente.value.idSieInfraestructura
       await validarGpsContraPredioActual()
     }
-    nextTick(() => inputAmbienteRef.value?.focus())
+    ultimoCodigoCamaraAmbiente = ''
+    ultimoTimestampCamaraAmbiente = 0
   } catch (err) {
     await notifyError(extraerMensajeErrorServidor(err))
   }
 }
 
-async function agregarCodigoEscaneadoAmbiente() {
-  const cod = (codigoAmbienteInput.value || '').trim()
+function procesarCodigoCamaraAmbiente(codigoLeido) {
+  const cod = String(codigoLeido || '').trim()
   if (!cod) return
-  codigoAmbienteInput.value = ''
-  errorAmbiente.value = null
 
-  const enEsteAula = (padronAmbiente.value?.activos || []).some((a) => a.codigoPatrimonial === cod)
+  const ahora = Date.now()
+  if (cod === ultimoCodigoCamaraAmbiente && (ahora - ultimoTimestampCamaraAmbiente) < COOLDOWN_ESCANEO_MS) {
+    return
+  }
+  ultimoCodigoCamaraAmbiente = cod
+  ultimoTimestampCamaraAmbiente = ahora
+
+  const enEsteAula = (padronAmbiente.value?.activos || []).some((a) => String(a.codigoPatrimonial || '').trim() === cod)
   if (!enEsteAula) {
-    // Consultar ficha informativa sin registrar aún para avisar de qué aula proviene
-    try {
-      const info = await inspeccionPerimetralService.escaneoLibre({
-        codigoPatrimonial: cod,
-        latitud: gpsActual.value.latitud,
-        longitud: gpsActual.value.longitud,
-        precisionGpsM: gpsActual.value.precisionGpsM,
-        registrarVerificacion: false
-      })
-      if (!codigosSesionAmbiente.value.includes(cod)) {
-        codigosSesionAmbiente.value.push(cod)
-      }
-      if (!detectadosOtroAmbiente.value.some((d) => d.codigoPatrimonial === cod)) {
-        detectadosOtroAmbiente.value.push({
-          codigoPatrimonial: cod,
-          nombreBien: info.nombreBien,
-          nombreAmbienteRegistrado: info.nombreAmbiente
-        })
-      }
-      toast(`Atención: ${cod} pertenece a "${info.nombreAmbiente || 'otra aula'}"`, 'warning')
-    } catch (err) {
-      const status = err?.response?.status
-      const msgReal = extraerMensajeErrorServidor(err, cod)
-      if (status === 404) {
-        if (!codigosSesionAmbiente.value.includes(cod)) {
-          codigosSesionAmbiente.value.push(cod)
-        }
-        toast(`El código ${cod} no figura en el padrón oficial.`, 'warning')
-      } else {
-        errorAmbiente.value = msgReal
-        toast(msgReal, 'error')
-      }
-    }
-  } else {
-    if (!codigosSesionAmbiente.value.includes(cod)) {
-      codigosSesionAmbiente.value.push(cod)
-    }
-    toast(`Bien ${cod} verificado en aula`, 'success')
+    const nombreAula = padronAmbiente.value?.nombreAmbiente || 'este ambiente'
+    const msg = `El bien con código ${cod} no corresponde al ambiente "${nombreAula}" o no figura en su padrón vigente.`
+    errorAmbiente.value = msg
+    toast(msg, 'error')
+    return
   }
 
-  nextTick(() => inputAmbienteRef.value?.focus())
+  errorAmbiente.value = null
+  if (codigosSesionAmbiente.value.includes(cod)) {
+    toast(`El bien ${cod} ya fue verificado en esta sesión.`, 'info')
+    return
+  }
+
+  codigosSesionAmbiente.value.push(cod)
+  toast(`Bien ${cod} verificado mediante escaneo óptico por cámara.`, 'success')
 }
 
 async function guardarConstanciaAmbiente() {

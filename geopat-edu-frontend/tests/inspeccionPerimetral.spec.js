@@ -194,7 +194,7 @@ describe('inspeccionPerimetral.spec.js - Escaneo por Ambiente, Estado GPS y Ruta
     }
   })
 
-  it('en Pestaña 2 muestra el error real del servidor ante HTTP 500 y NO el falso aviso de no figura en el padrón', async () => {
+  it('en Pestaña 2 rechaza mediante escaneo óptico por cámara un código ajeno al aula sin agregarlo a verificados', async () => {
     vi.clearAllMocks()
     authStore.token = TOKEN_FUTURO
     authStore.usuario = { idUsuario: 4, rol: 4, idUe: 1 }
@@ -209,9 +209,6 @@ describe('inspeccionPerimetral.spec.js - Escaneo por Ambiente, Estado GPS y Ruta
       idSieInfraestructura: 1,
       nombrePredio: 'Módulo Copacabana',
       activos: []
-    })
-    mockEscaneoLibre.mockRejectedValue({
-      response: { status: 500, data: { mensaje: 'Error interno al evaluar geocerca en servidor' } }
     })
 
     const originalGeo = navigator.geolocation
@@ -238,16 +235,17 @@ describe('inspeccionPerimetral.spec.js - Escaneo por Ambiente, Estado GPS y Ruta
       await opcionAula.trigger('click')
       await flushPromises()
 
-      // Escanear código no listado en el aula para disparar escaneoLibre (que responde HTTP 500)
-      const inputCod = wrapper.find('input[placeholder*="Escanee código de barras"]')
-      await inputCod.setValue('100000000000099')
-      await wrapper.find('form').trigger('submit.prevent')
+      // Abrir cámara y emitir escaneo de código ajeno al aula
+      await wrapper.get('[data-testid="btn-escanear-camara-ambiente"]').trigger('click')
+      await flushPromises()
+      const modal = wrapper.findComponent({ name: 'BarcodeCameraScannerModal' })
+      modal.vm.$emit('scan', '100000000000099')
       await flushPromises()
 
       const errBox = wrapper.get('[data-testid="error-escaneo-ambiente"]')
-      expect(errBox.text()).toContain('Error interno al evaluar geocerca en servidor')
-      expect(errBox.text()).not.toContain('no figura en el padrón oficial')
-      expect(mockToast).toHaveBeenCalledWith('Error interno al evaluar geocerca en servidor', 'error')
+      expect(errBox.text()).toContain('100000000000099')
+      expect(errBox.text()).toContain('no corresponde al ambiente')
+      expect(mockToast).toHaveBeenCalledWith(expect.stringContaining('no corresponde al ambiente'), 'error')
     } finally {
       Object.defineProperty(navigator, 'geolocation', { configurable: true, value: originalGeo })
     }

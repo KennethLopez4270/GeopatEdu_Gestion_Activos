@@ -94,7 +94,9 @@
             <AlertCircle class="w-8 h-8 text-amber-400 mb-1" />
             <p class="text-xs font-bold text-white">Sensor de cámara no disponible</p>
             <p class="text-[11px] text-slate-300 max-w-xs leading-relaxed">
-              {{ mensajeErrorCamara || 'Habilite los permisos de cámara en su navegador o utilice el teclado numérico alternativo.' }}
+              {{ mensajeErrorCamara || (soloCamara
+                ? 'Habilite los permisos de cámara en su navegador para continuar con la verificación óptica.'
+                : 'Habilite los permisos de cámara en su navegador o utilice el teclado numérico alternativo.') }}
             </p>
             <div class="flex items-center gap-2 mt-2">
               <button
@@ -109,8 +111,17 @@
           </div>
         </div>
 
-        <!-- Entrada Numérica Directa (15 Dígitos) y Foto (Sin Botones de Prueba) -->
-        <div class="space-y-3 pt-1">
+        <!-- Aviso en modo solo cámara (anti-fraude) -->
+        <div
+          v-if="soloCamara"
+          data-testid="aviso-solo-camara-modal"
+          class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-[11px] text-sky-900 leading-relaxed"
+        >
+          Modo de auditoría física estricto: apunte la cámara a la etiqueta Code 128 del bien. El ingreso manual se encuentra deshabilitado.
+        </div>
+
+        <!-- Entrada Numérica Directa (15 Dígitos) y Foto (solo cuando NO es modo soloCamara) -->
+        <div v-else class="space-y-3 pt-1">
           <!-- Entrada Numérica Directa (15 Dígitos) -->
           <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
             <div class="flex items-center justify-between">
@@ -199,6 +210,10 @@ const props = defineProps({
   modelValue: {
     type: Boolean,
     default: true
+  },
+  soloCamara: {
+    type: Boolean,
+    default: false
   }
 })
 
@@ -206,7 +221,8 @@ const props = defineProps({
 const emit = defineEmits([
   'update:modelValue',
   'scan',
-  'close'
+  'close',
+  'camera-error'
 ])
 
 const scannerContainerRef = ref(null)
@@ -407,12 +423,15 @@ async function iniciarScanner() {
       console.warn('Error al iniciar sensor de cámara con Quagga:', err)
       estadoCamara.value = 'error'
       if (err.name === 'NotAllowedError' || String(err).includes('Permission')) {
-        mensajeErrorCamara.value = 'Permiso de cámara denegado. Habilite el acceso en su navegador.'
+        mensajeErrorCamara.value = 'Permiso de cámara denegado. Habilite el acceso a la cámara en su navegador.'
       } else if (err.name === 'NotFoundError' || String(err).includes('device not found')) {
         mensajeErrorCamara.value = 'No se encontró cámara disponible en el equipo.'
       } else {
-        mensajeErrorCamara.value = 'No se pudo acceder a la cámara. Ingrese los 15 dígitos manualmente.'
+        mensajeErrorCamara.value = props.soloCamara
+          ? 'No se pudo acceder a la cámara del dispositivo. Verifique que exista una cámara activa y con permisos habilitados.'
+          : 'No se pudo acceder a la cámara. Ingrese los 15 dígitos manualmente.'
       }
+      emit('camera-error', mensajeErrorCamara.value)
       return
     }
 
@@ -628,9 +647,11 @@ function manejarTeclaEscape(event) {
 onMounted(() => {
   window.addEventListener('keydown', manejarTeclaEscape)
   iniciarScanner()
-  nextTick(() => {
-    inputManualRef.value?.focus()
-  })
+  if (!props.soloCamara) {
+    nextTick(() => {
+      inputManualRef.value?.focus()
+    })
+  }
 })
 
 onBeforeUnmount(() => {
