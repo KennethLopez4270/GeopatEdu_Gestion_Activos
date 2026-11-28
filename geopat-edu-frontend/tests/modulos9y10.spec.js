@@ -276,4 +276,44 @@ describe('Módulos 9 y 10 - Movimientos Internos y Transferencias entre U.E.', (
       })
     ).toBe('Acta de Transferencia entre U.E.')
   })
+
+  it('InventarioView: en Ficha Técnica renderiza "Movimiento entre Aulas", ruta "Aula 101 → Aula 104" y oculta botones de acta PDF', async () => {
+    authStore.token = 'mock-token'
+    authStore.usuario = { idUsuario: 4, rol: 4, idUe: 10, nombres: 'Elena', apellidos: 'Tarde' }
+
+    mockListarHistorialPorActivo.mockResolvedValue([
+      {
+        idMovimiento: 777,
+        tipoMovimiento: 2,
+        nombreTipoMovimiento: 'Traslado de Ambiente',
+        nombreAmbienteOrigen: 'Aula 101',
+        nombreAmbienteDestino: 'Aula 104',
+        nombreUsuarioEmisor: 'Elena Tarde',
+        nombreUsuarioAutorizador: 'Elena Tarde',
+        observaciones: 'Traslado interno: Aula 101 -> Aula 104 | Motivo: Reacomodo de mobiliario',
+        fechaHoraMovimiento: '2026-11-27T14:30:00',
+        tieneDocumentoSellado: true,
+        tieneExpedientePdf: true
+      }
+    ])
+
+    const wrapper = mount(InventarioView, {
+      global: { plugins: [pinia], stubs: commonStubs }
+    })
+    await flushPromises()
+
+    await wrapper.vm.verFichaTecnica({
+      idActivo: 500,
+      codigoPatrimonial: '100000000000500',
+      nombreBien: 'Pupitre Bipersonal',
+      estadoFisico: 1,
+      estadoLegal: 1
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Movimiento entre Aulas')
+    expect(wrapper.text()).toContain('Aula 101')
+    expect(wrapper.text()).toContain('Aula 104')
+    expect(wrapper.find('[data-testid="btn-documento-sellado-historial"]').exists()).toBe(false)
+  })
 })

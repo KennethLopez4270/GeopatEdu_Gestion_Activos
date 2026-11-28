@@ -1658,4 +1658,208 @@ class MovimientoTrazabilidadServiceTest {
                 assertNotNull(descargado);
                 assertEquals("%PDF-1.4 acta trf", new String(descargado, java.nio.charset.StandardCharsets.ISO_8859_1));
         }
+
+        @Test
+        void testMovimientoEntreAulas_DirectorTurnoTardeMismaInfraestructura_EjecutaDirectoSinActaYNotificaOtrosTurnos() {
+                SieInfraestructura edificio = new SieInfraestructura();
+                edificio.setIdSieInfraestructura(50);
+                edificio.setNombreEdificio("Edificio Escolar Copacabana");
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ueManana = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ueManana.setIdUe(101);
+                ueManana.setTurno(1);
+                ueManana.setSieInfraestructura(edificio);
+                ueManana.setUsuarioDirectorTitularActual(10);
+                ueManana.setMarcaBaja(false);
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ueTarde = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ueTarde.setIdUe(102);
+                ueTarde.setTurno(2);
+                ueTarde.setSieInfraestructura(edificio);
+                ueTarde.setUsuarioDirectorTitularActual(20);
+                ueTarde.setMarcaBaja(false);
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ueNoche = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ueNoche.setIdUe(103);
+                ueNoche.setTurno(3);
+                ueNoche.setSieInfraestructura(edificio);
+                ueNoche.setUsuarioDirectorTitularActual(30);
+                ueNoche.setMarcaBaja(false);
+
+                Usuario dirManana = new Usuario();
+                dirManana.setIdUsuario(10);
+                dirManana.setRol(4);
+                dirManana.setNombres("Carlos");
+                dirManana.setApellidos("Mañana");
+                dirManana.setMarcaBaja(false);
+
+                Usuario dirTarde = new Usuario();
+                dirTarde.setIdUsuario(20);
+                dirTarde.setRol(4);
+                dirTarde.setNombres("Elena");
+                dirTarde.setApellidos("Tarde");
+                dirTarde.setUnidadEducativa(ueTarde);
+                dirTarde.setMarcaBaja(false);
+
+                Usuario dirNoche = new Usuario();
+                dirNoche.setIdUsuario(30);
+                dirNoche.setRol(4);
+                dirNoche.setNombres("Luis");
+                dirNoche.setApellidos("Noche");
+                dirNoche.setMarcaBaja(false);
+
+                Ambiente aula101 = new Ambiente();
+                aula101.setIdAmbiente(101);
+                aula101.setNombreAmbiente("Aula 101");
+                aula101.setSieInfraestructura(edificio);
+                aula101.setUnidadEducativa(ueManana);
+                aula101.setTipoUso(1);
+                aula101.setMarcaBaja(false);
+
+                Ambiente aula104 = new Ambiente();
+                aula104.setIdAmbiente(104);
+                aula104.setNombreAmbiente("Aula 104");
+                aula104.setSieInfraestructura(edificio);
+                aula104.setUnidadEducativa(ueTarde);
+                aula104.setTipoUso(1);
+                aula104.setMarcaBaja(false);
+
+                CatalogoBien cat = new CatalogoBien();
+                cat.setNombreBien("Pupitre Bipersonal");
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(500);
+                activo.setCodigoPatrimonial("100000000000500");
+                activo.setCatalogoBien(cat);
+                activo.setAmbiente(aula101);
+                activo.setUsuarioCustodio(10); // Custodio era Turno Mañana, pero Turno Tarde está en la misma infraestructura
+                activo.setEstadoLegal(1);
+                activo.setMarcaBaja(false);
+
+                when(usuarioRepository.findById(20)).thenReturn(Optional.of(dirTarde));
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(dirManana));
+                when(usuarioRepository.findById(30)).thenReturn(Optional.of(dirNoche));
+                when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(20))
+                                .thenReturn(Optional.of(ueTarde));
+                when(unidadEducativaRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(50))
+                                .thenReturn(List.of(ueManana, ueTarde, ueNoche));
+                when(ambienteRepository.findById(104)).thenReturn(Optional.of(aula104));
+                when(activoFijoRepository.findById(500)).thenReturn(Optional.of(activo));
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(inv -> {
+                        HistorialMovimiento m = inv.getArgument(0);
+                        m.setIdMovimiento(777);
+                        return m;
+                });
+
+                TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
+                                .idActivo(500)
+                                .idAmbienteDestino(104)
+                                .usuarioSolicitante(20)
+                                .observaciones("Reacomodo de mobiliario por examen")
+                                .build();
+
+                HistorialMovimientoDTO res = movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto);
+
+                // 1. Ejecución inmediata sin estado pendiente ni acta PDF
+                assertNotNull(res);
+                assertEquals(4, res.getEstadoMovimiento());
+                assertEquals(aula104, activo.getAmbiente());
+                assertTrue(res.getObservaciones().contains("Traslado interno: Aula 101 -> Aula 104"));
+                org.junit.jupiter.api.Assertions.assertFalse(Boolean.TRUE.equals(res.getTieneDocumentoSellado()));
+                org.junit.jupiter.api.Assertions.assertNull(res.getNroResolucionRespaldo());
+
+                // 2. Notifica a Turno Mañana (10) y Turno Noche (30), y NO al ejecutor Turno Tarde (20)
+                org.mockito.ArgumentCaptor<NotificacionCreateDTO> notifCaptor = org.mockito.ArgumentCaptor.forClass(NotificacionCreateDTO.class);
+                verify(notificacionService, org.mockito.Mockito.times(2)).crearNotificacion(notifCaptor.capture());
+                List<Integer> destinatarios = notifCaptor.getAllValues().stream()
+                                .map(NotificacionCreateDTO::getUsuarioDestino).toList();
+                assertTrue(destinatarios.contains(10));
+                assertTrue(destinatarios.contains(30));
+                org.junit.jupiter.api.Assertions.assertFalse(destinatarios.contains(20));
+                assertTrue(notifCaptor.getAllValues().stream().allMatch(n ->
+                                n.getMensajeAlerta().contains("Aula 101 → Aula 104")
+                                                && n.getMensajeAlerta().contains("Elena Tarde")
+                                                && n.getMensajeAlerta().contains("Edificio Escolar Copacabana")));
+
+                // 3. Registra evento en BitacoraAuditoria
+                verify(bitacoraAuditoriaService, org.mockito.Mockito.atLeastOnce()).registrarEvento(any(BitacoraCreateDTO.class));
+        }
+
+        @Test
+        void testMovimientoEntreAulas_AntiIdorOtroEdificioModoSalienteYMismaAula() {
+                SieInfraestructura edificioA = new SieInfraestructura();
+                edificioA.setIdSieInfraestructura(50);
+                SieInfraestructura edificioB = new SieInfraestructura();
+                edificioB.setIdSieInfraestructura(60);
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ueEdificioB = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ueEdificioB.setIdUe(200);
+                ueEdificioB.setSieInfraestructura(edificioB);
+                ueEdificioB.setUsuarioDirectorTitularActual(40);
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ueEdificioA = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ueEdificioA.setIdUe(101);
+                ueEdificioA.setSieInfraestructura(edificioA);
+                ueEdificioA.setUsuarioDirectorTitularActual(99); // Otro director ya es titular
+
+                Usuario dirOtroEdificio = new Usuario();
+                dirOtroEdificio.setIdUsuario(40);
+                dirOtroEdificio.setRol(4);
+                dirOtroEdificio.setUnidadEducativa(ueEdificioB);
+                dirOtroEdificio.setMarcaBaja(false);
+
+                Usuario dirSalienteSinTitularidad = new Usuario();
+                dirSalienteSinTitularidad.setIdUsuario(41);
+                dirSalienteSinTitularidad.setRol(4);
+                dirSalienteSinTitularidad.setUnidadEducativa(ueEdificioA);
+                dirSalienteSinTitularidad.setMarcaBaja(false);
+
+                Ambiente aula101 = new Ambiente();
+                aula101.setIdAmbiente(101);
+                aula101.setSieInfraestructura(edificioA);
+                aula101.setMarcaBaja(false);
+
+                Ambiente aula104 = new Ambiente();
+                aula104.setIdAmbiente(104);
+                aula104.setSieInfraestructura(edificioA);
+                aula104.setMarcaBaja(false);
+
+                Ambiente aulaOtroEdificio = new Ambiente();
+                aulaOtroEdificio.setIdAmbiente(204);
+                aulaOtroEdificio.setSieInfraestructura(edificioB);
+                aulaOtroEdificio.setMarcaBaja(false);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(501);
+                activo.setAmbiente(aula101);
+                activo.setEstadoLegal(1);
+                activo.setMarcaBaja(false);
+
+                when(usuarioRepository.findById(40)).thenReturn(Optional.of(dirOtroEdificio));
+                when(usuarioRepository.findById(41)).thenReturn(Optional.of(dirSalienteSinTitularidad));
+                when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(40))
+                                .thenReturn(Optional.of(ueEdificioB));
+                when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(41))
+                                .thenReturn(Optional.empty());
+                when(ambienteRepository.findById(101)).thenReturn(Optional.of(aula101));
+                when(ambienteRepository.findById(104)).thenReturn(Optional.of(aula104));
+                when(ambienteRepository.findById(204)).thenReturn(Optional.of(aulaOtroEdificio));
+                when(activoFijoRepository.findById(501)).thenReturn(Optional.of(activo));
+
+                // 1. Director de otro edificio -> SecurityException (HTTP 403)
+                assertThrows(SecurityException.class, () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(
+                                TrasladoAmbienteCreateDTO.builder().idActivo(501).idAmbienteDestino(104).usuarioSolicitante(40).build()));
+
+                // 2. Director en Modo Saliente (sin titularidad en edificio A) -> SecurityException (HTTP 403)
+                assertThrows(SecurityException.class, () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(
+                                TrasladoAmbienteCreateDTO.builder().idActivo(501).idAmbienteDestino(104).usuarioSolicitante(41).build()));
+
+                // 3. Misma aula -> IllegalArgumentException (HTTP 400)
+                assertThrows(IllegalArgumentException.class, () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(
+                                TrasladoAmbienteCreateDTO.builder().idActivo(501).idAmbienteDestino(101).usuarioSolicitante(40).build()));
+
+                // 4. Destino en otro edificio -> IllegalArgumentException (HTTP 400)
+                assertThrows(IllegalArgumentException.class, () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(
+                                TrasladoAmbienteCreateDTO.builder().idActivo(501).idAmbienteDestino(204).usuarioSolicitante(40).build()));
+        }
 }
