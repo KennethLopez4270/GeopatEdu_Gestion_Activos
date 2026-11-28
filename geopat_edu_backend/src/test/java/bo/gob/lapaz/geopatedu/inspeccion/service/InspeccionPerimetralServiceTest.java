@@ -218,33 +218,43 @@ class InspeccionPerimetralServiceTest {
                 when(ambienteRepository.findById(10)).thenReturn(Optional.of(aula101));
                 when(activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(10))
                                 .thenReturn(List.of(activoAula101A, activoAula101B));
-                when(activoFijoRepository.findByCodigoPatrimonialAndMarcaBajaFalse("100000000000033"))
+                when(activoFijoRepository.findByCodigoPatrimonial("100000000000033"))
                                 .thenReturn(Optional.of(activoAula102));
-                when(activoFijoRepository.findByCodigoPatrimonialAndMarcaBajaFalse("999999999999999"))
-                                .thenReturn(Optional.empty());
                 when(verificacionRepository.save(any(VerificacionPerimetral.class)))
                                 .thenAnswer(inv -> inv.getArgument(0));
 
-                RegistrarInspeccionAmbienteRequestDTO req = RegistrarInspeccionAmbienteRequestDTO.builder()
+                // 1. Con código de otra aula (100000000000033) debe rechazar atómicamente con IllegalArgumentException
+                RegistrarInspeccionAmbienteRequestDTO reqAjeno = RegistrarInspeccionAmbienteRequestDTO.builder()
                                 .latitud(-16.4957)
                                 .longitud(-68.1190)
                                 .precisionGpsM(5.0)
                                 .observacion("Revisión trimestral Aula 101")
-                                .codigosEscaneados(List.of("100000000000017", "100000000000033", "999999999999999"))
+                                .codigosEscaneados(List.of("100000000000017", "100000000000033"))
                                 .build();
 
-                ResultadoInspeccionAmbienteDTO res = service.registrarInspeccionAmbiente(10, req, 7);
+                IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                                () -> service.registrarInspeccionAmbiente(10, reqAjeno, 7));
+                assertTrue(ex.getMessage().contains("100000000000033"));
+                assertTrue(ex.getMessage().contains("Aula 102"));
+                verify(verificacionRepository, never()).save(any());
+
+                // 2. Con código válido perteneciente exactamente a Aula 101 -> persiste sin modificar activos_fijos
+                RegistrarInspeccionAmbienteRequestDTO reqValido = RegistrarInspeccionAmbienteRequestDTO.builder()
+                                .latitud(-16.4957)
+                                .longitud(-68.1190)
+                                .precisionGpsM(5.0)
+                                .observacion("Revisión trimestral Aula 101")
+                                .codigosEscaneados(List.of("100000000000017"))
+                                .build();
+
+                ResultadoInspeccionAmbienteDTO res = service.registrarInspeccionAmbiente(10, reqValido, 7);
 
                 assertEquals(2, res.getTotalEsperados());
                 assertEquals(1, res.getTotalVerificadosEnAula());
-                assertEquals(1, res.getTotalDeOtroAmbiente());
+                assertEquals(0, res.getTotalDeOtroAmbiente());
                 assertEquals(1, res.getTotalFaltantes());
                 assertEquals(50.0, res.getPorcentajeVerificado());
                 assertTrue(res.getDentroPerimetro());
-                assertEquals(List.of("999999999999999"), res.getNoEncontrados());
-                assertEquals("Aula 102", res.getDeOtroAmbiente().get(0).getNombreAmbienteRegistrado());
-
-                // Verificar que el activo de otra aula NO fue movido de su ambiente original
                 assertEquals(20, activoAula102.getAmbiente().getIdAmbiente());
                 verify(activoFijoRepository, never()).save(any());
         }
@@ -353,15 +363,16 @@ class InspeccionPerimetralServiceTest {
                 when(verificacionRepository.save(any(VerificacionPerimetral.class)))
                                 .thenAnswer(inv -> inv.getArgument(0));
 
-        EscaneoLibreResponseDTO resSaliente = service.escaneoLibre(
-                EscaneoLibreRequestDTO.builder()
-                        .codigoPatrimonial("100000000000017")
-                        .idSieInfraestructuraInspeccion(1)
-                        .latitud(-16.4957).longitud(-68.1190).registrarVerificacion(true).build(),
-                4);
-        assertNotNull(resSaliente);
-        assertTrue(resSaliente.getVerificacionRegistrada());
-    }
+                EscaneoLibreResponseDTO resSaliente = service.escaneoLibre(
+                                EscaneoLibreRequestDTO.builder()
+                                                .codigoPatrimonial("100000000000017")
+                                                .idSieInfraestructuraInspeccion(1)
+                                                .latitud(-16.4957).longitud(-68.1190).registrarVerificacion(true)
+                                                .build(),
+                                4);
+                assertNotNull(resSaliente);
+                assertTrue(resSaliente.getVerificacionRegistrada());
+        }
 
         @Test
         void testGenerarConstanciaPdfAmbiente_RetornaPdfValido() {
@@ -474,21 +485,14 @@ class InspeccionPerimetralServiceTest {
                 ue2.setNombreColegio("U.E. Bolívar Tarde");
                 ue2.setSieInfraestructura(predio2);
 
-                Ambiente aulaBolivar = new Ambiente();
-                aulaBolivar.setIdAmbiente(201);
-                aulaBolivar.setNombreAmbiente("Aula 3ro B");
-                aulaBolivar.setTipoUso(1);
-                aulaBolivar.setSieInfraestructura(predio2);
-                aulaBolivar.setUnidadEducativa(ue2);
-
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
                 when(usuarioRepository.findById(directorTitularUe1.getIdUsuario()))
                                 .thenReturn(Optional.of(directorTitularUe1));
-                when(ambienteRepository.findById(201)).thenReturn(Optional.of(aulaBolivar));
-                when(activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(201))
-                                .thenReturn(Collections.emptyList());
-                when(activoFijoRepository.findByCodigoPatrimonialAndMarcaBajaFalse("100000000000017"))
+                when(sieInfraestructuraRepository.findById(2)).thenReturn(Optional.of(predio2));
+                when(activoFijoRepository.findByCodigoPatrimonial("100000000000017"))
                                 .thenReturn(Optional.of(activoAula101A));
+                when(verificacionRepository.findFirstByActivo_IdActivoOrderByFechaVerificacionDesc(101))
+                                .thenReturn(Optional.empty());
                 when(verificacionRepository.save(any(VerificacionPerimetral.class)))
                                 .thenAnswer(inv -> inv.getArgument(0));
                 when(notificacionRepository
@@ -496,13 +500,14 @@ class InspeccionPerimetralServiceTest {
                                                 any(), any(), any(), any()))
                                 .thenReturn(false);
 
-                ResultadoInspeccionAmbienteDTO res = service.registrarInspeccionAmbiente(
-                                201,
-                                RegistrarInspeccionAmbienteRequestDTO.builder()
+                EscaneoLibreResponseDTO res = service.escaneoLibre(
+                                EscaneoLibreRequestDTO.builder()
+                                                .codigoPatrimonial("100000000000017")
+                                                .idSieInfraestructuraInspeccion(2)
                                                 .latitud(-16.5057)
                                                 .longitud(-68.1290)
                                                 .precisionGpsM(6.0)
-                                                .codigosEscaneados(List.of("100000000000017"))
+                                                .registrarVerificacion(true)
                                                 .build(),
                                 1);
 
@@ -510,7 +515,6 @@ class InspeccionPerimetralServiceTest {
                 assertTrue(Boolean.TRUE.equals(res.getAlertaUbmEnviada()));
                 assertNotNull(res.getDestinatarioAlerta());
                 assertTrue(res.getLugarHallazgoResumen().contains("Edificio Escolar Bolívar"));
-                assertTrue(res.getLugarHallazgoResumen().contains("Aula 3ro B"));
 
                 ArgumentCaptor<VerificacionPerimetral> verifCaptor = ArgumentCaptor
                                 .forClass(VerificacionPerimetral.class);
@@ -530,7 +534,6 @@ class InspeccionPerimetralServiceTest {
                 assertEquals(InspeccionPerimetralServiceImpl.TITULO_ALERTA_UBICACION, notifDir.getTituloAlerta());
                 assertTrue(notifDir.getMensajeAlerta().contains("100000000000017"));
                 assertTrue(notifDir.getMensajeAlerta().contains("Edificio Escolar Bolívar"));
-                assertTrue(notifDir.getMensajeAlerta().contains("U.E. Bolívar Tarde"));
                 assertNull(notifUbm.getUsuarioDestino());
                 assertEquals(1, notifUbm.getRolDestino());
                 assertEquals(InspeccionPerimetralServiceImpl.TITULO_ALERTA_UBM_UBICACION, notifUbm.getTituloAlerta());
@@ -615,12 +618,20 @@ class InspeccionPerimetralServiceTest {
                 labCompartido.setSieInfraestructura(predio1);
                 labCompartido.setUnidadEducativa(null); // Ambiente compartido
 
+                ActivoFijo activoLab = new ActivoFijo();
+                activoLab.setIdActivo(115);
+                activoLab.setCodigoPatrimonial("100000000000017");
+                activoLab.setAmbiente(labCompartido);
+                activoLab.setCatalogoBien(activoAula101A.getCatalogoBien());
+                activoLab.setEstadoFisico(1);
+                activoLab.setEsOperativo(true);
+                activoLab.setEstadoLegal(1);
+                activoLab.setMarcaBaja(false);
+
                 when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorTitularUe1));
                 when(ambienteRepository.findById(15)).thenReturn(Optional.of(labCompartido));
                 when(activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(15))
-                                .thenReturn(Collections.emptyList());
-                when(activoFijoRepository.findByCodigoPatrimonialAndMarcaBajaFalse("100000000000017"))
-                                .thenReturn(Optional.of(activoAula101A));
+                                .thenReturn(List.of(activoLab));
                 when(verificacionRepository.save(any(VerificacionPerimetral.class)))
                                 .thenAnswer(inv -> inv.getArgument(0));
 

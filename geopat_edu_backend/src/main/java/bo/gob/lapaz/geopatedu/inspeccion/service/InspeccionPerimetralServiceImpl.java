@@ -91,6 +91,8 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
     static final String TIPO_DISC_OTRA_UE_EDIFICIO = "OTRA_UE_EDIFICIO";
     static final String TIPO_DISC_AMBIENTE_OTRA_UE = "AMBIENTE_EXCLUSIVO_OTRA_UE";
     static final String TIPO_DISC_FUERA_PERIMETRO = "FUERA_PERIMETRO_GPS";
+    public static final String METODO_VERIFICACION_OPTICO = "ESCANEO_OPTICO_CAMARA";
+    public static final String LEYENDA_PDF_METODO_OPTICO = "Escaneo óptico de código de barras (cámara) — sin ingreso manual";
     private static final int VENTANA_ANTISPAM_MINUTOS = 10;
 
     private final VerificacionPerimetralRepository verificacionRepository;
@@ -377,6 +379,34 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
             }
         }
 
+        // BLINDAJE ANTI-FRAUDE: validar atómicamente antes de persistir que todos los códigos
+        // existan, estén vigentes (marcaBaja == false) y pertenezcan exactamente a idAmbiente.
+        for (String cod : codigosUnicos) {
+            if (!mapaEsperados.containsKey(cod)) {
+                ActivoFijo encontrado = activoFijoRepository.findByCodigoPatrimonial(cod).orElse(null);
+                if (encontrado == null) {
+                    throw new IllegalArgumentException(
+                            "El código patrimonial '" + cod + "' no existe en el padrón oficial y no puede registrarse en el ambiente "
+                                    + ambiente.getNombreAmbiente() + ".");
+                }
+                if (Boolean.TRUE.equals(encontrado.getMarcaBaja())) {
+                    throw new IllegalArgumentException(
+                            "El código patrimonial '" + cod + "' corresponde a un activo dado de baja y no puede verificarse en el ambiente "
+                                    + ambiente.getNombreAmbiente() + ".");
+                }
+                String ambRegistrado = encontrado.getAmbiente() != null
+                        ? encontrado.getAmbiente().getNombreAmbiente()
+                        : "sin ambiente asignado";
+                throw new IllegalArgumentException(
+                        "El código patrimonial '" + cod + "' no pertenece al ambiente inspeccionado ("
+                                + ambiente.getNombreAmbiente() + "); figura registrado en: " + ambRegistrado + ".");
+            }
+        }
+
+        String obsVerificacion = obs != null
+                ? limitarObservacion("[" + METODO_VERIFICACION_OPTICO + "] " + obs)
+                : "[" + METODO_VERIFICACION_OPTICO + "]";
+
         Map<Integer, String> mapaCategorias = cargarMapaCategoriasConceptos();
         List<ResultadoInspeccionAmbienteDTO.ItemResultadoDTO> verificadosEnAula = new ArrayList<>();
         List<ResultadoInspeccionAmbienteDTO.ItemResultadoDTO> deOtroAmbiente = new ArrayList<>();
@@ -390,16 +420,7 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
 
         for (String cod : codigosUnicos) {
             ActivoFijo activo = mapaEsperados.get(cod);
-            boolean enAula = activo != null;
-
-            if (!enAula) {
-                activo = activoFijoRepository.findByCodigoPatrimonialAndMarcaBajaFalse(cod).orElse(null);
-            }
-
-            if (activo == null) {
-                noEncontrados.add(cod);
-                continue;
-            }
+            boolean enAula = true;
 
             EvaluacionDiscrepancia evalItem = evaluarDiscrepanciaUbicacion(
                     activo, predio, ambiente, lat, lon, gps);
@@ -423,7 +444,7 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                     .perteneceUe(evalItem.perteneceUe())
                     .tipoDiscrepancia(evalItem.tipoDiscrepancia())
                     .lugarHallazgo(evalItem.lugarHallazgo())
-                    .observacion(obs)
+                    .observacion(obsVerificacion)
                     .fechaVerificacion(ahora)
                     .build();
             VerificacionPerimetral verifGuardada = verificacionRepository.save(verif);
@@ -512,6 +533,7 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                         .coordenadasGps(lat != null && lon != null ? String.format(Locale.US, "%.6f,%.6f", lat, lon) : null)
                         .detalleCambio("Inspección perimetral en " + (ue != null ? ue.getNombreColegio() : predio.getNombreEdificio())
                                 + " — Ambiente: " + ambiente.getNombreAmbiente()
+                                + " | Método: " + METODO_VERIFICACION_OPTICO
                                 + " | Verificados: " + totalVerif + "/" + totalEsperados
                                 + ", Otro ambiente: " + deOtroAmbiente.size()
                                 + ", Faltantes: " + faltantes.size()
@@ -763,6 +785,7 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
             // Datos generales
             PdfPTable meta = new PdfPTable(2);
             meta.setWidthPercentage(100);
+            meta.setWidths(new float[] { 34f, 66f });
             meta.setSpacingAfter(10f);
             agregarFilaMeta(meta, "Predio / Infraestructura:", predio != null ? predio.getNombreEdificio() : "-",
                     fontBold, fontNormal);
@@ -775,6 +798,7 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                     ue != null && ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "N/A",
                     fontBold, fontNormal);
             agregarFilaMeta(meta, "Ambiente Inspeccionado:", ambiente.getNombreAmbiente(), fontBold, fontNormal);
+            agregarFilaMeta(meta, "Método de verificación:", LEYENDA_PDF_METODO_OPTICO, fontBold, fontNormal);
             Usuario usuarioFirma = ultimaSesion != null && ultimaSesion.getUsuarioVerificador() != null
                     ? ultimaSesion.getUsuarioVerificador()
                     : operador;
@@ -1806,6 +1830,13 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
     private PdfPTable crearTablaBienes(String[] columnas, Font fontHeader) {
         PdfPTable table = new PdfPTable(columnas.length);
         table.setWidthPercentage(100);
+        if (columnas.length == 4) {
+            try {
+                table.setWidths(new float[] { 24f, 34f, 21f, 21f });
+            } catch (Exception ignored) {
+                // Fallback a distribución equitativa si OpenPDF rechaza anchos
+            }
+        }
         table.setHeaderRows(1);
         for (String col : columnas) {
             PdfPCell cell = new PdfPCell(new Phrase(col, fontHeader));
