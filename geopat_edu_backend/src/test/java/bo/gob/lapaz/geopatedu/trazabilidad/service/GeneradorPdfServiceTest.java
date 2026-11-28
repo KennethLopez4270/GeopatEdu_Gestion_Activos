@@ -974,4 +974,59 @@ class GeneradorPdfServiceTest {
             assertTrue(texto.contains("DEVOLUCIÓN OBLIGATORIA"));
         }
     }
+
+    @Test
+    void testGenerarPdfActaBajaDefinitiva_ConCorrelativoAnualYAmbosBloquesFirma() throws Exception {
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(10);
+        ue.setCodigoSieAcademico("80730010");
+        ue.setNombreColegio("U.E. Copacabana Mañana");
+
+        Ambiente aula = new Ambiente();
+        aula.setNombreAmbiente("Aula 101");
+        aula.setUnidadEducativa(ue);
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setNombreBien("Pupitre Metálico Escolar");
+        cat.setDescripcion("Estructura metálica con tablero");
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(501);
+        activo.setCodigoPatrimonial("100000000000501");
+        activo.setCatalogoBien(cat);
+        activo.setAmbiente(aula);
+
+        Usuario director = new Usuario();
+        director.setNombres("Carlos");
+        director.setApellidos("Mendoza");
+        director.setCarnetIdentidad("6543210 LP");
+        director.setUnidadEducativa(ue);
+
+        Usuario ubm = new Usuario();
+        ubm.setNombres("Elena");
+        ubm.setApellidos("Quispe");
+        ubm.setCarnetIdentidad("1234567 LP");
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(122);
+        mov.setActivoFijo(activo);
+        mov.setAmbienteOrigen(aula);
+        mov.setTipoBaja(1);
+        mov.setNroResolucionRespaldo("ACTA-BAJ-2026-00001 | RES-UBM-2026-001");
+        mov.setCodigoVerificacionUuid("uuid-baja-acta-00001");
+        mov.setDictamenUbm("Daño estructural irreparable verificado in situ.");
+        mov.setObservaciones("Expediente respaldado con informe técnico.");
+        mov.setFechaAutorizacion(LocalDateTime.of(2026, 11, 28, 10, 30));
+
+        byte[] pdf = generadorPdfService.generarPdfActaBajaDefinitiva(mov, director, ubm);
+
+        assertNotNull(pdf);
+        assertTrue(pdf.length > 500);
+        try (PdfReader reader = new PdfReader(pdf)) {
+            String texto = new PdfTextExtractor(reader).getTextFromPage(1);
+            assertTrue(texto.contains("ACTA-BAJ-2026-00001"), "Debe incluir el correlativo anual ACTA-BAJ-2026-00001");
+            assertTrue(texto.contains("DIRECTOR / FUNCIONARIO CUSTODIO"), "Debe incluir bloque de firma izquierdo Director");
+            assertTrue(texto.contains("ADMINISTRADOR / TÉCNICO UBM"), "Debe incluir bloque de firma derecho UBM");
+        }
+    }
 }

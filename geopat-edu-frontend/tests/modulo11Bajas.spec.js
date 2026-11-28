@@ -13,6 +13,9 @@ const mockVistoBuenoDirector = vi.fn()
 const mockResolverBajaUbm = vi.fn()
 const mockDescargarActaOficialBajaPdf = vi.fn()
 const mockDescargarInformeBajasDeterioroPdf = vi.fn()
+const mockSubirActaBajaDirector = vi.fn()
+const mockFinalizarBajaContrafirmaUbm = vi.fn()
+const mockDescargarActaSelladaBaja = vi.fn()
 const mockNotifyAdvertencia = vi.fn()
 const mockNotifyExito = vi.fn()
 const mockNotifyError = vi.fn()
@@ -35,6 +38,9 @@ vi.mock('@/services/trazabilidadService', () => ({
     resolverBajaUbm: (...args) => mockResolverBajaUbm(...args),
     descargarActaOficialBajaPdf: (...args) => mockDescargarActaOficialBajaPdf(...args),
     descargarInformeBajasDeterioroPdf: (...args) => mockDescargarInformeBajasDeterioroPdf(...args),
+    subirActaBajaDirector: (...args) => mockSubirActaBajaDirector(...args),
+    finalizarBajaContrafirmaUbm: (...args) => mockFinalizarBajaContrafirmaUbm(...args),
+    descargarActaSelladaBaja: (...args) => mockDescargarActaSelladaBaja(...args),
     descargarExpedientePdf: vi.fn(),
     descargarDocumentoSelladoMovimiento: vi.fn()
   }
@@ -416,5 +422,106 @@ describe('modulo11Bajas.spec.js - Módulo 11 (Cargador PDF, Estado 7, Bandeja UB
     expect(modalDocs.text()).toContain('denuncia_felcc.pdf')
     expect(modalDocs.text()).toContain('pizarra_rota.png')
     expect(modalDocs.findAll('[data-testid="btn-descargar-adjunto"]').length).toBe(2)
+  })
+
+  it('VistoBuenoBajasView (estado 8 PENDIENTE FIRMA DIRECTOR): modal del Director deshabilita envío hasta cargar PDF firmado', async () => {
+    const authStore = useAuthStore()
+    authStore.token = 'jwt-dir'
+    authStore.usuario = { idUsuario: 4, rol: 4, idUe: 10, nombres: 'Carlos', apellidos: 'Mendoza' }
+
+    mockListarBajas.mockResolvedValue([
+      {
+        idMovimiento: 701,
+        idActivo: 95,
+        idUe: 10,
+        usuarioCustodio: 4,
+        codigoPatrimonial: '100000000000095',
+        nombreBien: 'Mesa Escolar',
+        nombreColegio: 'U.E. Copacabana',
+        estadoFisico: 4,
+        esOperativo: false,
+        estadoMovimiento: 8,
+        estadoTramite: 8,
+        nroResolucionRespaldo: 'ACTA-BAJ-2026-00001',
+        totalDocumentosAdjuntos: 1
+      }
+    ])
+
+    const wrapper = mount(VistoBuenoBajasView, {
+      global: { stubs: { SearchableSelect: true } }
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('PENDIENTE FIRMA DIRECTOR')
+    await wrapper.get('[data-testid="btn-firmar-acta-baja-director"]').trigger('click')
+    await flushPromises()
+
+    const modal = wrapper.get('[data-testid="modal-firma-acta-baja-director"]')
+    const btnRemitir = modal.get('[data-testid="btn-remitir-acta-director"]')
+    expect(btnRemitir.attributes('disabled')).toBeDefined()
+
+    // Cargar un archivo PDF firmado habilita el botón de envío
+    const file = new File(['%PDF-1.4 firmado'], 'acta_firmada_director.pdf', { type: 'application/pdf' })
+    const input = modal.get('[data-testid="input-acta-firmada-director"]')
+    Object.defineProperty(input.element, 'files', { value: [file] })
+    await input.trigger('change')
+    await flushPromises()
+
+    expect(btnRemitir.attributes('disabled')).toBeUndefined()
+  })
+
+  it('BandejaBajasView (estado 9 PENDIENTE CONTRAFIRMA UBM): deshabilita cierre definitivo hasta cargar PDF contrafirmado y permite Observar Acta sin PDF con motivo', async () => {
+    const authStore = useAuthStore()
+    authStore.token = 'jwt-ubm'
+    authStore.usuario = { idUsuario: 1, rol: 1, nombres: 'Admin', apellidos: 'UBM' }
+
+    mockListarBajas.mockResolvedValue([
+      {
+        idMovimiento: 702,
+        idActivo: 96,
+        idUe: 10,
+        codigoPatrimonial: '100000000000096',
+        nombreBien: 'Escritorio Docente',
+        nombreColegio: 'U.E. Copacabana',
+        estadoFisico: 4,
+        esOperativo: false,
+        estadoMovimiento: 9,
+        estadoTramite: 9,
+        nroResolucionRespaldo: 'ACTA-BAJ-2026-00002',
+        totalDocumentosAdjuntos: 1
+      }
+    ])
+
+    const wrapper = mount(BandejaBajasView, {
+      global: { stubs: { SearchableSelect: true } }
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('PENDIENTE CONTRAFIRMA UBM')
+    await wrapper.get('[data-testid="btn-contrafirmar-baja-ubm"]').trigger('click')
+    await flushPromises()
+
+    const modal = wrapper.get('[data-testid="modal-contrafirma-baja-ubm"]')
+    const btnEjecutar = modal.get('[data-testid="btn-ejecutar-baja-definitiva-ubm"]')
+    const btnObservar = modal.get('[data-testid="btn-observar-acta-baja-ubm"]')
+
+    // Ambos deshabilitados inicialmente
+    expect(btnEjecutar.attributes('disabled')).toBeDefined()
+    expect(btnObservar.attributes('disabled')).toBeDefined()
+
+    // Observar acta se habilita solo con motivo (sin requerir PDF)
+    await modal.get('[data-testid="textarea-motivo-observar-acta-baja"]').setValue('Falta sello oficial del colegio')
+    await flushPromises()
+    expect(btnObservar.attributes('disabled')).toBeUndefined()
+    expect(btnEjecutar.attributes('disabled')).toBeDefined()
+
+    // Cargar PDF contrafirmado habilita el botón de baja definitiva
+    const pdfFinal = new File(['%PDF-1.4 ambas firmas'], 'acta_final_ubm.pdf', { type: 'application/pdf' })
+    const input = modal.get('[data-testid="input-acta-contrafirmada-ubm"]')
+    Object.defineProperty(input.element, 'files', { value: [pdfFinal] })
+    await input.trigger('change')
+    await flushPromises()
+
+    expect(btnEjecutar.attributes('disabled')).toBeUndefined()
   })
 })

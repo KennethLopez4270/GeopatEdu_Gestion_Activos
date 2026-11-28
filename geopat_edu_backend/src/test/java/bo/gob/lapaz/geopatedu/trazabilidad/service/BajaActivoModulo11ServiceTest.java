@@ -394,4 +394,160 @@ class BajaActivoModulo11ServiceTest {
         assertEquals(1, lista.get(1).getTotalDocumentosAdjuntos(),
                 "Debe usar fallback legado (1 por evidenciaFoto) cuando hay 0 filas en tabla multi-adjuntos");
     }
+
+    @Test
+    @DisplayName("Pre-aprobación UBM genera ACTA-BAJ-YYYY-00001 secuencial/anual, pasa a estado 8 y mantiene marcaBaja=false, estadoLegal=3")
+    void testPreaprobacionBaja_GeneraCorrelativoAnualSecuencialYMantieneCongelado() {
+        int anio = java.time.LocalDateTime.now().getYear();
+        when(historialMovimientoRepository.findNrosResolucionConPrefijo("ACTA-BAJ-" + anio + "-"))
+                .thenReturn(java.util.List.of());
+        assertEquals("ACTA-BAJ-" + anio + "-00001", service.generarCorrelativoActaBajaAnual(anio));
+
+        when(historialMovimientoRepository.findNrosResolucionConPrefijo("ACTA-BAJ-" + anio + "-"))
+                .thenReturn(java.util.List.of("ACTA-BAJ-" + anio + "-00001 | RES-01"));
+        assertEquals("ACTA-BAJ-" + anio + "-00002", service.generarCorrelativoActaBajaAnual(anio));
+
+        when(historialMovimientoRepository.findNrosResolucionConPrefijo("ACTA-BAJ-" + (anio + 1) + "-"))
+                .thenReturn(java.util.List.of());
+        assertEquals("ACTA-BAJ-" + (anio + 1) + "-00001", service.generarCorrelativoActaBajaAnual(anio + 1));
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(120);
+        mov.setActivoFijo(activo);
+        mov.setAmbienteOrigen(ambiente);
+        mov.setTipoMovimiento(6);
+        mov.setEstadoMovimiento(3);
+        mov.setUsuarioEmisor(4);
+        mov.setCodigoVerificacionUuid("uuid-baja-120");
+        activo.setMarcaBaja(false);
+        activo.setEstadoLegal(3);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+        when(historialMovimientoRepository.findById(120)).thenReturn(Optional.of(mov));
+        when(documentoAdjuntoTramiteRepository
+                .existsByHistorialMovimiento_IdMovimientoAndMarcaBajaFalseAndContentTypeIgnoreCase(120, "application/pdf"))
+                .thenReturn(true);
+        when(historialMovimientoRepository.findNrosResolucionConPrefijo("ACTA-BAJ-" + anio + "-"))
+                .thenReturn(java.util.List.of());
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+
+        ResolucionBajaUbmDTO dto = ResolucionBajaUbmDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(true)
+                .accion("APROBAR")
+                .nroResolucion("RES-UBM-2026-120")
+                .dictamenUbm("Procedente emisión de Acta Oficial de Baja.")
+                .build();
+
+        HistorialMovimientoDTO res = service.resolverBajaUbm(120, dto);
+        assertEquals(MovimientoTrazabilidadServiceImpl.ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR, res.getEstadoMovimiento());
+        assertTrue(res.getNroResolucionRespaldo().startsWith("ACTA-BAJ-" + anio + "-00001"));
+        assertFalse(Boolean.TRUE.equals(activo.getMarcaBaja()));
+        assertEquals(3, activo.getEstadoLegal());
+    }
+
+    @Test
+    @DisplayName("subirActaBajaDirector: Anti-IDOR 403 a otra U.E., rechaza no-PDF / >15MB, avanza a estado 9 manteniendo marcaBaja=false")
+    void testSubirActaBajaDirector_AntiIdorValidacionPdfYAvanceAEstado9() {
+        ue.setUsuarioDirectorTitularActual(4);
+
+        UnidadEducativa otraUe = new UnidadEducativa();
+        otraUe.setIdUe(99);
+        otraUe.setNombreColegio("U.E. Ajena");
+        Usuario dirAjeno = new Usuario();
+        dirAjeno.setIdUsuario(44);
+        dirAjeno.setRol(4);
+        dirAjeno.setMarcaBaja(false);
+        dirAjeno.setUnidadEducativa(otraUe);
+
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(121);
+        mov.setActivoFijo(activo);
+        mov.setAmbienteOrigen(ambiente);
+        mov.setTipoMovimiento(6);
+        mov.setEstadoMovimiento(MovimientoTrazabilidadServiceImpl.ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR);
+        mov.setNroResolucionRespaldo("ACTA-BAJ-2026-00001");
+        mov.setCodigoVerificacionUuid("uuid-baja-121");
+        activo.setMarcaBaja(false);
+        activo.setEstadoLegal(3);
+
+        when(historialMovimientoRepository.findById(121)).thenReturn(Optional.of(mov));
+        when(usuarioRepository.findById(44)).thenReturn(Optional.of(dirAjeno));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(usuarioDirector));
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(44))
+                .thenReturn(Optional.of(otraUe));
+        when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4))
+                .thenReturn(Optional.of(ue));
+
+        byte[] pdfValido = "%PDF-1.4\ncontenido firmado director".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] noPdf = "NO_ES_PDF".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] muyGrande = new byte[(15 * 1024 * 1024) + 10];
+        System.arraycopy("%PDF-".getBytes(java.nio.charset.StandardCharsets.US_ASCII), 0, muyGrande, 0, 5);
+
+        // 1. Director de otra U.E. -> SecurityException (HTTP 403)
+        assertThrows(SecurityException.class, () -> service.subirActaBajaDirector(121, 44, pdfValido));
+
+        // 2. Archivo no PDF y archivo > 15 MB -> IllegalArgumentException (HTTP 400)
+        assertThrows(IllegalArgumentException.class, () -> service.subirActaBajaDirector(121, 4, noPdf));
+        assertThrows(IllegalArgumentException.class, () -> service.subirActaBajaDirector(121, 4, muyGrande));
+
+        // 3. PDF válido del Director Titular -> avanza a estado 9 manteniendo marcaBaja=false y estadoLegal=3
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+
+        HistorialMovimientoDTO res = service.subirActaBajaDirector(121, 4, pdfValido);
+        assertEquals(MovimientoTrazabilidadServiceImpl.ESTADO_BAJA_PENDIENTE_CONTRAFIRMA_UBM, res.getEstadoMovimiento());
+        assertFalse(Boolean.TRUE.equals(mov.getEstaSellado()));
+        assertArrayEquals(pdfValido, mov.getDocumentoRespaldoSellado());
+        assertFalse(Boolean.TRUE.equals(activo.getMarcaBaja()));
+        assertEquals(3, activo.getEstadoLegal());
+    }
+
+    @Test
+    @DisplayName("finalizarBajaContrafirmaUbm: APROBAR exige PDF y ejecuta marcaBaja=true/estadoLegal=4; OBSERVAR_ACTA devuelve a estado 8 sin PDF")
+    void testFinalizarBajaContrafirmaUbm_AprobarConPdfYObservarSinPdf() {
+        HistorialMovimiento mov = new HistorialMovimiento();
+        mov.setIdMovimiento(122);
+        mov.setActivoFijo(activo);
+        mov.setAmbienteOrigen(ambiente);
+        mov.setTipoMovimiento(6);
+        mov.setEstadoMovimiento(MovimientoTrazabilidadServiceImpl.ESTADO_BAJA_PENDIENTE_CONTRAFIRMA_UBM);
+        mov.setNroResolucionRespaldo("ACTA-BAJ-2026-00001");
+        mov.setCodigoVerificacionUuid("uuid-baja-122");
+        mov.setTipoBaja(1);
+        activo.setMarcaBaja(false);
+        activo.setEstadoLegal(3);
+        activo.setEsOperativo(true);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuarioUbm));
+        when(historialMovimientoRepository.findById(122)).thenReturn(Optional.of(mov));
+        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(i -> i.getArgument(0));
+
+        // 1. APROBAR sin PDF o con no-PDF -> IllegalArgumentException (HTTP 400)
+        assertThrows(IllegalArgumentException.class,
+                () -> service.finalizarBajaContrafirmaUbm(122, 1, "APROBAR", null, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.finalizarBajaContrafirmaUbm(122, 1, "APROBAR", null, "BAD".getBytes()));
+
+        // 2. OBSERVAR_ACTA sin PDF con motivo obligatorio -> devuelve a estado 8 manteniendo marcaBaja=false
+        HistorialMovimientoDTO resObs = service.finalizarBajaContrafirmaUbm(
+                122, 1, "OBSERVAR_ACTA", "Firma del director ilegible en el escaneo.", null);
+        assertEquals(MovimientoTrazabilidadServiceImpl.ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR, resObs.getEstadoMovimiento());
+        assertFalse(Boolean.TRUE.equals(activo.getMarcaBaja()));
+        assertEquals(3, activo.getEstadoLegal());
+
+        // 3. De vuelta en estado 9, APROBAR con PDF contrafirmado válido -> marcaBaja=true, estadoLegal=4, esOperativo=false
+        mov.setEstadoMovimiento(MovimientoTrazabilidadServiceImpl.ESTADO_BAJA_PENDIENTE_CONTRAFIRMA_UBM);
+        byte[] pdfFinal = "%PDF-1.4\nacta final contrafirmada director + ubm".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        HistorialMovimientoDTO resFinal = service.finalizarBajaContrafirmaUbm(122, 1, "APROBAR", null, pdfFinal);
+
+        assertEquals(4, resFinal.getEstadoMovimiento());
+        assertTrue(Boolean.TRUE.equals(mov.getEstaSellado()));
+        assertArrayEquals(pdfFinal, mov.getDocumentoRespaldoSellado());
+        assertTrue(Boolean.TRUE.equals(activo.getMarcaBaja()));
+        assertEquals(4, activo.getEstadoLegal());
+        assertFalse(Boolean.TRUE.equals(activo.getEsOperativo()));
+    }
 }
