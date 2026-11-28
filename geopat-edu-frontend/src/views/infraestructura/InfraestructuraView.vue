@@ -1165,6 +1165,21 @@
               </p>
             </div>
 
+            <!-- Aviso normativo cuando la UE ya cuenta con un director titular asignado -->
+            <div
+              v-if="ueParaDirector?.usuarioDirectorTitularActual || ueParaDirector?.idDirectorTitularActual"
+              data-testid="aviso-relevo-titular-asignado"
+              class="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-900 space-y-1"
+            >
+              <div class="flex items-center gap-1.5 font-bold text-amber-800">
+                <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0" />
+                <span>Aviso normativo de Relevo de Custodia</span>
+              </div>
+              <p class="text-[11px] leading-relaxed text-amber-700">
+                Esta Unidad Educativa ya cuenta con un Director Titular asignado. Al designar un nuevo titular, el sistema generará automáticamente un trámite de <strong>Relevo de Custodia con plazo legal de 90 días</strong> para la entrega-recepción formal de activos.
+              </p>
+            </div>
+
             <div>
               <label class="gp-label">Director Titular (Rol 4) *</label>
               <SearchableSelect

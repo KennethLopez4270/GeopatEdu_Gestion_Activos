@@ -52,6 +52,8 @@ export const useAuthStore = defineStore('auth', () => {
   // Getters de Contexto Directivo
   const isModoSaliente = computed(() => isDirector.value && modoContexto.value === 'SALIENTE')
   const isModoTitular = computed(() => isDirector.value && modoContexto.value === 'TITULAR')
+  const esDirectorSaliente = isModoSaliente
+  const isDirectorSaliente = isModoSaliente
   const relevoDiasRestantes = computed(() => resumenRelevoActivo.value?.diasRestantes ?? 90)
   const relevoNivelAlerta = computed(() => resumenRelevoActivo.value?.nivelAlerta ?? 'NORMAL')
 
@@ -154,7 +156,7 @@ export const useAuthStore = defineStore('auth', () => {
       } else if (pendientes.length > 0) {
         const primera = pendientes[0]
         modoContexto.value = 'SALIENTE'
-        ueActiva.value = primera.unidadEducativa
+        ueActiva.value = primera.unidadEducativa || primera
         resumenRelevoActivo.value = primera
       }
       // No marcar contextoSeleccionado para que MainLayout.vue abra siempre el modal post-login
@@ -257,6 +259,8 @@ export const useAuthStore = defineStore('auth', () => {
     nombreCompleto,
     isModoSaliente,
     isModoTitular,
+    esDirectorSaliente,
+    isDirectorSaliente,
     relevoDiasRestantes,
     relevoNivelAlerta,
     // Acciones
