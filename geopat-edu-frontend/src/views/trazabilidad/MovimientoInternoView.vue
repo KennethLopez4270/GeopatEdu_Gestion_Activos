@@ -117,7 +117,7 @@
               class="gp-badge text-[10px]"
               :class="aulaOrigenSeleccionada.tipoUso === 2 ? 'gp-badge-warning' : 'gp-badge-info'"
             >
-              {{ aulaOrigenSeleccionada.tipoUso === 2 ? 'USO COMPARTIDO' : 'USO EXCLUSIVO' }}
+              {{ aulaOrigenSeleccionada.tipoUso === 2 ? 'USO COMPARTIDO' : (aulaOrigenSeleccionada.nombreUnidadEducativa || aulaOrigenSeleccionada.nombreColegio ? `EXCLUSIVO • ${aulaOrigenSeleccionada.nombreUnidadEducativa || aulaOrigenSeleccionada.nombreColegio}` : 'USO EXCLUSIVO') }}
             </span>
           </div>
 
@@ -205,7 +205,7 @@
                 class="gp-badge text-[10px]"
                 :class="aulaDestinoSeleccionada.tipoUso === 2 ? 'gp-badge-warning' : 'gp-badge-info'"
               >
-                {{ aulaDestinoSeleccionada.tipoUso === 2 ? 'USO COMPARTIDO' : 'USO EXCLUSIVO' }}
+                {{ aulaDestinoSeleccionada.tipoUso === 2 ? 'USO COMPARTIDO' : (aulaDestinoSeleccionada.nombreUnidadEducativa || aulaDestinoSeleccionada.nombreColegio ? `EXCLUSIVO • ${aulaDestinoSeleccionada.nombreUnidadEducativa || aulaDestinoSeleccionada.nombreColegio}` : 'USO EXCLUSIVO') }}
               </span>
             </div>
 
@@ -699,23 +699,35 @@ const totalCompartidos = computed(() => {
 
 // Opciones de ambientes
 const opcionesAmbientesOrigen = computed(() => {
-  return ambientes.value.map(a => ({
-    value: a.idAmbiente,
-    label: a.nombreAmbiente,
-    sublabel: a.categoriaEspacioDesc || '',
-    badge: a.tipoUso === 2 ? 'USO COMPARTIDO' : 'USO EXCLUSIVO'
-  }))
+  return ambientes.value.map(a => {
+    const nombreUe = a.nombreUnidadEducativa || a.nombreColegio || ''
+    const badge = a.tipoUso === 2
+      ? 'USO COMPARTIDO'
+      : (nombreUe ? `EXCLUSIVO • ${nombreUe}` : 'USO EXCLUSIVO')
+    return {
+      value: a.idAmbiente,
+      label: a.nombreAmbiente,
+      sublabel: a.categoriaEspacioDesc || '',
+      badge
+    }
+  })
 })
 
 const opcionesAmbientesDestino = computed(() => {
   return ambientes.value
     .filter(a => a.idAmbiente !== idAmbienteOrigen.value)
-    .map(a => ({
-      value: a.idAmbiente,
-      label: a.nombreAmbiente,
-      sublabel: a.categoriaEspacioDesc || '',
-      badge: a.tipoUso === 2 ? 'USO COMPARTIDO' : 'USO EXCLUSIVO'
-    }))
+    .map(a => {
+      const nombreUe = a.nombreUnidadEducativa || a.nombreColegio || ''
+      const badge = a.tipoUso === 2
+        ? 'USO COMPARTIDO'
+        : (nombreUe ? `EXCLUSIVO • ${nombreUe}` : 'USO EXCLUSIVO')
+      return {
+        value: a.idAmbiente,
+        label: a.nombreAmbiente,
+        sublabel: a.categoriaEspacioDesc || '',
+        badge
+      }
+    })
 })
 
 const opcionesAmbientesFiltro = computed(() => {

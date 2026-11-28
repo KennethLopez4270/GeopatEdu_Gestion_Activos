@@ -1247,6 +1247,9 @@
               <div v-if="isDirectorOrStaff" class="text-xs text-sky-900">
                 <span class="font-semibold block mb-0.5">Asignación Exclusiva Automática:</span>
                 <span>Este espacio será de uso exclusivo para: <strong>{{ authStore.usuario?.nombreColegio || 'Mi Unidad Educativa' }}</strong></span>
+                <span v-if="!authStore.usuario?.idUe" class="block text-rose-600 font-semibold mt-1">
+                  Advertencia: Su cuenta no registra una Unidad Educativa asignada. No puede crear ni modificar ambientes exclusivos.
+                </span>
               </div>
               <div v-else>
                 <label class="gp-label text-sky-900">Unidad Educativa Asignada *</label>
@@ -1316,7 +1319,7 @@
             </button>
             <button
               type="submit"
-              :disabled="guardandoAmbiente"
+              :disabled="guardandoAmbiente || (formAmbiente.tipoUso === 1 && ((!isDirectorOrStaff && !formAmbiente.idUe) || (isDirectorOrStaff && !authStore.usuario?.idUe)))"
               class="gp-btn gp-btn-primary"
             >
               <Loader2 v-if="guardandoAmbiente" class="w-4 h-4 animate-spin" />
@@ -2294,9 +2297,17 @@ async function guardarNuevoAmbiente() {
     errorModalAmbiente.value = 'Debe seleccionar un Edificio Escolar.'
     return
   }
-  if (formAmbiente.tipoUso === 1 && !isDirectorOrStaff.value && !formAmbiente.idUe) {
-    errorModalAmbiente.value = 'Debe seleccionar la Unidad Educativa asignada para un ambiente de uso exclusivo.'
-    return
+  if (formAmbiente.tipoUso === 1) {
+    if (isDirectorOrStaff.value) {
+      if (!authStore.usuario?.idUe) {
+        errorModalAmbiente.value = 'Su usuario no tiene una Unidad Educativa asignada para registrar un ambiente exclusivo.'
+        return
+      }
+      formAmbiente.idUe = authStore.usuario.idUe
+    } else if (!formAmbiente.idUe) {
+      errorModalAmbiente.value = 'Debe seleccionar la Unidad Educativa asignada para un ambiente de uso exclusivo.'
+      return
+    }
   }
   guardandoAmbiente.value = true
   errorModalAmbiente.value = null

@@ -3302,11 +3302,15 @@ const opcionesAmbientesEdicion = computed(() => {
     const id = Number(a?.idAmbiente ?? a?.id_ambiente)
     if (id && !map.has(id)) {
       const tUso = Number(a.tipoUso ?? a.tipo_uso)
-      const tipo = tUso === 1 ? 'EXCLUSIVO' : (tUso === 2 ? 'COMPARTIDO' : '')
+      const nombreUe = a.nombreUnidadEducativa || a.nombreColegio || ''
+      const tipo = tUso === 1
+        ? (nombreUe ? `EXCLUSIVO • ${nombreUe}` : 'EXCLUSIVO')
+        : (tUso === 2 ? 'COMPARTIDO' : '')
       const nombre = a.nombreAmbiente || a.nombre_ambiente || `Ambiente #${id}`
       map.set(id, {
         value: id,
-        label: tipo ? `${nombre} (${tipo})` : nombre
+        label: tipo ? `${nombre} (${tipo})` : nombre,
+        badge: tipo || undefined
       })
     }
   }
