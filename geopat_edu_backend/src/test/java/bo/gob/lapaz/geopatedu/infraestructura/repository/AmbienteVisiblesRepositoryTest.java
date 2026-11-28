@@ -39,8 +39,8 @@ class AmbienteVisiblesRepositoryTest {
     private AmbienteRepository ambienteRepository;
 
     @Test
-    @DisplayName("Retorna todos los ambientes activos con tipo_uso 1..7 y unidad_educativa IS NULL del edificio, excluyendo exclusivos de otra UE y bajas")
-    void findAmbientesVisiblesPorUnidadEducativa_IncluyeTodosLosTiposYSinUeExclusiva() {
+    @DisplayName("Retorna ambientes compartidos (tipo_uso=2 y ue IS NULL) y exclusivos de la propia UE, excluyendo exclusivos de otra UE, exclusivos huerfanos y bajas")
+    void findAmbientesVisiblesPorUnidadEducativa_IncluyeCompartidosYExclusivosPropios() {
         Subalcaldia sub = new Subalcaldia();
         sub.setNombreSubalcaldia("Macrodistrito Centro Test");
         sub = subalcaldiaRepository.save(sub);
@@ -63,10 +63,14 @@ class AmbienteVisiblesRepositoryTest {
         UnidadEducativa ue1 = crearUe(edificio, "U.E. Propia", "80739901");
         UnidadEducativa ue2 = crearUe(edificio, "U.E. Otra", "80739902");
 
-        // Ambientes con unidad_educativa IS NULL cubriendo tipo_uso 1..7 (ej. Direccion Prueba tipo_uso=1, Laboratorio=3, Biblioteca=4, Deposito=5, Sala=6, Cancha=7)
-        for (int tipoUso = 1; tipoUso <= 7; tipoUso++) {
-            crearAmbiente(edificio, null, "Ambiente Sin UE Tipo " + tipoUso, tipoUso, false);
-        }
+        // Ambientes compartidos (tipo_uso = 2, sin UE)
+        crearAmbiente(edificio, null, "Aula Compartida 101", 2, false);
+        crearAmbiente(edificio, null, "Laboratorio Compartido", 2, false);
+        crearAmbiente(edificio, null, "Cancha Compartida", 2, false);
+
+        // Exclusivo huérfano (tipo_uso = 1, sin UE) -> NO debe aparecer
+        crearAmbiente(edificio, null, "Ambiente Exclusivo Huerfano", 1, false);
+
         // Exclusivo de ue1 -> DEBE aparecer
         crearAmbiente(edificio, ue1, "Direccion Exclusiva UE1", 1, false);
         // Exclusivo de ue2 -> NO debe aparecer
@@ -79,11 +83,12 @@ class AmbienteVisiblesRepositoryTest {
 
         List<String> nombres = visibles.stream().map(Ambiente::getNombreAmbiente).toList();
 
-        assertEquals(8, visibles.size(), "Debe retornar los 7 ambientes sin UE (tipo_uso 1..7) + 1 exclusivo de UE1");
-        for (int tipoUso = 1; tipoUso <= 7; tipoUso++) {
-            assertTrue(nombres.contains("Ambiente Sin UE Tipo " + tipoUso));
-        }
+        assertEquals(4, visibles.size(), "Debe retornar 3 compartidos + 1 exclusivo de UE1");
+        assertTrue(nombres.contains("Aula Compartida 101"));
+        assertTrue(nombres.contains("Laboratorio Compartido"));
+        assertTrue(nombres.contains("Cancha Compartida"));
         assertTrue(nombres.contains("Direccion Exclusiva UE1"));
+        assertFalse(nombres.contains("Ambiente Exclusivo Huerfano"));
         assertFalse(nombres.contains("Direccion Exclusiva UE2"));
         assertFalse(nombres.contains("Aula Dada de Baja"));
     }

@@ -409,7 +409,7 @@ class CatalogoActivoServiceTest {
                 when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4))
                                 .thenReturn(Optional.of(ue2));
                 when(unidadEducativaRepository.findById(2)).thenReturn(Optional.of(ue2));
-                when(activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructura(50))
+                when(activoFijoRepository.findActivosPorInfraestructuraConAmbiente(50))
                                 .thenReturn(List.of(a1, a2));
                 when(activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(4)).thenReturn(List.of(a2, a3));
 
@@ -1536,7 +1536,7 @@ class CatalogoActivoServiceTest {
                 activo.setMarcaBaja(false);
 
                 when(unidadEducativaRepository.findById(202)).thenReturn(Optional.of(ueTarde));
-                when(activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructura(50))
+                when(activoFijoRepository.findActivosPorInfraestructuraConAmbiente(50))
                                 .thenReturn(List.of(activo));
                 when(usuarioRepository.findById(9002)).thenReturn(Optional.of(dirTarde));
                 when(unidadEducativaRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(50))

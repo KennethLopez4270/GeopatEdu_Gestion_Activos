@@ -100,8 +100,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     public static final int ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR = 8;
     public static final int ESTADO_BAJA_PENDIENTE_CONTRAFIRMA_UBM = 9;
     private static final long MAX_PDF_BAJA_BYTES = 15L * 1024L * 1024L;
-    private static final java.util.regex.Pattern PATRON_CORRELATIVO_BAJA =
-            java.util.regex.Pattern.compile("^ACTA-BAJ-(\\d{4})-(\\d{5})");
+    private static final java.util.regex.Pattern PATRON_CORRELATIVO_BAJA = java.util.regex.Pattern
+            .compile("^ACTA-BAJ-(\\d{4})-(\\d{5})");
 
     private Usuario validarOperadorTrasladoInterno(Integer idUsuario, boolean soloDirector) {
         if (idUsuario == null) {
@@ -239,6 +239,22 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         if (idSieOrigen != null && idSieDestino != null && !Objects.equals(idSieOrigen, idSieDestino)) {
             throw new IllegalArgumentException(
                     "El ambiente de destino pertenece a otro edificio escolar (SIE). Para trasladar bienes entre predios utilice Transferencias entre U.E.");
+        }
+
+        if (destino.getTipoUso() != null && destino.getTipoUso() == 1) {
+            if (destino.getUnidadEducativa() == null || destino.getUnidadEducativa().getIdUe() == null) {
+                throw new IllegalArgumentException("El ambiente exclusivo destino no tiene una Unidad Educativa asignada.");
+            }
+            if (operador != null && operador.getRol() != null && (operador.getRol() == 4 || operador.getRol() == 5)) {
+                Integer idUeOperador = operador.getUnidadEducativa() != null ? operador.getUnidadEducativa().getIdUe() : null;
+                if (idUeOperador == null && unidadEducativaRepository != null) {
+                    idUeOperador = unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(operador.getIdUsuario())
+                            .map(UnidadEducativa::getIdUe).orElse(null);
+                }
+                if (idUeOperador != null && !Objects.equals(destino.getUnidadEducativa().getIdUe(), idUeOperador)) {
+                    throw new SecurityException("Operación no autorizada: No puede trasladar activos a un ambiente exclusivo de otra Unidad Educativa.");
+                }
+            }
         }
     }
 
@@ -3865,8 +3881,10 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             String refCombinada = construirReferenciaActaBaja(codigoActaBaja, nroResolucionLimpio);
             mov.setNroResolucionRespaldo(refCombinada);
 
-            // Paso de pre-aprobación: pasa a PENDIENTE_FIRMA_ACTA_DIRECTOR (8) y MANTIENE el bien congelado
-            // (marcaBaja = false, estadoLegal = 3) hasta completar las 2 firmas físicas (Director + UBM).
+            // Paso de pre-aprobación: pasa a PENDIENTE_FIRMA_ACTA_DIRECTOR (8) y MANTIENE
+            // el bien congelado
+            // (marcaBaja = false, estadoLegal = 3) hasta completar las 2 firmas físicas
+            // (Director + UBM).
             mov.setEstadoMovimiento(ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR);
             mov.setEstaSellado(false);
             mov.setDocumentoRespaldoSellado(null);
@@ -3883,7 +3901,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 activoFijoRepository.save(activo);
             }
 
-            // Notificación directa al Director Titular para descargar, firmar y remitir el Acta Oficial de Baja
+            // Notificación directa al Director Titular para descargar, firmar y remitir el
+            // Acta Oficial de Baja
             if (directorNotificar != null && notificacionService != null) {
                 notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
                         .usuarioDestino(directorNotificar)
@@ -3987,7 +4006,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         Set<String> codigosExistentes = new HashSet<>();
         if (existentes != null) {
             for (String ref : existentes) {
-                if (ref == null) continue;
+                if (ref == null)
+                    continue;
                 String trimmed = ref.trim();
                 java.util.regex.Matcher matcher = PATRON_CORRELATIVO_BAJA.matcher(trimmed);
                 if (matcher.find()) {
@@ -4026,7 +4046,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             throw new IllegalArgumentException(mensajeFaltante);
         }
         if (bytes.length > MAX_PDF_BAJA_BYTES) {
-            throw new IllegalArgumentException("El archivo PDF del Acta de Baja excede el tamaño máximo permitido de 15 MB.");
+            throw new IllegalArgumentException(
+                    "El archivo PDF del Acta de Baja excede el tamaño máximo permitido de 15 MB.");
         }
         if (bytes.length < 5
                 || bytes[0] != '%'
@@ -4034,12 +4055,14 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 || bytes[2] != 'D'
                 || bytes[3] != 'F'
                 || bytes[4] != '-') {
-            throw new IllegalArgumentException("El archivo adjunto no es un documento PDF válido (se requiere cabecera %PDF-).");
+            throw new IllegalArgumentException(
+                    "El archivo adjunto no es un documento PDF válido (se requiere cabecera %PDF-).");
         }
     }
 
     private UnidadEducativa resolverUeDelMovimientoBaja(HistorialMovimiento mov) {
-        if (mov == null) return null;
+        if (mov == null)
+            return null;
         if (mov.getAmbienteOrigen() != null && mov.getAmbienteOrigen().getUnidadEducativa() != null) {
             return mov.getAmbienteOrigen().getUnidadEducativa();
         }
@@ -4056,7 +4079,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 return u.getUnidadEducativa();
             }
             if (unidadEducativaRepository != null) {
-                return unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(idCust).orElse(null);
+                return unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(idCust)
+                        .orElse(null);
             }
         }
         return null;
@@ -4064,8 +4088,10 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
 
     @Override
     @Transactional
-    public HistorialMovimientoDTO subirActaBajaDirector(Integer idMovimiento, Integer idUsuarioOperador, byte[] archivoPdf) {
-        log.info("Paso Adicional 1 (Bajas): Subiendo Acta Oficial de Baja firmada por Director para movimiento ID: {}, operador: {}",
+    public HistorialMovimientoDTO subirActaBajaDirector(Integer idMovimiento, Integer idUsuarioOperador,
+            byte[] archivoPdf) {
+        log.info(
+                "Paso Adicional 1 (Bajas): Subiendo Acta Oficial de Baja firmada por Director para movimiento ID: {}, operador: {}",
                 idMovimiento, idUsuarioOperador);
 
         if (idUsuarioOperador == null) {
@@ -4073,10 +4099,12 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         }
         Usuario operador = usuarioRepository.findById(idUsuarioOperador)
                 .filter(u -> !Boolean.TRUE.equals(u.getMarcaBaja()))
-                .orElseThrow(() -> new SecurityException("Acceso denegado: usuario operador no encontrado o inactivo."));
+                .orElseThrow(
+                        () -> new SecurityException("Acceso denegado: usuario operador no encontrado o inactivo."));
 
         HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
-                .orElseThrow(() -> new IllegalArgumentException("Movimiento de baja no encontrado con ID: " + idMovimiento));
+                .orElseThrow(
+                        () -> new IllegalArgumentException("Movimiento de baja no encontrado con ID: " + idMovimiento));
 
         UnidadEducativa ueBaja = resolverUeDelMovimientoBaja(mov);
         boolean esUbm = Objects.equals(operador.getRol(), 1);
@@ -4084,11 +4112,13 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         if (Objects.equals(operador.getRol(), 4)) {
             UnidadEducativa ueTitular = resolverUeTitularDirector(operador);
             if (ueBaja != null && ueBaja.getUsuarioDirectorTitularActual() != null) {
-                esDirectorTitularPropio = Objects.equals(ueBaja.getUsuarioDirectorTitularActual(), operador.getIdUsuario());
+                esDirectorTitularPropio = Objects.equals(ueBaja.getUsuarioDirectorTitularActual(),
+                        operador.getIdUsuario());
             } else if (ueBaja != null && ueTitular != null) {
                 esDirectorTitularPropio = Objects.equals(ueTitular.getIdUe(), ueBaja.getIdUe());
             } else if (ueBaja == null && mov.getActivoFijo() != null) {
-                esDirectorTitularPropio = Objects.equals(mov.getActivoFijo().getUsuarioCustodio(), operador.getIdUsuario());
+                esDirectorTitularPropio = Objects.equals(mov.getActivoFijo().getUsuarioCustodio(),
+                        operador.getIdUsuario());
             }
         }
         if (!esUbm && !esDirectorTitularPropio) {
@@ -4126,7 +4156,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                     .tipoNotificacion(3)
                     .tituloAlerta("Acta de Baja Firmada por Director — Pendiente Contrafirma UBM")
                     .mensajeAlerta("El Director remitió el Acta Oficial de Baja firmada (" + nroActa
-                            + ") para el activo " + codPat + ". Requiere contrafirma y sello oficial UBM para ejecutar la baja definitiva.")
+                            + ") para el activo " + codPat
+                            + ". Requiere contrafirma y sello oficial UBM para ejecutar la baja definitiva.")
                     .build());
         }
 
@@ -4146,7 +4177,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     @Override
     @Transactional
     public HistorialMovimientoDTO finalizarBajaContrafirmaUbm(
-            Integer idMovimiento, Integer idUsuarioUbm, String accion, String motivoObservacion, byte[] archivoPdfContrafirmado) {
+            Integer idMovimiento, Integer idUsuarioUbm, String accion, String motivoObservacion,
+            byte[] archivoPdfContrafirmado) {
         log.info("Paso Adicional 2 (Bajas): Contrafirma UBM para movimiento ID: {}, operador: {}, accion: {}",
                 idMovimiento, idUsuarioUbm, accion);
 
@@ -4159,7 +4191,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                         "Acceso denegado: solo un Administrador UBM (Rol 1) activo puede contrafirmar o cerrar bajas definitivas."));
 
         HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
-                .orElseThrow(() -> new IllegalArgumentException("Movimiento de baja no encontrado con ID: " + idMovimiento));
+                .orElseThrow(
+                        () -> new IllegalArgumentException("Movimiento de baja no encontrado con ID: " + idMovimiento));
 
         if (!Objects.equals(mov.getEstadoMovimiento(), ESTADO_BAJA_PENDIENTE_CONTRAFIRMA_UBM)) {
             throw new IllegalArgumentException(
@@ -4255,7 +4288,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                     .tipoNotificacion(3)
                     .tituloAlerta("Baja Definitiva Consolidada y Sellada — " + nroActa)
                     .mensajeAlerta("La UBM contrafirmó y selló el Acta Oficial de Baja (" + nroActa
-                            + ") para el activo " + codPat + ". El bien ha sido desincorporado definitivamente del padrón.")
+                            + ") para el activo " + codPat
+                            + ". El bien ha sido desincorporado definitivamente del padrón.")
                     .build());
         }
 
@@ -4281,10 +4315,12 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         }
         Usuario solicitante = usuarioRepository.findById(idUsuarioSolicitante)
                 .filter(u -> !Boolean.TRUE.equals(u.getMarcaBaja()))
-                .orElseThrow(() -> new SecurityException("Acceso denegado: usuario solicitante no encontrado o inactivo."));
+                .orElseThrow(
+                        () -> new SecurityException("Acceso denegado: usuario solicitante no encontrado o inactivo."));
 
         HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
-                .orElseThrow(() -> new IllegalArgumentException("Movimiento de baja no encontrado con ID: " + idMovimiento));
+                .orElseThrow(
+                        () -> new IllegalArgumentException("Movimiento de baja no encontrado con ID: " + idMovimiento));
 
         Integer rol = solicitante.getRol();
         boolean autorizado = Objects.equals(rol, 1) || Objects.equals(rol, 3);
@@ -4298,17 +4334,20 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             }
             if (ueBaja != null && ueSol != null && Objects.equals(ueBaja.getIdUe(), ueSol.getIdUe())) {
                 autorizado = true;
-            } else if (mov.getActivoFijo() != null && Objects.equals(mov.getActivoFijo().getUsuarioCustodio(), solicitante.getIdUsuario())) {
+            } else if (mov.getActivoFijo() != null
+                    && Objects.equals(mov.getActivoFijo().getUsuarioCustodio(), solicitante.getIdUsuario())) {
                 autorizado = true;
             }
         }
         if (!autorizado) {
-            throw new SecurityException("Acceso denegado: no tiene jurisdicción para descargar el Acta de Baja de otra Unidad Educativa.");
+            throw new SecurityException(
+                    "Acceso denegado: no tiene jurisdicción para descargar el Acta de Baja de otra Unidad Educativa.");
         }
 
         byte[] pdf = mov.getDocumentoRespaldoSellado();
         if (pdf == null || pdf.length == 0) {
-            throw new IllegalArgumentException("Este expediente de baja aún no cuenta con un Acta Oficial PDF firmada o sellada.");
+            throw new IllegalArgumentException(
+                    "Este expediente de baja aún no cuenta con un Acta Oficial PDF firmada o sellada.");
         }
         return pdf;
     }

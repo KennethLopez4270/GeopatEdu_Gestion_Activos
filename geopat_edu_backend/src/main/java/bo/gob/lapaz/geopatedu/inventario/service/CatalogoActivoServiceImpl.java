@@ -462,12 +462,23 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             return java.util.Collections.emptyList();
         }
 
-        List<ActivoFijo> activos = activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructura(idSie);
+        Integer idDirectorTitularUe = ue.getUsuarioDirectorTitularActual();
+        if (idDirectorTitularUe == null && usuarioRepository != null) {
+            idDirectorTitularUe = usuarioRepository.findByUnidadEducativa_IdUeAndMarcaBajaFalse(idUe)
+                    .stream()
+                    .filter(u -> u.getRol() != null && u.getRol() == 4)
+                    .map(Usuario::getIdUsuario)
+                    .findFirst()
+                    .orElse(null);
+        }
 
-        // En predios compartidos, incluir activos en ambientes compartidos (tipoUso ==
-        // 2)
-        // y en ambientes exclusivos asignados directamente a esta Unidad Educativa
-        // (ambiente.unidadEducativa.idUe == idUe)
+        List<ActivoFijo> activos = activoFijoRepository.findActivosPorInfraestructuraConAmbiente(idSie);
+
+        // En predios compartidos, incluir activos en ambientes compartidos (tipoUso == 2)
+        // y en ambientes exclusivos asignados directamente a esta Unidad Educativa (ambiente.unidadEducativa.idUe == idUe).
+        // Si un ambiente exclusivo quedó huérfano (unidadEducativa null) pero el activo está en custodia del director titular de la UE,
+        // no excluirlo defensivamente para evitar su desaparición patrimonial.
+        final Integer dirTitularRef = idDirectorTitularUe;
         List<ActivoFijo> filtrados = activos.stream()
                 .filter(a -> {
                     Ambiente amb = a.getAmbiente();
@@ -476,7 +487,14 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                     boolean esCompartido = amb.getTipoUso() != null && amb.getTipoUso() == 2;
                     if (esCompartido)
                         return true;
-                    return amb.getUnidadEducativa() != null && Objects.equals(amb.getUnidadEducativa().getIdUe(), idUe);
+                    if (amb.getUnidadEducativa() != null && Objects.equals(amb.getUnidadEducativa().getIdUe(), idUe)) {
+                        return true;
+                    }
+                    if (Integer.valueOf(1).equals(amb.getTipoUso()) && amb.getUnidadEducativa() == null
+                            && dirTitularRef != null && Objects.equals(a.getUsuarioCustodio(), dirTitularRef)) {
+                        return true;
+                    }
+                    return false;
                 })
                 .toList();
         return mapearListaActivosConVerificacion(filtrados);
@@ -778,6 +796,22 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             if (idSieOrigen != null && idSieDestino != null && !Objects.equals(idSieOrigen, idSieDestino)) {
                 throw new IllegalArgumentException(
                         "No se puede reubicar el activo a un ambiente de otra infraestructura educativa (SIE). Use Transferencia entre U.E.");
+            }
+
+            if (ambienteNuevo.getTipoUso() != null && ambienteNuevo.getTipoUso() == 1) {
+                if (ambienteNuevo.getUnidadEducativa() == null || ambienteNuevo.getUnidadEducativa().getIdUe() == null) {
+                    throw new IllegalArgumentException("El ambiente exclusivo destino no tiene una Unidad Educativa asignada.");
+                }
+                if (usuarioEjecutor != null && usuarioEjecutor.getRol() != null && usuarioEjecutor.getRol() == 4) {
+                    Integer idUeDirector = usuarioEjecutor.getUnidadEducativa() != null ? usuarioEjecutor.getUnidadEducativa().getIdUe() : null;
+                    if (idUeDirector == null && unidadEducativaRepository != null) {
+                        idUeDirector = unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(usuarioEjecutor.getIdUsuario())
+                                .map(UnidadEducativa::getIdUe).orElse(null);
+                    }
+                    if (idUeDirector != null && !Objects.equals(ambienteNuevo.getUnidadEducativa().getIdUe(), idUeDirector)) {
+                        throw new SecurityException("Operación no autorizada: No puede reubicar activos a un ambiente exclusivo de otra Unidad Educativa.");
+                    }
+                }
             }
 
             TrasladoActivoValidator.validarTrasladoActivo(activo, ambienteNuevo);
@@ -1414,7 +1448,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             }
 
             // Priorizar SIEMPRE el usuario_custodio real del activo cuando existe;
-            // usar ueResponsable o co-responsabilidad del edificio únicamente como fallback si usuario_custodio == null.
+            // usar ueResponsable o co-responsabilidad del edificio únicamente como fallback
+            // si usuario_custodio == null.
             if (activo.getUsuarioCustodio() != null && nombreCustodio != null && !nombreCustodio.isBlank()) {
                 List<String> metadatos = new ArrayList<>();
                 if (nombreUeCustodio != null && !nombreUeCustodio.isBlank()) {

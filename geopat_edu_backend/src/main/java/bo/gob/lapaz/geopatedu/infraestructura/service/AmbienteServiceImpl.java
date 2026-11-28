@@ -455,22 +455,12 @@ public class AmbienteServiceImpl implements AmbienteService {
         UnidadEducativa ue = unidadEducativaRepository.findById(idUe).orElse(null);
         if (ue != null && ue.getSieInfraestructura() != null) {
             Integer idSie = ue.getSieInfraestructura().getIdSieInfraestructura();
-            List<AmbienteDTO> resultado = listarAmbientesVisiblesPorUnidadEducativa(idSie, idUe);
-            if (!resultado.isEmpty()) {
-                return resultado;
-            }
+            return listarAmbientesVisiblesPorUnidadEducativa(idSie, idUe);
         }
-        List<AmbienteDTO> resDirecta = ambienteRepository.findAmbientesVisiblesPorUeDirecta(idUe)
+        return ambienteRepository.findAmbientesVisiblesPorUeDirecta(idUe)
                 .stream()
                 .map(this::mapToDTO)
                 .toList();
-        if (!resDirecta.isEmpty()) {
-            return resDirecta;
-        }
-        if (ue != null && ue.getSieInfraestructura() != null) {
-            return listarPorInfraestructura(ue.getSieInfraestructura().getIdSieInfraestructura());
-        }
-        return List.of();
     }
 
     @Override
