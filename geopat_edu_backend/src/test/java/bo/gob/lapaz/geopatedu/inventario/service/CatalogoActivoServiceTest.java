@@ -1351,4 +1351,142 @@ class CatalogoActivoServiceTest {
                 ActivoFijoDTO creado = catalogoActivoService.registrarActivoIndividual(dto);
                 assertEquals(segundoCandidato, creado.getCodigoPatrimonial());
         }
+
+        @Test
+        void testGestionarActivoEnAula_DirectorTurnoTardeMismoEdificioReubicaBienDeTurnoManana_ActualizaAulaHistorialBitacoraYNotifica() {
+                SieInfraestructura sie = new SieInfraestructura();
+                sie.setIdSieInfraestructura(10);
+
+                UnidadEducativa ueManana = new UnidadEducativa();
+                ueManana.setIdUe(101);
+                ueManana.setNombreColegio("U.E. Bolívar Mañana");
+                ueManana.setSieInfraestructura(sie);
+                ueManana.setUsuarioDirectorTitularActual(4);
+                ueManana.setMarcaBaja(false);
+
+                UnidadEducativa ueTarde = new UnidadEducativa();
+                ueTarde.setIdUe(102);
+                ueTarde.setNombreColegio("U.E. Bolívar Tarde");
+                ueTarde.setSieInfraestructura(sie);
+                ueTarde.setUsuarioDirectorTitularActual(15);
+                ueTarde.setMarcaBaja(false);
+
+                Ambiente aula101 = new Ambiente();
+                aula101.setIdAmbiente(101);
+                aula101.setNombreAmbiente("Aula 101");
+                aula101.setTipoUso(2);
+                aula101.setSieInfraestructura(sie);
+
+                Ambiente aula102 = new Ambiente();
+                aula102.setIdAmbiente(102);
+                aula102.setNombreAmbiente("Aula 102");
+                aula102.setTipoUso(2);
+                aula102.setSieInfraestructura(sie);
+                aula102.setMarcaBaja(false);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(77);
+                activo.setCodigoPatrimonial("100000000000077");
+                activo.setAmbiente(aula101);
+                activo.setUsuarioCustodio(4); // Bajo custodia de Director Mañana
+                activo.setEstadoFisico(1);
+                activo.setEsOperativo(true);
+
+                Usuario dirTarde = new Usuario();
+                dirTarde.setIdUsuario(15);
+                dirTarde.setRol(4);
+                dirTarde.setNombres("Laura");
+                dirTarde.setApellidos("Quispe");
+                dirTarde.setUnidadEducativa(ueTarde);
+                dirTarde.setMarcaBaja(false);
+
+                GestionAulaDTO dto = GestionAulaDTO.builder()
+                                .idUsuario(15)
+                                .idAmbiente(102)
+                                .observacion("Reubicación a laboratorio de ciencias")
+                                .build();
+
+                when(activoFijoRepository.findById(77)).thenReturn(Optional.of(activo));
+                when(usuarioRepository.findById(15)).thenReturn(Optional.of(dirTarde));
+                when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(15))
+                                .thenReturn(Optional.of(ueTarde));
+                when(ambienteRepository.findById(102)).thenReturn(Optional.of(aula102));
+                when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+                when(unidadEducativaRepository
+                                .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(10))
+                                .thenReturn(List.of(ueManana, ueTarde));
+
+                ActivoFijoDTO res = catalogoActivoService.gestionarActivoEnAula(77, dto);
+
+                assertNotNull(res);
+                assertEquals(aula102, activo.getAmbiente());
+                assertEquals(4, activo.getUsuarioCustodio(),
+                                "Al reubicar dentro del mismo edificio, debe conservarse el custodio patrimonial (4)");
+
+                verify(historialMovimientoRepository).save(org.mockito.ArgumentMatchers.argThat(mov ->
+                                Integer.valueOf(2).equals(mov.getTipoMovimiento())
+                                                && Integer.valueOf(4).equals(mov.getEstadoMovimiento())
+                                                && Boolean.FALSE.equals(mov.getEstaSellado())
+                                                && mov.getObservaciones() != null
+                                                && mov.getObservaciones().contains("Traslado interno: [Aula 101] -> [Aula 102]")));
+
+                verify(bitacoraAuditoriaService).registrarEvento(org.mockito.ArgumentMatchers.argThat(b ->
+                                "TRASLADO_AMBIENTE".equals(b.getAccion())
+                                                && "activo_fijo".equals(b.getTablaAfectada())
+                                                && Integer.valueOf(77).equals(b.getIdRegistroAfectado())));
+
+                verify(notificacionService).crearNotificacion(org.mockito.ArgumentMatchers.argThat(n ->
+                                Integer.valueOf(4).equals(n.getUsuarioDestino())
+                                                && Integer.valueOf(4).equals(n.getRolDestino())));
+                verify(notificacionService, org.mockito.Mockito.never()).crearNotificacion(
+                                org.mockito.ArgumentMatchers.argThat(n -> Integer.valueOf(15).equals(n.getUsuarioDestino())));
+        }
+
+        @Test
+        void testGestionarActivoEnAula_DirectorOtraInfraestructura_BloqueadoConSecurityException403() {
+                SieInfraestructura sieEdificioA = new SieInfraestructura();
+                sieEdificioA.setIdSieInfraestructura(10);
+
+                SieInfraestructura sieEdificioB = new SieInfraestructura();
+                sieEdificioB.setIdSieInfraestructura(99);
+
+                UnidadEducativa ueOtroEdificio = new UnidadEducativa();
+                ueOtroEdificio.setIdUe(999);
+                ueOtroEdificio.setSieInfraestructura(sieEdificioB);
+                ueOtroEdificio.setUsuarioDirectorTitularActual(88);
+                ueOtroEdificio.setMarcaBaja(false);
+
+                Ambiente aulaOrigen = new Ambiente();
+                aulaOrigen.setIdAmbiente(101);
+                aulaOrigen.setNombreAmbiente("Aula 101");
+                aulaOrigen.setSieInfraestructura(sieEdificioA);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(78);
+                activo.setCodigoPatrimonial("100000000000078");
+                activo.setAmbiente(aulaOrigen);
+                activo.setUsuarioCustodio(4);
+
+                Usuario dirAjeno = new Usuario();
+                dirAjeno.setIdUsuario(88);
+                dirAjeno.setRol(4);
+                dirAjeno.setUnidadEducativa(ueOtroEdificio);
+                dirAjeno.setMarcaBaja(false);
+
+                GestionAulaDTO dto = GestionAulaDTO.builder()
+                                .idUsuario(88)
+                                .idAmbiente(102)
+                                .observacion("Intento IDOR desde otro edificio")
+                                .build();
+
+                when(activoFijoRepository.findById(78)).thenReturn(Optional.of(activo));
+                when(usuarioRepository.findById(88)).thenReturn(Optional.of(dirAjeno));
+                when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(88))
+                                .thenReturn(Optional.of(ueOtroEdificio));
+
+                SecurityException ex = assertThrows(SecurityException.class,
+                                () -> catalogoActivoService.gestionarActivoEnAula(78, dto));
+                assertTrue(ex.getMessage().contains("Acceso denegado"));
+                verify(activoFijoRepository, org.mockito.Mockito.never()).save(any());
+        }
 }

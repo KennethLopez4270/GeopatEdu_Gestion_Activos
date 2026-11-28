@@ -1955,4 +1955,106 @@ class SolicitudDotacionServiceTest {
                                 "El respaldo sellado en historial debe ser exactamente el PDF contrafirmado");
                 assertTrue(Boolean.TRUE.equals(captor.getValue().getEstaSellado()));
         }
+
+        @Test
+        void testDotacionTurnoTardeEnAulaCompartida_ConservaCustodioDirectorTardeEnDespachoYConsolidacion() {
+                // Edificio compartido cuya ue_responsable es Turno Mañana (Director ID 4)
+                SieInfraestructura sie = new SieInfraestructura();
+                sie.setIdSieInfraestructura(50);
+
+                UnidadEducativa ueManana = new UnidadEducativa();
+                ueManana.setIdUe(501);
+                ueManana.setNombreColegio("U.E. Bolívar Mañana");
+                ueManana.setUsuarioDirectorTitularActual(4);
+                ueManana.setSieInfraestructura(sie);
+                sie.setUeResponsable(ueManana);
+
+                // U.E. solicitante es Turno Tarde (Director ID 15)
+                UnidadEducativa ueTarde = new UnidadEducativa();
+                ueTarde.setIdUe(502);
+                ueTarde.setNombreColegio("U.E. Bolívar Tarde");
+                ueTarde.setUsuarioDirectorTitularActual(15);
+                ueTarde.setSieInfraestructura(sie);
+
+                Usuario dirTarde = crearUsuarioDirector(15, "Laura", "Quispe");
+
+                // Aula 101 compartida (tipoUso = 2, unidadEducativa = null)
+                Ambiente aulaCompartida = new Ambiente();
+                aulaCompartida.setIdAmbiente(101);
+                aulaCompartida.setNombreAmbiente("Aula 101 - Multiuso");
+                aulaCompartida.setTipoUso(2);
+                aulaCompartida.setSieInfraestructura(sie);
+                aulaCompartida.setUnidadEducativa(null);
+
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(9);
+                cat.setCodigoClasificador("43120");
+                cat.setNombreBien("Proyector Multimedia");
+
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(601);
+                sol.setUnidadEducativa(ueTarde);
+                sol.setUsuarioDirector(15);
+                sol.setCantidad(1);
+                sol.setEstadoFlujo(2); // Derivado a UBM
+
+                DotacionAprobarRegistrarDTO dtoDespacho = DotacionAprobarRegistrarDTO.builder()
+                                .usuarioUbm(1)
+                                .idCatalogo(9)
+                                .idAmbienteDestino(101)
+                                .cantidad(1)
+                                .observaciones("Dotación solicitada por Turno Tarde para Aula 101 compartida")
+                                .build();
+
+                List<ActivoFijo> creados = new java.util.ArrayList<>();
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(solicitudDotacionRepository.findById(601)).thenReturn(Optional.of(sol));
+                when(ambienteRepository.findById(101)).thenReturn(Optional.of(aulaCompartida));
+                when(catalogoBienRepository.findById(9)).thenReturn(Optional.of(cat));
+                when(usuarioRepository.findById(15)).thenReturn(Optional.of(dirTarde));
+                when(activoFijoRepository.count()).thenReturn(900L);
+                when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> {
+                        ActivoFijo a = i.getArgument(0);
+                        if (a.getIdActivo() == null) {
+                                a.setIdActivo(9001);
+                                creados.add(a);
+                        }
+                        return a;
+                });
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+                when(activoFijoRepository.countBySolicitudDotacion_IdSolicitudDotacionAndMarcaBajaFalse(601))
+                                .thenReturn(1L);
+
+                // Paso 1: Despacho UBM
+                SolicitudDotacionDTO resDespacho = solicitudDotacionService.aprobarYRegistrarDotacion(601, dtoDespacho);
+                assertNotNull(resDespacho);
+                assertEquals(15, resDespacho.getUsuarioDirector(),
+                                "El director de la dotación debe seguir siendo el Director de Turno Tarde (15)");
+                assertEquals(1, creados.size());
+                assertEquals(15, creados.get(0).getUsuarioCustodio(),
+                                "En el despacho, el custodio debe ser Director Tarde (15) y NO Director Mañana (4)");
+
+                // Paso 2: Consolidación final UBM con contrafirma
+                sol.setEstadoFlujo(5);
+                sol.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0xLjQKJcTl8uXr");
+                String actaContrafirmada = "data:application/pdf;base64,"
+                                + java.util.Base64.getEncoder().encodeToString("%PDF-1.4\n%%EOF".getBytes());
+                when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(601)).thenReturn(creados);
+
+                DotacionValidarActaDTO dtoValidar = DotacionValidarActaDTO.builder()
+                                .usuarioUbm(1)
+                                .decision("APROBAR")
+                                .motivo("Acta contrafirmada conforme")
+                                .actaContrafirmadaBase64(actaContrafirmada)
+                                .build();
+
+                SolicitudDotacionDTO resFinal = solicitudDotacionService.validarActaUbm(601, dtoValidar);
+                assertEquals(7, resFinal.getEstadoFlujo());
+                assertEquals(1, creados.get(0).getEstadoLegal());
+                assertEquals(15, creados.get(0).getUsuarioCustodio(),
+                                "Tras validarActaUbm, el custodio consolidado debe seguir siendo Director Tarde (15), coincidiendo con el firmante del PDF");
+                verify(historialMovimientoRepository).save(org.mockito.ArgumentMatchers.argThat(m ->
+                                Integer.valueOf(1).equals(m.getTipoMovimiento())
+                                                && Integer.valueOf(15).equals(m.getUsuarioReceptor())));
+        }
 }

@@ -4,6 +4,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import { useAuthStore } from '@/store/authStore'
 import router from '@/router/index.js'
 import InventarioView from '@/views/inventario/InventarioView.vue'
+import inventarioService from '@/services/inventarioService'
 import trazabilidadService from '@/services/trazabilidadService'
 
 vi.mock('@/services/inventarioService', () => ({
@@ -32,6 +33,14 @@ vi.mock('@/services/trazabilidadService', () => ({
     obtenerContextoDirectivo: vi.fn().mockResolvedValue(null),
     listarHistorialPorActivo: vi.fn().mockResolvedValue([])
   }
+}))
+
+vi.mock('@/utils/notify', () => ({
+  notifySuccess: vi.fn().mockResolvedValue({ isConfirmed: true }),
+  notifyError: vi.fn().mockResolvedValue({ isConfirmed: true }),
+  notifyWarning: vi.fn().mockResolvedValue({ isConfirmed: true }),
+  notifyInfo: vi.fn().mockResolvedValue({ isConfirmed: true }),
+  confirmAction: vi.fn().mockResolvedValue(true)
 }))
 
 describe('InventarioView - Ficha Tecnica y Custodio Titular', () => {
@@ -215,5 +224,76 @@ describe('InventarioView - Ficha Tecnica y Custodio Titular', () => {
     expect(texto).toContain('Lic. Jorge Condori UBM')
     expect(texto).toContain('Respaldo: ACTA-DOT-2026-0012')
     expect(texto).not.toContain('Funcionario Oficial')
+  })
+
+  it('para Rol 4 (Director Titular activo) que NO es el custodio nominal, habilita el selector de reubicacion, muestra aviso y envia idAmbiente al guardar', async () => {
+    const authStore = useAuthStore()
+    authStore.usuario = {
+      idUsuario: 15,
+      rol: 4,
+      idUe: 2,
+      idSieInfraestructura: 10,
+      nombreColegio: 'U.E. Bolívar Tarde',
+      esDirectorSaliente: false
+    }
+
+    inventarioService.gestionarActivoEnAula.mockResolvedValueOnce({
+      idActivo: 77,
+      idAmbiente: 2,
+      nombreAmbiente: 'Aula 102',
+      estadoFisico: 1,
+      esOperativo: true,
+      usuarioCustodio: 4,
+      nombreCustodio: 'Director Mañana'
+    })
+
+    const wrapper = mount(InventarioView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          SearchableSelect: true,
+          Code128Barcode: true,
+          BarcodeCameraScannerModal: true
+        }
+      }
+    })
+
+    const activoOtroCustodio = {
+      idActivo: 77,
+      codigoPatrimonial: '100000000000077',
+      nombreBien: 'Proyector Multimedia',
+      idAmbiente: 1,
+      nombreAmbiente: 'Aula 101',
+      estadoFisico: 1,
+      esOperativo: true,
+      usuarioCustodio: 4,
+      nombreCustodio: 'Director Mañana'
+    }
+
+    wrapper.vm.abrirModalGestionAula(activoOtroCustodio)
+    await wrapper.vm.$nextTick()
+
+    // No debe aparecer el bloqueo legacy de "Solo el custodio actual"
+    expect(wrapper.text()).toContain('Ambiente o Aula Asignada (Reubicación)')
+    expect(wrapper.text()).not.toContain('Solo el custodio actual puede reubicar este activo')
+
+    // Al cambiar de aula muestra el aviso discreto de aplicacion inmediata y notificacion
+    wrapper.vm.formGestionAula.idAmbiente = 2
+    wrapper.vm.formGestionAula.observacion = 'Traslado a Aula 102 para clase de ciencias'
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain(
+      'El cambio de aula se aplicará de inmediato, quedará en el historial del activo y notificará a los demás directores de esta infraestructura.'
+    )
+
+    // Al guardar envia idAmbiente: 2 (no null) al endpoint PUT /gestion-aula
+    await wrapper.vm.guardarGestionAula()
+    expect(inventarioService.gestionarActivoEnAula).toHaveBeenCalledWith(
+      77,
+      expect.objectContaining({
+        idAmbiente: 2,
+        idUsuario: 15
+      })
+    )
   })
 })
