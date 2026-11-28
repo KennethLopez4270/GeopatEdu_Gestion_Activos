@@ -345,4 +345,86 @@ describe('InventarioView - Ficha Tecnica y Custodio Titular', () => {
     expect(detalleRegimen.text()).toContain('Tarde Prueba A')
     expect(wrapper.text()).not.toContain('Directores Co-responsables')
   })
+
+  it('en InventarioView el selector de Ambiente/Aula combina ambientes de la API y de activos, sincronizando con filtroRegimen', async () => {
+    const authStore = useAuthStore()
+    authStore.usuario = { idUsuario: 4, rol: 4, idUe: 10, nombres: 'Director', apellidos: 'Titular' }
+    authStore.token = 'fake-jwt'
+
+    inventarioService.listarActivosPorUnidadEducativa.mockResolvedValue([
+      {
+        idActivo: 1,
+        codigoPatrimonial: '100000000000001',
+        nombreBien: 'Escritorio Dirección',
+        idAmbiente: 101,
+        nombreAmbiente: 'Dirección Mañana',
+        idSieInfraestructura: 1,
+        idUe: 10,
+        nombreColegio: 'Colegio Copacabana',
+        tipoUsoAmbiente: 1,
+        esAmbienteCompartido: false,
+        usuarioCustodio: 4,
+        estadoFisico: 1,
+        esOperativo: true,
+        marcaBaja: false
+      },
+      {
+        idActivo: 2,
+        codigoPatrimonial: '100000000000002',
+        nombreBien: 'Pupitre Aula 101',
+        idAmbiente: 102,
+        nombreAmbiente: 'Aula 101',
+        idSieInfraestructura: 1,
+        idUe: null,
+        tipoUsoAmbiente: 2,
+        esAmbienteCompartido: true,
+        usuarioCustodio: 4,
+        estadoFisico: 1,
+        esOperativo: true,
+        marcaBaja: false
+      }
+    ])
+
+    const wrapper = mount(InventarioView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          SearchableSelect: true,
+          Code128Barcode: true,
+          BarcodeCameraScannerModal: true
+        }
+      }
+    })
+
+    await flushPromises()
+
+    // 1. Sin filtro de regimen (null): se muestran tanto exclusivos como compartidos
+    wrapper.vm.filtroRegimen = null
+    await wrapper.vm.$nextTick()
+    let opciones = wrapper.vm.opcionesAmbientes
+    expect(opciones.length).toBeGreaterThanOrEqual(2)
+    const optExcl = opciones.find(o => o.value === 101)
+    const optComp = opciones.find(o => o.value === 102)
+    expect(optExcl).toBeDefined()
+    expect(optExcl.badge).toContain('EXCLUSIVO')
+    expect(optComp).toBeDefined()
+    expect(optComp.badge).toBe('COMPARTIDO')
+
+    // 2. Filtro de regimen exclusivo: solo debe mostrar ambientes exclusivos
+    wrapper.vm.filtroRegimen = 'exclusivo'
+    await wrapper.vm.$nextTick()
+    opciones = wrapper.vm.opcionesAmbientes
+    expect(opciones.some(o => o.value === 101)).toBe(true)
+    expect(opciones.some(o => o.value === 102)).toBe(false)
+
+    // 3. Si un ambiente exclusivo estaba seleccionado y cambiamos a 'compartido', se resetea filtroAmbiente
+    wrapper.vm.filtroAmbiente = 101
+    await wrapper.vm.$nextTick()
+    wrapper.vm.filtroRegimen = 'compartido'
+    await wrapper.vm.$nextTick()
+    expect(wrapper.vm.filtroAmbiente).toBeNull()
+    opciones = wrapper.vm.opcionesAmbientes
+    expect(opciones.some(o => o.value === 101)).toBe(false)
+    expect(opciones.some(o => o.value === 102)).toBe(true)
+  })
 })

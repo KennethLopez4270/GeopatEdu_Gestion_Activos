@@ -732,4 +732,50 @@ class AmbienteServiceTest {
                 () -> ambienteService.registrarAmbiente(dto));
         assertTrue(ex.getMessage().contains("El ambiente es de uso exclusivo de otra Unidad Educativa"));
     }
+
+    @Test
+    void testListarAmbientesVisiblesPorUnidad_IncluyeExclusivosYCompartidos_YSeguridadCustodia() {
+        ue.setUsuarioDirectorTitularActual(4);
+        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ue));
+
+        Ambiente ambPropio = new Ambiente();
+        ambPropio.setIdAmbiente(101);
+        ambPropio.setNombreAmbiente("Dirección Mañana");
+        ambPropio.setTipoUso(1);
+        ambPropio.setUnidadEducativa(ue);
+        ambPropio.setSieInfraestructura(infra);
+
+        Ambiente ambCompartido = new Ambiente();
+        ambCompartido.setIdAmbiente(102);
+        ambCompartido.setNombreAmbiente("Aula 101 Compartida");
+        ambCompartido.setTipoUso(2);
+        ambCompartido.setSieInfraestructura(infra);
+
+        when(ambienteRepository.findAmbientesVisiblesPorUnidadEducativa(1, 10))
+                .thenReturn(List.of(ambPropio, ambCompartido));
+
+        Ambiente ambHuerfano = new Ambiente();
+        ambHuerfano.setIdAmbiente(103);
+        ambHuerfano.setNombreAmbiente("Depósito Mañana");
+        ambHuerfano.setTipoUso(1);
+        ambHuerfano.setUnidadEducativa(null);
+        ambHuerfano.setSieInfraestructura(infra);
+        ambHuerfano.setMarcaBaja(false);
+
+        bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo activoEnHuerfano = new bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo();
+        activoEnHuerfano.setIdActivo(999);
+        activoEnHuerfano.setAmbiente(ambHuerfano);
+        activoEnHuerfano.setUsuarioCustodio(4);
+        activoEnHuerfano.setMarcaBaja(false);
+
+        when(activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(4))
+                .thenReturn(List.of(activoEnHuerfano));
+
+        List<AmbienteDTO> resultado = ambienteService.listarAmbientesVisiblesPorUnidad(10);
+
+        assertEquals(3, resultado.size());
+        assertTrue(resultado.stream().anyMatch(a -> a.getIdAmbiente().equals(101) && a.getTipoUso().equals(1) && Integer.valueOf(10).equals(a.getIdUe())));
+        assertTrue(resultado.stream().anyMatch(a -> a.getIdAmbiente().equals(102) && a.getTipoUso().equals(2)));
+        assertTrue(resultado.stream().anyMatch(a -> a.getIdAmbiente().equals(103) && a.getTipoUso().equals(1)));
+    }
 }

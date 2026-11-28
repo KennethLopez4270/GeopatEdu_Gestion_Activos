@@ -466,7 +466,7 @@ public class AmbienteServiceImpl implements AmbienteService {
                     List<ActivoFijo> activosDirector = activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(idDirectorTitular);
                     for (ActivoFijo act : activosDirector) {
                         Ambiente ambAct = act.getAmbiente();
-                        if (ambAct != null && Boolean.FALSE.equals(ambAct.getMarcaBaja())
+                        if (ambAct != null && !Boolean.TRUE.equals(ambAct.getMarcaBaja())
                                 && !idsActuales.contains(ambAct.getIdAmbiente())) {
                             Integer idSieAmb = (ambAct.getSieInfraestructura() != null)
                                     ? ambAct.getSieInfraestructura().getIdSieInfraestructura()
