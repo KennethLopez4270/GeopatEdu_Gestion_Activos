@@ -285,4 +285,136 @@ describe('modulo11Bajas.spec.js - Módulo 11 (Cargador PDF, Estado 7, Bandeja UB
     )
     expect(mockNotifyError).not.toHaveBeenCalled()
   })
+
+  it('BandejaBajasView modal Resolución Administrativa: con adjuntos NO renderiza cajas duplicadas Expediente escaneado ni Evidencia Fotográfica In Situ y lista todos los archivos', async () => {
+    const authStore = useAuthStore()
+    authStore.token = 'jwt-ubm'
+    authStore.usuario = { idUsuario: 1, rol: 1, nombres: 'Admin', apellidos: 'UBM' }
+
+    mockListarBajas.mockResolvedValue([
+      {
+        idMovimiento: 602,
+        idActivo: 91,
+        idUe: 10,
+        codigoPatrimonial: '100000000000091',
+        nombreBien: 'Escritorio Metálico',
+        nombreColegio: 'U.E. Copacabana',
+        estadoFisico: 4,
+        esOperativo: false,
+        estadoMovimiento: 3,
+        estadoTramite: 3,
+        tieneExpedientePdf: true,
+        expedienteNombreArchivo: 'informe_tecnico.pdf',
+        expedienteTamanoBytes: 150000,
+        evidenciaFoto: 'data:image/jpeg;base64,/9j/4AAQ',
+        totalDocumentosAdjuntos: 2,
+        observaciones: 'Estructura doblada e irreparable tras hundimiento.'
+      }
+    ])
+
+    mockListarAdjuntos.mockResolvedValue([
+      {
+        idAdjunto: 3001,
+        idMovimiento: 602,
+        tipoDocumento: 'INFORME_TECNICO',
+        nombreArchivo: 'informe_tecnico.pdf',
+        contentType: 'application/pdf',
+        tamanoBytes: 150000,
+        nombreUsuarioSubida: 'Lic. Director Copacabana'
+      },
+      {
+        idAdjunto: 3002,
+        idMovimiento: 602,
+        tipoDocumento: 'Fotografía de Evidencia',
+        nombreArchivo: 'foto_dano_1.jpg',
+        contentType: 'image/jpeg',
+        tamanoBytes: 92000,
+        nombreUsuarioSubida: 'Lic. Director Copacabana'
+      }
+    ])
+
+    const wrapper = mount(BandejaBajasView, {
+      global: { stubs: { SearchableSelect: true } }
+    })
+    await flushPromises()
+
+    // Abrir modal "Resolución Administrativa de Baja"
+    const btnDictamen = wrapper.findAll('button').find(b => b.text().includes('Emitir Dictamen UBM'))
+    await btnDictamen.trigger('click')
+    await flushPromises()
+
+    // NO deben renderizarse las cajas duplicadas legadas
+    expect(wrapper.find('[data-testid="bloque-expediente-legado-baja"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="bloque-evidencia-foto-legada-baja"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Expediente escaneado:')
+    expect(wrapper.text()).not.toContain('Evidencia Fotográfica In Situ:')
+
+    // Todos los archivos aparecen en la lista unificada con botón Vista previa para la foto
+    expect(wrapper.text()).toContain('2 / 10 archivo(s)')
+    expect(wrapper.text()).toContain('informe_tecnico.pdf')
+    expect(wrapper.text()).toContain('foto_dano_1.jpg')
+    expect(wrapper.find('[data-testid="btn-preview-adjunto-imagen"]').exists()).toBe(true)
+  })
+
+  it('BandejaBajasView tabla previa: muestra botón Ver Documentos (N) y al hacer clic lista todos los archivos del expediente', async () => {
+    const authStore = useAuthStore()
+    authStore.token = 'jwt-ubm'
+    authStore.usuario = { idUsuario: 1, rol: 1, nombres: 'Admin', apellidos: 'UBM' }
+
+    mockListarBajas.mockResolvedValue([
+      {
+        idMovimiento: 603,
+        idActivo: 92,
+        idUe: 10,
+        codigoPatrimonial: '100000000000092',
+        nombreBien: 'Pizarra Acrílica',
+        nombreColegio: 'U.E. Copacabana',
+        estadoFisico: 4,
+        esOperativo: false,
+        estadoMovimiento: 3,
+        estadoTramite: 3,
+        totalDocumentosAdjuntos: 2,
+        observaciones: 'Marco roto.'
+      }
+    ])
+
+    mockListarAdjuntos.mockResolvedValue([
+      {
+        idAdjunto: 4001,
+        idMovimiento: 603,
+        tipoDocumento: 'DENUNCIA_POLICIAL',
+        nombreArchivo: 'denuncia_felcc.pdf',
+        contentType: 'application/pdf',
+        tamanoBytes: 180000,
+        nombreUsuarioSubida: 'Lic. Director Copacabana'
+      },
+      {
+        idAdjunto: 4002,
+        idMovimiento: 603,
+        tipoDocumento: 'Fotografía de Evidencia',
+        nombreArchivo: 'pizarra_rota.png',
+        contentType: 'image/png',
+        tamanoBytes: 75000,
+        nombreUsuarioSubida: 'Lic. Director Copacabana'
+      }
+    ])
+
+    const wrapper = mount(BandejaBajasView, {
+      global: { stubs: { SearchableSelect: true } }
+    })
+    await flushPromises()
+
+    const btnVerDocs = wrapper.find('[data-testid="btn-ver-documentos-baja"]')
+    expect(btnVerDocs.exists()).toBe(true)
+    expect(btnVerDocs.text()).toContain('Ver Documentos (2)')
+
+    await btnVerDocs.trigger('click')
+    await flushPromises()
+
+    const modalDocs = wrapper.find('[data-testid="modal-documentos-baja"]')
+    expect(modalDocs.exists()).toBe(true)
+    expect(modalDocs.text()).toContain('denuncia_felcc.pdf')
+    expect(modalDocs.text()).toContain('pizarra_rota.png')
+    expect(modalDocs.findAll('[data-testid="btn-descargar-adjunto"]').length).toBe(2)
+  })
 })

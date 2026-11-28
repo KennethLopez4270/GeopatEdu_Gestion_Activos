@@ -351,4 +351,46 @@ class BajaActivoModulo11ServiceTest {
         assertArrayEquals(pdfValido, resultado);
         verify(generadorPdfService).generarPdfActaBajaDefinitiva(mov, usuarioDirector, usuarioUbm);
     }
+
+    @Test
+    @DisplayName("listarSolicitudesBaja: devuelve totalDocumentosAdjuntos real y fallback legado cuando hay 0 filas en tabla")
+    void testListarBajas_TotalDocumentosAdjuntosRealYFallbackLegado() {
+        HistorialMovimiento movConAdjuntos = new HistorialMovimiento();
+        movConAdjuntos.setIdMovimiento(92);
+        movConAdjuntos.setActivoFijo(activo);
+        movConAdjuntos.setTipoMovimiento(6);
+        movConAdjuntos.setEstadoMovimiento(3);
+        movConAdjuntos.setEvidenciaFoto("data:image/jpeg;base64,/9j/4AAQ");
+
+        HistorialMovimiento movSoloLegado = new HistorialMovimiento();
+        movSoloLegado.setIdMovimiento(93);
+        movSoloLegado.setActivoFijo(activo);
+        movSoloLegado.setTipoMovimiento(6);
+        movSoloLegado.setEstadoMovimiento(3);
+        movSoloLegado.setEvidenciaFoto("data:image/jpeg;base64,/9j/4AAQ");
+
+        DocumentoAdjuntoTramiteRepository.DocumentoAdjuntoResumen resPdf =
+                org.mockito.Mockito.mock(DocumentoAdjuntoTramiteRepository.DocumentoAdjuntoResumen.class);
+        when(resPdf.getIdMovimiento()).thenReturn(92);
+        when(resPdf.getContentType()).thenReturn("application/pdf");
+        when(resPdf.getNombreArchivo()).thenReturn("informe.pdf");
+
+        DocumentoAdjuntoTramiteRepository.DocumentoAdjuntoResumen resImg =
+                org.mockito.Mockito.mock(DocumentoAdjuntoTramiteRepository.DocumentoAdjuntoResumen.class);
+        when(resImg.getIdMovimiento()).thenReturn(92);
+        when(resImg.getContentType()).thenReturn("image/jpeg");
+
+        when(historialMovimientoRepository.findBajasYReportesDano())
+                .thenReturn(java.util.List.of(movConAdjuntos, movSoloLegado));
+        when(documentoAdjuntoTramiteRepository.findResumenesActivosByMovimientoIds(java.util.List.of(92, 93)))
+                .thenReturn(java.util.List.of(resPdf, resImg));
+
+        java.util.List<HistorialMovimientoDTO> lista = service.listarTramitesBajas(null);
+
+        assertEquals(2, lista.size());
+        assertEquals(2, lista.get(0).getTotalDocumentosAdjuntos(),
+                "Debe exponer el conteo real de 2 adjuntos activos desde la tabla multi-adjuntos");
+        assertEquals(1, lista.get(1).getTotalDocumentosAdjuntos(),
+                "Debe usar fallback legado (1 por evidenciaFoto) cuando hay 0 filas en tabla multi-adjuntos");
+    }
 }

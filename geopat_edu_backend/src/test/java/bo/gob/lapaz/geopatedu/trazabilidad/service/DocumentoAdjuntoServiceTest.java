@@ -419,4 +419,62 @@ class DocumentoAdjuntoServiceTest {
         assertEquals("Factura / Recibo", resPdf.getTipoDocumento(),
                 "Un PDF con categoría explícita debe conservar exactamente su categoría");
     }
+
+    @Test
+    void testBajaAdjuntos_RbacAntiIdorUbmDirectorYSecretariaPropiaUeOk_OtraUe403() {
+        Usuario adminUbm = new Usuario();
+        adminUbm.setIdUsuario(1);
+        adminUbm.setRol(1);
+        adminUbm.setMarcaBaja(false);
+
+        Usuario secretariaUe1 = new Usuario();
+        secretariaUe1.setIdUsuario(5);
+        secretariaUe1.setRol(5);
+        secretariaUe1.setUnidadEducativa(ue1);
+        secretariaUe1.setMarcaBaja(false);
+
+        byte[] pdfBytes = "%PDF-1.4 informe baja".getBytes(StandardCharsets.ISO_8859_1);
+        DocumentoAdjuntoTramite adj = DocumentoAdjuntoTramite.builder()
+                .idAdjunto(81L)
+                .historialMovimiento(bajaAbierta)
+                .tipoDocumento("Informe Técnico")
+                .nombreArchivo("informe_tecnico.pdf")
+                .contentType("application/pdf")
+                .tamanoBytes((long) pdfBytes.length)
+                .archivoBytes(pdfBytes)
+                .marcaBaja(false)
+                .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorUe1));
+        when(usuarioRepository.findById(5)).thenReturn(Optional.of(secretariaUe1));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorUe2));
+        when(historialMovimientoRepository.findById(100)).thenReturn(Optional.of(bajaAbierta));
+        when(adjuntoRepository.findByHistorialMovimiento_IdMovimientoAndMarcaBajaFalseOrderByFechaSubidaAsc(100))
+                .thenReturn(List.of(adj));
+        when(adjuntoRepository.findById(81L)).thenReturn(Optional.of(adj));
+
+        // UBM (Rol 1), Director propia U.E. (Rol 4) y Secretaría propia U.E. (Rol 5) -> 200 OK
+        assertEquals(1, service.listarAdjuntosBaja(100, 1).size());
+        assertEquals(1, service.listarAdjuntosBaja(100, 4).size());
+        assertEquals(1, service.listarAdjuntosBaja(100, 5).size());
+        assertArrayEquals(pdfBytes, service.descargarAdjuntoBaja(100, 81L, 1).bytes());
+        assertArrayEquals(pdfBytes, service.descargarAdjuntoBaja(100, 81L, 4).bytes());
+        assertArrayEquals(pdfBytes, service.descargarAdjuntoBaja(100, 81L, 5).bytes());
+
+        // Otra U.E. (Director UE 2) -> Anti-IDOR HTTP 403 (SecurityException)
+        assertThrows(SecurityException.class, () -> service.listarAdjuntosBaja(100, 7));
+        assertThrows(SecurityException.class, () -> service.descargarAdjuntoBaja(100, 81L, 7));
+
+        // Imagen sin categoría explícita en baja -> "Fotografía de Evidencia"
+        when(adjuntoRepository.countByHistorialMovimiento_IdMovimientoAndMarcaBajaFalse(100)).thenReturn(1L);
+        when(adjuntoRepository.save(any(DocumentoAdjuntoTramite.class))).thenAnswer(inv -> {
+            DocumentoAdjuntoTramite d = inv.getArgument(0);
+            if (d.getIdAdjunto() == null) d.setIdAdjunto(82L);
+            return d;
+        });
+        byte[] jpg = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10};
+        DocumentoAdjuntoDTO resImg = service.subirAdjuntoBaja(100, jpg, "foto_dano.jpg", null, null, 4);
+        assertEquals("Fotografía de Evidencia", resImg.getTipoDocumento());
+    }
 }
