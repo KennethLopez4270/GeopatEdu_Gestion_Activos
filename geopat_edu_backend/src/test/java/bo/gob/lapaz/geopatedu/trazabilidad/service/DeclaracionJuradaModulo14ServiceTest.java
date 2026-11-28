@@ -483,4 +483,151 @@ class DeclaracionJuradaModulo14ServiceTest {
         assertTrue(contenidoPdf.contains("EMIS") && contenidoPdf.contains("ASISTIDA UBM"),
                 "El PDF oficial debe señalar la modalidad de emisión asistida UBM");
     }
+
+    @Test
+    void testSubirPdfSelladoCierre_AntiIdor_BloqueaDirectorOtraUeYModoSaliente() {
+        DeclaracionJurada dec = new DeclaracionJurada();
+        dec.setIdDeclaracion(50);
+        dec.setUnidadEducativa(ue);
+        dec.setSieInfraestructura(infra);
+        dec.setCodigoVerificacionUuid("UUID-DEC-50");
+        dec.setEstadoDeclaracion(1);
+
+        byte[] pdfValido = "%PDF-1.4 contenido sellado oficial".getBytes(StandardCharsets.US_ASCII);
+
+        when(declaracionJuradaRepository.findById(50)).thenReturn(Optional.of(dec));
+
+        // 1. Director de otra U.E. (idUe = 99) intentando firmar acta de U.E. 10 -> Bloqueado con SecurityException
+        Usuario directorOtraUe = new Usuario();
+        directorOtraUe.setIdUsuario(5);
+        directorOtraUe.setRol(4);
+        directorOtraUe.setMarcaBaja(false);
+        UnidadEducativa ueOtra = new UnidadEducativa();
+        ueOtra.setIdUe(99);
+        directorOtraUe.setUnidadEducativa(ueOtra);
+
+        when(usuarioRepository.findById(5)).thenReturn(Optional.of(directorOtraUe));
+        assertThrows(SecurityException.class, () -> service.subirPdfSelladoCierre(50, pdfValido, 5));
+
+        // 2. Rol no autorizado (ej. Rol 2 Docente) -> Bloqueado con SecurityException
+        Usuario docente = new Usuario();
+        docente.setIdUsuario(6);
+        docente.setRol(2);
+        docente.setMarcaBaja(false);
+        when(usuarioRepository.findById(6)).thenReturn(Optional.of(docente));
+        assertThrows(SecurityException.class, () -> service.subirPdfSelladoCierre(50, pdfValido, 6));
+    }
+
+    @Test
+    void testContrafirmarDeclaracionUbm_ExclusivoRol1_ValidacionesYTransicion() {
+        DeclaracionJurada dec = new DeclaracionJurada();
+        dec.setIdDeclaracion(70);
+        dec.setUnidadEducativa(ue);
+        dec.setSieInfraestructura(infra);
+        dec.setUsuarioDirector(4);
+        dec.setGestion(2026);
+        dec.setCodigoVerificacionUuid("UUID-DEC-70");
+        dec.setEstadoDeclaracion(3); // PENDIENTE_CONTRAFIRMA_UBM
+        dec.setDocumentoSellado("%PDF-1.4 firma director".getBytes(StandardCharsets.US_ASCII));
+        dec.setEstaSellado(false);
+
+        when(declaracionJuradaRepository.findById(70)).thenReturn(Optional.of(dec));
+
+        byte[] contrafirmaPdf = "%PDF-1.4 contrafirma oficial UBM con doble firma".getBytes(StandardCharsets.US_ASCII);
+
+        // 1. Rol no UBM (Director) bloqueado con SecurityException
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorTitular));
+        assertThrows(SecurityException.class, () -> service.contrafirmarDeclaracionUbm(70,
+                ValidacionUbmDeclaracionDTO.builder().idUsuarioUbm(4).accion("APROBAR").build(),
+                contrafirmaPdf));
+
+        // 2. Estado incorrecto (ej. 1 PENDIENTE_FIRMA_DIRECTOR) rechazado con IllegalStateException
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        dec.setEstadoDeclaracion(1);
+        assertThrows(IllegalStateException.class, () -> service.contrafirmarDeclaracionUbm(70,
+                ValidacionUbmDeclaracionDTO.builder().idUsuarioUbm(1).accion("APROBAR").build(),
+                contrafirmaPdf));
+
+        dec.setEstadoDeclaracion(3);
+
+        // 3. Decisión APROBAR sin PDF obligatorio o no-PDF -> Rechazado con IllegalArgumentException
+        assertThrows(IllegalArgumentException.class, () -> service.contrafirmarDeclaracionUbm(70,
+                ValidacionUbmDeclaracionDTO.builder().idUsuarioUbm(1).accion("APROBAR").build(),
+                null));
+
+        byte[] archivoInvalido = "no-es-pdf".getBytes(StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> service.contrafirmarDeclaracionUbm(70,
+                ValidacionUbmDeclaracionDTO.builder().idUsuarioUbm(1).accion("APROBAR").build(),
+                archivoInvalido));
+
+        // 4. Decisión APROBAR exitosa con PDF: transiciona a 4, estaSellado=true, fechaSellado != null, sobreescribe documento
+        when(declaracionJuradaRepository.save(any(DeclaracionJurada.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(detalleDeclaracionActivoRepository.findByDeclaracionJurada_IdDeclaracion(70)).thenReturn(List.of());
+
+        DeclaracionJuradaDTO aprobada = service.contrafirmarDeclaracionUbm(70,
+                ValidacionUbmDeclaracionDTO.builder()
+                        .idUsuarioUbm(1)
+                        .accion("APROBAR")
+                        .dictamenUbm("Aprobado y sellado oficialmente por UBM")
+                        .build(),
+                contrafirmaPdf);
+
+        assertEquals(4, aprobada.getEstadoDeclaracion());
+        assertTrue(dec.getEstaSellado());
+        assertNotNull(dec.getFechaSellado());
+        assertEquals(contrafirmaPdf, dec.getDocumentoSellado());
+
+        // 5. Decisión OBSERVAR_ACTA sin dictamen -> Rechazado con IllegalArgumentException
+        dec.setEstadoDeclaracion(3);
+        assertThrows(IllegalArgumentException.class, () -> service.contrafirmarDeclaracionUbm(70,
+                ValidacionUbmDeclaracionDTO.builder().idUsuarioUbm(1).accion("OBSERVAR_ACTA").dictamenUbm("  ").build(),
+                null));
+
+        // 6. Decisión OBSERVAR_ACTA exitosa: transiciona a 5, estaSellado=false, no exige PDF
+        DeclaracionJuradaDTO observada = service.contrafirmarDeclaracionUbm(70,
+                ValidacionUbmDeclaracionDTO.builder()
+                        .idUsuarioUbm(1)
+                        .accion("OBSERVAR_ACTA")
+                        .dictamenUbm("Corregir firma ilegible en casilla Director")
+                        .build(),
+                null);
+
+        assertEquals(5, observada.getEstadoDeclaracion());
+        assertEquals(Boolean.FALSE, dec.getEstaSellado());
+    }
+
+    @Test
+    void testObtenerPdfSellado_RBAC_AntiIdor() {
+        DeclaracionJurada dec = new DeclaracionJurada();
+        dec.setIdDeclaracion(80);
+        dec.setUnidadEducativa(ue);
+        dec.setSieInfraestructura(infra);
+        dec.setEstadoDeclaracion(3);
+        byte[] docBytes = "%PDF-1.4 documento preliminar firmado".getBytes(StandardCharsets.US_ASCII);
+        dec.setDocumentoSellado(docBytes);
+
+        when(declaracionJuradaRepository.findById(80)).thenReturn(Optional.of(dec));
+
+        // 1. Rol 1 UBM puede descargar en estado 3
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        byte[] pdfUbm = service.obtenerPdfSellado(80, 1);
+        assertEquals(docBytes, pdfUbm);
+
+        // 2. Rol 4 Director de la misma U.E. puede descargar en estado 3
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorTitular));
+        byte[] pdfDir = service.obtenerPdfSellado(80, 4);
+        assertEquals(docBytes, pdfDir);
+
+        // 3. Rol 4 Director de OTRA U.E. es bloqueado con SecurityException
+        Usuario dirOtraUe = new Usuario();
+        dirOtraUe.setIdUsuario(9);
+        dirOtraUe.setRol(4);
+        dirOtraUe.setMarcaBaja(false);
+        UnidadEducativa ueOtra = new UnidadEducativa();
+        ueOtra.setIdUe(99);
+        dirOtraUe.setUnidadEducativa(ueOtra);
+
+        when(usuarioRepository.findById(9)).thenReturn(Optional.of(dirOtraUe));
+        assertThrows(SecurityException.class, () -> service.obtenerPdfSellado(80, 9));
+    }
 }

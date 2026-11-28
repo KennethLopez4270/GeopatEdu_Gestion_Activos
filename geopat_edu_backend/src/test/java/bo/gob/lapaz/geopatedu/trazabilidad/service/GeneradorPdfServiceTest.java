@@ -905,6 +905,8 @@ class GeneradorPdfServiceTest {
             assertTrue(texto.contains("Art. 148°") && texto.contains("0181") && texto.contains("1178"));
             assertTrue(texto.contains("DEVOLUCIÓN OBLIGATORIA"));
             assertTrue(texto.contains("Elena Paredes Mamani") && texto.contains("6123456 LP"));
+            assertTrue(texto.contains("DIRECTOR / FUNCIONARIO CUSTODIO"), "Debe contener bloque de firma del Director");
+            assertTrue(texto.contains("RECEPCIÓN Y CONFORMIDAD — UNIDAD DE BIENES MUEBLES (UBM / GAMLP)"), "Debe contener bloque de contrafirma UBM");
         }
     }
 
