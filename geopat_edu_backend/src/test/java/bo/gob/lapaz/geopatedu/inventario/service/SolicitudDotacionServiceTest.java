@@ -1751,4 +1751,216 @@ class SolicitudDotacionServiceTest {
                 assertThrows(IllegalStateException.class,
                                 () -> solicitudDotacionService.confirmarRecepcionDirector(401, dto));
         }
+
+        // =========================================================================
+        // TESTS CORRELATIVO ANUAL 5 DÍGITOS (99.999) Y CONTRAFIRMA PDF OBLIGATORIA UBM
+        // =========================================================================
+
+        @Test
+        void testGenerarNumeroActaDotacionAnual_IniciaEn00001YSecuencialEnMismoAnio() {
+                when(solicitudDotacionRepository.findByNumeroActaAsignacionStartingWith("ACTA-DOT-2026-"))
+                                .thenReturn(List.of());
+                when(solicitudDotacionRepository.existsByNumeroActaAsignacion("ACTA-DOT-2026-00001"))
+                                .thenReturn(false);
+
+                String primero = solicitudDotacionService.generarNumeroActaDotacionAnual(2026);
+                assertEquals("ACTA-DOT-2026-00001", primero,
+                                "El primer correlativo del año debe iniciar en 00001 con 5 dígitos");
+
+                SolicitudDotacion d1 = new SolicitudDotacion();
+                d1.setNumeroActaAsignacion("ACTA-DOT-2026-00003");
+                SolicitudDotacion d2 = new SolicitudDotacion();
+                d2.setNumeroActaAsignacion("ACTA-DOT-2026-00014");
+                SolicitudDotacion d3 = new SolicitudDotacion();
+                d3.setNumeroActaAsignacion("ACTA-DOT-2026-00009");
+
+                when(solicitudDotacionRepository.findByNumeroActaAsignacionStartingWith("ACTA-DOT-2026-"))
+                                .thenReturn(List.of(d1, d2, d3));
+                when(solicitudDotacionRepository.existsByNumeroActaAsignacion("ACTA-DOT-2026-00015"))
+                                .thenReturn(false);
+
+                String siguiente = solicitudDotacionService.generarNumeroActaDotacionAnual(2026);
+                assertEquals("ACTA-DOT-2026-00015", siguiente,
+                                "Debe tomar el máximo correlativo existente del mismo año e incrementar +1 en 5 dígitos");
+        }
+
+        @Test
+        void testGenerarNumeroActaDotacionAnual_ReiniciaAutomaticamenteEnNuevoAnio() {
+                SolicitudDotacion d2026 = new SolicitudDotacion();
+                d2026.setNumeroActaAsignacion("ACTA-DOT-2026-00450");
+
+                when(solicitudDotacionRepository.findByNumeroActaAsignacionStartingWith("ACTA-DOT-2026-"))
+                                .thenReturn(List.of(d2026));
+                when(solicitudDotacionRepository.existsByNumeroActaAsignacion("ACTA-DOT-2026-00451"))
+                                .thenReturn(false);
+                when(solicitudDotacionRepository.findByNumeroActaAsignacionStartingWith("ACTA-DOT-2027-"))
+                                .thenReturn(List.of());
+                when(solicitudDotacionRepository.existsByNumeroActaAsignacion("ACTA-DOT-2027-00001"))
+                                .thenReturn(false);
+
+                assertEquals("ACTA-DOT-2026-00451", solicitudDotacionService.generarNumeroActaDotacionAnual(2026));
+                String primero2027 = solicitudDotacionService.generarNumeroActaDotacionAnual(2027);
+                assertEquals("ACTA-DOT-2027-00001", primero2027,
+                                "Al cambiar de año (2027), el correlativo debe reiniciarse automáticamente en 00001");
+        }
+
+        @Test
+        void testValidarActaUbm_AprobarSinPdfContrafirmado_RechazaConIllegalArgumentException() {
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(10);
+                ue.setNombreColegio("U.E. Contrafirma");
+                ue.setUsuarioDirectorTitularActual(4);
+
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(501);
+                sol.setUnidadEducativa(ue);
+                sol.setEstadoFlujo(5);
+                sol.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0xLjQK");
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(solicitudDotacionRepository.findById(501)).thenReturn(Optional.of(sol));
+
+                DotacionValidarActaDTO dtoSinPdf = DotacionValidarActaDTO.builder()
+                                .usuarioUbm(1)
+                                .decision("APROBAR")
+                                .motivo("Intento aprobar sin PDF contrafirmado")
+                                .actaContrafirmadaBase64("   ")
+                                .build();
+
+                IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                                () -> solicitudDotacionService.validarActaUbm(501, dtoSinPdf));
+                assertTrue(ex.getMessage().contains("ambas firmas"),
+                                "Debe exigir PDF contrafirmado con ambas firmas: " + ex.getMessage());
+        }
+
+        @Test
+        void testValidarActaUbm_AprobarConArchivoNoPdf_RechazaConIllegalArgumentException() {
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(10);
+                ue.setNombreColegio("U.E. Contrafirma");
+                ue.setUsuarioDirectorTitularActual(4);
+
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(502);
+                sol.setUnidadEducativa(ue);
+                sol.setEstadoFlujo(5);
+                sol.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0xLjQK");
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(solicitudDotacionRepository.findById(502)).thenReturn(Optional.of(sol));
+
+                String falsoPdf = "data:application/pdf;base64,"
+                                + java.util.Base64.getEncoder().encodeToString("MZ_NOT_A_PDF_EXECUTABLE".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+                DotacionValidarActaDTO dtoFalso = DotacionValidarActaDTO.builder()
+                                .usuarioUbm(1)
+                                .decision("APROBAR")
+                                .actaContrafirmadaBase64(falsoPdf)
+                                .build();
+
+                IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                                () -> solicitudDotacionService.validarActaUbm(502, dtoFalso));
+                assertTrue(ex.getMessage().contains("PDF"),
+                                "Debe rechazar archivos sin firma mágica %PDF-: " + ex.getMessage());
+        }
+
+        @Test
+        void testValidarActaUbm_AprobarConPdfMayorA15Mb_RechazaConIllegalArgumentException() {
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(10);
+                ue.setNombreColegio("U.E. Contrafirma");
+                ue.setUsuarioDirectorTitularActual(4);
+
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(503);
+                sol.setUnidadEducativa(ue);
+                sol.setEstadoFlujo(5);
+                sol.setActaFirmadaBase64("data:application/pdf;base64,JVBERi0xLjQK");
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(solicitudDotacionRepository.findById(503)).thenReturn(Optional.of(sol));
+
+                byte[] oversized = new byte[15 * 1024 * 1024 + 10];
+                oversized[0] = '%';
+                oversized[1] = 'P';
+                oversized[2] = 'D';
+                oversized[3] = 'F';
+                oversized[4] = '-';
+                String pdfGigante = java.util.Base64.getEncoder().encodeToString(oversized);
+
+                DotacionValidarActaDTO dtoGigante = DotacionValidarActaDTO.builder()
+                                .usuarioUbm(1)
+                                .decision("APROBAR")
+                                .actaContrafirmadaBase64(pdfGigante)
+                                .build();
+
+                IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                                () -> solicitudDotacionService.validarActaUbm(503, dtoGigante));
+                assertTrue(ex.getMessage().contains("15 MB"),
+                                "Debe rechazar PDFs mayores a 15 MB: " + ex.getMessage());
+        }
+
+        @Test
+        void testValidarActaUbm_AprobarConPdfContrafirmadoValido_SobrescribeActaYConsolidaEstado7() {
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(15);
+                ue.setNombreColegio("U.E. Contrafirma Final");
+                ue.setUsuarioDirectorTitularActual(33);
+
+                Usuario dirTitular = crearUsuarioDirector(33, "Carlos", "Mendoza");
+                Ambiente amb = new Ambiente();
+                amb.setIdAmbiente(40);
+                amb.setNombreAmbiente("Aula 201");
+
+                String actaSoloDirector = "data:application/pdf;base64,"
+                                + java.util.Base64.getEncoder().encodeToString("%PDF-1.4\n%SOLO_DIRECTOR".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                byte[] bytesContrafirmado = "%PDF-1.4\n%AMBAS_FIRMAS_DIRECTOR_Y_UBM\n%%EOF".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                String actaContrafirmada = "data:application/pdf;base64,"
+                                + java.util.Base64.getEncoder().encodeToString(bytesContrafirmado);
+
+                SolicitudDotacion sol = new SolicitudDotacion();
+                sol.setIdSolicitudDotacion(504);
+                sol.setUnidadEducativa(ue);
+                sol.setEstadoFlujo(5);
+                sol.setActaFirmadaBase64(actaSoloDirector);
+                sol.setIdAmbienteDestino(40);
+                sol.setNumeroActaAsignacion("ACTA-DOT-2026-00015");
+
+                ActivoFijo af = new ActivoFijo();
+                af.setIdActivo(801);
+                af.setCodigoPatrimonial("100000000000801");
+                af.setAmbiente(amb);
+                af.setEstadoLegal(2);
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioConRol(1, 1)));
+                when(solicitudDotacionRepository.findById(504)).thenReturn(Optional.of(sol));
+                when(ambienteRepository.findById(40)).thenReturn(Optional.of(amb));
+                when(usuarioRepository.findById(33)).thenReturn(Optional.of(dirTitular));
+                when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 33)).thenReturn(33);
+                when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(504)).thenReturn(List.of(af));
+                when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
+                when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
+
+                DotacionValidarActaDTO dto = DotacionValidarActaDTO.builder()
+                                .usuarioUbm(1)
+                                .decision("APROBAR")
+                                .motivo("Contrafirmado por UBM")
+                                .actaContrafirmadaBase64(actaContrafirmada)
+                                .build();
+
+                SolicitudDotacionDTO res = solicitudDotacionService.validarActaUbm(504, dto);
+
+                assertEquals(7, res.getEstadoFlujo(), "Debe consolidar en estado 7");
+                assertEquals(actaContrafirmada, sol.getActaFirmadaBase64(),
+                                "Debe sobrescribir el acta almacenada con el PDF contrafirmado (ambas firmas)");
+                assertEquals(1, af.getEstadoLegal(), "El activo debe quedar en estadoLegal=1");
+
+                org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento> captor = org.mockito.ArgumentCaptor
+                                .forClass(bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento.class);
+                verify(historialMovimientoRepository).save(captor.capture());
+                org.junit.jupiter.api.Assertions.assertArrayEquals(bytesContrafirmado,
+                                captor.getValue().getDocumentoRespaldoSellado(),
+                                "El respaldo sellado en historial debe ser exactamente el PDF contrafirmado");
+                assertTrue(Boolean.TRUE.equals(captor.getValue().getEstaSellado()));
+        }
 }

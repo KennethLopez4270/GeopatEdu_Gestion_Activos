@@ -905,4 +905,71 @@ class GeneradorPdfServiceTest {
             assertTrue(texto.contains("Elena Paredes Mamani") && texto.contains("6123456 LP"));
         }
     }
+
+    @Test
+    void testFormularioIDotacion_Correlativo5DigitosYMargenDerechoSinError() throws Exception {
+        Subalcaldia sub = new Subalcaldia();
+        sub.setNombreSubalcaldia("Subalcaldía Max Paredes");
+        DistritoMunicipal dm = new DistritoMunicipal();
+        dm.setSubalcaldia(sub);
+        SieInfraestructura infra = new SieInfraestructura();
+        infra.setCodigoSieInfraestructura("80730099");
+        infra.setNombreEdificio("Unidad Educativa Complejo Educativo La Paz Bicentenario");
+        infra.setDistritoMunicipal(dm);
+
+        UnidadEducativa ue = new UnidadEducativa();
+        ue.setIdUe(9);
+        ue.setNombreColegio("U.E. República de Alemania - Turno Mañana");
+        ue.setCodigoSieAcademico("80730099");
+        ue.setSieInfraestructura(infra);
+
+        Usuario director = new Usuario();
+        director.setIdUsuario(14);
+        director.setCarnetIdentidad("7011223 LP");
+        director.setNombres("María Fernanda");
+        director.setApellidos("Choquehuanca Quispe");
+
+        Usuario operadorUbm = new Usuario();
+        operadorUbm.setIdUsuario(1);
+        operadorUbm.setNombres("Elena");
+        operadorUbm.setApellidos("Quispe Vargas");
+
+        SolicitudDotacion dot = new SolicitudDotacion();
+        dot.setIdSolicitudDotacion(915);
+        dot.setUnidadEducativa(ue);
+        dot.setNumeroActaAsignacion("ACTA-DOT-2026-00015");
+        dot.setFechaDictamen(LocalDateTime.of(2026, 11, 27, 15, 0));
+        dot.setDescripcionPedido("Dotación institucional de equipamiento pedagógico completo para aulas de secundaria");
+
+        CatalogoBien cat = new CatalogoBien();
+        cat.setCodigoClasificador("43110");
+        cat.setNombreBien("Pupitre Bipersonal Reforzado con Estructura Metálica");
+        cat.setDescripcion("Tablero melamínico de alta resistencia");
+
+        Ambiente aula = new Ambiente();
+        aula.setNombreAmbiente("Laboratorio Multidisciplinario de Ciencias Exactas - Bloque B");
+
+        ActivoFijo activo = new ActivoFijo();
+        activo.setIdActivo(1);
+        activo.setCodigoPatrimonial("100000000000015");
+        activo.setCatalogoBien(cat);
+        activo.setAmbiente(aula);
+        activo.setEstadoFisico(1);
+
+        byte[] pdf = generadorPdfService.generarPdfActaDotacion(dot, List.of(activo), director, operadorUbm,
+                aula.getNombreAmbiente());
+
+        assertNotNull(pdf);
+        assertTrue(pdf.length > 500);
+        assertTrue(new String(pdf, 0, 5, StandardCharsets.US_ASCII).startsWith("%PDF-"));
+
+        try (PdfReader reader = new PdfReader(pdf)) {
+            assertEquals(1, reader.getNumberOfPages());
+            String texto = new PdfTextExtractor(reader).getTextFromPage(1);
+            assertTrue(texto.contains("ACTA-DOT-2026-00015"),
+                    "Debe imprimir el correlativo anual de 5 dígitos en el encabezado del Formulario I");
+            assertTrue(texto.contains("Art. 148°") && texto.contains("D.S. 181") && texto.contains("Ley N° 1178"));
+            assertTrue(texto.contains("DEVOLUCIÓN OBLIGATORIA"));
+        }
+    }
 }
