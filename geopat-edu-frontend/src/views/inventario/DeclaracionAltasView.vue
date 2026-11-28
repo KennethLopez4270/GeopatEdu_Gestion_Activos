@@ -178,7 +178,7 @@
               modulo="incorporaciones"
               :id-referencia="null"
               titulo="Documentos de Respaldo Legal (Acta PDF obligatoria + Facturas/Fotos — hasta 10 archivos)"
-              nota-ayuda="Adjunte el Acta de Donación o Factura en PDF (obligatorio al menos 1 PDF) y cualquier respaldo adicional en PDF, JPG, PNG o WebP."
+              nota-ayuda="Adjunte el Acta de Donación o Factura en PDF (obligatorio al menos 1 PDF) y cualquier respaldo o fotografía adicional (JPG, PNG, WebP). Puede elegir la categoría de cada archivo; todos los documentos adjuntos serán visibles tanto para la U.E. como para la UBM."
               @update:pendientes="onPendientesIncorporacion"
             />
 
@@ -570,7 +570,7 @@
                 <th>Bienes Declarados</th>
                 <th>Estado de Dictamen UBM</th>
                 <th>Observación / Resolución</th>
-                <th class="text-right">Respaldo PDF</th>
+                <th class="text-right">Documentos</th>
               </tr>
             </thead>
             <tbody>
@@ -631,19 +631,18 @@
                   </div>
                 </td>
 
-                <!-- Descarga PDF -->
+                <!-- Documentos Adjuntos -->
                 <td class="text-right">
                   <div class="flex items-center justify-end gap-1.5 flex-wrap">
                     <button
                       type="button"
-                      @click="descargarPdf(sol)"
-                      :disabled="descargandoId === sol.idSolicitudInc"
+                      data-testid="btn-ver-documentos-incorporacion"
+                      @click="abrirModalDocumentos(sol)"
                       class="gp-btn gp-btn-secondary text-xs py-1 px-2.5"
-                      title="Descargar documento de respaldo legal en PDF"
+                      title="Ver y descargar todos los documentos y evidencias adjuntas de este trámite"
                     >
-                      <Loader2 v-if="descargandoId === sol.idSolicitudInc" class="w-3.5 h-3.5 animate-spin text-sky-600" />
-                      <Download v-else class="w-3.5 h-3.5 text-sky-600" />
-                      <span>Respaldo PDF</span>
+                      <FileText class="w-3.5 h-3.5 text-sky-600" />
+                      <span>Ver Documentos ({{ obtenerTotalDocumentos(sol) }})</span>
                     </button>
                     <button
                       v-if="sol.estadoTramite === 2"
@@ -673,6 +672,72 @@
           @update:current-page="irAPaginaSolicitudes"
           @update:page-size="cambiarTamanoSolicitudes"
         />
+      </div>
+    </div>
+
+    <!-- MODAL: TODOS LOS DOCUMENTOS Y EVIDENCIAS DEL TRÁMITE -->
+    <div
+      v-if="solicitudDocumentosModal"
+      data-testid="modal-documentos-incorporacion"
+      class="gp-modal-backdrop !z-[55]"
+      @click.self="cerrarModalDocumentos"
+    >
+      <div class="gp-modal max-w-2xl w-full flex flex-col max-h-[85vh]">
+        <div class="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50/80 rounded-t-2xl">
+          <div>
+            <h3 class="font-bold text-slate-900 text-sm">
+              Documentos del Expediente #INC-{{ solicitudDocumentosModal.idSolicitudInc }}
+            </h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">
+              {{ solicitudDocumentosModal.nombreColegio || 'Unidad Educativa' }} &bull; Todos los respaldos y evidencias adjuntas
+            </p>
+          </div>
+          <button
+            type="button"
+            @click="cerrarModalDocumentos"
+            class="p-1 rounded-lg text-slate-400 hover:text-slate-600"
+            title="Cerrar"
+          >
+            <XCircle class="w-5 h-5" />
+          </button>
+        </div>
+
+        <div class="p-5 overflow-y-auto space-y-4">
+          <MultiDocumentoAdjuntos
+            modulo="incorporaciones"
+            :id-referencia="solicitudDocumentosModal.idSolicitudInc"
+            :solo-lectura="true"
+            titulo="Documentos y Evidencias Adjuntas de la Solicitud"
+            @actualizado="onAdjuntosModalActualizados"
+          />
+
+          <!-- Fallback legado solo si la lista de adjuntos vino vacía y existe acta PDF antigua -->
+          <div
+            v-if="adjuntosModalCargados && totalAdjuntosModal === 0 && solicitudDocumentosModal.tieneDocumentoActa"
+            data-testid="fallback-respaldo-legado-ue"
+            class="flex items-center justify-between p-3.5 rounded-xl bg-amber-50 border border-amber-200"
+          >
+            <div class="text-xs text-amber-900">
+              <strong class="block">Respaldo PDF principal (registro legado)</strong>
+              <span class="text-[11px] text-amber-700">Descargue el archivo PDF registrado originalmente con el trámite.</span>
+            </div>
+            <button
+              type="button"
+              @click="descargarPdf(solicitudDocumentosModal)"
+              :disabled="descargandoId === solicitudDocumentosModal.idSolicitudInc"
+              class="gp-btn gp-btn-secondary text-xs py-1 px-3"
+            >
+              <Download class="w-3.5 h-3.5 text-sky-600" />
+              <span>Descargar PDF</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="px-5 py-3 border-t border-slate-200 bg-slate-50/70 rounded-b-2xl flex justify-end">
+          <button type="button" @click="cerrarModalDocumentos" class="gp-btn gp-btn-secondary text-xs py-1.5 px-4">
+            Cerrar
+          </button>
+        </div>
       </div>
     </div>
 
@@ -743,6 +808,35 @@ const enviando = ref(false)
 const descargandoId = ref(null)
 const descargandoActaId = ref(null)
 const fotoZoomUrl = ref(null)
+const solicitudDocumentosModal = ref(null)
+const adjuntosModalCargados = ref(false)
+const totalAdjuntosModal = ref(0)
+
+function obtenerTotalDocumentos(sol) {
+  if (!sol) return 0
+  if (typeof sol.totalDocumentosAdjuntos === 'number') return sol.totalDocumentosAdjuntos
+  return sol.tieneDocumentoActa ? 1 : 0
+}
+
+function abrirModalDocumentos(sol) {
+  adjuntosModalCargados.value = false
+  totalAdjuntosModal.value = obtenerTotalDocumentos(sol)
+  solicitudDocumentosModal.value = sol
+}
+
+function cerrarModalDocumentos() {
+  solicitudDocumentosModal.value = null
+  adjuntosModalCargados.value = false
+  totalAdjuntosModal.value = 0
+}
+
+function onAdjuntosModalActualizados(info) {
+  adjuntosModalCargados.value = true
+  totalAdjuntosModal.value = info?.total ?? 0
+  if (solicitudDocumentosModal.value && typeof info?.total === 'number') {
+    solicitudDocumentosModal.value.totalDocumentosAdjuntos = info.total
+  }
+}
 
 // Datos maestros
 const solicitudes = ref([])

@@ -164,7 +164,7 @@
               <th>Origen Legal</th>
               <th>Bienes a Homologar</th>
               <th>Estado de Dictamen</th>
-              <th>Respaldo PDF</th>
+              <th>Documentos</th>
               <th class="text-right">Acciones</th>
             </tr>
           </thead>
@@ -220,18 +220,17 @@
                 </span>
               </td>
 
-              <!-- Descarga PDF -->
+              <!-- Documentos Adjuntos -->
               <td>
                 <button
                   type="button"
-                  @click="descargarPdf(sol)"
-                  :disabled="descargandoId === sol.idSolicitudInc"
+                  data-testid="btn-ver-documentos-ubm"
+                  @click="abrirModalEvaluar(sol)"
                   class="gp-btn gp-btn-secondary text-xs py-1 px-2.5"
-                  title="Auditar documento PDF de respaldo legal"
+                  title="Ver todos los documentos y evidencias adjuntas del expediente"
                 >
-                  <Loader2 v-if="descargandoId === sol.idSolicitudInc" class="w-3.5 h-3.5 animate-spin text-sky-600" />
-                  <Download v-else class="w-3.5 h-3.5 text-sky-600" />
-                  <span>Auditar PDF</span>
+                  <FileText class="w-3.5 h-3.5 text-sky-600" />
+                  <span>Ver Documentos ({{ obtenerTotalDocumentos(sol) }})</span>
                 </button>
               </td>
 
@@ -305,8 +304,34 @@
         </div>
 
         <form @submit.prevent="guardarEvaluacion(true)" class="p-5 space-y-5 overflow-y-auto max-h-[75vh]">
-          <!-- Barra de Auditoría de Documento PDF -->
-          <div class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+          <!-- Barra de Acta Oficial GAMLP (solo si ya está aprobada) -->
+          <div
+            v-if="solicitudSeleccionada.estadoTramite === 2"
+            class="flex items-center justify-between p-3 rounded-xl bg-emerald-50/70 border border-emerald-200"
+          >
+            <div class="flex items-center gap-2.5">
+              <FileText class="w-4 h-4 text-emerald-700 shrink-0" />
+              <span class="text-xs font-bold text-emerald-900">Trámite Aprobado — Formulario I GAMLP disponible</span>
+            </div>
+            <button
+              type="button"
+              data-testid="btn-acta-oficial-modal"
+              @click="descargarActaOficial(solicitudSeleccionada)"
+              :disabled="descargandoActaId === solicitudSeleccionada.idSolicitudInc"
+              class="gp-btn gp-btn-primary text-xs py-1 px-3"
+            >
+              <Loader2 v-if="descargandoActaId === solicitudSeleccionada.idSolicitudInc" class="w-3.5 h-3.5 animate-spin" />
+              <FileText v-else class="w-3.5 h-3.5" />
+              <span>Acta Oficial GAMLP (PDF)</span>
+            </button>
+          </div>
+
+          <!-- Fallback legado ÚNICAMENTE si un trámite antiguo no tiene adjuntos en la lista -->
+          <div
+            v-if="mostrarFallbackActaLegada"
+            data-testid="bloque-acta-legada-fallback"
+            class="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200"
+          >
             <div class="flex items-center gap-3">
               <div class="w-9 h-9 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center">
                 <FileText class="w-5 h-5" />
@@ -316,37 +341,24 @@
                 <span class="text-[11px] text-slate-500">Verifique el documento PDF antes de emitir la resolución de alta patrimonial</span>
               </div>
             </div>
-            <div class="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                @click="descargarPdf(solicitudSeleccionada)"
-                class="gp-btn gp-btn-secondary text-xs py-1 px-3"
-              >
-                <Download class="w-3.5 h-3.5 text-sky-600" />
-                <span>Ver PDF del Acta</span>
-              </button>
-              <button
-                v-if="solicitudSeleccionada.estadoTramite === 2"
-                type="button"
-                data-testid="btn-acta-oficial-modal"
-                @click="descargarActaOficial(solicitudSeleccionada)"
-                :disabled="descargandoActaId === solicitudSeleccionada.idSolicitudInc"
-                class="gp-btn gp-btn-primary text-xs py-1 px-3"
-              >
-                <Loader2 v-if="descargandoActaId === solicitudSeleccionada.idSolicitudInc" class="w-3.5 h-3.5 animate-spin" />
-                <FileText v-else class="w-3.5 h-3.5" />
-                <span>Acta Oficial GAMLP (PDF)</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              @click="descargarPdf(solicitudSeleccionada)"
+              class="gp-btn gp-btn-secondary text-xs py-1 px-3"
+            >
+              <Download class="w-3.5 h-3.5 text-sky-600" />
+              <span>Ver PDF del Acta</span>
+            </button>
           </div>
 
-          <!-- Múltiples Documentos de Respaldo Adjuntos (1:N) -->
+          <!-- Sección única y protagonista: Múltiples Documentos y Evidencias Adjuntas (1:N) -->
           <MultiDocumentoAdjuntos
             v-if="solicitudSeleccionada?.idSolicitudInc"
             modulo="incorporaciones"
             :id-referencia="solicitudSeleccionada.idSolicitudInc"
             :solo-lectura="true"
             titulo="Documentos y Evidencias Adjuntas de la Solicitud"
+            @actualizado="onAdjuntosModalActualizados"
           />
 
           <!-- Lista de Bienes a Homologar y Codificar -->
@@ -675,7 +687,31 @@ const hayCatalogoIncompleto = computed(() => {
   return validarCatalogoIncompleto(formEval.value?.catalogaciones)
 })
 
+const adjuntosModalCargados = ref(false)
+const totalAdjuntosModal = ref(0)
+
+function obtenerTotalDocumentos(sol) {
+  if (!sol) return 0
+  if (typeof sol.totalDocumentosAdjuntos === 'number') return sol.totalDocumentosAdjuntos
+  return sol.tieneDocumentoActa ? 1 : 0
+}
+
+const mostrarFallbackActaLegada = computed(() => {
+  return Boolean(
+    adjuntosModalCargados.value &&
+    totalAdjuntosModal.value === 0 &&
+    solicitudSeleccionada.value?.tieneDocumentoActa
+  )
+})
+
+function onAdjuntosModalActualizados(info) {
+  adjuntosModalCargados.value = true
+  totalAdjuntosModal.value = info?.total ?? 0
+}
+
 function abrirModalEvaluar(sol) {
+  adjuntosModalCargados.value = false
+  totalAdjuntosModal.value = obtenerTotalDocumentos(sol)
   solicitudSeleccionada.value = sol
 
   formEval.value = {

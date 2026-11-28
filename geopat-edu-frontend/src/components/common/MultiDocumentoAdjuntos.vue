@@ -43,6 +43,7 @@
             v-model="tipoDocumento"
             data-testid="select-tipo-documento-adjunto"
             class="gp-select text-xs w-full"
+            @change="tipoModificadoManualmente = true"
           >
             <option v-for="op in opcionesTipoDocumento" :key="op.value" :value="op.value">
               {{ op.label }}
@@ -171,9 +172,16 @@
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="font-bold text-slate-800 truncate">{{ item.archivo.name }}</span>
-              <span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-white text-sky-800 border border-sky-200">
-                {{ formatearTipoDocumento(item.tipoDocumento) }}
-              </span>
+              <select
+                v-model="item.tipoDocumento"
+                data-testid="select-tipo-pendiente"
+                class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white text-sky-800 border border-sky-200 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                @change="emit('update:pendientes', [...archivosPendientes])"
+              >
+                <option v-for="op in opcionesTipoDocumento" :key="op.value" :value="op.value">
+                  {{ op.label }}
+                </option>
+              </select>
             </div>
             <div class="text-[10px] text-slate-500 mt-0.5">
               {{ formatearTamano(item.archivo.size) }}
@@ -246,11 +254,11 @@ const descripcion = ref('')
 const opcionesTipoDocumento = computed(() => {
   if (props.modulo === 'incorporaciones') {
     return [
-      { value: 'ACTA_DONACION', label: 'Acta de Donación / Entrega' },
-      { value: 'FACTURA_COMPROBANTE', label: 'Factura / Comprobante de Compra' },
+      { value: 'ACTA_DONACION', label: 'Acta / Respaldo PDF' },
+      { value: 'FOTOGRAFIA_ADICIONAL', label: 'Fotografía de Evidencia' },
+      { value: 'FACTURA_COMPROBANTE', label: 'Factura / Recibo' },
       { value: 'INFORME_TECNICO', label: 'Informe Técnico / Nota de Remisión' },
-      { value: 'FOTOGRAFIA_ADICIONAL', label: 'Fotografía Adicional' },
-      { value: 'OTRO_RESPALDO', label: 'Otro Documento de Respaldo' }
+      { value: 'OTRO_RESPALDO', label: 'Documento de Respaldo' }
     ]
   }
   return [
@@ -259,7 +267,7 @@ const opcionesTipoDocumento = computed(() => {
     { value: 'FACTURA_REPOSICION', label: 'Factura / Comprobante de Reposición' },
     { value: 'ACTA_REPOSICION', label: 'Acta de Reposición de Activos' },
     { value: 'RESOLUCION_ADMINISTRATIVA', label: 'Resolución Administrativa' },
-    { value: 'FOTOGRAFIA_ADICIONAL', label: 'Fotografía Adicional' },
+    { value: 'FOTOGRAFIA_ADICIONAL', label: 'Fotografía de Evidencia' },
     { value: 'OTRO_RESPALDO', label: 'Otro Documento de Respaldo' }
   ]
 })
@@ -267,6 +275,23 @@ const opcionesTipoDocumento = computed(() => {
 const tipoDocumento = ref(
   props.modulo === 'incorporaciones' ? 'ACTA_DONACION' : 'INFORME_TECNICO'
 )
+const tipoModificadoManualmente = ref(false)
+
+function esArchivoImagen(file) {
+  if (!file) return false
+  if (String(file.type || '').toLowerCase().startsWith('image/')) return true
+  return /\.(jpe?g|png|webp)$/i.test(String(file.name || ''))
+}
+
+function sugerirTipoDocumentoParaArchivo(file) {
+  if (tipoModificadoManualmente.value) {
+    return tipoDocumento.value
+  }
+  if (esArchivoImagen(file)) {
+    return 'FOTOGRAFIA_ADICIONAL'
+  }
+  return props.modulo === 'incorporaciones' ? 'ACTA_DONACION' : tipoDocumento.value
+}
 
 const totalVisibles = computed(() => adjuntosServidor.value.length + archivosPendientes.value.length)
 
@@ -324,17 +349,20 @@ async function onArchivoSeleccionado(event) {
     return
   }
 
+  const tipoResuelto = sugerirTipoDocumentoParaArchivo(file)
+
   // Modo staging (antes de crear el trámite)
   if (!props.idReferencia) {
     archivosPendientes.value = [
       ...archivosPendientes.value,
       {
         archivo: file,
-        tipoDocumento: tipoDocumento.value,
+        tipoDocumento: tipoResuelto,
         descripcion: descripcion.value
       }
     ]
     descripcion.value = ''
+    tipoModificadoManualmente.value = false
     emit('update:pendientes', archivosPendientes.value)
     return
   }
@@ -344,10 +372,11 @@ async function onArchivoSeleccionado(event) {
   try {
     await documentoAdjuntoService.subirAdjunto(props.modulo, props.idReferencia, {
       archivo: file,
-      tipoDocumento: tipoDocumento.value,
+      tipoDocumento: tipoResuelto,
       descripcion: descripcion.value
     })
     descripcion.value = ''
+    tipoModificadoManualmente.value = false
     toast(`Archivo "${file.name}" adjuntado correctamente.`, 'success')
     await cargarAdjuntos()
   } catch (err) {
@@ -428,10 +457,11 @@ function formatearTipoDocumento(tipo) {
     FACTURA_REPOSICION: 'Factura / Comprobante de Reposición',
     ACTA_REPOSICION: 'Acta de Reposición de Activos',
     RESOLUCION_ADMINISTRATIVA: 'Resolución Administrativa',
-    ACTA_DONACION: 'Acta de Donación',
-    FACTURA_COMPROBANTE: 'Factura / Comprobante',
-    FOTOGRAFIA_ADICIONAL: 'Fotografía Adicional',
-    OTRO_RESPALDO: 'Otro Respaldo'
+    ACTA_DONACION: 'Acta / Respaldo PDF',
+    FACTURA_COMPROBANTE: 'Factura / Recibo',
+    FOTOGRAFIA_ADICIONAL: 'Fotografía de Evidencia',
+    'Fotografía de Evidencia': 'Fotografía de Evidencia',
+    OTRO_RESPALDO: 'Documento de Respaldo'
   }
   return map[tipo] || tipo || 'Respaldo'
 }
