@@ -648,9 +648,7 @@
                         ? 'Modo solo lectura: Activo en custodia de U.E. Saliente para traspaso'
                         : esDotacionEnTramite(item)
                           ? 'Inhabilitado: Bien en custodia transitoria de dotación hasta consolidación por UBM'
-                          : (authStore.isDirector && !esCustodioActivo(item))
-                            ? ('Solo el custodio actual puede reubicar este activo (Custodia: ' + (item.nombreCustodio || item.usuarioCustodio || 'Otro custodio') + ')')
-                            : 'Gestionar Activo en Aula (Estado, Operatividad, Ambiente y Auditoría)'"
+                          : 'Gestionar Activo en Aula (Estado, Operatividad, Ambiente y Auditoría)'"
                     >
                       <Edit3 class="w-4 h-4" />
                     </button>
@@ -1630,33 +1628,37 @@
             </p>
           </div>
 
-          <!-- Ambiente / Aula Escolar (Reubicación interna - Oculto para Secretaría) -->
+          <!-- Ambiente / Aula Escolar (Reubicación interna - UBM y Directores Titulares activos del edificio) -->
           <div v-if="!isSecretaria">
             <label class="block text-xs font-semibold text-slate-700 mb-1">Ambiente o Aula Asignada (Reubicación)</label>
             <div
-              v-if="authStore.isDirector && !esCustodioActivo(activoSeleccionado)"
+              v-if="esModoSalienteFila(activoSeleccionado)"
               class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-center gap-2"
             >
               <AlertTriangle class="w-4 h-4 shrink-0 text-amber-600" />
-              <span>Solo el custodio actual puede reubicar este activo (Custodia: <strong>{{ activoSeleccionado?.nombreCustodio || activoSeleccionado?.usuarioCustodio || 'Otro custodio' }}</strong>).</span>
+              <span>En Modo Director Saliente no se permite reubicar activos entre aulas hasta concluir el relevo de custodia.</span>
             </div>
-            <SearchableSelect
-              v-else
-              v-model="formGestionAula.idAmbiente"
-              :options="opcionesAmbientesEdicion"
-              placeholder="Mantener ambiente actual o seleccionar nuevo..."
-              search-placeholder="Buscar aula o ambiente..."
-              :allow-clear="false"
-            />
+            <template v-else>
+              <SearchableSelect
+                v-model="formGestionAula.idAmbiente"
+                :options="opcionesAmbientesEdicion"
+                placeholder="Mantener ambiente actual o seleccionar nuevo..."
+                search-placeholder="Buscar aula o ambiente..."
+                :allow-clear="false"
+              />
+              <p
+                v-if="formGestionAula.idAmbiente && activoSeleccionado && Number(formGestionAula.idAmbiente) !== Number(activoSeleccionado.idAmbiente)"
+                class="mt-2 p-2.5 bg-sky-50 border border-sky-200 rounded-xl text-[11px] text-sky-800 leading-relaxed"
+              >
+                El cambio de aula se aplicará de inmediato, quedará en el historial del activo y notificará a los demás directores de esta infraestructura.
+              </p>
+            </template>
           </div>
 
-          <!-- Mensaje para Secretaría con enlace a Movimiento interno -->
+          <!-- Mensaje para Secretaría -->
           <div v-else class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600">
             <p>
-              La Secretaría debe solicitar el traslado de aula desde
-              <router-link to="/movimiento-interno" class="font-semibold text-indigo-600 hover:text-indigo-800 underline">
-                Movimiento interno
-              </router-link>; el Director lo aprueba.
+              La reubicación de activos entre aulas solo puede ser ejecutada por un Director Titular de esta infraestructura o el Administrador UBM.
             </p>
           </div>
 
@@ -4177,7 +4179,7 @@ async function guardarGestionAula() {
   const usuarioId = authStore.usuario?.idUsuario || 1
 
   const payload = {
-    idAmbiente: (authStore.isDirector && !esCustodioActivo(activoSeleccionado.value)) ? null : formGestionAula.value.idAmbiente,
+    idAmbiente: (isSecretaria.value || esModoSalienteFila(activoSeleccionado.value)) ? null : formGestionAula.value.idAmbiente,
     estadoFisico: formGestionAula.value.estadoFisico,
     esOperativo: formGestionAula.value.esOperativo,
     observacion: formGestionAula.value.observacion,

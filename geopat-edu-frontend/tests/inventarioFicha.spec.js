@@ -165,13 +165,9 @@ describe('InventarioView - Ficha Tecnica y Custodio Titular', () => {
     // El selector de reubicacion no debe estar visible para Secretaria
     expect(wrapper.text()).not.toContain('Ambiente o Aula Asignada (Reubicación)')
 
-    // Debe contener el mensaje instructivo con enlace a Movimiento interno
-    expect(wrapper.text()).toContain('La Secretaría debe solicitar el traslado de aula desde')
-    expect(wrapper.text()).toContain('Movimiento interno')
-
-    const link = wrapper.findComponent({ name: 'RouterLink' })
-    expect(link.exists()).toBe(true)
-    expect(link.props('to')).toBe('/movimiento-interno')
+    // Debe contener el mensaje instructivo indicando que solo un Director Titular o UBM puede reubicar
+    expect(wrapper.text()).toContain('La reubicación de activos entre aulas solo puede ser ejecutada por un Director Titular')
+    expect(wrapper.text()).toContain('Administrador UBM')
   })
 
   it('renderiza fechaHoraMovimiento real, usuario registrador, ambiente, observaciones y respaldo en la línea de tiempo sin caer en "-" ni "Funcionario Oficial"', async () => {
