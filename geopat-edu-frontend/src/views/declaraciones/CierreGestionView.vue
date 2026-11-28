@@ -569,6 +569,79 @@
           </div>
         </div>
 
+        <!-- Alerta de Observación UBM en Etapa 2 (si fue devuelta por la UBM para subsanación) -->
+        <div
+          v-if="declaracionActual.estadoDeclaracion === 5 && declaracionActual.dictamenUbm"
+          data-testid="banner-observacion-ubm-etapa2"
+          class="p-4 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs flex items-start gap-3 shadow-sm"
+        >
+          <AlertTriangle class="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+          <div class="space-y-1">
+            <h4 class="font-bold text-xs uppercase tracking-wider text-rose-800">
+              Expediente Devuelto y Observado por la UBM:
+            </h4>
+            <p class="text-slate-800 whitespace-pre-line">{{ declaracionActual.dictamenUbm }}</p>
+            <p class="text-[11px] text-rose-700 italic mt-1">
+              Revise las observaciones indicadas y vuelva a cargar el acta firmada por la Dirección para remitirla nuevamente a la UBM.
+            </p>
+          </div>
+        </div>
+
+        <!-- Alerta de Espera de Contrafirma UBM (si estado es 3) -->
+        <div
+          v-else-if="declaracionActual.estadoDeclaracion === 3"
+          data-testid="banner-espera-contrafirma-etapa2"
+          class="p-4 rounded-xl bg-sky-50 border border-sky-300 text-sky-900 text-xs flex items-start justify-between gap-3 shadow-sm"
+        >
+          <div class="flex items-start gap-3">
+            <FileCheck class="w-5 h-5 text-sky-600 shrink-0 mt-0.5" />
+            <div class="space-y-1">
+              <h4 class="font-bold text-xs uppercase tracking-wider text-sky-800">
+                Declaración Firmada Remitida — Pendiente de Contrafirma y Sellado UBM
+              </h4>
+              <p class="text-slate-700">
+                La Declaración Jurada con firma del Director fue remitida a la Unidad de Bienes Muebles (UBM). El cierre concluirá cuando la UBM estampe su contrafirma física y sello oficial.
+              </p>
+            </div>
+          </div>
+          <button
+            v-if="declaracionActual.tienePdfSellado || declaracionActual.estaSellado"
+            type="button"
+            @click="descargarDocumentoSellado(declaracionActual.idDeclaracion)"
+            class="gp-btn gp-btn-secondary !text-xs shrink-0 font-bold flex items-center gap-1"
+          >
+            <Download class="w-4 h-4 text-sky-700" />
+            <span>Ver PDF Remitido</span>
+          </button>
+        </div>
+
+        <!-- Alerta de Sellado Definitivo UBM (si estado es 4) -->
+        <div
+          v-else-if="declaracionActual.estadoDeclaracion === 4"
+          data-testid="banner-sellada-definitiva-etapa2"
+          class="p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs flex items-start justify-between gap-3 shadow-sm"
+        >
+          <div class="flex items-start gap-3">
+            <CheckCircle2 class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+            <div class="space-y-1">
+              <h4 class="font-bold text-xs uppercase tracking-wider text-emerald-800">
+                Declaración Jurada Anual con Sellado Definitivo UBM (Ambas Firmas Consolidadas)
+              </h4>
+              <p class="text-slate-700">
+                El expediente patrimonial cuenta con contrafirma oficial y sellado definitivo registrado por la Unidad de Bienes Muebles.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            @click="descargarDocumentoSellado(declaracionActual.idDeclaracion)"
+            class="gp-btn gp-btn-primary !text-xs shrink-0 font-bold flex items-center gap-1"
+          >
+            <FileCheck class="w-4 h-4" />
+            <span>Descargar Declaración Sellada Final (PDF)</span>
+          </button>
+        </div>
+
         <!-- 2 Pasos Paralelos: 2A (Descargar) y 2B (Subir Sellado) -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <!-- Paso 2A: Descarga de Documento OpenPDF en Tamaño Carta -->
@@ -620,13 +693,13 @@
                 class="mt-4 p-3 rounded-xl border text-xs flex items-start gap-2"
                 :class="declaracionActual.estadoDeclaracion === 4
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-amber-50 border-amber-200 text-amber-900'"
+                  : 'bg-sky-50 border-sky-200 text-sky-900'"
               >
                 <Lock class="w-4 h-4 shrink-0 mt-0.5" />
                 <span>
                   {{ declaracionActual.estadoDeclaracion === 4
-                    ? 'Esta Declaración Jurada ya fue aprobada y archivada definitivamente por la UBM. No se permite volver a cargar ni sobrescribir el documento sellado.'
-                    : 'El acta firmada y sellada ya fue remitida y se encuentra pendiente de dictamen UBM. Solo podrá recargarse si la UBM la devuelve con observaciones.' }}
+                    ? 'Esta Declaración Jurada ya fue aprobada y archivada definitivamente por la UBM (con ambas firmas consolidadas). No se permite volver a cargar ni sobrescribir el documento sellado.'
+                    : 'La Declaración Jurada firmada por la Dirección fue remitida exitosamente y se encuentra a la espera de contrafirma física y sello oficial de la Unidad de Bienes Muebles (UBM).' }}
                 </span>
               </div>
 
@@ -668,7 +741,7 @@
               >
                 <Loader2 v-if="subiendoPdf" class="w-4 h-4 animate-spin" />
                 <Send v-else class="w-4 h-4" />
-                <span>Remitir a la UBM para Aprobación Final (Etapa 3)</span>
+                <span>Remitir Declaración Firmada a la UBM</span>
               </button>
             </div>
           </div>
@@ -696,9 +769,9 @@
               type="button"
               @click="filtroEstadoBandeja = 3"
               class="px-3 py-1.5 rounded-xl text-xs font-bold transition-colors"
-              :class="filtroEstadoBandeja === 3 ? 'bg-amber-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
+              :class="filtroEstadoBandeja === 3 ? 'bg-sky-700 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
             >
-              Pendientes UBM ({{ contarPorEstado(3) }})
+              Pendientes Contrafirma UBM ({{ contarPorEstado(3) }})
             </button>
             <button
               type="button"
@@ -706,7 +779,7 @@
               class="px-3 py-1.5 rounded-xl text-xs font-bold transition-colors"
               :class="filtroEstadoBandeja === 4 ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'"
             >
-              Aprobadas y Archivadas ({{ contarPorEstado(4) }})
+              Selladas por UBM ({{ contarPorEstado(4) }})
             </button>
             <button
               type="button"
@@ -827,37 +900,56 @@
                 <!-- Acciones -->
                 <td class="p-3.5 text-center whitespace-nowrap">
                   <div class="flex items-center justify-center gap-2">
-                    <!-- Ver PDF Sellado -->
+                    <!-- Si estado 4: Ver Declaración Sellada Final con ambas firmas -->
                     <button
-                      v-if="dec.tienePdfSellado || dec.estaSellado"
+                      v-if="dec.estadoDeclaracion === 4 || dec.estaSellado"
                       type="button"
+                      data-testid="btn-descargar-sellada-final"
                       @click="descargarDocumentoSellado(dec.idDeclaracion)"
-                      class="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors"
-                      title="Descargar documento PDF sellado y firmado"
+                      class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 transition-colors flex items-center gap-1 font-bold text-[11px]"
+                      title="Descargar Declaración Jurada Sellada Final (PDF)"
                     >
-                      <FileCheck class="w-4 h-4" />
+                      <FileCheck class="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Declaración Sellada Final (PDF)</span>
                     </button>
 
-                    <!-- Ver PDF Borrador Carta -->
+                    <!-- Si estado 3: Ver PDF firmado por Director -->
                     <button
+                      v-if="dec.estadoDeclaracion === 3"
                       type="button"
-                      @click="descargarPdfBorrador(dec.idDeclaracion)"
-                      class="p-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition-colors"
-                      title="Descargar PDF Carta oficial con membrete GAMLP"
+                      data-testid="btn-descargar-pdf-director"
+                      @click="descargarDocumentoSellado(dec.idDeclaracion)"
+                      class="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300 transition-colors flex items-center gap-1 font-semibold text-[11px]"
+                      title="Descargar Declaración firmada por el Director (PDF)"
                     >
-                      <Download class="w-4 h-4" />
+                      <FileText class="w-3.5 h-3.5 text-sky-600" />
+                      <span>PDF Director</span>
                     </button>
 
-                    <!-- Evaluar Cierre (Solo Admin UBM y en estado 3) -->
+                    <!-- Si estado 3 y Admin UBM: Botón Contrafirmar y Sellar -->
                     <button
                       v-if="esAdminUbm && dec.estadoDeclaracion === 3"
                       type="button"
+                      data-testid="btn-abrir-contrafirma-ubm"
                       @click="abrirModalEvaluacionUbm(dec)"
                       class="gp-btn gp-btn-primary !py-1 !px-2.5 !text-xs font-bold flex items-center gap-1"
-                      title="Evaluar y aprobar cierre de gestión anual"
+                      title="Contrafirmar y sellar definitivamente la Declaración Jurada"
                     >
                       <Award class="w-3.5 h-3.5" />
-                      <span>Aprobar Cierre</span>
+                      <span>Contrafirmar y Sellar (UBM)</span>
+                    </button>
+
+                    <!-- Si estado 1, 2 o 5: Ver PDF Borrador Carta -->
+                    <button
+                      v-if="dec.estadoDeclaracion === 1 || dec.estadoDeclaracion === 2 || dec.estadoDeclaracion === 5"
+                      type="button"
+                      data-testid="btn-descargar-borrador-carta"
+                      @click="descargarPdfBorrador(dec.idDeclaracion)"
+                      class="px-2 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition-colors flex items-center gap-1 font-medium text-[11px]"
+                      title="Descargar PDF Carta oficial con membrete GAMLP"
+                    >
+                      <Download class="w-3.5 h-3.5 text-slate-600" />
+                      <span>PDF Carta</span>
                     </button>
                   </div>
                 </td>
@@ -878,17 +970,18 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- MODAL DE DICTAMEN Y APROBACIÓN DEFINITIVA UBM                         -->
+    <!-- MODAL DE DICTAMEN, CONTRAFIRMA Y SELLADO DEFINITIVO UBM               -->
     <!-- ===================================================================== -->
     <div
       v-if="modalEvaluacionVisible"
+      data-testid="modal-contrafirma-ubm"
       class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
     >
       <div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-slate-800 animate-in fade-in zoom-in-95 duration-150">
         <div class="flex items-center justify-between border-b border-slate-200 pb-3">
           <div class="flex items-center gap-2">
             <Award class="w-5 h-5 text-amber-600" />
-            <h3 class="font-bold text-slate-900 text-sm">Dictamen y Aprobación de Cierre Anual</h3>
+            <h3 class="font-bold text-slate-900 text-sm">Contrafirma Oficial y Sellado de Declaración Jurada (UBM)</h3>
           </div>
           <button
             type="button"
@@ -926,19 +1019,21 @@
           <div class="grid grid-cols-2 gap-3">
             <button
               type="button"
+              data-testid="btn-sentido-aprobar"
               @click="decisionUbmAprobada = true"
               class="p-3 rounded-xl border text-left transition-all flex items-center gap-2.5"
               :class="decisionUbmAprobada ? 'bg-emerald-50 border-emerald-400 text-emerald-800 shadow-sm' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
             >
               <CheckCircle2 class="w-4 h-4 shrink-0 text-emerald-600" />
               <div class="text-xs">
-                <p class="font-bold">Aprobar y Archivar</p>
-                <p class="text-[10px] text-slate-500">Cierre consolidado</p>
+                <p class="font-bold">Aprobar y Sellar</p>
+                <p class="text-[10px] text-slate-500">Con contrafirma UBM</p>
               </div>
             </button>
 
             <button
               type="button"
+              data-testid="btn-sentido-observar"
               @click="decisionUbmAprobada = false"
               class="p-3 rounded-xl border text-left transition-all flex items-center gap-2.5"
               :class="!decisionUbmAprobada ? 'bg-rose-50 border-rose-400 text-rose-800 shadow-sm' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
@@ -952,16 +1047,58 @@
           </div>
         </div>
 
+        <!-- Flujo guiado de Contrafirma UBM (Si decide Aprobar y Sellar) -->
+        <div v-if="decisionUbmAprobada" class="p-3.5 rounded-xl bg-sky-50 border border-sky-200 space-y-3">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-sky-900 block mb-1">
+              Paso 1: Descargar Acta Firmada por el Director
+            </span>
+            <button
+              type="button"
+              data-testid="btn-descargar-pdf-firmado-director"
+              @click="descargarDocumentoSellado(declaracionAValidar.idDeclaracion)"
+              class="gp-btn gp-btn-secondary !text-xs font-bold flex items-center gap-1.5 w-full justify-center"
+            >
+              <Download class="w-4 h-4 text-sky-700" />
+              <span>Descargar Declaración firmada por el Director (PDF)</span>
+            </button>
+          </div>
+
+          <div class="pt-2 border-t border-sky-200">
+            <span class="text-xs font-bold uppercase tracking-wider text-sky-900 block mb-1">
+              Paso 2: Adjuntar PDF Final con Contrafirma y Sello UBM (Ambas Firmas) *
+            </span>
+            <label class="border-2 border-dashed rounded-xl p-3 text-center block bg-white hover:border-sky-500 cursor-pointer transition-colors border-sky-300">
+              <FileText class="w-6 h-6 text-sky-500 mx-auto mb-1" />
+              <span v-if="!archivoContrafirmaPdfSeleccionado" class="text-xs text-slate-700 font-semibold block">
+                Haga clic para seleccionar el PDF escaneado con ambas firmas
+              </span>
+              <span v-else class="text-xs font-mono font-bold text-emerald-700 block truncate">
+                {{ archivoContrafirmaPdfSeleccionado.name }} ({{ (archivoContrafirmaPdfSeleccionado.size / 1024).toFixed(1) }} KB)
+              </span>
+              <span class="text-[10px] text-slate-400 block mt-0.5">Solo formato PDF (máximo 15 MB)</span>
+              <input
+                data-testid="input-pdf-contrafirma-ubm"
+                type="file"
+                accept="application/pdf"
+                class="hidden"
+                @change="alSeleccionarArchivoContrafirmaPdf"
+              />
+            </label>
+          </div>
+        </div>
+
         <!-- Dictamen Técnico UBM -->
         <div>
           <label class="text-xs font-bold uppercase tracking-wider text-slate-700 block mb-1">
-            Fundamentación o Dictamen Técnico UBM
+            {{ decisionUbmAprobada ? 'Fundamentación o Dictamen Técnico UBM (Opcional)' : 'Motivo Obligatorio de Devolución / Observación *' }}
           </label>
           <textarea
             v-model="dictamenUbmTexto"
+            data-testid="textarea-dictamen-ubm"
             rows="3"
             class="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 resize-none"
-            placeholder="Fundamente el dictamen conforme al padrón municipal de bienes..."
+            :placeholder="decisionUbmAprobada ? 'Fundamente el dictamen conforme al padrón municipal de bienes...' : 'Describa detalladamente el motivo por el cual se devuelve el expediente a la Dirección Escolar...'"
           ></textarea>
         </div>
 
@@ -973,16 +1110,33 @@
           >
             Cancelar
           </button>
+
+          <!-- Botón de Aprobación con Contrafirma -->
           <button
+            v-if="decisionUbmAprobada"
             type="button"
+            data-testid="btn-confirmar-contrafirma-ubm"
             @click="ejecutarResolucionUbm"
-            :disabled="enviandoDictamenUbm || (!decisionUbmAprobada && !dictamenUbmTexto.trim())"
-            class="gp-btn !text-xs font-bold flex items-center gap-1.5"
-            :class="decisionUbmAprobada ? 'gp-btn-primary' : 'bg-rose-600 hover:bg-rose-700 text-white'"
+            :disabled="enviandoDictamenUbm || !archivoContrafirmaPdfSeleccionado"
+            class="gp-btn gp-btn-primary !text-xs font-bold flex items-center gap-1.5"
           >
             <Loader2 v-if="enviandoDictamenUbm" class="w-4 h-4 animate-spin" />
             <CheckCircle2 v-else class="w-4 h-4" />
-            <span>{{ decisionUbmAprobada ? 'Aprobar y Archivar Cierre' : 'Devolver con Observación' }}</span>
+            <span>Validar Contrafirma y Sellar Declaración</span>
+          </button>
+
+          <!-- Botón de Devolución con Observación -->
+          <button
+            v-else
+            type="button"
+            data-testid="btn-observar-declaracion-ubm"
+            @click="ejecutarResolucionUbm"
+            :disabled="enviandoDictamenUbm || !dictamenUbmTexto.trim()"
+            class="gp-btn bg-rose-600 hover:bg-rose-700 text-white !text-xs font-bold flex items-center gap-1.5"
+          >
+            <Loader2 v-if="enviandoDictamenUbm" class="w-4 h-4 animate-spin" />
+            <XCircle v-else class="w-4 h-4" />
+            <span>Observar y Devolver al Director</span>
           </button>
         </div>
       </div>
@@ -1260,8 +1414,27 @@ const filtroEstadoBandeja = ref(null)
 const modalEvaluacionVisible = ref(false)
 const declaracionAValidar = ref(null)
 const decisionUbmAprobada = ref(true)
-const dictamenUbmTexto = ref('Cierre anual validado y aprobado conforme al padrón municipal de bienes de la UBM.')
+const dictamenUbmTexto = ref('APROBADO Y SELLADO. Contrafirma y sello oficial UBM registrados conforme a inventario físico y padrón municipal.')
 const enviandoDictamenUbm = ref(false)
+const archivoContrafirmaPdfSeleccionado = ref(null)
+
+function alSeleccionarArchivoContrafirmaPdf(e) {
+  const file = e.target.files?.[0]
+  if (file) {
+    const esPdf = file.type === 'application/pdf' || String(file.name || '').toLowerCase().endsWith('.pdf')
+    if (!esPdf) {
+      notifyAdvertencia('Solo se permiten documentos en formato PDF.', 'Formato no Válido')
+      e.target.value = ''
+      return
+    }
+    if (file.size > MAX_PDF_BYTES) {
+      notifyAdvertencia('El archivo PDF excede el tamaño máximo permitido de 15 MB.', 'Archivo Demasiado Grande')
+      e.target.value = ''
+      return
+    }
+    archivoContrafirmaPdfSeleccionado.value = file
+  }
+}
 
 // Roles
 const esAdminUbm = computed(() => authStore.usuario?.rol === 1)
@@ -1550,11 +1723,10 @@ function obtenerDescEstadoFisico(est) {
 function obtenerClaseBadgeEstado(estado) {
   switch (estado) {
     case 1:
-      return 'bg-sky-50 border-sky-300 text-sky-800'
     case 2:
-      return 'bg-indigo-50 border-indigo-300 text-indigo-800'
-    case 3:
       return 'bg-amber-50 border-amber-300 text-amber-800'
+    case 3:
+      return 'bg-sky-50 border-sky-300 text-sky-800'
     case 4:
       return 'bg-emerald-50 border-emerald-300 text-emerald-800'
     case 5:
@@ -1567,17 +1739,16 @@ function obtenerClaseBadgeEstado(estado) {
 function obtenerTextoEstado(estado) {
   switch (estado) {
     case 1:
-      return 'Generada (Pendiente Firma)'
     case 2:
-      return 'Borrador Remitido'
+      return 'PENDIENTE FIRMA DIRECTOR'
     case 3:
-      return 'Enviada (Pendiente UBM)'
+      return 'PENDIENTE CONTRAFIRMA UBM'
     case 4:
-      return 'Aprobada y Archivada'
+      return 'SELLADA POR UBM'
     case 5:
-      return 'Devuelta / Observada'
+      return 'DEVUELTA / OBSERVADA POR UBM'
     default:
-      return 'Generada'
+      return 'PENDIENTE FIRMA DIRECTOR'
   }
 }
 
@@ -1911,7 +2082,8 @@ async function subirActaFirmada() {
 function abrirModalEvaluacionUbm(dec) {
   declaracionAValidar.value = dec
   decisionUbmAprobada.value = true
-  dictamenUbmTexto.value = 'APROBADO Y ARCHIVADO. El inventario físico coincide plenamente con el padrón municipal de bienes de la UBM.'
+  archivoContrafirmaPdfSeleccionado.value = null
+  dictamenUbmTexto.value = 'APROBADO Y SELLADO. Contrafirma y sello oficial UBM registrados conforme a inventario físico y padrón municipal.'
   modalEvaluacionVisible.value = true
 }
 
@@ -1922,15 +2094,26 @@ async function ejecutarResolucionUbm() {
     return
   }
 
+  if (decisionUbmAprobada.value && !archivoContrafirmaPdfSeleccionado.value) {
+    await notifyAdvertencia('Debe adjuntar el PDF final con ambas firmas (Director y contrafirma/sello UBM) para completar el sellado definitivo.', 'Archivo Obligatorio')
+    return
+  }
+
+  if (!decisionUbmAprobada.value && !dictamenUbmTexto.value.trim()) {
+    await notifyAdvertencia('Debe ingresar el motivo de observación para devolver el trámite.', 'Motivo Requerido')
+    return
+  }
+
   enviandoDictamenUbm.value = true
   try {
     const payload = {
       idUsuarioUbm: authStore.usuario.idUsuario,
-      aprobado: decisionUbmAprobada.value,
-      dictamenUbm: dictamenUbmTexto.value
+      accion: decisionUbmAprobada.value ? 'APROBAR' : 'OBSERVAR_ACTA',
+      dictamenUbm: dictamenUbmTexto.value.trim(),
+      archivoContrafirmaPdf: decisionUbmAprobada.value ? archivoContrafirmaPdfSeleccionado.value : null
     }
 
-    const res = await declaracionService.validarCierreUbm(
+    const res = await declaracionService.contrafirmarCierreUbm(
       declaracionAValidar.value.idDeclaracion,
       payload
     )
@@ -1943,12 +2126,13 @@ async function ejecutarResolucionUbm() {
 
     await notifyExito(
       decisionUbmAprobada.value
-        ? 'Cierre de Gestión Anual aprobado y archivado oficialmente. La Dirección Escolar ha sido notificada.'
-        : 'Cierre devuelto con observaciones a la Dirección Escolar.',
-      decisionUbmAprobada.value ? 'Resolución Aprobada' : 'Cierre Observado'
+        ? 'Cierre de Gestión Anual contrafirmado y sellado oficialmente. La Dirección Escolar ha sido notificada.'
+        : 'Declaración Jurada devuelta con observaciones a la Dirección Escolar.',
+      decisionUbmAprobada.value ? 'Sellado Definitivo Completado' : 'Cierre Observado'
     )
 
     modalEvaluacionVisible.value = false
+    archivoContrafirmaPdfSeleccionado.value = null
   } catch (err) {
     console.error('Error al emitir resolución UBM:', err)
     await notifyError(err.response?.data?.mensaje || 'Error al emitir resolución UBM.')

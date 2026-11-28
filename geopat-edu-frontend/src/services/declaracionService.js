@@ -74,11 +74,44 @@ export const declaracionService = {
   /**
    * Etapa 3B: Dictamen de evaluación y archivado por la UBM (Aprobar/Archivar o Devolver/Observar)
    * @param {number} idDeclaracion
-   * @param {object} dto { idUsuarioUbm, aprobado, dictamenUbm, observaciones }
+   * @param {object} dto { idUsuarioUbm, aprobado, accion, dictamenUbm, observaciones, archivoContrafirmaPdf }
    */
   async validarCierreUbm(idDeclaracion, dto) {
+    if (dto?.archivoContrafirmaPdf) {
+      return this.contrafirmarCierreUbm(idDeclaracion, dto)
+    }
     const response = await api.patch(`/declaraciones/${idDeclaracion}/validar-ubm`, dto)
     return response.data
+  },
+
+  /**
+   * Etapa 3B (Doble Firma): Contrafirma obligatoria y sellado definitivo UBM con PDF de ambas firmas
+   * @param {number} idDeclaracion
+   * @param {object} param1 { idUsuarioUbm, accion, dictamenUbm, archivoContrafirmaPdf }
+   */
+  async contrafirmarCierreUbm(idDeclaracion, { idUsuarioUbm, accion, dictamenUbm, archivoContrafirmaPdf }) {
+    if (archivoContrafirmaPdf) {
+      const formData = new FormData()
+      formData.append('idUsuarioUbm', idUsuarioUbm)
+      formData.append('accion', accion || 'APROBAR')
+      formData.append('aprobado', (accion === 'APROBAR' || !accion) ? 'true' : 'false')
+      if (dictamenUbm) formData.append('dictamenUbm', dictamenUbm)
+      formData.append('archivoContrafirmaPdf', archivoContrafirmaPdf)
+
+      const response = await api.post(`/declaraciones/${idDeclaracion}/contrafirma-ubm`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      })
+      return response.data
+    } else {
+      const payload = {
+        idUsuarioUbm,
+        accion: accion || 'OBSERVAR',
+        aprobado: accion === 'APROBAR',
+        dictamenUbm
+      }
+      const response = await api.patch(`/declaraciones/${idDeclaracion}/validar-ubm`, payload)
+      return response.data
+    }
   },
 
   /**
