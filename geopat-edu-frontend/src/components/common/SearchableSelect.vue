@@ -3,6 +3,8 @@
     <!-- Botón / Caja de Selección Principal -->
     <div
       type="button"
+      data-testid="searchable-select-trigger"
+      :title="selectedOption ? obtenerTituloOpcion(selectedOption) : placeholder"
       @click="toggleDropdown"
       :class="[
         'w-full px-3.5 py-2.5 rounded-xl border text-sm flex items-center justify-between cursor-pointer transition-all select-none',
@@ -10,10 +12,13 @@
         isOpen ? 'ring-2 ring-sky-500/20 border-sky-500 shadow-sm' : ''
       ]"
     >
-      <div class="flex items-center gap-2 truncate pr-2 flex-1">
+      <div class="flex items-center gap-2 min-w-0 pr-2 flex-1">
         <template v-if="selectedOption">
           <span class="font-semibold text-slate-800 truncate">{{ selectedOption.label }}</span>
-          <span v-if="selectedOption.badge" class="gp-badge gp-badge-info text-[10px] shrink-0">
+          <span
+            v-if="selectedOption.badge && !esBadgeLargo(selectedOption.badge)"
+            class="gp-badge gp-badge-info text-[10px] shrink-0"
+          >
             {{ selectedOption.badge }}
           </span>
         </template>
@@ -45,10 +50,11 @@
       <div
         v-if="isOpen && !disabled"
         ref="dropdownRef"
-        :style="teleportToBody ? floatingStyle : undefined"
+        data-testid="searchable-select-dropdown"
+        :style="panelStyle"
         :class="teleportToBody
           ? 'fixed z-[9999] bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden text-slate-800'
-          : 'absolute z-50 left-0 right-0 mt-1.5 bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden text-slate-800 animate-in fade-in zoom-in-95 duration-100'"
+          : 'absolute z-50 mt-1.5 bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden text-slate-800 animate-in fade-in zoom-in-95 duration-100'"
       >
         <!-- Input de Búsqueda Rápida en Tiempo Real -->
         <div class="p-2 border-b border-slate-100 bg-slate-50/70">
@@ -66,33 +72,78 @@
         </div>
 
         <!-- Lista Scrollable de Opciones -->
-        <div class="max-h-56 overflow-y-auto p-1.5 space-y-1">
+        <div class="max-h-72 overflow-y-auto p-1.5">
           <button
             v-for="opt in filteredOptions"
             :key="String(opt.value)"
             type="button"
+            data-testid="searchable-select-option"
+            :title="obtenerTituloOpcion(opt)"
             :disabled="Boolean(opt.disabled)"
             @click="selectOption(opt)"
-            class="w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex items-center justify-between gap-2"
+            class="w-full text-left py-2.5 px-3 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 border-b border-slate-100/80 last:border-b-0"
             :class="opt.disabled
               ? 'opacity-45 cursor-not-allowed text-slate-400'
-              : ((opt.value === modelValue || (modelValue != null && String(opt.value) === String(modelValue)))
-                ? 'bg-sky-50 text-sky-900 font-bold border border-sky-200/60'
+              : (esSeleccionado(opt)
+                ? 'bg-sky-50 text-sky-900 font-bold border-sky-200/60'
                 : 'hover:bg-slate-50 text-slate-700')"
           >
-            <div class="truncate flex-1">
-              <div class="flex items-center gap-1.5">
-                <span class="truncate">{{ opt.label }}</span>
-                <span v-if="opt.badge" class="gp-badge gp-badge-info text-[9px] py-0 px-1.5">
-                  {{ opt.badge }}
-                </span>
-              </div>
-              <p v-if="opt.sublabel" class="text-[11px] text-slate-400 font-normal truncate mt-0.5">
+            <!-- Layout vertical apilado cuando el badge es largo (> 14 chars) -->
+            <div
+              v-if="esBadgeLargo(opt.badge)"
+              data-testid="option-content"
+              class="min-w-0 flex-1 flex flex-col items-start gap-1"
+            >
+              <span
+                data-testid="option-label"
+                class="w-full font-medium whitespace-normal break-words leading-snug"
+              >
+                {{ opt.label }}
+              </span>
+              <span
+                data-testid="option-badge"
+                class="gp-badge gp-badge-info text-[10px] leading-tight max-w-full whitespace-normal px-2 py-0.5"
+              >
+                {{ opt.badge }}
+              </span>
+              <p
+                v-if="opt.sublabel"
+                class="text-[11px] text-slate-400 font-normal whitespace-normal break-words leading-snug"
+              >
                 {{ opt.sublabel }}
               </p>
             </div>
 
-            <Check v-if="opt.value === modelValue || (modelValue != null && String(opt.value) === String(modelValue))" :size="14" class="text-sky-600 shrink-0" />
+            <!-- Layout horizontal limpio cuando el badge es corto (<= 14 chars) o no existe -->
+            <div
+              v-else
+              data-testid="option-content"
+              class="min-w-0 flex-1"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <span
+                  data-testid="option-label"
+                  class="min-w-0 flex-1 whitespace-normal break-words leading-snug"
+                >
+                  {{ opt.label }}
+                </span>
+                <span
+                  v-if="opt.badge"
+                  data-testid="option-badge"
+                  class="gp-badge gp-badge-info text-[10px] leading-tight shrink-0 mt-0.5 py-0.5 px-2"
+                >
+                  {{ opt.badge }}
+                </span>
+              </div>
+              <p
+                v-if="opt.sublabel"
+                class="text-[11px] text-slate-400 font-normal whitespace-normal break-words leading-snug mt-0.5"
+              >
+                {{ opt.sublabel }}
+              </p>
+            </div>
+
+            <Check v-if="esSeleccionado(opt)" :size="14" class="text-sky-600 shrink-0 mt-0.5" />
           </button>
 
           <!-- Mensaje de Sin Resultados -->
@@ -162,7 +213,27 @@ const dropdownRef = ref(null)
 const searchInputRef = ref(null)
 const isOpen = ref(false)
 const searchQuery = ref('')
-const floatingStyle = ref({})
+const panelStyle = ref({})
+
+const BADGE_LARGO_UMBRAL = 14
+const ANCHO_MINIMO_PANEL = 320
+
+function esBadgeLargo(badge) {
+  return Boolean(badge && String(badge).trim().length > BADGE_LARGO_UMBRAL)
+}
+
+function esSeleccionado(opt) {
+  if (!opt) return false
+  return opt.value === props.modelValue || (props.modelValue != null && String(opt.value) === String(props.modelValue))
+}
+
+function obtenerTituloOpcion(opt) {
+  if (!opt) return ''
+  const partes = [opt.label]
+  if (opt.badge) partes.push(`[${opt.badge}]`)
+  if (opt.sublabel) partes.push(`— ${opt.sublabel}`)
+  return partes.filter(Boolean).join(' ')
+}
 
 const esValorLimpio = computed(() => {
   if (props.clearValue === null || props.clearValue === undefined) {
@@ -187,15 +258,36 @@ const filteredOptions = computed(() => {
   })
 })
 
-function actualizarPosicionFlotante() {
-  if (!props.teleportToBody || !containerRef.value) return
+function actualizarPosicionPanel() {
+  if (!containerRef.value) return
   const rect = containerRef.value.getBoundingClientRect()
-  const width = Math.max(rect.width, 240)
-  const left = Math.min(rect.left, Math.max(8, window.innerWidth - width - 8))
-  floatingStyle.value = {
-    top: `${rect.bottom + 4}px`,
-    left: `${left}px`,
-    width: `${width}px`
+  const viewportWidth = typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : 1280
+  const maxWidth = Math.max(220, viewportWidth - 24)
+  const panelWidth = Math.min(Math.max(rect.width, ANCHO_MINIMO_PANEL), maxWidth)
+
+  if (props.teleportToBody) {
+    let left = rect.left
+    if (left + panelWidth > viewportWidth - 12) {
+      left = Math.max(12, viewportWidth - panelWidth - 12)
+    }
+    panelStyle.value = {
+      top: `${rect.bottom + 4}px`,
+      left: `${left}px`,
+      width: `${panelWidth}px`
+    }
+    return
+  }
+
+  // Modo inline (position: absolute respecto a containerRef):
+  // Garantiza ancho mínimo legible (>= 320px) sin desbordar el borde derecho del viewport.
+  let offsetLeft = 0
+  if (rect.left + panelWidth > viewportWidth - 12) {
+    const excesoDerecha = rect.left + panelWidth - (viewportWidth - 12)
+    offsetLeft = -Math.min(excesoDerecha, Math.max(0, rect.left - 12))
+  }
+  panelStyle.value = {
+    left: `${offsetLeft}px`,
+    width: `${panelWidth}px`
   }
 }
 
@@ -211,11 +303,9 @@ function toggleDropdown() {
 function openDropdown() {
   isOpen.value = true
   searchQuery.value = ''
-  if (props.teleportToBody) {
-    actualizarPosicionFlotante()
-  }
+  actualizarPosicionPanel()
   nextTick(() => {
-    if (props.teleportToBody) actualizarPosicionFlotante()
+    actualizarPosicionPanel()
     searchInputRef.value?.focus()
   })
 }
@@ -246,8 +336,8 @@ function handleClickOutside(event) {
 }
 
 function handleViewportChange() {
-  if (isOpen.value && props.teleportToBody) {
-    actualizarPosicionFlotante()
+  if (isOpen.value) {
+    actualizarPosicionPanel()
   }
 }
 
