@@ -1056,10 +1056,17 @@ const opcionesEdificios = computed(() =>
 )
 
 const opcionesAmbientesInspeccion = computed(() =>
-  (ambientesDisponibles.value || []).map(amb => ({
-    value: amb.idAmbiente,
-    label: `${amb.nombreAmbiente} (${amb.tipoUso === 2 ? 'Compartido' : 'Exclusivo'})`
-  }))
+  (ambientesDisponibles.value || []).map(amb => {
+    const nombreUe = amb.nombreUnidadEducativa || amb.nombreColegio || ''
+    const badge = amb.tipoUso === 2
+      ? 'COMPARTIDO'
+      : (nombreUe ? `EXCLUSIVO • ${nombreUe}` : 'EXCLUSIVO')
+    return {
+      value: amb.idAmbiente,
+      label: amb.nombreAmbiente,
+      badge
+    }
+  })
 )
 
 const opcionesUnidadesInspeccion = computed(() =>

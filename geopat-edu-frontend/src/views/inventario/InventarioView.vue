@@ -2851,6 +2851,16 @@ watch(
   { immediate: true }
 )
 
+watch(filtroRegimen, () => {
+  if (filtroAmbiente.value != null) {
+    const idSel = Number(filtroAmbiente.value)
+    const ambExiste = opcionesAmbientes.value.some(o => Number(o.value) === idSel)
+    if (!ambExiste) {
+      filtroAmbiente.value = null
+    }
+  }
+})
+
 function esModoSalienteFila(item) {
   if (authStore.isModoSaliente) return true
   return esModoSalienteFilaPura(item, modoDirectorio.value, contextoDirectivo.value)
@@ -3225,75 +3235,90 @@ const opcionesUes = computed(() => {
 
 const opcionesAmbientes = computed(() => {
   const map = new Map()
-  let list = ambientes.value
 
-  // Si se selecciona Unidad Educativa:
-  if (filtroUe.value) {
-    const idUeSel = Number(filtroUe.value)
-    const ueObj = todasUnidades.value.find(u => Number(u.idUe ?? u.id_ue) === idUeSel)
-    const idSieDeLaUe = ueObj ? (Number(ueObj.idSieInfraestructura ?? ueObj.id_sie_infraestructura) || Number(ueObj.sieInfraestructura?.idSieInfraestructura)) : null
+  // 1. Fuentes base: ambientes cargados
+  const listaAmbientes = [...(ambientes.value || [])]
 
-    list = list.filter(a => {
-      const aIdUe = a.idUe ?? a.id_ue
-      const aTipoUso = Number(a.tipoUso ?? a.tipo_uso)
-      const aIdSie = Number(a.idSieInfraestructura ?? a.id_sie_infraestructura ?? a.sieInfraestructura?.idSieInfraestructura)
-
-      // 1. Exclusivo de esta UE
-      if (aIdUe != null && Number(aIdUe) === idUeSel) return true
-      // 2. Compartido del mismo edificio
-      if (aTipoUso === 2) {
-        if (idSieDeLaUe && aIdSie && aIdSie === idSieDeLaUe) return true
-        if (!idSieDeLaUe && (!filtroEdificio.value || (aIdSie && aIdSie === Number(filtroEdificio.value)))) return true
-        if (!filtroEdificio.value && !idSieDeLaUe) return true
-      }
-      return false
-    })
-  } else if (filtroEdificio.value) {
-    const idEdSel = Number(filtroEdificio.value)
-    list = list.filter(a => {
-      const aIdSie = Number(a.idSieInfraestructura ?? a.id_sie_infraestructura ?? a.sieInfraestructura?.idSieInfraestructura)
-      return !aIdSie || aIdSie === idEdSel
-    })
-  }
-
-  // Cargar ambientes de la lista de ambientes
-  for (const a of list) {
-    const idAmb = a?.idAmbiente ?? a?.id_ambiente
-    if (idAmb) {
-      const idNum = Number(idAmb)
-      const tUso = Number(a.tipoUso ?? a.tipo_uso)
-      const tipo = tUso === 1 ? 'EXCLUSIVO' : (tUso === 2 ? 'COMPARTIDO' : (a.tipoAmbienteDesc || a.tipoAmbiente || 'Aula'))
-      map.set(idNum, {
-        value: idNum,
-        label: a.nombreAmbiente || a.nombre_ambiente,
-        badge: tipo
-      })
-    }
-  }
-
-  // Respaldo infalible: incluir ambientes de los activos cargados que correspondan a los filtros activos
-  for (const act of activos.value) {
+  // 2. Fusionar infaliblemente con ambientes referenciados en activos.value sin duplicados
+  for (const act of (activos.value || [])) {
     const idAmb = act?.idAmbiente ?? act?.id_ambiente
     if (idAmb) {
       const idNum = Number(idAmb)
-      if (!map.has(idNum)) {
-        const aIdSie = act?.idSieInfraestructura ?? act?.id_sie_infraestructura
-        const aIdUe = act?.idUe ?? act?.id_ue
-        const cumpleEdificio = !filtroEdificio.value || Number(aIdSie) === Number(filtroEdificio.value)
-        const cumpleUe = !filtroUe.value || Number(aIdUe) === Number(filtroUe.value) || act.esAmbienteCompartido || (Number(act.tipoUsoAmbiente ?? act.tipoUso) === 2)
-        if (cumpleEdificio && cumpleUe) {
-          const tUso = Number(act.tipoUsoAmbiente ?? act.tipoUso ?? act.tipo_uso)
-          map.set(idNum, {
-            value: idNum,
-            label: act.nombreAmbiente || act.nombre_ambiente || `Aula #${idNum}`,
-            badge: tUso === 1 ? 'EXCLUSIVO' : (tUso === 2 ? 'COMPARTIDO' : (act.esAmbienteCompartido ? 'COMPARTIDO' : 'EXCLUSIVO'))
-          })
-        }
+      const yaExiste = listaAmbientes.some(a => Number(a?.idAmbiente ?? a?.id_ambiente) === idNum)
+      if (!yaExiste) {
+        listaAmbientes.push({
+          idAmbiente: idNum,
+          nombreAmbiente: act.nombreAmbiente || act.nombre_ambiente || `Ambiente #${idNum}`,
+          tipoUso: Number(act.tipoUsoAmbiente ?? act.tipoUso ?? act.tipo_uso ?? (act.esAmbienteCompartido ? 2 : 1)),
+          idSieInfraestructura: act.idSieInfraestructura ?? act.id_sie_infraestructura,
+          idUe: act.idUe ?? act.id_ue,
+          nombreUnidadEducativa: act.nombreUnidadEducativa || act.nombreColegio
+        })
       }
     }
   }
 
-  return Array.from(map.values())
+  const idUeSel = filtroUe.value ? Number(filtroUe.value) : null
+  const idEdSel = filtroEdificio.value ? Number(filtroEdificio.value) : null
+  const ueObj = idUeSel ? todasUnidades.value.find(u => Number(u.idUe ?? u.id_ue) === idUeSel) : null
+  const idSieDeLaUe = ueObj ? (Number(ueObj.idSieInfraestructura ?? ueObj.id_sie_infraestructura) || Number(ueObj.sieInfraestructura?.idSieInfraestructura)) : idEdSel
+  const regimenActivo = filtroRegimen.value
+
+  for (const a of listaAmbientes) {
+    const idAmb = a?.idAmbiente ?? a?.id_ambiente
+    if (!idAmb) continue
+    const idNum = Number(idAmb)
+    if (map.has(idNum)) continue
+
+    const aIdUe = (a.idUe != null || a.id_ue != null) ? Number(a.idUe ?? a.id_ue) : null
+    const aTipoUso = Number(a.tipoUso ?? a.tipo_uso)
+    const aIdSie = (a.idSieInfraestructura != null || a.id_sie_infraestructura != null || a.sieInfraestructura?.idSieInfraestructura != null)
+      ? Number(a.idSieInfraestructura ?? a.id_sie_infraestructura ?? a.sieInfraestructura?.idSieInfraestructura)
+      : null
+
+    const esCompartido = aTipoUso === 2 || a.esCompartido === true
+    const esExclusivo = aTipoUso === 1 || (!esCompartido && aIdUe != null)
+
+    // Filtro Edificio
+    if (idEdSel && aIdSie && aIdSie !== idEdSel) {
+      continue
+    }
+
+    // Filtro UE: Si se filtra por UE, incluir exclusivos de esta UE y compartidos del edificio
+    if (idUeSel) {
+      if (esExclusivo) {
+        if (aIdUe != null && aIdUe !== idUeSel) {
+          continue
+        }
+      } else if (esCompartido) {
+        if (idSieDeLaUe && aIdSie && aIdSie !== idSieDeLaUe) {
+          continue
+        }
+      }
+    }
+
+    // Sincronización con filtroRegimen
+    if (regimenActivo === 'exclusivo' || regimenActivo === 1 || regimenActivo === '1' || regimenActivo === 'EXCLUSIVO') {
+      if (!esExclusivo) continue
+    } else if (regimenActivo === 'compartido' || regimenActivo === 2 || regimenActivo === '2' || regimenActivo === 'COMPARTIDO') {
+      if (!esCompartido) continue
+    }
+
+    const nombreUe = a.nombreUnidadEducativa || a.nombreColegio || ''
+    const badge = esCompartido
+      ? 'COMPARTIDO'
+      : (nombreUe ? `EXCLUSIVO • ${nombreUe}` : 'EXCLUSIVO')
+
+    map.set(idNum, {
+      value: idNum,
+      label: a.nombreAmbiente || a.nombre_ambiente || `Ambiente #${idNum}`,
+      badge,
+      esCompartido,
+      esExclusivo
+    })
+  }
+
+  return Array.from(map.values()).sort((x, y) => x.label.localeCompare(y.label, undefined, { sensitivity: 'base' }))
 })
 
 const opcionesAmbientesEdicion = computed(() => {
