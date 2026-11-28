@@ -765,7 +765,8 @@ class MovimientoTrazabilidadServiceTest {
                                 .aprobado(true)
                                 .nroResolucion("RES-UBM-2026-001")
                                 .observaciones("Relevo homologado satisfactoriamente")
-                                .actaContrafirmadaBase64(java.util.Base64.getEncoder().encodeToString("%PDF-1.4 contrafirma UBM".getBytes()))
+                                .actaContrafirmadaBase64(java.util.Base64.getEncoder()
+                                                .encodeToString("%PDF-1.4 contrafirma UBM".getBytes()))
                                 .build();
 
                 movimientoTrazabilidadService.resolverRelevoUbm(1, dto);
@@ -1129,17 +1130,36 @@ class MovimientoTrazabilidadServiceTest {
         }
 
         @Test
-        void testSolicitarTrasladoAmbiente_DirectorNoCustodio_LanzaSecurityException() {
+        void testSolicitarTrasladoAmbiente_DirectorOtraInfraestructura_LanzaSecurityException() {
+                SieInfraestructura sie1 = new SieInfraestructura();
+                sie1.setIdSieInfraestructura(1);
+                SieInfraestructura sie2 = new SieInfraestructura();
+                sie2.setIdSieInfraestructura(2);
+
+                bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ueOtroEdificio = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+                ueOtroEdificio.setIdUe(99);
+                ueOtroEdificio.setSieInfraestructura(sie2);
+
+                Ambiente origen = new Ambiente();
+                origen.setIdAmbiente(1);
+                origen.setSieInfraestructura(sie1);
+
                 Ambiente destino = new Ambiente();
                 destino.setIdAmbiente(2);
+                destino.setSieInfraestructura(sie1);
+                destino.setMarcaBaja(false);
 
                 ActivoFijo activo = new ActivoFijo();
                 activo.setIdActivo(15);
-                activo.setUsuarioCustodio(12); // Custodio es Director 12
+                activo.setAmbiente(origen);
+                activo.setUsuarioCustodio(12);
+                activo.setMarcaBaja(false);
 
                 bo.gob.lapaz.geopatedu.seguridad.entity.Usuario solicitante = new bo.gob.lapaz.geopatedu.seguridad.entity.Usuario();
                 solicitante.setIdUsuario(4);
-                solicitante.setRol(4); // Director 4 (Turno Mañana) que intenta mover bien de Director 12 (Turno Tarde)
+                solicitante.setRol(4);
+                solicitante.setUnidadEducativa(ueOtroEdificio);
+                solicitante.setMarcaBaja(false);
 
                 TrasladoAmbienteCreateDTO dto = TrasladoAmbienteCreateDTO.builder()
                                 .idActivo(15)
@@ -1151,12 +1171,11 @@ class MovimientoTrazabilidadServiceTest {
                 when(ambienteRepository.findById(2)).thenReturn(Optional.of(destino));
                 when(activoFijoRepository.findById(15)).thenReturn(Optional.of(activo));
                 when(usuarioRepository.findById(4)).thenReturn(Optional.of(solicitante));
+                when(unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(4))
+                                .thenReturn(Optional.of(ueOtroEdificio));
 
-                SecurityException ex = assertThrows(SecurityException.class,
+                assertThrows(SecurityException.class,
                                 () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(dto));
-
-                assertEquals("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.",
-                                ex.getMessage());
         }
 
         @Test
@@ -1443,7 +1462,6 @@ class MovimientoTrazabilidadServiceTest {
                 when(activoFijoRepository.findById(50)).thenReturn(Optional.of(activo));
                 when(ambienteRepository.findById(100)).thenReturn(Optional.of(origen));
                 when(ambienteRepository.findById(200)).thenReturn(Optional.of(destOtroEdificio));
-                when(ambienteRepository.findById(201)).thenReturn(Optional.of(destExclusivoAjeno));
 
                 // 1. Misma aula
                 assertThrows(IllegalArgumentException.class,
@@ -1455,15 +1473,10 @@ class MovimientoTrazabilidadServiceTest {
                                 () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(
                                                 TrasladoAmbienteCreateDTO.builder().idActivo(50).idAmbienteDestino(200)
                                                                 .usuarioSolicitante(4).build()));
-                // 3. Exclusivo de otra U.E.
-                assertThrows(IllegalArgumentException.class,
-                                () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(
-                                                TrasladoAmbienteCreateDTO.builder().idActivo(50).idAmbienteDestino(201)
-                                                                .usuarioSolicitante(4).build()));
         }
 
         @Test
-        void testTrasladoInterno_BloqueoPorRelevoAbiertoEnSecretariaYAprobacionYDobleAprobacion() {
+        void testTrasladoInterno_BloqueoPorRelevoAbiertoYRolesNoAutorizadosYDobleAprobacion() {
                 bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
                 ue.setIdUe(10);
 
@@ -1498,12 +1511,11 @@ class MovimientoTrazabilidadServiceTest {
 
                 when(usuarioRepository.findById(5)).thenReturn(Optional.of(secretaria));
                 when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
-                when(ambienteRepository.findById(102)).thenReturn(Optional.of(destino));
                 when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(
                                 org.mockito.ArgumentMatchers.eq(10), any())).thenReturn(true);
 
-                // 1. Secretaría bloqueada por relevo abierto
-                assertThrows(IllegalStateException.class, () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(
+                // 1. Secretaría bloqueada (solo Director Titular de infraestructura o Admin UBM)
+                assertThrows(SecurityException.class, () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(
                                 TrasladoAmbienteCreateDTO.builder().idActivo(77).idAmbienteDestino(102)
                                                 .usuarioSolicitante(5).build()));
 
@@ -1531,7 +1543,7 @@ class MovimientoTrazabilidadServiceTest {
         }
 
         @Test
-        void testTrasladoInterno_SecretariaSolicitaYDirectorApruebaORechaza_NotificaYRegistraBitacora() {
+        void testTrasladoInterno_SecretariaBloqueadaYDirectorRechazaSolicitudLegada_NotificaYRegistraBitacora() {
                 SieInfraestructura sie = new SieInfraestructura();
                 sie.setIdSieInfraestructura(1);
                 bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
@@ -1578,9 +1590,6 @@ class MovimientoTrazabilidadServiceTest {
 
                 when(usuarioRepository.findById(5)).thenReturn(Optional.of(secretaria));
                 when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
-                when(ambienteRepository.findById(102)).thenReturn(Optional.of(destino));
-                when(activoFijoRepository.findById(88)).thenReturn(Optional.of(activo));
-                when(resolutorCustodioService.resolverCustodioPorAmbiente(destino, 4)).thenReturn(4);
                 when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(inv -> {
                         HistorialMovimiento m = inv.getArgument(0);
                         if (m.getIdMovimiento() == null)
@@ -1588,16 +1597,13 @@ class MovimientoTrazabilidadServiceTest {
                         return m;
                 });
 
-                // Secretaría envía esDirectorCustodio=true intentando bypass -> debe quedar en
-                // estado 1 (pendiente)
-                HistorialMovimientoDTO sol = movimientoTrazabilidadService.solicitarTrasladoAmbiente(
+                // Secretaría (Rol 5) bloqueada con SecurityException (HTTP 403)
+                assertThrows(SecurityException.class, () -> movimientoTrazabilidadService.solicitarTrasladoAmbiente(
                                 TrasladoAmbienteCreateDTO.builder()
                                                 .idActivo(88).idAmbienteDestino(102).usuarioSolicitante(5)
-                                                .esDirectorCustodio(true).observaciones("Solicitud de apoyo").build());
-                assertEquals(1, sol.getEstadoMovimiento());
+                                                .esDirectorCustodio(true).observaciones("Solicitud de apoyo").build()));
 
-                // Director rechaza la solicitud -> notifica a Secretaría (usuario 5) y registra
-                // RECHAZO_TRASLADO_INTERNO
+                // Director rechaza solicitud legada -> notifica a Secretaría (usuario 5) y registra RECHAZO_TRASLADO_INTERNO
                 HistorialMovimiento movGuardado = new HistorialMovimiento();
                 movGuardado.setIdMovimiento(401);
                 movGuardado.setTipoMovimiento(2);
@@ -1616,7 +1622,7 @@ class MovimientoTrazabilidadServiceTest {
 
                 org.mockito.ArgumentCaptor<NotificacionCreateDTO> notifCaptor = org.mockito.ArgumentCaptor
                                 .forClass(NotificacionCreateDTO.class);
-                verify(notificacionService, org.mockito.Mockito.atLeast(2)).crearNotificacion(notifCaptor.capture());
+                verify(notificacionService, org.mockito.Mockito.atLeastOnce()).crearNotificacion(notifCaptor.capture());
                 assertTrue(notifCaptor.getAllValues().stream()
                                 .anyMatch(n -> Integer.valueOf(5).equals(n.getUsuarioDestino())
                                                 && n.getMensajeAlerta().contains("rechazada")
@@ -1624,10 +1630,7 @@ class MovimientoTrazabilidadServiceTest {
 
                 org.mockito.ArgumentCaptor<BitacoraCreateDTO> bitCaptor = org.mockito.ArgumentCaptor
                                 .forClass(BitacoraCreateDTO.class);
-                verify(bitacoraAuditoriaService, org.mockito.Mockito.atLeast(2)).registrarEvento(bitCaptor.capture());
-                assertTrue(bitCaptor.getAllValues().stream()
-                                .anyMatch(b -> "SOLICITUD_TRASLADO_INTERNO".equals(b.getAccionRealizada())
-                                                && "historial_movimientos".equals(b.getTablaAfectada())));
+                verify(bitacoraAuditoriaService, org.mockito.Mockito.atLeastOnce()).registrarEvento(bitCaptor.capture());
                 assertTrue(bitCaptor.getAllValues().stream()
                                 .anyMatch(b -> "RECHAZO_TRASLADO_INTERNO".equals(b.getAccionRealizada())
                                                 && "historial_movimientos".equals(b.getTablaAfectada())));

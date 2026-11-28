@@ -105,15 +105,64 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .orElseThrow(() -> new SecurityException("Acceso denegado: usuario operador no encontrado o inactivo."));
         Integer rol = operador.getRol();
         if (soloDirector) {
-            if (!Objects.equals(rol, 4)) {
-                throw new SecurityException("Acceso denegado: solo el Director de la Unidad Educativa (Rol 4) puede autorizar o rechazar traslados internos.");
+            if (!Objects.equals(rol, 4) && !Objects.equals(rol, 1)) {
+                throw new SecurityException("Acceso denegado: solo el Director Titular (Rol 4) o el Administrador UBM (Rol 1) pueden autorizar o gestionar traslados internos.");
             }
         } else {
-            if (!Objects.equals(rol, 4) && !Objects.equals(rol, 5)) {
-                throw new SecurityException("Acceso denegado: únicamente el Director (Rol 4) o Secretaría (Rol 5) pueden gestionar traslados internos entre aulas.");
+            if (!Objects.equals(rol, 4) && !Objects.equals(rol, 1)) {
+                throw new SecurityException("Acceso denegado: únicamente un Director Titular de la infraestructura (Rol 4) o el Administrador UBM (Rol 1) pueden mover activos entre aulas.");
             }
         }
         return operador;
+    }
+
+    private UnidadEducativa resolverUeTitularDirector(Usuario director) {
+        if (director == null || !Objects.equals(director.getRol(), 4)) {
+            return null;
+        }
+        if (unidadEducativaRepository != null) {
+            Optional<UnidadEducativa> ueTitular = unidadEducativaRepository
+                    .findByUsuarioDirectorTitularActualAndMarcaBajaFalse(director.getIdUsuario());
+            if (ueTitular.isPresent()) {
+                return ueTitular.get();
+            }
+        }
+        UnidadEducativa ueUsuario = director.getUnidadEducativa();
+        if (ueUsuario != null) {
+            // Si la U.E. ya tiene otro director titular asignado, este usuario está en Modo Saliente (no es titular)
+            if (ueUsuario.getUsuarioDirectorTitularActual() != null
+                    && !Objects.equals(ueUsuario.getUsuarioDirectorTitularActual(), director.getIdUsuario())) {
+                return null;
+            }
+            return ueUsuario;
+        }
+        return null;
+    }
+
+    private void validarJurisdiccionInfraestructuraTraslado(Usuario operador, Ambiente origen, Ambiente destino) {
+        if (operador == null || Objects.equals(operador.getRol(), 1)) {
+            return; // Rol 1 (Admin UBM activo) habilitado en cualquier infraestructura
+        }
+        Integer idSieOrigen = resolverIdSieAmbiente(origen);
+        Integer idSieDestino = resolverIdSieAmbiente(destino);
+        Integer idSieTarget = idSieOrigen != null ? idSieOrigen : idSieDestino;
+
+        UnidadEducativa ueTitular = resolverUeTitularDirector(operador);
+        if (idSieTarget != null) {
+            if (ueTitular == null) {
+                throw new SecurityException("Acceso denegado: el Director no cuenta con titularidad activa en esta infraestructura escolar (Modo Saliente o sin asignación).");
+            }
+            Integer idSieDirector = (ueTitular.getSieInfraestructura() != null)
+                    ? ueTitular.getSieInfraestructura().getIdSieInfraestructura()
+                    : null;
+            if (idSieDirector == null || !Objects.equals(idSieDirector, idSieTarget)) {
+                throw new SecurityException("Acceso denegado: solo un Director Titular perteneciente a la misma infraestructura escolar (edificio) puede mover activos entre aulas.");
+            }
+        } else if (ueTitular == null && operador.getUnidadEducativa() != null
+                && operador.getUnidadEducativa().getUsuarioDirectorTitularActual() != null
+                && !Objects.equals(operador.getUnidadEducativa().getUsuarioDirectorTitularActual(), operador.getIdUsuario())) {
+            throw new SecurityException("Acceso denegado: el Director no cuenta con titularidad activa en esta Unidad Educativa (Modo Saliente).");
+        }
     }
 
     private void validarSinRelevoAbiertoTrasladoInterno(Usuario operador, Ambiente origen, Ambiente destino) {
@@ -168,22 +217,6 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         if (idSieOrigen != null && idSieDestino != null && !Objects.equals(idSieOrigen, idSieDestino)) {
             throw new IllegalArgumentException("El ambiente de destino pertenece a otro edificio escolar (SIE). Para trasladar bienes entre predios utilice Transferencias entre U.E.");
         }
-
-        Integer idUeReferencia = null;
-        if (origen != null && origen.getUnidadEducativa() != null) {
-            idUeReferencia = origen.getUnidadEducativa().getIdUe();
-        } else if (operador != null && operador.getUnidadEducativa() != null) {
-            idUeReferencia = operador.getUnidadEducativa().getIdUe();
-        } else if (origen != null && origen.getSieInfraestructura() != null && origen.getSieInfraestructura().getUeResponsable() != null) {
-            idUeReferencia = origen.getSieInfraestructura().getUeResponsable().getIdUe();
-        }
-
-        boolean destinoExclusivo = destino.getUnidadEducativa() != null
-                && (destino.getTipoUso() == null || Objects.equals(destino.getTipoUso(), 1));
-        if (destinoExclusivo && idUeReferencia != null
-                && !Objects.equals(destino.getUnidadEducativa().getIdUe(), idUeReferencia)) {
-            throw new IllegalArgumentException("El ambiente de destino es de uso exclusivo de otra Unidad Educativa; para trasladar bienes entre colegios utilice Transferencias entre U.E.");
-        }
     }
 
     private Integer resolverIdSieAmbiente(Ambiente amb) {
@@ -228,32 +261,78 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         }
     }
 
-    private void notificarDirectoresCohabitantesAmbienteCompartido(Ambiente ambiente, ActivoFijo activo, Integer usuarioOrigen) {
-        if (ambiente == null || ambiente.getSieInfraestructura() == null) return;
-        Integer idSie = ambiente.getSieInfraestructura().getIdSieInfraestructura();
+    private void notificarOtrosDirectoresInfraestructura(
+            SieInfraestructura infra, Ambiente origen, Ambiente destino, ActivoFijo activo, Usuario ejecutor) {
+        if (notificacionService == null || unidadEducativaRepository == null) {
+            return;
+        }
+        Integer idSie = (infra != null && infra.getIdSieInfraestructura() != null)
+                ? infra.getIdSieInfraestructura()
+                : (resolverIdSieAmbiente(destino) != null ? resolverIdSieAmbiente(destino) : resolverIdSieAmbiente(origen));
+        if (idSie == null) {
+            return;
+        }
+
         List<UnidadEducativa> ues = unidadEducativaRepository
                 .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(idSie);
+        if (ues == null || ues.isEmpty()) {
+            return;
+        }
+
+        Integer idEjecutor = ejecutor != null ? ejecutor.getIdUsuario() : null;
+        String nombreEjecutor = ejecutor != null
+                ? ((ejecutor.getNombres() != null ? ejecutor.getNombres() : "") + " " +
+                   (ejecutor.getApellidos() != null ? ejecutor.getApellidos() : "")).trim()
+                : "Autoridad Escolar";
+        if (nombreEjecutor.isBlank()) {
+            nombreEjecutor = "Usuario #" + idEjecutor;
+        }
 
         String descBien = (activo != null)
-                ? activo.getCodigoPatrimonial() + (activo.getCatalogoBien() != null ? " - " + activo.getCatalogoBien().getNombreBien() : "")
-                : "";
-        String nomAmbiente = ambiente.getNombreAmbiente();
+                ? (activo.getCodigoPatrimonial() != null ? activo.getCodigoPatrimonial() : ("ID#" + activo.getIdActivo()))
+                  + (activo.getCatalogoBien() != null && activo.getCatalogoBien().getNombreBien() != null
+                        ? " - " + activo.getCatalogoBien().getNombreBien() : "")
+                : "Bien patrimonial";
+        String nomOrigen = (origen != null && origen.getNombreAmbiente() != null) ? origen.getNombreAmbiente() : "Sin aula origen";
+        String nomDestino = (destino != null && destino.getNombreAmbiente() != null) ? destino.getNombreAmbiente() : "Aula destino";
+        String nombreEdificio = (infra != null && infra.getNombreEdificio() != null && !infra.getNombreEdificio().isBlank())
+                ? infra.getNombreEdificio()
+                : ("Infraestructura SIE #" + idSie);
 
+        Set<Integer> idsNotificados = new java.util.LinkedHashSet<>();
         for (UnidadEducativa ue : ues) {
-            List<Usuario> directores = usuarioRepository
-                    .findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, ue.getIdUe());
-            for (Usuario d : directores) {
-                if (usuarioOrigen != null && Objects.equals(d.getIdUsuario(), usuarioOrigen)) {
-                    continue;
-                }
-                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
-                        .usuarioDestino(d.getIdUsuario())
-                        .tipoNotificacion(2)
-                        .tituloAlerta("Aviso de Traslado en Aula Compartida")
-                        .mensajeAlerta("[ALERTA CO-HABITACIÓN] Se trasladó el bien " + descBien +
-                                " en el ambiente compartido '" + nomAmbiente + "' de su predio compartido.")
-                        .build());
+            if (ue == null || Boolean.TRUE.equals(ue.getMarcaBaja())) {
+                continue;
             }
+            Integer idTitular = ue.getUsuarioDirectorTitularActual();
+            if (idTitular != null && !Objects.equals(idTitular, idEjecutor)) {
+                Usuario dirTitular = usuarioRepository != null ? usuarioRepository.findById(idTitular).orElse(null) : null;
+                boolean valido = dirTitular == null
+                        || (!Boolean.TRUE.equals(dirTitular.getMarcaBaja()) && Objects.equals(dirTitular.getRol(), 4));
+                if (valido) {
+                    idsNotificados.add(idTitular);
+                }
+            }
+            if (idTitular == null && usuarioRepository != null) {
+                List<Usuario> directoresUe = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, ue.getIdUe());
+                if (directoresUe != null) {
+                    for (Usuario d : directoresUe) {
+                        if (d != null && d.getIdUsuario() != null && !Objects.equals(d.getIdUsuario(), idEjecutor)) {
+                            idsNotificados.add(d.getIdUsuario());
+                        }
+                    }
+                }
+            }
+        }
+
+        for (Integer idDestinoDir : idsNotificados) {
+            notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                    .usuarioDestino(idDestinoDir)
+                    .tipoNotificacion(2)
+                    .tituloAlerta("Movimiento entre Aulas en su Infraestructura")
+                    .mensajeAlerta("[MOVIMIENTO ENTRE AULAS] " + nombreEjecutor + " movió el bien " + descBien
+                            + " (" + nomOrigen + " → " + nomDestino + ") en " + nombreEdificio + ".")
+                    .build());
         }
     }
 
@@ -369,95 +448,86 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
 
         validarSinRelevoAbiertoTrasladoInterno(solicitante, null, destino);
 
-        // Determinar estrictamente por rol verificado en BD (ignorar dto.isEsDirectorCustodio() para evitar bypass)
-        boolean esDirector = Objects.equals(solicitante.getRol(), 4);
-
         HistorialMovimientoDTO ultimoDto = null;
 
         for (Integer idAct : ids) {
             ActivoFijo activo = activoFijoRepository.findById(idAct)
                     .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + idAct));
 
-            // Si el solicitante es Rol 4 (Director), exigir estrictamente que sea el custodio actual del bien
-            if (esDirector && !Objects.equals(activo.getUsuarioCustodio(), solicitante.getIdUsuario())) {
-                throw new SecurityException("Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.");
+            if (Boolean.TRUE.equals(activo.getMarcaBaja())) {
+                throw new IllegalArgumentException("No se puede mover un activo dado de baja (ID: " + idAct + ").");
             }
 
             Ambiente origen = activo.getAmbiente();
             validarSinRelevoAbiertoTrasladoInterno(solicitante, origen, destino);
             validarAmbienteDestinoTrasladoInterno(origen, destino, solicitante);
+            validarJurisdiccionInfraestructuraTraslado(solicitante, origen, destino);
 
             // Regla HU-10: Congelamiento por baja y compatibilidad de nivel pedagogico
             TrasladoActivoValidator.validarTrasladoActivo(activo, destino, true);
 
+            LocalDateTime ahora = LocalDateTime.now();
             String uuid = UUID.randomUUID().toString();
+            String nomOrigen = (origen != null && origen.getNombreAmbiente() != null && !origen.getNombreAmbiente().isBlank())
+                    ? origen.getNombreAmbiente() : "Sin ambiente origen";
+            String nomDestino = (destino.getNombreAmbiente() != null && !destino.getNombreAmbiente().isBlank())
+                    ? destino.getNombreAmbiente() : "Ambiente destino";
+            String rutaTexto = "Traslado interno: " + nomOrigen + " -> " + nomDestino;
+            String obsUsuario = dto.getObservaciones() != null ? dto.getObservaciones().trim() : "";
+            String obsFinal = obsUsuario.isEmpty()
+                    ? rutaTexto
+                    : (obsUsuario.contains("->") ? obsUsuario : rutaTexto + " | Motivo: " + obsUsuario);
+
+            // Ejecución directa e inmediata (sin solicitud pendiente ni acta PDF)
+            activo.setAmbiente(destino);
+            Integer nuevoCustodio = resolutorCustodioService != null
+                    ? resolutorCustodioService.resolverCustodioPorAmbiente(destino, activo.getUsuarioCustodio())
+                    : activo.getUsuarioCustodio();
+            if (nuevoCustodio != null && !Objects.equals(nuevoCustodio, activo.getUsuarioCustodio())) {
+                activo.setUsuarioCustodio(nuevoCustodio);
+            }
+            activo.setFechaModificacion(ahora);
+            activo.setUsuarioModificacion(solicitante.getIdUsuario());
+            activoFijoRepository.save(activo);
 
             HistorialMovimiento mov = new HistorialMovimiento();
             mov.setActivoFijo(activo);
-            mov.setTipoMovimiento(2); // 2 = Traslado de Ambiente
+            mov.setTipoMovimiento(2); // 2 = Movimiento entre Aulas / Traslado de Ambiente
+            mov.setEstadoMovimiento(4); // 4 = APROBADO_EJECUTADO (directo, sin flujo de permiso)
             mov.setAmbienteOrigen(origen);
             mov.setAmbienteDestino(destino);
             mov.setUsuarioEmisor(solicitante.getIdUsuario());
-            mov.setCoordenadasGps(dto.getCoordenadasGps());
-            mov.setObservaciones(dto.getObservaciones());
-            mov.setCodigoVerificacionUuid(uuid);
-            mov.setFechaHoraMovimiento(LocalDateTime.now());
-
-            if (esDirector) {
-                // Aprobación y ejecución digital inmediata
-                activo.setAmbiente(destino);
-                Integer nuevoCustodio = resolutorCustodioService != null
-                        ? resolutorCustodioService.resolverCustodioPorAmbiente(destino, activo.getUsuarioCustodio())
-                        : activo.getUsuarioCustodio();
-                if (nuevoCustodio != null && !Objects.equals(nuevoCustodio, activo.getUsuarioCustodio())) {
-                    activo.setUsuarioCustodio(nuevoCustodio);
-                    mov.setUsuarioReceptor(nuevoCustodio);
-                }
-                activo.setFechaModificacion(LocalDateTime.now());
-                activo.setUsuarioModificacion(solicitante.getIdUsuario());
-                activoFijoRepository.save(activo);
-
-                mov.setEstadoMovimiento(4); // 4 = APROBADO_EJECUTADO
-                mov.setUsuarioAutorizador(solicitante.getIdUsuario());
-                mov.setFechaAutorizacion(LocalDateTime.now());
-                log.info("Traslado de ambiente ejecutado inmediatamente por director custodio");
-
-                // Si es ambiente compartido (tipoUso == 2), notificar a directores co-habitantes del predio escolar
-                if ((destino.getTipoUso() != null && destino.getTipoUso() == 2) ||
-                        (origen != null && origen.getTipoUso() != null && origen.getTipoUso() == 2)) {
-                    Ambiente ambNotif = (destino.getTipoUso() != null && destino.getTipoUso() == 2) ? destino : origen;
-                    notificarDirectoresCohabitantesAmbienteCompartido(ambNotif, activo, solicitante.getIdUsuario());
-                }
-            } else {
-                // Pendiente VoBo Directivo (solicitado por Secretaría)
-                Integer nuevoCustodio = resolutorCustodioService != null
-                        ? resolutorCustodioService.resolverCustodioPorAmbiente(destino, activo.getUsuarioCustodio())
-                        : activo.getUsuarioCustodio();
+            if (nuevoCustodio != null && !Objects.equals(nuevoCustodio, solicitante.getIdUsuario())) {
                 mov.setUsuarioReceptor(nuevoCustodio);
-                mov.setEstadoMovimiento(1); // 1 = PENDIENTE_REVISION_DIRECTOR
-                log.info("Traslado de ambiente registrado como pendiente de visto bueno directivo");
-
-                // Notificar al director custodio
-                Integer dirId = activo.getUsuarioCustodio();
-                if (dirId != null && notificacionService != null) {
-                    notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
-                            .usuarioDestino(dirId)
-                            .tipoNotificacion(2)
-                            .tituloAlerta("Solicitud de Traslado de Aula")
-                            .mensajeAlerta("[SOLICITUD DE TRASLADO] Secretaría solicita mover el activo " + activo.getCodigoPatrimonial() + " hacia " + destino.getNombreAmbiente())
-                            .build());
-                }
             }
+            mov.setUsuarioAutorizador(solicitante.getIdUsuario());
+            mov.setFechaHoraMovimiento(ahora);
+            mov.setFechaAutorizacion(ahora);
+            mov.setCoordenadasGps(dto.getCoordenadasGps());
+            mov.setObservaciones(obsFinal);
+            mov.setCodigoVerificacionUuid(uuid);
+            mov.setEstaSellado(false);
+            mov.setDocumentoRespaldoSellado(null);
+            mov.setNroResolucionRespaldo(null);
 
             HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
+            log.info("Movimiento entre aulas ejecutado inmediatamente: {} -> {} por usuario ID {}",
+                    nomOrigen, nomDestino, solicitante.getIdUsuario());
+
+            // Notificar automáticamente a todos los demás Directores Titulares de la misma infraestructura
+            SieInfraestructura infraTarget = destino.getSieInfraestructura() != null
+                    ? destino.getSieInfraestructura()
+                    : (origen != null ? origen.getSieInfraestructura() : null);
+            notificarOtrosDirectoresInfraestructura(infraTarget, origen, destino, activo, solicitante);
+
             registrarBitacoraTrasladoInterno(
                     solicitante.getIdUsuario(),
-                    esDirector ? "TRASLADO_INTERNO_EJECUTADO" : "SOLICITUD_TRASLADO_INTERNO",
+                    "TRASLADO_INTERNO_EJECUTADO",
                     guardado,
                     activo,
                     origen,
                     destino,
-                    esDirector ? null : "Pendiente VoBo Director");
+                    obsUsuario.isEmpty() ? null : obsUsuario);
             ultimoDto = mapToDTO(guardado, false);
         }
 
@@ -723,11 +793,12 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 // Si es ambiente compartido (tipoUso == 2), notificar a directores co-habitantes del predio escolar
                 Ambiente dest = mov.getAmbienteDestino();
                 Ambiente orig = mov.getAmbienteOrigen();
-                if ((dest != null && dest.getTipoUso() != null && dest.getTipoUso() == 2) ||
-                        (orig != null && orig.getTipoUso() != null && orig.getTipoUso() == 2)) {
-                    Ambiente ambNotif = (dest != null && dest.getTipoUso() != null && dest.getTipoUso() == 2) ? dest : orig;
-                    notificarDirectoresCohabitantesAmbienteCompartido(ambNotif, activo, dto.getUsuarioAutorizador());
-                }
+                SieInfraestructura infraAut = (dest != null && dest.getSieInfraestructura() != null)
+                        ? dest.getSieInfraestructura()
+                        : (orig != null ? orig.getSieInfraestructura() : null);
+                Usuario ejecutorAut = (usuarioRepository != null && dto.getUsuarioAutorizador() != null)
+                        ? usuarioRepository.findById(dto.getUsuarioAutorizador()).orElse(null) : null;
+                notificarOtrosDirectoresInfraestructura(infraAut, orig, dest, activo, ejecutorAut);
             } else if (mov.getTipoMovimiento() == 3 || mov.getTipoMovimiento() == 4) {
                 // Traspaso de Custodia
                 if (activo != null) {
