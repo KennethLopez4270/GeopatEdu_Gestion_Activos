@@ -147,6 +147,9 @@ public class HistorialMovimientoDTO {
     @Schema(description = "Cantidad total de documentos adjuntos activos registrados en documentos_adjuntos_tramite", example = "3")
     private Integer cantidadAdjuntos;
 
+    @Schema(description = "Total de documentos y evidencias adjuntas del expediente (con fallback legado cuando hay 0 filas en tabla multi-adjuntos)", example = "3")
+    private Integer totalDocumentosAdjuntos;
+
     @Schema(description = "Fecha de la observación previa emitida por la UBM si el trámite fue observado")
     private LocalDateTime fechaObservacionUbm;
 

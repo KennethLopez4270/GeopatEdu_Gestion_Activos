@@ -415,12 +415,16 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
         UnidadEducativa ueOp = operador.getUnidadEducativa();
         Integer idUeOp = ueOp != null ? ueOp.getIdUe() : null;
         Integer idUeTramite = resolverIdUeMovimiento(mov);
-        // 3. Misma U.E. propietaria del ambiente
+        // 3. Misma U.E. propietaria del ambiente (o Director Titular actual de dicha U.E.)
         if (idUeOp != null && idUeTramite != null && Objects.equals(idUeOp, idUeTramite)) {
             return true;
         }
-        // 4. Ambiente compartido (unidadEducativa == null) dentro del mismo predio SIE del operador
         Ambiente amb = act != null ? act.getAmbiente() : mov.getAmbienteOrigen();
+        if (Objects.equals(operador.getRol(), 4) && amb != null && amb.getUnidadEducativa() != null
+                && Objects.equals(amb.getUnidadEducativa().getUsuarioDirectorTitularActual(), operador.getIdUsuario())) {
+            return true;
+        }
+        // 4. Ambiente compartido (unidadEducativa == null) dentro del mismo predio SIE del operador
         if (amb != null && amb.getUnidadEducativa() == null && amb.getSieInfraestructura() != null
                 && ueOp != null && ueOp.getSieInfraestructura() != null
                 && Objects.equals(amb.getSieInfraestructura().getIdSieInfraestructura(),

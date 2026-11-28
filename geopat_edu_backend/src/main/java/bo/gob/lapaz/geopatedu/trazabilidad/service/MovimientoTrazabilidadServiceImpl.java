@@ -1135,14 +1135,18 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             if (excl != null)
                 candidatos.addAll(excl);
             if (infra != null) {
-                List<ActivoFijo> comp = activoFijoRepository.findActivosCompartidosPorInfraestructura(infra.getIdSieInfraestructura());
+                List<ActivoFijo> comp = activoFijoRepository
+                        .findActivosCompartidosPorInfraestructura(infra.getIdSieInfraestructura());
                 if (comp != null) {
                     Integer custodioReferencia = esAprobadoFinal ? entranteId : salienteId;
                     for (ActivoFijo a : comp) {
-                        if (a == null) continue;
+                        if (a == null)
+                            continue;
                         if (tipoAlcance == 3) {
-                            // Para UE responsable: incluir bienes compartidos sin custodio o bajo custodia de su director
-                            // (sin absorber bienes de otros turnos cuyo custodio explícito sea otro director)
+                            // Para UE responsable: incluir bienes compartidos sin custodio o bajo custodia
+                            // de su director
+                            // (sin absorber bienes de otros turnos cuyo custodio explícito sea otro
+                            // director)
                             if (custodioReferencia == null
                                     || a.getUsuarioCustodio() == null
                                     || Objects.equals(a.getUsuarioCustodio(), custodioReferencia)) {
@@ -1150,7 +1154,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                             }
                         } else if (custodioReferencia != null
                                 && Objects.equals(a.getUsuarioCustodio(), custodioReferencia)) {
-                            // Para UE concurrente (ej. Turno Tarde): incluir sus bienes dotados en aulas compartidas
+                            // Para UE concurrente (ej. Turno Tarde): incluir sus bienes dotados en aulas
+                            // compartidas
                             candidatos.add(a);
                         }
                     }
@@ -1837,7 +1842,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         if (comp != null) {
             Integer salienteIdInit = saliente.getIdUsuario();
             for (ActivoFijo a : comp) {
-                if (a == null) continue;
+                if (a == null)
+                    continue;
                 boolean perteneceAlSaliente = tipoAlcance == 3
                         ? (a.getUsuarioCustodio() == null || Objects.equals(a.getUsuarioCustodio(), salienteIdInit))
                         : Objects.equals(a.getUsuarioCustodio(), salienteIdInit);
@@ -2777,6 +2783,18 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             }
         }
 
+        int cantidadTablaAdjuntos = res.cantidadAdjuntos();
+        int totalDocsAdjuntos = cantidadTablaAdjuntos;
+        if (totalDocsAdjuntos == 0) {
+            // Fallback legado únicamente cuando el expediente histórico tiene 0 registros en documentos_adjuntos_tramite
+            if (primerPdf != null) {
+                totalDocsAdjuntos++;
+            }
+            if (m.getEvidenciaFoto() != null && !m.getEvidenciaFoto().isBlank()) {
+                totalDocsAdjuntos++;
+            }
+        }
+
         return HistorialMovimientoDTO.builder()
                 .idMovimiento(m.getIdMovimiento())
                 .idActivo(act != null ? act.getIdActivo() : null)
@@ -2826,7 +2844,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .expedienteFechaSubida(primerPdf != null ? primerPdf.getFechaSubida() : null)
                 .expedienteUsuarioSubida(idUsuarioSubidaPdf)
                 .expedienteNombreUsuarioSubida(nombreSubioExp)
-                .cantidadAdjuntos(res.cantidadAdjuntos())
+                .cantidadAdjuntos(cantidadTablaAdjuntos)
+                .totalDocumentosAdjuntos(totalDocsAdjuntos)
                 .usuarioCustodio(idCustodio)
                 .nombreUsuarioCustodio(nombreCustodio)
                 .descripcionActivo(cat != null ? cat.getDescripcion() : null)
