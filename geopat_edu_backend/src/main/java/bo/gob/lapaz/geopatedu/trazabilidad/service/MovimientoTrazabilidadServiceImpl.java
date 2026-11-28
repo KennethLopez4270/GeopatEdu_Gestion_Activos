@@ -94,7 +94,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     private final ConceptoRepository conceptoRepository;
     private final TransferenciaCustodiaRepository transferenciaCustodiaRepository;
 
-    private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM");
+    private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO");
 
     private Usuario validarOperadorTrasladoInterno(Integer idUsuario, boolean soloDirector) {
         if (idUsuario == null) {
@@ -3720,14 +3720,21 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         // 1. Identificar UE Entrante / Titular Actual (con acceso pleno)
         JurisdiccionUeDTO unidadTitular = null;
         UnidadEducativa ueTitular = unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(idUsuario).orElse(null);
-        if (ueTitular == null && usuario.getUnidadEducativa() != null) {
-            ueTitular = usuario.getUnidadEducativa();
-        }
         if (ueTitular == null && relevoCustodiaRepository != null) {
             Optional<RelevoCustodia> relevoEntrante = relevoCustodiaRepository
-                    .findFirstByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(idUsuario, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"));
+                    .findFirstByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(idUsuario, ESTADOS_RELEVO_ABIERTO);
             if (relevoEntrante.isPresent()) {
                 ueTitular = relevoEntrante.get().getUnidadEducativa();
+            }
+        }
+        if (ueTitular == null && usuario.getUnidadEducativa() != null) {
+            UnidadEducativa ueUsuario = usuario.getUnidadEducativa();
+            boolean tieneOtroTitular = ueUsuario.getUsuarioDirectorTitularActual() != null
+                    && !Objects.equals(ueUsuario.getUsuarioDirectorTitularActual(), idUsuario);
+            boolean esSalienteEnUe = relevoCustodiaRepository != null
+                    && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(ueUsuario.getIdUe(), ESTADOS_RELEVO_ABIERTO);
+            if (!tieneOtroTitular && !esSalienteEnUe) {
+                ueTitular = ueUsuario;
             }
         }
 
@@ -3757,14 +3764,14 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 if (participantes != null) {
                     relevosSaliente.addAll(participantes.stream()
                             .filter(r -> r.getDirectorSaliente() != null && Objects.equals(r.getDirectorSaliente().getIdUsuario(), idUsuario))
-                            .filter(r -> r.getEstadoRelevo() == null || !r.getEstadoRelevo().equalsIgnoreCase("APROBADO_FINAL"))
+                            .filter(r -> r.getEstadoRelevo() != null && ESTADOS_RELEVO_ABIERTO.contains(r.getEstadoRelevo().toUpperCase()))
                             .toList());
                 }
             } catch (Exception ignored) {}
 
             if (relevosSaliente.isEmpty()) {
                 try {
-                    relevoCustodiaRepository.findFirstByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(idUsuario, List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"))
+                    relevoCustodiaRepository.findFirstByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(idUsuario, ESTADOS_RELEVO_ABIERTO)
                             .ifPresent(relevosSaliente::add);
                 } catch (Exception ignored) {}
             }
