@@ -102,6 +102,7 @@ public class DatabaseSeeder implements CommandLineRunner {
         // 7. Catálogo completo de bienes (13 ítems) y 52 activos patrimoniales (Luhn 15
         // dígitos)
         asegurarCatalogoYActivosSemilla();
+        sincronizarCatalogoMefp2026(jdbcTemplate);
 
         // 8. Estandarización de códigos y movimientos de trazabilidad
         estandarizarCodigosYMovimientos();
@@ -988,19 +989,19 @@ public class DatabaseSeeder implements CommandLineRunner {
             String sqlCatalogo = """
                         INSERT INTO catalogo_bienes (id_catalogo, codigo_clasificador, nombre_bien, categoria, nivel_recomendado, descripcion, marca_baja, fecha_creacion, usuario_creacion)
                         VALUES
-                        (1, '43110', 'Pupitre Unipersonal Metálico', 1, 3, 'Mobiliario escolar con estructura de tubo de acero y tablero melamínico', false, CURRENT_TIMESTAMP, 1),
-                        (2, '43111', 'Escritorio Administrativo de Dirección', 1, 3, 'Escritorio de 3 cajones con cerradura y acabado poliuretano', false, CURRENT_TIMESTAMP, 1),
-                        (3, '43120', 'Silla Escolar Ergonómica', 1, 2, 'Silla escolar apilable con estructura reforzada anatómica', false, CURRENT_TIMESTAMP, 1),
-                        (4, '43112', 'Mesa Bipersonal de Madera', 1, 2, 'Mesa pedagógica bipersonal de madera para trabajo colaborativo', false, CURRENT_TIMESTAMP, 1),
-                        (5, '49110', 'Pizarra Acrílica Mural', 1, 3, 'Pizarra magnética blanca para marcador al agua 2.40x1.20m', false, CURRENT_TIMESTAMP, 1),
-                        (6, '48110', 'Computadora de Escritorio Core i7', 2, 3, 'Equipo de cómputo Core i7 con 16GB RAM y monitor de 22 pulgadas', false, CURRENT_TIMESTAMP, 1),
-                        (7, '48120', 'Proyector Multimedia Epson', 2, 3, 'Proyector multimedia interactivo alta resolución HDMI', false, CURRENT_TIMESTAMP, 1),
-                        (8, '48130', 'Impresora Multifuncional Departamental', 2, 3, 'Impresora multifuncional de alta capacidad con escáner dúplex', false, CURRENT_TIMESTAMP, 1),
-                        (9, '45110', 'Microscopio Binocular Óptico', 3, 3, 'Microscopio biológico profesional 1000x para docencia experimental', false, CURRENT_TIMESTAMP, 1),
-                        (10, '43130', 'Estante Metálico de Archivo', 4, 3, 'Estante metálico de 5 niveles reforzado para kárdex y archivo institucional', false, CURRENT_TIMESTAMP, 1),
-                        (11, '48140', 'Pizarra Interactiva Táctil Smart', 2, 3, 'Pantalla interactiva táctil 65 pulgadas 4K con software pedagógico', false, CURRENT_TIMESTAMP, 1),
-                        (12, '45120', 'Balanza de Precisión Analítica', 3, 3, 'Balanza digital de precisión 0.01g para laboratorio de química', false, CURRENT_TIMESTAMP, 1),
-                        (13, '43150', 'Torno y Cortadora de Banco', 4, 3, 'Maquinaria de carpintería y enseres para formación técnica tecnológica', false, CURRENT_TIMESTAMP, 1)
+                        (1, '43110-01', 'Pupitre Unipersonal Metálico', 1, 3, 'Mobiliario escolar con estructura de tubo de acero y tablero melamínico', false, CURRENT_TIMESTAMP, 1),
+                        (2, '43110-03', 'Escritorio de Docente', 1, 3, 'Escritorio pedagógico de 3 cajones con cerradura y acabado poliuretano', false, CURRENT_TIMESTAMP, 1),
+                        (3, '43110-02', 'Silla Escolar Ergonómica', 1, 2, 'Silla escolar apilable con estructura reforzada anatómica', false, CURRENT_TIMESTAMP, 1),
+                        (4, '43110-04', 'Mesa Bipersonal Escolar', 1, 2, 'Mesa pedagógica bipersonal escolar para trabajo colaborativo', false, CURRENT_TIMESTAMP, 1),
+                        (5, '43110-05', 'Pizarra Acrílica Mural', 1, 3, 'Pizarra magnética blanca para marcador al agua 2.40x1.20m', false, CURRENT_TIMESTAMP, 1),
+                        (6, '43120-01', 'Computadora de Escritorio Completa', 2, 3, 'Equipo de cómputo Core i7 con 16GB RAM y monitor de 22 pulgadas', false, CURRENT_TIMESTAMP, 1),
+                        (7, '43120-03', 'Proyector Multimedia (Data Show)', 2, 3, 'Proyector multimedia interactivo alta resolución HDMI', false, CURRENT_TIMESTAMP, 1),
+                        (8, '43120-04', 'Impresora Multifuncional', 2, 3, 'Impresora multifuncional de alta capacidad con escáner dúplex', false, CURRENT_TIMESTAMP, 1),
+                        (9, '43400-01', 'Microscopio Binocular Óptico', 4, 3, 'Microscopio biológico profesional 1000x para docencia experimental', false, CURRENT_TIMESTAMP, 1),
+                        (10, '43110-06', 'Estante Metálico de Biblioteca', 1, 3, 'Estante metálico de 5 niveles reforzado para kárdex, biblioteca y archivo institucional', false, CURRENT_TIMESTAMP, 1),
+                        (11, '43120-07', 'Pizarra Interactiva Táctil Smart', 2, 3, 'Pantalla interactiva táctil 65 pulgadas 4K con software pedagógico', false, CURRENT_TIMESTAMP, 1),
+                        (12, '43400-02', 'Balanza Analítica de Laboratorio', 4, 3, 'Balanza digital de precisión 0.01g para laboratorio de ciencias y química', false, CURRENT_TIMESTAMP, 1),
+                        (13, '43700-04', 'Torno y Cortadora de Banco', 3, 3, 'Maquinaria de carpintería y enseres para formación técnica tecnológica', false, CURRENT_TIMESTAMP, 1)
                         ON CONFLICT (id_catalogo) DO UPDATE SET
                             codigo_clasificador = EXCLUDED.codigo_clasificador,
                             nombre_bien = EXCLUDED.nombre_bien,
@@ -1228,9 +1229,9 @@ public class DatabaseSeeder implements CommandLineRunner {
 
             for (String[] bien : bienesAmpliados) {
                 Integer count = jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = ?",
+                        "SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = ? OR LOWER(TRIM(nombre_bien)) = LOWER(?)",
                         Integer.class,
-                        bien[0]);
+                        bien[0], bien[1].trim());
                 if (count == null || count == 0) {
                     jdbc.update(
                             """
@@ -1244,6 +1245,130 @@ public class DatabaseSeeder implements CommandLineRunner {
             log.info("Carga idempotente de catálogo ampliado de bienes (37 ítems en categorías 1..7) completada.");
         } catch (Exception e) {
             log.warn("Aviso al asegurar catálogo ampliado de bienes: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Sincronización oficial del Catálogo de Bienes al Clasificador Presupuestario MEFP 2026.
+     * Estándar: Partida-Auxiliar VSIAF (43xxx-yy).
+     * Actualiza registros preexistentes preservando sus id_catalogo para integridad con activos_fijos.
+     * Inserta los nuevos ítems de forma estrictamente idempotente.
+     */
+    public static void sincronizarCatalogoMefp2026(JdbcTemplate jdbc) {
+        try {
+            log.info("Iniciando sincronización oficial del Catálogo de Bienes al Clasificador Presupuestario MEFP 2026...");
+
+            // 1. Asegurar categorías 1..7 en conceptos (Grupo 6)
+            asegurarCategoriasBienesConceptos(jdbc);
+
+            // 2. Mapeo y actualización de ítems existentes (1..37) al estándar Partida-Auxiliar VSIAF (43xxx-yy)
+            // Preservando estrictamente id_catalogo (1..37) para integridad referencial
+            Object[][] itemsExistentesMefp = {
+                { 1, "43110-01", "Pupitre Unipersonal Metálico", 1, 3, "Mobiliario escolar con estructura de tubo de acero y tablero melamínico", "43110" },
+                { 2, "43110-03", "Escritorio de Docente", 1, 3, "Escritorio pedagógico de 3 cajones con cerradura y acabado poliuretano", "43111" },
+                { 3, "43110-02", "Silla Escolar Ergonómica", 1, 2, "Silla escolar apilable con estructura reforzada anatómica", "43120" },
+                { 4, "43110-04", "Mesa Bipersonal Escolar", 1, 2, "Mesa pedagógica bipersonal escolar para trabajo colaborativo", "43112" },
+                { 5, "43110-05", "Pizarra Acrílica Mural", 1, 3, "Pizarra magnética blanca para marcador al agua 2.40x1.20m", "49110" },
+                { 6, "43120-01", "Computadora de Escritorio Completa", 2, 3, "Equipo de cómputo Core i7 con 16GB RAM y monitor de 22 pulgadas", "48110" },
+                { 7, "43120-03", "Proyector Multimedia (Data Show)", 2, 3, "Proyector multimedia interactivo alta resolución HDMI", "48120" },
+                { 8, "43120-04", "Impresora Multifuncional", 2, 3, "Impresora multifuncional de alta capacidad con escáner dúplex", "48130" },
+                { 9, "43400-01", "Microscopio Binocular Óptico", 4, 3, "Microscopio biológico profesional 1000x para docencia experimental", "45110" },
+                { 10, "43110-06", "Estante Metálico de Biblioteca", 1, 3, "Estante metálico de 5 niveles reforzado para kárdex, biblioteca y archivo institucional", "43130" },
+                { 11, "43120-07", "Pizarra Interactiva Táctil Smart", 2, 3, "Pantalla interactiva táctil 65 pulgadas 4K con software pedagógico", "48140" },
+                { 12, "43400-02", "Balanza Analítica de Laboratorio", 4, 3, "Balanza digital de precisión 0.01g para laboratorio de ciencias y química", "45120" },
+                { 13, "43700-04", "Torno y Cortadora de Banco", 3, 3, "Maquinaria de carpintería y enseres para formación técnica tecnológica", "43150" },
+                { 14, "43110-10", "Mesa para Computadora", 1, 3, "Mesa escolar con estructura metálica y bandeja deslizable para teclado", "43113" },
+                { 15, "43110-07", "Armario Metálico de Seguridad", 1, 3, "Armario metálico reforzado con cerradura para resguardo de material pedagógico y seguridad", "43114" },
+                { 16, "43110-11", "Vitrina / Librero Escolar", 1, 3, "Mueble de madera y vidrio para biblioteca y archivo de aula", "43115" },
+                { 17, "43120-02", "Computadora Portátil (Laptop)", 2, 3, "Equipo portátil para apoyo docente y prácticas estudiantiles", "48111" },
+                { 18, "43500-02", "Televisor Institucional LED", 2, 3, "Pantalla 4K para apoyo audiovisual en aula", "48121" },
+                { 19, "43120-08", "Fotocopiadora Multifuncional", 2, 3, "Equipo de copiado y escaneo de alto rendimiento para dirección y secretaría", "48131" },
+                { 20, "43500-01", "Equipo de Sonido y Amplificación", 2, 3, "Sistema de sonido y parlante amplificado portátil con micrófono para actos cívicos", "48141" },
+                { 21, "43120-05", "Switch / Router de Red Institucional", 2, 3, "Equipo de conectividad y distribución de red para laboratorio o dirección", "48150" },
+                { 22, "43600-05", "Kit Educativo de Robótica y Electrónica", 3, 3, "Kit didáctico con microcontroladores y sensores para formación técnica", "45130" },
+                { 23, "43600-01", "Instrumento Musical de Banda Escolar", 6, 3, "Instrumento de percusión o viento para banda estudiantil", "45140" },
+                { 24, "43110-12", "Casillero Metálico Escolar (Locker)", 1, 3, "Locker metálico de múltiples compartimentos con porta candado", "43160" },
+                { 25, "43700-05", "Calefactor / Estufa Eléctrica de Aula", 3, 3, "Equipo térmico de seguridad para aulas en clima frío", "43170" },
+                { 26, "43600-06", "Set de Balones Deportivos", 5, 3, "Balones reglamentarios de fútbol, básquetbol y voleibol para educación física", "45210" },
+                { 27, "43600-07", "Colchoneta de Gimnasia Escolar", 5, 3, "Colchoneta de espuma de alta densidad con forro impermeable", "45220" },
+                { 28, "43600-02", "Tablero y Aro de Baloncesto", 5, 3, "Tablero acrílico o metálico con aro reglamentario para cancha escolar", "45230" },
+                { 29, "43600-08", "Mesa de Tenis de Mesa (Ping-Pong)", 5, 3, "Mesa plegable reglamentaria con red para prácticas deportivas", "45240" },
+                { 30, "43600-03", "Arco Metálico de Futsal / Deporte", 5, 3, "Estructura metálica portátil con red para futsal o voleibol", "45250" },
+                { 31, "43600-09", "Teclado / Órgano Electrónico Escolar", 6, 3, "Teclado musical de 61 teclas para enseñanza de educación musical", "45310" },
+                { 32, "43600-10", "Guitarra Acústica Pedagógica", 6, 3, "Guitarra clásica de estudio para clases de música escolar", "45320" },
+                { 33, "43600-11", "Set de Instrumentos Folklóricos", 6, 3, "Conjunto de instrumentos tradicionales (zampoña, quena, bombo) para aula", "45330" },
+                { 34, "43600-12", "Set de Rompecabezas Educativos", 7, 1, "Colección de rompecabezas pedagógicos para nivel inicial y primaria", "45410" },
+                { 35, "43600-13", "Juego de Bloques Lógicos y Construcción", 7, 1, "Kit didáctico de encaje y geometría para razonamiento lógico", "45420" },
+                { 36, "43600-14", "Tablero y Piezas de Ajedrez Escolar", 7, 2, "Set de ajedrez educativo para desarrollo de pensamiento estratégico", "45430" },
+                { 37, "43600-15", "Ábaco y Kit de Psicomotricidad Inicial", 7, 1, "Material manipulativo de conteo y motricidad fina para aula", "45440" }
+            };
+
+            for (Object[] row : itemsExistentesMefp) {
+                int idCatalogo = (int) row[0];
+                String codigoMefp = (String) row[1];
+                String nombreBien = (String) row[2];
+                int categoria = (int) row[3];
+                int nivel = (int) row[4];
+                String desc = (String) row[5];
+                String codigoPrevio = (String) row[6];
+
+                jdbc.update("""
+                    UPDATE catalogo_bienes
+                    SET codigo_clasificador = ?,
+                        nombre_bien = ?,
+                        categoria = ?,
+                        nivel_recomendado = ?,
+                        descripcion = ?
+                    WHERE (id_catalogo = ? OR codigo_clasificador = ?)
+                      AND (codigo_clasificador != ? OR categoria != ? OR nombre_bien != ?)
+                """, codigoMefp, nombreBien, categoria, nivel, desc, idCatalogo, codigoPrevio, codigoMefp, categoria, nombreBien);
+            }
+
+            // 3. Inserción idempotente de nuevos ítems MEFP 2026 (11 ítems)
+            Object[][] nuevosItemsMefp = {
+                { "43110-08", "Archivador Metálico de 4 Gavetas", 1, 3, "Archivador de oficina metálico de 4 gavetas con cerradura central" },
+                { "43110-09", "Silla Giratoria de Oficina", 1, 3, "Silla ejecutiva ergonómica giratoria con regulación de altura neumática" },
+                { "43120-06", "Estabilizador / UPS de Respaldo", 2, 3, "Sistema de alimentación ininterrumpida UPS y estabilizador para servidores o cómputo" },
+                { "43400-03", "Kit de Laboratorio de Física y Química", 4, 3, "Conjunto instrumental pedagógico para experimentación de física y química" },
+                { "43400-04", "Botiquín Metálico de Primeros Auxilios", 4, 3, "Gabinete metálico esmaltado de primeros auxilios con cerradura" },
+                { "43500-03", "Sistema de Micrófonos Inalámbricos", 2, 3, "Set de micrófonos inalámbricos VHF/UHF para actos cívicos y auditorios" },
+                { "43500-04", "Megáfono Portátil Institucional", 2, 3, "Megáfono recargable de alta potencia con sirena para evacuación y patio escolar" },
+                { "43600-04", "Globo Terráqueo y Material Didáctico Permanente", 7, 2, "Globo terráqueo político-físico y material didáctico permanente de geografía" },
+                { "43700-01", "Bomba de Agua Eléctrica", 3, 3, "Bomba centrífuga eléctrica para impulsión de agua y sistema hidroneumático de la U.E." },
+                { "43700-02", "Equipo de Limpieza / Aspiradora Industrial", 3, 3, "Aspiradora y sopladora industrial para mantenimiento y limpieza profunda de infraestructura" },
+                { "43700-03", "Escalera Metálica de Mantenimiento", 3, 3, "Escalera extensible de aluminio reforzada para labores de mantenimiento escolar" }
+            };
+
+            for (Object[] row : nuevosItemsMefp) {
+                String cod = (String) row[0];
+                String nom = (String) row[1];
+                int cat = (int) row[2];
+                int niv = (int) row[3];
+                String desc = (String) row[4];
+
+                Integer count = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = ? OR LOWER(TRIM(nombre_bien)) = LOWER(?)",
+                    Integer.class, cod, nom.trim()
+                );
+                if (count == null || count == 0) {
+                    jdbc.update("""
+                        INSERT INTO catalogo_bienes (codigo_clasificador, nombre_bien, categoria, nivel_recomendado, descripcion, marca_baja, fecha_creacion, usuario_creacion)
+                        VALUES (?, ?, ?, ?, ?, false, CURRENT_TIMESTAMP, 1)
+                    """, cod, nom, cat, niv, desc);
+                    log.info("Catálogo MEFP 2026: registrado nuevo bien {} - {}", cod, nom);
+                }
+            }
+
+            try {
+                jdbc.execute(
+                    "SELECT setval(pg_get_serial_sequence('catalogo_bienes', 'id_catalogo'), COALESCE((SELECT MAX(id_catalogo) FROM catalogo_bienes), 1), true)");
+            } catch (Exception ignored) {
+                // Compatible con H2 en entorno de pruebas
+            }
+
+            log.info("Sincronización oficial del Catálogo de Bienes al Clasificador Presupuestario MEFP 2026 completada con éxito.");
+        } catch (Exception e) {
+            log.warn("Aviso al sincronizar catálogo MEFP 2026: {}", e.getMessage());
         }
     }
 
