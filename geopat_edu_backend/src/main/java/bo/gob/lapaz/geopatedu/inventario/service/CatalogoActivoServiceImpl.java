@@ -104,7 +104,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             throw new SecurityException("El usuario operador no existe o se encuentra inactivo.");
         }
         if (operador.getRol() == null || operador.getRol() != 1) {
-            throw new SecurityException("Acceso denegado: solo un Administrador UBM activo puede gestionar el catálogo de bienes.");
+            throw new SecurityException(
+                    "Acceso denegado: solo un Administrador UBM activo puede gestionar el catálogo de bienes.");
         }
     }
 
@@ -119,7 +120,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 boolean existe = conceptosCat.stream().anyMatch(c -> Objects.equals(c.getCodigo(), categoria));
                 if (!existe) {
                     throw new IllegalArgumentException(
-                            "La categoría seleccionada (" + categoria + ") no corresponde a una categoría activa de bienes.");
+                            "La categoría seleccionada (" + categoria
+                                    + ") no corresponde a una categoría activa de bienes.");
                 }
                 return;
             }
@@ -167,7 +169,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         }
         validarCategoriaCatalogo(dto.getCategoria());
         if (descripcionLimpia.isBlank()) {
-            throw new IllegalArgumentException("La descripción técnica del bien es obligatoria y no puede estar vacía.");
+            throw new IllegalArgumentException(
+                    "La descripción técnica del bien es obligatoria y no puede estar vacía.");
         }
 
         validarOperadorUbmCatalogo(dto.getUsuarioCreacion());
@@ -245,7 +248,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             throw new IllegalArgumentException("Los datos de actualización del catálogo son obligatorios.");
         }
         CatalogoBien bien = catalogoBienRepository.findById(idCatalogo)
-                .orElseThrow(() -> new IllegalArgumentException("Ítem de catálogo no encontrado con ID: " + idCatalogo));
+                .orElseThrow(
+                        () -> new IllegalArgumentException("Ítem de catálogo no encontrado con ID: " + idCatalogo));
 
         String codigoLimpio = dto.getCodigoClasificador() != null ? dto.getCodigoClasificador().trim() : "";
         String nombreLimpio = dto.getNombreBien() != null ? dto.getNombreBien().trim() : "";
@@ -259,7 +263,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         }
         validarCategoriaCatalogo(dto.getCategoria());
         if (descripcionLimpia.isBlank()) {
-            throw new IllegalArgumentException("La descripción técnica del bien es obligatoria y no puede estar vacía.");
+            throw new IllegalArgumentException(
+                    "La descripción técnica del bien es obligatoria y no puede estar vacía.");
         }
 
         validarOperadorUbmCatalogo(dto.getUsuarioModificacion());
@@ -268,7 +273,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             throw new IllegalArgumentException(
                     "Ya existe otro ítem registrado en el catálogo con el código clasificador: " + codigoLimpio);
         }
-        if (catalogoBienRepository.existsByNombreBienIgnoreCaseAndMarcaBajaFalseAndIdCatalogoNot(nombreLimpio, idCatalogo)) {
+        if (catalogoBienRepository.existsByNombreBienIgnoreCaseAndMarcaBajaFalseAndIdCatalogoNot(nombreLimpio,
+                idCatalogo)) {
             throw new IllegalArgumentException(
                     "Ya existe otro ítem activo registrado en el catálogo con el nombre: " + nombreLimpio);
         }
@@ -297,7 +303,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     public CatalogoBienDTO darBajaItemCatalogo(Integer idCatalogo, Integer usuarioModificacion) {
         validarOperadorUbmCatalogo(usuarioModificacion);
         CatalogoBien bien = catalogoBienRepository.findById(idCatalogo)
-                .orElseThrow(() -> new IllegalArgumentException("Ítem de catálogo no encontrado con ID: " + idCatalogo));
+                .orElseThrow(
+                        () -> new IllegalArgumentException("Ítem de catálogo no encontrado con ID: " + idCatalogo));
 
         if (Boolean.TRUE.equals(bien.getMarcaBaja())) {
             throw new IllegalStateException("El ítem de catálogo ya se encuentra dado de baja.");
@@ -337,7 +344,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     public CatalogoBienDTO reactivarItemCatalogo(Integer idCatalogo, Integer usuarioModificacion) {
         validarOperadorUbmCatalogo(usuarioModificacion);
         CatalogoBien bien = catalogoBienRepository.findById(idCatalogo)
-                .orElseThrow(() -> new IllegalArgumentException("Ítem de catálogo no encontrado con ID: " + idCatalogo));
+                .orElseThrow(
+                        () -> new IllegalArgumentException("Ítem de catálogo no encontrado con ID: " + idCatalogo));
 
         if (!Boolean.TRUE.equals(bien.getMarcaBaja())) {
             throw new IllegalStateException("El ítem de catálogo ya se encuentra activo.");
@@ -721,7 +729,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                         if (ueTitOpt != null && ueTitOpt.isPresent()) {
                             UnidadEducativa ueTit = ueTitOpt.get();
                             if (ueTit.getSieInfraestructura() != null
-                                    && Objects.equals(ueTit.getSieInfraestructura().getIdSieInfraestructura(), idSieOrigen)) {
+                                    && Objects.equals(ueTit.getSieInfraestructura().getIdSieInfraestructura(),
+                                            idSieOrigen)) {
                                 autorizadoDirector = true;
                             }
                         }
@@ -731,7 +740,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                             && !Boolean.TRUE.equals(usuarioEjecutor.getUnidadEducativa().getMarcaBaja())
                             && usuarioEjecutor.getUnidadEducativa().getSieInfraestructura() != null
                             && Objects.equals(
-                                    usuarioEjecutor.getUnidadEducativa().getSieInfraestructura().getIdSieInfraestructura(),
+                                    usuarioEjecutor.getUnidadEducativa().getSieInfraestructura()
+                                            .getIdSieInfraestructura(),
                                     idSieOrigen)) {
                         Integer titularUe = usuarioEjecutor.getUnidadEducativa().getUsuarioDirectorTitularActual();
                         boolean enRelevoSalienteUe = relevoCustodiaRepository != null
@@ -774,7 +784,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             activo.setAmbiente(ambienteNuevo);
             huboCambioAmbiente = true;
 
-            // Conservar fielmente el custodio patrimonial del activo al reubicarlo dentro del mismo edificio;
+            // Conservar fielmente el custodio patrimonial del activo al reubicarlo dentro
+            // del mismo edificio;
             // solo resolver por ambiente cuando el activo no tiene custodio asignado.
             if (activo.getUsuarioCustodio() == null && resolutorCustodioService != null) {
                 nuevoCustodio = resolutorCustodioService.resolverCustodioPorAmbiente(ambienteNuevo, null);
@@ -864,21 +875,23 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
 
             if (huboCambioAmbiente && bitacoraAuditoriaService != null) {
                 try {
-                    bitacoraAuditoriaService.registrarEvento(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.builder()
-                            .idUsuario(usuarioMod)
-                            .accion("TRASLADO_AMBIENTE")
-                            .accionRealizada("TRASLADO_AMBIENTE_" + guardado.getCodigoPatrimonial())
-                            .tablaAfectada("activo_fijo")
-                            .idRegistroAfectado(guardado.getIdActivo())
-                            .codigoUuidRespaldo(mov.getCodigoVerificacionUuid())
-                            .detalleCambio(obs)
-                            .build());
+                    bitacoraAuditoriaService
+                            .registrarEvento(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.builder()
+                                    .idUsuario(usuarioMod)
+                                    .accion("TRASLADO_AMBIENTE")
+                                    .accionRealizada("TRASLADO_AMBIENTE_" + guardado.getCodigoPatrimonial())
+                                    .tablaAfectada("activo_fijo")
+                                    .idRegistroAfectado(guardado.getIdActivo())
+                                    .codigoUuidRespaldo(mov.getCodigoVerificacionUuid())
+                                    .detalleCambio(obs)
+                                    .build());
                 } catch (Exception e) {
                     log.warn("Aviso al registrar bitácora de traslado interno: {}", e.getMessage());
                 }
             }
 
-            // Notificar a los demás Directores Titulares activos de la misma infraestructura educativa
+            // Notificar a los demás Directores Titulares activos de la misma
+            // infraestructura educativa
             if (huboCambioAmbiente && notificacionService != null && unidadEducativaRepository != null) {
                 try {
                     Integer idSie = (ambienteNuevo != null && ambienteNuevo.getSieInfraestructura() != null)
@@ -889,7 +902,9 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                     if (idSie != null) {
                         String nombreEjecutor = usuarioEjecutor != null
                                 ? (((usuarioEjecutor.getNombres() != null ? usuarioEjecutor.getNombres() : "") + " "
-                                        + (usuarioEjecutor.getApellidos() != null ? usuarioEjecutor.getApellidos() : "")).trim())
+                                        + (usuarioEjecutor.getApellidos() != null ? usuarioEjecutor.getApellidos()
+                                                : ""))
+                                        .trim())
                                 : "Operador";
                         if (nombreEjecutor.isEmpty()) {
                             nombreEjecutor = "Operador";
@@ -930,7 +945,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                                                         .tituloAlerta("Movimiento interno entre aulas")
                                                         .mensajeAlerta("El bien " + guardado.getCodigoPatrimonial()
                                                                 + " fue trasladado de '" + nombreOrigen + "' a '"
-                                                                + nombreDestino + "' por " + nombreEjecutor + ". " + obs)
+                                                                + nombreDestino + "' por " + nombreEjecutor + ". "
+                                                                + obs)
                                                         .build());
                                             }
                                         }
@@ -940,7 +956,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                         }
                     }
                 } catch (Exception e) {
-                    log.warn("Aviso al notificar directores de la infraestructura por traslado interno: {}", e.getMessage());
+                    log.warn("Aviso al notificar directores de la infraestructura por traslado interno: {}",
+                            e.getMessage());
                 }
             } else if (!huboCambioAmbiente && ambienteNuevo != null && ambienteNuevo.getTipoUso() != null
                     && ambienteNuevo.getTipoUso() == 2 && notificacionService != null) {
@@ -1335,6 +1352,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         String nombreCustodio = null;
         String ciCustodio = null;
         String cargoCustodio = null;
+        String nombreUeCustodio = null;
         String detalleCustodiaCompartida = null;
         String nombreUeCalculado = ue != null ? ue.getNombreColegio() : null;
 
@@ -1345,6 +1363,14 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 nombreCustodio = ((uCust.getNombres() != null ? uCust.getNombres() : "") + " "
                         + (uCust.getApellidos() != null ? uCust.getApellidos() : "")).trim();
                 ciCustodio = uCust.getCarnetIdentidad();
+                if (uCust.getUnidadEducativa() != null && uCust.getUnidadEducativa().getNombreColegio() != null) {
+                    nombreUeCustodio = uCust.getUnidadEducativa().getNombreColegio();
+                } else if (unidadEducativaRepository != null && uCust.getIdUsuario() != null) {
+                    nombreUeCustodio = unidadEducativaRepository
+                            .findByUsuarioDirectorTitularActualAndMarcaBajaFalse(uCust.getIdUsuario())
+                            .map(UnidadEducativa::getNombreColegio)
+                            .orElse(null);
+                }
                 cargoCustodio = switch (uCust.getRol()) {
                     case 1 -> "Administrador UBM";
                     case 2 -> "Técnico de Inventarios UBM";
@@ -1387,7 +1413,20 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 }
             }
 
-            if (infra.getUeResponsable() != null) {
+            // Priorizar SIEMPRE el usuario_custodio real del activo cuando existe;
+            // usar ueResponsable o co-responsabilidad del edificio únicamente como fallback si usuario_custodio == null.
+            if (activo.getUsuarioCustodio() != null && nombreCustodio != null && !nombreCustodio.isBlank()) {
+                List<String> metadatos = new ArrayList<>();
+                if (nombreUeCustodio != null && !nombreUeCustodio.isBlank()) {
+                    metadatos.add(nombreUeCustodio);
+                }
+                if (ciCustodio != null && !ciCustodio.isBlank()) {
+                    metadatos.add("CI: " + ciCustodio);
+                }
+                detalleCustodiaCompartida = metadatos.isEmpty()
+                        ? "Custodio titular: " + nombreCustodio
+                        : "Custodio titular: " + nombreCustodio + " (" + String.join(" • ", metadatos) + ")";
+            } else if (infra.getUeResponsable() != null) {
                 UnidadEducativa ueResp = infra.getUeResponsable();
                 String nomUeResp = ueResp.getNombreColegio();
                 String nomDirResp = null;
@@ -1486,15 +1525,18 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         }
         Usuario solicitante = usuarioRepository.findById(idUsuarioSolicitante).orElse(null);
         if (solicitante == null || Boolean.TRUE.equals(solicitante.getMarcaBaja())
-                || (!Integer.valueOf(1).equals(solicitante.getRol()) && !Integer.valueOf(3).equals(solicitante.getRol()))) {
-            throw new SecurityException("Acceso denegado: solo UBM (Rol 1) y DME (Rol 3) pueden listar custodios para reporte.");
+                || (!Integer.valueOf(1).equals(solicitante.getRol())
+                        && !Integer.valueOf(3).equals(solicitante.getRol()))) {
+            throw new SecurityException(
+                    "Acceso denegado: solo UBM (Rol 1) y DME (Rol 3) pueden listar custodios para reporte.");
         }
 
         Map<Integer, Long> conteoPorCustodio = new HashMap<>();
         List<Object[]> conteos = activoFijoRepository.contarActivosVigentesAgrupadosPorCustodio();
         if (conteos != null) {
             for (Object[] fila : conteos) {
-                if (fila != null && fila.length >= 2 && fila[0] instanceof Number idNum && fila[1] instanceof Number cntNum) {
+                if (fila != null && fila.length >= 2 && fila[0] instanceof Number idNum
+                        && fila[1] instanceof Number cntNum) {
                     conteoPorCustodio.put(idNum.intValue(), cntNum.longValue());
                 }
             }
@@ -1549,7 +1591,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                     String apA = a.getApellidos() != null ? a.getApellidos() : "";
                     String apB = b.getApellidos() != null ? b.getApellidos() : "";
                     int cmp = apA.compareToIgnoreCase(apB);
-                    if (cmp != 0) return cmp;
+                    if (cmp != 0)
+                        return cmp;
                     String nomA = a.getNombres() != null ? a.getNombres() : "";
                     String nomB = b.getNombres() != null ? b.getNombres() : "";
                     return nomA.compareToIgnoreCase(nomB);
@@ -1596,7 +1639,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         }
 
         Usuario custodio = usuarioRepository.findById(idUsuarioCustodio)
-                .orElseThrow(() -> new IllegalArgumentException("Funcionario custodio no encontrado con ID: " + idUsuarioCustodio));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Funcionario custodio no encontrado con ID: " + idUsuarioCustodio));
 
         UnidadEducativa ue = unidadEducativaRepository
                 .findByUsuarioDirectorTitularActualAndMarcaBajaFalse(idUsuarioCustodio)
@@ -1608,7 +1652,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             activos = fallback != null ? fallback : Collections.emptyList();
         }
 
-        // Resolver subalcaldía / macrodistrito desde la UE del funcionario o del primer activo
+        // Resolver subalcaldía / macrodistrito desde la UE del funcionario o del primer
+        // activo
         String nombreSubalcaldia = resolverSubalcaldiaDesdeUe(ue);
         if ((nombreSubalcaldia == null || nombreSubalcaldia.isBlank()) && !activos.isEmpty()) {
             for (ActivoFijo a : activos) {
@@ -1625,9 +1670,11 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             nombreSubalcaldia = "Municipio de La Paz";
         }
         String nombreColegio = ue != null && ue.getNombreColegio() != null
-                ? ue.getNombreColegio() : "Sin Unidad Educativa Titular";
+                ? ue.getNombreColegio()
+                : "Sin Unidad Educativa Titular";
         String codigoSie = ue != null && ue.getCodigoSieAcademico() != null
-                ? ue.getCodigoSieAcademico() : "N/A";
+                ? ue.getCodigoSieAcademico()
+                : "N/A";
 
         // Consultas batch (0 N+1) para códigos antiguos e historial de asignación
         Map<Integer, ActivoHistorico> historicoPorActivo = new HashMap<>();
@@ -1641,14 +1688,16 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                     .toList();
 
             if (!idsActivos.isEmpty() && activoHistoricoRepository != null) {
-                List<ActivoHistorico> enlaces = activoHistoricoRepository.findByActivoFijo_IdActivoInConDetalle(idsActivos);
+                List<ActivoHistorico> enlaces = activoHistoricoRepository
+                        .findByActivoFijo_IdActivoInConDetalle(idsActivos);
                 if (enlaces != null && !enlaces.isEmpty()) {
                     List<Integer> idsHist = new ArrayList<>();
                     for (ActivoHistorico ah : enlaces) {
                         if (ah.getActivoFijo() != null && ah.getActivoFijo().getIdActivo() != null) {
                             historicoPorActivo.putIfAbsent(ah.getActivoFijo().getIdActivo(), ah);
                         }
-                        if (ah.getRegistroHistoricoActivo() != null && ah.getRegistroHistoricoActivo().getIdHistoricoActivo() != null) {
+                        if (ah.getRegistroHistoricoActivo() != null
+                                && ah.getRegistroHistoricoActivo().getIdHistoricoActivo() != null) {
                             idsHist.add(ah.getRegistroHistoricoActivo().getIdHistoricoActivo());
                         }
                     }
@@ -1657,14 +1706,16 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                                 .findByRegistroHistoricoActivo_IdHistoricoActivoIn(idsHist);
                         if (cods != null) {
                             for (CodigoAntiguoActivo c : cods) {
-                                if (c.getRegistroHistoricoActivo() == null || c.getValorCodigo() == null || c.getValorCodigo().isBlank()) {
+                                if (c.getRegistroHistoricoActivo() == null || c.getValorCodigo() == null
+                                        || c.getValorCodigo().isBlank()) {
                                     continue;
                                 }
                                 if ("SIN_CODIGO".equalsIgnoreCase(c.getValorCodigo().trim())) {
                                     continue;
                                 }
                                 Integer idH = c.getRegistroHistoricoActivo().getIdHistoricoActivo();
-                                codigoAnteriorPorHistorico.merge(idH, c.getValorCodigo().trim(), (prev, cur) -> prev + " / " + cur);
+                                codigoAnteriorPorHistorico.merge(idH, c.getValorCodigo().trim(),
+                                        (prev, cur) -> prev + " / " + cur);
                             }
                         }
                     }
@@ -1677,7 +1728,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                                 idsActivos, List.of(1, 3, 4, 5));
                 if (movs != null) {
                     for (HistorialMovimiento m : movs) {
-                        if (m.getActivoFijo() == null || m.getActivoFijo().getIdActivo() == null) continue;
+                        if (m.getActivoFijo() == null || m.getActivoFijo().getIdActivo() == null)
+                            continue;
                         Integer idA = m.getActivoFijo().getIdActivo();
                         if (!ultimoMovPorActivo.containsKey(idA)
                                 && m.getNroResolucionRespaldo() != null && !m.getNroResolucionRespaldo().isBlank()) {
@@ -1720,14 +1772,17 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 formularioRespaldo = movRespaldo.getNroResolucionRespaldo().trim();
                 fechaAsignacion = movRespaldo.getFechaAutorizacion() != null
                         ? movRespaldo.getFechaAutorizacion()
-                        : (movRespaldo.getFechaHoraMovimiento() != null ? movRespaldo.getFechaHoraMovimiento() : a.getFechaCreacion());
+                        : (movRespaldo.getFechaHoraMovimiento() != null ? movRespaldo.getFechaHoraMovimiento()
+                                : a.getFechaCreacion());
                 origenEtiqueta = Integer.valueOf(4).equals(movRespaldo.getTipoMovimiento())
                         ? "Transferencia entre U.E."
-                        : (Integer.valueOf(3).equals(movRespaldo.getTipoMovimiento()) ? "Relevo de Custodia" : "Incorporación / Asignación Oficial");
+                        : (Integer.valueOf(3).equals(movRespaldo.getTipoMovimiento()) ? "Relevo de Custodia"
+                                : "Incorporación / Asignación Oficial");
             } else {
                 formularioRespaldo = Integer.valueOf(2).equals(a.getOrigenAdquisicion())
                         ? "DONACION-INCORPORACION"
-                        : (Integer.valueOf(3).equals(a.getOrigenAdquisicion()) ? "ADQUISICION-RECURSOS-PROPIOS" : "ASIGNACION-INICIAL-GAMLP");
+                        : (Integer.valueOf(3).equals(a.getOrigenAdquisicion()) ? "ADQUISICION-RECURSOS-PROPIOS"
+                                : "ASIGNACION-INICIAL-GAMLP");
                 fechaAsignacion = a.getFechaCreacion();
                 origenEtiqueta = formatearNombreOrigen(a.getOrigenAdquisicion());
             }
@@ -1737,8 +1792,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                     : "SIN-FECHA";
             String claveBloque = formularioRespaldo + "|" + claveFecha;
 
-            ReporteAsignacionesFuncionarioDTO.BloqueAsignacionDTO bloque = mapaBloques.computeIfAbsent(claveBloque, k ->
-                    ReporteAsignacionesFuncionarioDTO.BloqueAsignacionDTO.builder()
+            ReporteAsignacionesFuncionarioDTO.BloqueAsignacionDTO bloque = mapaBloques.computeIfAbsent(claveBloque,
+                    k -> ReporteAsignacionesFuncionarioDTO.BloqueAsignacionDTO.builder()
                             .formularioRespaldo(formularioRespaldo)
                             .fechaAsignacion(fechaAsignacion)
                             .origenEtiqueta(origenEtiqueta)
@@ -1754,12 +1809,16 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             }
 
             String nombreAmb = a.getAmbiente() != null && a.getAmbiente().getNombreAmbiente() != null
-                    ? a.getAmbiente().getNombreAmbiente() : "Sin ambiente";
+                    ? a.getAmbiente().getNombreAmbiente()
+                    : "Sin ambiente";
             String estadoStr = formatearNombreEstadoFisico(a.getEstadoFisico());
             String descBien = a.getCatalogoBien() != null
-                    ? ((a.getCatalogoBien().getNombreBien() != null ? a.getCatalogoBien().getNombreBien() : "Bien Mueble")
-                        + (a.getCatalogoBien().getDescripcion() != null && !a.getCatalogoBien().getDescripcion().isBlank()
-                            ? " — " + a.getCatalogoBien().getDescripcion() : ""))
+                    ? ((a.getCatalogoBien().getNombreBien() != null ? a.getCatalogoBien().getNombreBien()
+                            : "Bien Mueble")
+                            + (a.getCatalogoBien().getDescripcion() != null
+                                    && !a.getCatalogoBien().getDescripcion().isBlank()
+                                            ? " — " + a.getCatalogoBien().getDescripcion()
+                                            : ""))
                     : "Bien Mueble";
 
             bloque.getItems().add(ReporteAsignacionesFuncionarioDTO.ItemAsignacionDTO.builder()
@@ -1771,13 +1830,16 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                     .build());
         }
 
-        List<ReporteAsignacionesFuncionarioDTO.BloqueAsignacionDTO> bloquesOrdenados = new ArrayList<>(mapaBloques.values());
+        List<ReporteAsignacionesFuncionarioDTO.BloqueAsignacionDTO> bloquesOrdenados = new ArrayList<>(
+                mapaBloques.values());
         bloquesOrdenados.sort((b1, b2) -> {
             LocalDateTime f1 = b1.getFechaAsignacion() != null ? b1.getFechaAsignacion() : LocalDateTime.MIN;
             LocalDateTime f2 = b2.getFechaAsignacion() != null ? b2.getFechaAsignacion() : LocalDateTime.MIN;
             int cmp = f1.compareTo(f2);
-            if (cmp != 0) return cmp;
-            return String.valueOf(b1.getFormularioRespaldo()).compareToIgnoreCase(String.valueOf(b2.getFormularioRespaldo()));
+            if (cmp != 0)
+                return cmp;
+            return String.valueOf(b1.getFormularioRespaldo())
+                    .compareToIgnoreCase(String.valueOf(b2.getFormularioRespaldo()));
         });
 
         String nombreSolicitante = ((solicitante.getNombres() != null ? solicitante.getNombres() : "") + " "
@@ -1808,7 +1870,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             try {
                 String nomCustodio = ((custodio.getNombres() != null ? custodio.getNombres() : "") + " "
                         + (custodio.getApellidos() != null ? custodio.getApellidos() : "")).trim();
-                bitacoraAuditoriaService.registrarEvento(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.builder()
+                bitacoraAuditoriaService.registrarEvento(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO
+                        .builder()
                         .idUsuario(idUsuarioSolicitante)
                         .accion("REPORTE_ASIGNACIONES_FUNCIONARIO")
                         .accionRealizada("REPORTE_ASIGNACIONES_FUNCIONARIO")
@@ -1816,11 +1879,13 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                         .idRegistroAfectado(idUsuarioCustodio)
                         .detalleCambio("Emisión de Reporte Oficial de Asignaciones por Funcionario (PDF) para "
                                 + nomCustodio + " (CI: " + reporte.getCarnetIdentidad() + ", U.E.: " + nombreColegio
-                                + "): " + activos.size() + " activo(s) vigente(s) en " + bloquesOrdenados.size() + " bloque(s).")
+                                + "): " + activos.size() + " activo(s) vigente(s) en " + bloquesOrdenados.size()
+                                + " bloque(s).")
                         .codigoUuidRespaldo(UUID.randomUUID().toString())
                         .build());
             } catch (Exception e) {
-                log.warn("Aviso al registrar bitácora de reporte por funcionario ID {}: {}", idUsuarioCustodio, e.getMessage());
+                log.warn("Aviso al registrar bitácora de reporte por funcionario ID {}: {}", idUsuarioCustodio,
+                        e.getMessage());
             }
         }
 
@@ -1828,7 +1893,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     }
 
     private String resolverSubalcaldiaDesdeUe(UnidadEducativa ue) {
-        if (ue == null || ue.getSieInfraestructura() == null) return null;
+        if (ue == null || ue.getSieInfraestructura() == null)
+            return null;
         DistritoMunicipal dm = ue.getSieInfraestructura().getDistritoMunicipal();
         if (dm != null && dm.getSubalcaldia() != null) {
             return dm.getSubalcaldia().getNombreSubalcaldia();

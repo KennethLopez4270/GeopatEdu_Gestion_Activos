@@ -430,27 +430,9 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
             }
         }
 
-        // Obtención de activos según alcance (SIN fallback a todos los activos del edificio)
-        List<ActivoFijo> activos = new ArrayList<>();
-        if (tipoAlcance == 1) {
-            activos = activoFijoRepository.findActivosExclusivosPorUe(idUe);
-        } else if (tipoAlcance == 2) {
-            activos = activoFijoRepository.findActivosCompartidosPorInfraestructura(infra.getIdSieInfraestructura());
-        } else if (tipoAlcance == 3) {
-            List<ActivoFijo> excl = activoFijoRepository.findActivosExclusivosPorUe(idUe);
-            List<ActivoFijo> comp = activoFijoRepository.findActivosCompartidosPorInfraestructura(infra.getIdSieInfraestructura());
-            Set<Integer> ids = new HashSet<>();
-            for (ActivoFijo a : excl) {
-                if (ids.add(a.getIdActivo())) {
-                    activos.add(a);
-                }
-            }
-            for (ActivoFijo a : comp) {
-                if (ids.add(a.getIdActivo())) {
-                    activos.add(a);
-                }
-            }
-        }
+        // Obtención de activos según alcance y custodia titular real (partición estricta por usuario_custodio)
+        List<ActivoFijo> activos = resolverActivosPorAlcanceYCustodio(
+                ue, infra, tipoAlcance, director.getIdUsuario(), esResponsable);
 
         if (activos == null || activos.isEmpty()) {
             throw new IllegalStateException("No se registran activos vigentes en el alcance seleccionado para emitir la Declaración Jurada Anual.");
@@ -678,24 +660,126 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         int alcance = decl.getTipoAlcance() != null ? decl.getTipoAlcance() : 1;
         UnidadEducativa ue = decl.getUnidadEducativa();
         SieInfraestructura infra = decl.getSieInfraestructura();
-        if (alcance == 1 && ue != null) {
-            return activoFijoRepository.findActivosExclusivosPorUe(ue.getIdUe());
+        if (ue == null && infra == null) {
+            return List.of();
         }
-        if (alcance == 2 && infra != null) {
-            return activoFijoRepository.findActivosCompartidosPorInfraestructura(infra.getIdSieInfraestructura());
-        }
-        if (alcance == 3 && ue != null && infra != null) {
-            List<ActivoFijo> res = new ArrayList<>();
-            Set<Integer> ids = new HashSet<>();
-            for (ActivoFijo a : activoFijoRepository.findActivosExclusivosPorUe(ue.getIdUe())) {
-                if (ids.add(a.getIdActivo())) res.add(a);
+        UnidadEducativa ueResp = infra != null ? infra.getUeResponsable() : null;
+        boolean esResponsable = ueResp != null && ue != null && Objects.equals(ueResp.getIdUe(), ue.getIdUe());
+        Integer idDirectorTitular = decl.getUsuarioDirector() != null
+                ? decl.getUsuarioDirector()
+                : (ue != null ? ue.getUsuarioDirectorTitularActual() : null);
+        return resolverActivosPorAlcanceYCustodio(ue, infra, alcance, idDirectorTitular, esResponsable);
+    }
+
+    /**
+     * Resuelve el padrón exacto de activos vigentes de una Unidad Educativa según el Alcance (1, 2 o 3)
+     * y la custodia titular real ({@code usuario_custodio}), garantizando partición estricta sin
+     * absorción de bienes entre turnos en ambientes compartidos ({@code tipo_uso = 2, id_ue IS NULL}).
+     */
+    List<ActivoFijo> resolverActivosPorAlcanceYCustodio(
+            UnidadEducativa ue,
+            SieInfraestructura infra,
+            int tipoAlcance,
+            Integer idDirectorTitular,
+            boolean esResponsable) {
+
+        Integer idUe = ue != null ? ue.getIdUe() : null;
+        Integer idSie = infra != null ? infra.getIdSieInfraestructura() : null;
+
+        // Identificar directores titulares de otros turnos del mismo edificio para evitar solapamientos
+        Set<Integer> idsOtrosDirectores = new HashSet<>();
+        if (idSie != null && unidadEducativaRepository != null) {
+            List<UnidadEducativa> uesEdificio = unidadEducativaRepository
+                    .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(idSie);
+            if (uesEdificio != null) {
+                for (UnidadEducativa otraUe : uesEdificio) {
+                    if (otraUe == null || Objects.equals(otraUe.getIdUe(), idUe)) {
+                        continue;
+                    }
+                    Integer idOtroDir = otraUe.getUsuarioDirectorTitularActual();
+                    if (idOtroDir != null && !Objects.equals(idOtroDir, idDirectorTitular)) {
+                        idsOtrosDirectores.add(idOtroDir);
+                    }
+                }
             }
-            for (ActivoFijo a : activoFijoRepository.findActivosCompartidosPorInfraestructura(infra.getIdSieInfraestructura())) {
-                if (ids.add(a.getIdActivo())) res.add(a);
-            }
-            return res;
         }
-        return List.of();
+
+        List<ActivoFijo> exclusivosPropios = List.of();
+        if (idUe != null && (tipoAlcance == 1 || tipoAlcance == 3)) {
+            List<ActivoFijo> rawExcl = activoFijoRepository.findActivosExclusivosPorUe(idUe);
+            if (rawExcl != null) {
+                exclusivosPropios = rawExcl.stream()
+                        .filter(a -> a.getUsuarioCustodio() == null || !idsOtrosDirectores.contains(a.getUsuarioCustodio()))
+                        .toList();
+            }
+        }
+
+        List<ActivoFijo> compartidosPropios = List.of();
+        boolean requiereCompartidos = idSie != null
+                && ((esResponsable && (tipoAlcance == 2 || tipoAlcance == 3))
+                        || (!esResponsable && tipoAlcance == 1));
+        if (requiereCompartidos) {
+            List<ActivoFijo> rawComp = activoFijoRepository.findActivosCompartidosPorInfraestructura(idSie);
+            if (rawComp != null) {
+                if (esResponsable) {
+                    // U.E. responsable en Alcance 2/3: solo bienes bajo su propia custodia o sin custodio asignado;
+                    // jamás absorbe bienes cuyo usuarioCustodio sea el director de otro turno (Tarde/Noche).
+                    compartidosPropios = rawComp.stream()
+                            .filter(a -> {
+                                Integer cust = a.getUsuarioCustodio();
+                                if (cust == null) {
+                                    return true;
+                                }
+                                if (idDirectorTitular != null) {
+                                    return Objects.equals(cust, idDirectorTitular);
+                                }
+                                return !idsOtrosDirectores.contains(cust);
+                            })
+                            .toList();
+                } else {
+                    // U.E. concurrente en Alcance 1: incluye los bienes ubicados en aulas compartidas
+                    // que tienen explícitamente como usuarioCustodio a su propio director titular.
+                    compartidosPropios = rawComp.stream()
+                            .filter(a -> idDirectorTitular != null && Objects.equals(a.getUsuarioCustodio(), idDirectorTitular))
+                            .toList();
+                }
+            }
+        }
+
+        List<ActivoFijo> resultado = new ArrayList<>();
+        Set<Integer> idsAgregados = new HashSet<>();
+        if (tipoAlcance == 1) {
+            for (ActivoFijo a : exclusivosPropios) {
+                if (a.getIdActivo() == null || idsAgregados.add(a.getIdActivo())) {
+                    resultado.add(a);
+                }
+            }
+            if (!esResponsable) {
+                for (ActivoFijo a : compartidosPropios) {
+                    if (a.getIdActivo() == null || idsAgregados.add(a.getIdActivo())) {
+                        resultado.add(a);
+                    }
+                }
+            }
+        } else if (tipoAlcance == 2) {
+            for (ActivoFijo a : compartidosPropios) {
+                if (a.getIdActivo() == null || idsAgregados.add(a.getIdActivo())) {
+                    resultado.add(a);
+                }
+            }
+        } else if (tipoAlcance == 3) {
+            for (ActivoFijo a : exclusivosPropios) {
+                if (a.getIdActivo() == null || idsAgregados.add(a.getIdActivo())) {
+                    resultado.add(a);
+                }
+            }
+            for (ActivoFijo a : compartidosPropios) {
+                if (a.getIdActivo() == null || idsAgregados.add(a.getIdActivo())) {
+                    resultado.add(a);
+                }
+            }
+        }
+        return resultado;
     }
 
     @Override

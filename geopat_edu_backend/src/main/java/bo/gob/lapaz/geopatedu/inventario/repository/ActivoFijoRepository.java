@@ -70,9 +70,10 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
         SELECT a FROM ActivoFijo a
         LEFT JOIN FETCH a.catalogoBien
         LEFT JOIN FETCH a.ambiente amb
+        LEFT JOIN FETCH amb.unidadEducativa ue
         LEFT JOIN FETCH amb.sieInfraestructura sie
         WHERE sie.idSieInfraestructura = :idSie
-          AND (amb.tipoUso = 2 OR amb.unidadEducativa IS NULL)
+          AND (amb.tipoUso = 2 OR ue IS NULL)
           AND a.marcaBaja = false
         ORDER BY a.codigoPatrimonial ASC
     """)
@@ -83,6 +84,7 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
         LEFT JOIN FETCH a.catalogoBien
         LEFT JOIN FETCH a.ambiente amb
         LEFT JOIN FETCH amb.unidadEducativa ue
+        LEFT JOIN FETCH amb.sieInfraestructura sie
         WHERE ue.idUe = :idUe
           AND (amb.tipoUso = 1 OR amb.tipoUso IS NULL)
           AND a.marcaBaja = false
