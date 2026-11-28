@@ -190,7 +190,7 @@ describe('Módulos 9 y 10 - Movimientos Internos y Transferencias entre U.E.', (
     mockListarHistorialPorActivo.mockResolvedValue([])
   })
 
-  it('MovimientoInternoView: renderiza activo.nombreBien en Paso 1, limpia destino igual a origen y expone botón Acta PDF', async () => {
+  it('MovimientoInternoView: renderiza activo.nombreBien en Paso 1, limpia destino igual a origen, muestra aviso directo y NO expone botón Acta PDF', async () => {
     authStore.token = 'mock-token'
     authStore.usuario = { idUsuario: 4, rol: 4, idUe: 10, nombres: 'Víctor', apellidos: 'Morales' }
 
@@ -198,6 +198,11 @@ describe('Módulos 9 y 10 - Movimientos Internos y Transferencias entre U.E.', (
       global: { plugins: [pinia], stubs: commonStubs }
     })
     await flushPromises()
+
+    // Verificar aviso de ejecución directa y notificación a demás directores
+    const aviso = wrapper.find('[data-testid="aviso-movimiento-directo-aulas"]')
+    expect(aviso.exists()).toBe(true)
+    expect(aviso.text()).toContain('notificará automáticamente a los demás directores de esta infraestructura')
 
     // Simular selección de aula destino = 101 y luego cambio de aula origen = 101 -> limpia destino
     wrapper.vm.idAmbienteDestino = 101
@@ -209,17 +214,13 @@ describe('Módulos 9 y 10 - Movimientos Internos y Transferencias entre U.E.', (
     expect(wrapper.text()).toContain('Escritorio Docente de Madera')
     expect(wrapper.text()).not.toContain('Activo Escolar')
 
-    // Cambiar a pestaña bandeja y verificar botón Acta PDF conectado al endpoint
+    // Cambiar a pestaña historial y verificar que NO existe botón Acta PDF para movimientos internos
     wrapper.vm.pestanaActiva = 'bandeja'
     await flushPromises()
 
     const btnPdf = wrapper.find('[data-testid="btn-acta-pdf-movimiento"]')
-    expect(btnPdf.exists()).toBe(true)
-    expect(btnPdf.text()).toContain('Acta PDF')
-
-    await btnPdf.trigger('click')
-    await flushPromises()
-    expect(mockDescargarActaBorrador).toHaveBeenCalledWith(88)
+    expect(btnPdf.exists()).toBe(false)
+    expect(mockDescargarActaBorrador).not.toHaveBeenCalled()
   })
 
   it('Modo Director Saliente oculta pestaña Transferencias entre U.E. en RelevoCustodiaView y bloquea subida de acta en TransferenciasEntreUeTab', async () => {

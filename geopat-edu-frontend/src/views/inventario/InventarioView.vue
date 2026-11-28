@@ -2079,7 +2079,7 @@
                   <div class="p-3 rounded-lg bg-slate-50 border border-slate-100 hover:border-slate-200 transition-colors text-xs space-y-1.5">
                     <div class="flex items-center justify-between flex-wrap gap-1">
                       <span class="font-bold text-slate-800" :class="{ 'text-amber-700 font-black': mov.tipoMovimiento === 3 }">
-                        {{ mov.nombreTipoMovimiento || obtenerTextoTipoMovimiento(mov.tipoMovimiento) }}
+                        {{ mov.tipoMovimiento === 2 ? 'Movimiento entre Aulas' : (mov.nombreTipoMovimiento || obtenerTextoTipoMovimiento(mov.tipoMovimiento)) }}
                       </span>
                       <span class="text-[11px] text-slate-400 font-mono">{{ formatearFechaHora(mov.fechaHoraMovimiento || mov.fechaMovimiento) }}</span>
                     </div>
@@ -2131,8 +2131,8 @@
                       </div>
                     </div>
 
-                    <!-- Documentos de Respaldo adjuntos al evento -->
-                    <div v-if="mov.tieneExpedientePdf || mov.tieneDocumentoSellado" class="flex items-center gap-2 pt-1 border-t border-slate-100 flex-wrap">
+                    <!-- Documentos de Respaldo adjuntos al evento (Movimientos entre aulas no generan actas PDF) -->
+                    <div v-if="mov.tipoMovimiento !== 2 && (mov.tieneExpedientePdf || mov.tieneDocumentoSellado)" class="flex items-center gap-2 pt-1 border-t border-slate-100 flex-wrap">
                       <button
                         v-if="mov.tieneExpedientePdf"
                         type="button"
@@ -4524,7 +4524,7 @@ function obtenerColorTextoEstado(estado) {
 function obtenerTextoTipoMovimiento(tipo) {
   switch (tipo) {
     case 1: return 'Asignación Inicial'
-    case 2: return 'Traslado de Ambiente Interno'
+    case 2: return 'Movimiento entre Aulas'
     case 3: return 'Relevo de Custodia Directiva'
     case 4: return 'Traspaso Interinstitucional'
     case 5: return 'Reasignación Masiva UBM'

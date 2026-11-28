@@ -12,9 +12,9 @@
             100% Digital GAMLP &bull; HU-10
           </span>
         </div>
-        <h2 class="gp-header-title">Traslados Definitivos entre Aulas y Ambientes</h2>
+        <h2 class="gp-header-title">Movimientos entre Aulas y Ambientes</h2>
         <p class="gp-header-desc">
-          Reubicación digital de mobiliario, pupitres y equipamiento educativo. Las solicitudes de Secretaría requieren visto bueno del Director; traslados en aulas compartidas alertan automáticamente a los turnos alternos.
+          Reubicación directa e inmediata de mobiliario, pupitres y equipamiento dentro del mismo edificio escolar. Cualquier Director Titular de la infraestructura puede mover bienes sin actas PDF y el sistema notifica automáticamente a los demás turnos.
         </p>
       </div>
 
@@ -32,46 +32,26 @@
       </div>
     </div>
 
-    <!-- 3 Tarjetas KPI Superiores -->
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-      <!-- KPI 1: Traslados Ejecutados -->
+    <!-- 2 Tarjetas KPI Superiores (Flujo Directo sin Solicitudes Pendientes) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+      <!-- KPI 1: Movimientos Ejecutados -->
       <div class="gp-card border-l-4 border-l-emerald-500 flex items-center justify-between p-4 bg-white border border-slate-200 shadow-sm rounded-2xl">
         <div>
-          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Traslados Ejecutados</p>
+          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Movimientos Ejecutados</p>
           <h3 class="text-2xl font-black text-emerald-600 mt-1">{{ totalEjecutados }}</h3>
-          <p class="text-[11px] text-slate-500 mt-0.5">Bienes reubicados con éxito</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">Bienes reubicados de forma inmediata</p>
         </div>
         <div class="p-3 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100">
           <CheckCircle2 class="w-6 h-6" />
         </div>
       </div>
 
-      <!-- KPI 2: Solicitudes Pendientes -->
-      <div
-        class="gp-card border-l-4 p-4 flex items-center justify-between bg-white border border-slate-200 shadow-sm rounded-2xl transition-all"
-        :class="totalPendientes > 0 ? 'border-l-amber-500 ring-1 ring-amber-500/20' : 'border-l-slate-300'"
-      >
-        <div>
-          <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Solicitudes Pendientes</p>
-          <h3 class="text-2xl font-black mt-1" :class="totalPendientes > 0 ? 'text-amber-600' : 'text-slate-700'">
-            {{ totalPendientes }}
-          </h3>
-          <p class="text-[11px] text-slate-500 mt-0.5">Esperando visto bueno directivo</p>
-        </div>
-        <div
-          class="p-3 rounded-xl border"
-          :class="totalPendientes > 0 ? 'bg-amber-50 text-amber-600 border-amber-200' : 'bg-slate-50 text-slate-400 border-slate-200'"
-        >
-          <Clock class="w-6 h-6" :class="{ 'animate-pulse': totalPendientes > 0 }" />
-        </div>
-      </div>
-
-      <!-- KPI 3: Movimientos en Aulas Compartidas -->
+      <!-- KPI 2: Movimientos en Aulas Compartidas / Edificio -->
       <div class="gp-card border-l-4 border-l-cyan-500 flex items-center justify-between p-4 bg-white border border-slate-200 shadow-sm rounded-2xl">
         <div>
           <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">En Aulas Compartidas</p>
           <h3 class="text-2xl font-black text-cyan-600 mt-1">{{ totalCompartidos }}</h3>
-          <p class="text-[11px] text-slate-500 mt-0.5">Alertas a turnos alternos emitidas</p>
+          <p class="text-[11px] text-slate-500 mt-0.5">Notificaciones emitidas a los demás directores</p>
         </div>
         <div class="p-3 rounded-xl bg-cyan-50 text-cyan-600 border border-cyan-100">
           <Share2 class="w-6 h-6" />
@@ -79,15 +59,18 @@
       </div>
     </div>
 
-    <!-- Banner Informativo Regla de Co-habitación -->
-    <div class="mb-6 p-4 rounded-2xl border border-sky-200 bg-sky-50 flex items-start gap-3 shadow-xs">
+    <!-- Banner Informativo Ejecución Directa y Notificación a la Infraestructura -->
+    <div
+      data-testid="aviso-movimiento-directo-aulas"
+      class="mb-6 p-4 rounded-2xl border border-sky-200 bg-sky-50 flex items-start gap-3 shadow-xs"
+    >
       <Info class="w-5 h-5 text-sky-600 shrink-0 mt-0.5" />
       <div class="text-xs text-sky-900">
         <p class="font-bold text-sky-800 uppercase tracking-wide mb-0.5">
-          Regla de Transparencia GAMLP en Predios Co-habitados
+          Movimiento Directo entre Aulas (Sin Actas PDF)
         </p>
         <p class="text-sky-800/90 leading-relaxed">
-          Todo traslado interno que involucre un aula o ambiente de <strong>USO COMPARTIDO</strong> (utilizado por turnos Mañana, Tarde o Noche) notificará automáticamente a los Directores co-habitantes del edificio escolar, garantizando trazabilidad institucional y evitando la desaparición o cruce no registrado de activos.
+          El cambio de ambiente se aplica de forma inmediata, no requiere acta y notificará automáticamente a los demás directores de esta infraestructura.
         </p>
       </div>
     </div>
@@ -103,7 +86,7 @@
           : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'"
       >
         <Plus class="w-4 h-4" />
-        <span>Registrar / Solicitar Nuevo Traslado</span>
+        <span>Mover de Aula / Ambiente</span>
       </button>
 
       <button
@@ -115,13 +98,7 @@
           : 'border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300'"
       >
         <Clock class="w-4 h-4" />
-        <span>Bandeja de Aprobación e Historial</span>
-        <span
-          v-if="totalPendientes > 0"
-          class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 border border-amber-200"
-        >
-          {{ totalPendientes }}
-        </span>
+        <span>Historial de Movimientos entre Aulas</span>
       </button>
     </div>
 
@@ -186,33 +163,20 @@
               <label
                 v-for="activo in activosAulaOrigen"
                 :key="activo.idActivo"
-                class="flex items-center gap-3 p-3 transition-colors"
-                :class="[
-                  authStore.isDirector && !esCustodioActivo(activo)
-                    ? 'opacity-60 cursor-not-allowed bg-slate-50'
-                    : 'hover:bg-slate-50 cursor-pointer',
-                  idsActivosSeleccionados.includes(activo.idActivo) ? 'bg-sky-50/70' : ''
-                ]"
-                :title="authStore.isDirector && !esCustodioActivo(activo) ? ('Solo el custodio actual puede trasladar este activo (Custodia: ' + (activo.nombreCustodio || activo.usuarioCustodio || 'Otro custodio') + ')') : ''"
+                class="flex items-center gap-3 p-3 transition-colors hover:bg-slate-50 cursor-pointer"
+                :class="idsActivosSeleccionados.includes(activo.idActivo) ? 'bg-sky-50/70' : ''"
               >
                 <input
                   type="checkbox"
                   :value="activo.idActivo"
                   v-model="idsActivosSeleccionados"
-                  :disabled="authStore.isDirector && !esCustodioActivo(activo)"
-                  class="rounded border-slate-300 text-sky-600 focus:ring-sky-500 bg-white disabled:opacity-40"
+                  class="rounded border-slate-300 text-sky-600 focus:ring-sky-500 bg-white"
                 />
                 <div class="flex-1 min-w-0">
                   <div class="flex items-center gap-2">
                     <span class="font-mono text-xs font-bold text-slate-900">{{ activo.codigoPatrimonial }}</span>
                     <span class="gp-badge text-[10px]" :class="obtenerBadgeEstadoFisico(activo.estadoFisico).clase">
                       {{ obtenerBadgeEstadoFisico(activo.estadoFisico).texto }}
-                    </span>
-                    <span
-                      v-if="authStore.isDirector && !esCustodioActivo(activo)"
-                      class="gp-badge gp-badge-warning text-[10px]"
-                    >
-                      Custodia: {{ activo.nombreCustodio || ('ID ' + activo.usuarioCustodio) }}
                     </span>
                   </div>
                   <p class="text-xs text-slate-600 truncate mt-0.5">
@@ -301,22 +265,20 @@
               </span>
             </p>
 
+            <!-- Botón de Ejecución Directa -->
             <button
               type="button"
+              data-testid="btn-mover-aula-directo"
               @click="ejecutarOEnviarTraslado"
               :disabled="guardando || !formularioValido"
-              class="w-full gp-btn py-3 text-sm justify-center font-bold transition-all shadow-md"
-              :class="authStore.isDirector ? 'gp-btn-success' : 'gp-btn-primary'"
+              class="w-full gp-btn gp-btn-success py-3 text-sm justify-center font-bold transition-all shadow-md"
             >
               <RefreshCw v-if="guardando" class="w-4 h-4 animate-spin" />
-              <CheckCircle2 v-else-if="authStore.isDirector" class="w-4 h-4" />
-              <Send v-else class="w-4 h-4" />
+              <CheckCircle2 v-else class="w-4 h-4" />
               <span>
                 {{ guardando
-                  ? 'Procesando movimiento...'
-                  : authStore.isDirector
-                    ? 'Autorizar y Ejecutar Traslado Definitivo Ahora'
-                    : 'Enviar Solicitud de Traslado al Director'
+                  ? 'Moviendo bienes de ambiente...'
+                  : 'Mover de Aula / Ambiente'
                 }}
               </span>
             </button>
@@ -507,21 +469,7 @@
                       </button>
                     </template>
 
-                    <!-- Descargar Acta PDF del Movimiento -->
-                    <button
-                      type="button"
-                      data-testid="btn-acta-pdf-movimiento"
-                      @click="descargarActaPdfMovimiento(mov)"
-                      :disabled="descargandoPdfId === mov.idMovimiento"
-                      class="gp-btn gp-btn-secondary text-xs py-1 px-2"
-                      title="Descargar Acta PDF del traslado interno"
-                    >
-                      <RefreshCw v-if="descargandoPdfId === mov.idMovimiento" class="w-3.5 h-3.5 animate-spin" />
-                      <FileText v-else class="w-3.5 h-3.5 text-sky-600" />
-                      <span>Acta PDF</span>
-                    </button>
-
-                    <!-- Ver Detalles / Trazabilidad -->
+                    <!-- Ver Detalles / Trazabilidad (sin botón de Acta PDF para movimientos internos entre aulas) -->
                     <button
                       type="button"
                       @click="abrirModalDetalle(mov)"
@@ -801,8 +749,7 @@ const esCustodioMovimiento = (mov) => {
 }
 
 const activosSeleccionables = computed(() => {
-  if (!authStore.isDirector) return activosAulaOrigen.value
-  return activosAulaOrigen.value.filter(a => esCustodioActivo(a))
+  return activosAulaOrigen.value
 })
 
 const todosSeleccionados = computed(() => {
@@ -952,32 +899,20 @@ async function ejecutarOEnviarTraslado() {
     return
   }
 
-  if (authStore.isDirector) {
-    const hayAjenos = activosAulaOrigen.value.some(
-      a => idsActivosSeleccionados.value.includes(a.idActivo) && !esCustodioActivo(a)
-    )
-    if (hayAjenos) {
-      await notifyError('Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.')
-      return
-    }
-  }
-
   guardando.value = true
   try {
     const dto = {
       idsActivos: idsActivosSeleccionados.value,
       idAmbienteDestino: idAmbienteDestino.value,
       usuarioSolicitante: idUsuario,
-      esDirectorCustodio: authStore.isDirector,
+      esDirectorCustodio: true,
       observaciones: motivoTraslado.value.trim()
     }
 
     await trazabilidadService.solicitarTraslado(dto)
 
     await notifyExito(
-      authStore.isDirector
-        ? 'Traslado interno autorizado y ejecutado correctamente.'
-        : 'Solicitud de traslado interno enviada al Director para su visto bueno.'
+      'Movimiento entre aulas ejecutado de forma inmediata. Los demás directores de la infraestructura han sido notificados.'
     )
 
     // Resetear formulario
