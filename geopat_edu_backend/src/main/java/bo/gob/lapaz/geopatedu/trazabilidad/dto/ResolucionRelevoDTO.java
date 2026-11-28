@@ -35,4 +35,23 @@ public class ResolucionRelevoDTO {
 
     @Schema(description = "Observaciones técnicas o fundamentación de la resolución UBM", example = "Expediente verificado con acta física sellada por ambas autoridades")
     private String observaciones;
+
+    @Schema(description = "Documento PDF final contrafirmado por UBM (3 firmas: Director Saliente, Director Entrante y firma/sello UBM) en Base64; obligatorio cuando aprobado = true")
+    private String actaContrafirmadaBase64;
+
+    @Schema(description = "Alias opcional del documento PDF final contrafirmado por UBM en Base64")
+    private String documentoFinalBase64;
+
+    @Schema(description = "Nombre opcional del archivo PDF contrafirmado por UBM", example = "acta_relevo_3_firmas.pdf")
+    private String nombreArchivoPdf;
+
+    public String obtenerActaContrafirmadaBase64() {
+        if (actaContrafirmadaBase64 != null && !actaContrafirmadaBase64.isBlank()) {
+            return actaContrafirmadaBase64;
+        }
+        if (documentoFinalBase64 != null && !documentoFinalBase64.isBlank()) {
+            return documentoFinalBase64;
+        }
+        return null;
+    }
 }

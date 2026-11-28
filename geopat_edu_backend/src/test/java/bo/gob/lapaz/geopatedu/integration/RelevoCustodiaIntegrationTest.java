@@ -235,12 +235,14 @@ public class RelevoCustodiaIntegrationTest {
                 .andExpect(jsonPath("$.idRelevo").value(idRelevo))
                 .andExpect(jsonPath("$.estadoRelevo").value("EN_VALIDACION_UBM"));
 
-        // ETAPA 3: Dictaminar resolucion UBM (Aprobacion) por HTTP
+        // ETAPA 3: Dictaminar resolucion UBM (Aprobacion) por HTTP con PDF contrafirmado (3 firmas)
         ResolucionRelevoDTO resolucionDto = ResolucionRelevoDTO.builder()
                 .idUsuarioUbm(ubm.getIdUsuario())
                 .aprobado(true)
                 .nroResolucion("RES-UBM-2026-REL-" + ts)
                 .observaciones("Homologacion formal del padron de activos escolares")
+                .actaContrafirmadaBase64(java.util.Base64.getEncoder().encodeToString(
+                        "%PDF-1.4 Acta de relevo contrafirmada con las 3 firmas oficiales UBM".getBytes(StandardCharsets.UTF_8)))
                 .build();
 
         mockMvc.perform(patch("/api/trazabilidad/relevos/{idMovimiento}/resolver-ubm", idMovimiento)

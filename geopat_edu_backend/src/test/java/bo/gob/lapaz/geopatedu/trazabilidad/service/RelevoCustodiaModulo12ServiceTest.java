@@ -359,6 +359,7 @@ class RelevoCustodiaModulo12ServiceTest {
                 .aprobado(true)
                 .nroResolucion("RES-UBM-2026-REL-030")
                 .observaciones("Homologado")
+                .actaContrafirmadaBase64(java.util.Base64.getEncoder().encodeToString(pdfValido))
                 .build();
 
         service.resolverRelevoUbm(30, dto);
@@ -426,7 +427,12 @@ class RelevoCustodiaModulo12ServiceTest {
         when(historialMovimientoRepository.findByTipoMovimientoOrderByFechaHoraMovimientoDesc(3)).thenReturn(List.of());
 
         service.resolverRelevoUbm(31, ResolucionRelevoDTO.builder()
-                .idUsuarioUbm(1).aprobado(true).nroResolucion("RES-UBM-2026-REL-031").observaciones("OK").build());
+                .idUsuarioUbm(1)
+                .aprobado(true)
+                .nroResolucion("RES-UBM-2026-REL-031")
+                .observaciones("OK")
+                .actaContrafirmadaBase64(java.util.Base64.getEncoder().encodeToString(pdfValido))
+                .build());
 
         assertEquals(7, excl.getUsuarioCustodio());
         assertEquals(7, comp.getUsuarioCustodio());

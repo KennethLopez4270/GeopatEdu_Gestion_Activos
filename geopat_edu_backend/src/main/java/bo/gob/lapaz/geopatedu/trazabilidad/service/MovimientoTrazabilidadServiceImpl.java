@@ -912,6 +912,57 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         }
     }
 
+    private byte[] normalizarBytesPdf(byte[] raw) {
+        if (raw == null || raw.length == 0) {
+            return null;
+        }
+        if (raw.length >= 5
+                && raw[0] == '%'
+                && raw[1] == 'P'
+                && raw[2] == 'D'
+                && raw[3] == 'F'
+                && raw[4] == '-') {
+            return raw;
+        }
+        try {
+            String texto = new String(raw, java.nio.charset.StandardCharsets.UTF_8).trim();
+            int commaIdx = texto.indexOf(',');
+            if (texto.startsWith("data:") && commaIdx >= 0) {
+                texto = texto.substring(commaIdx + 1);
+            }
+            String limpio = texto.replaceAll("\\s+", "");
+            if (!limpio.isEmpty()) {
+                byte[] dec = java.util.Base64.getDecoder().decode(limpio);
+                if (dec.length >= 5 && dec[0] == '%' && dec[1] == 'P' && dec[2] == 'D' && dec[3] == 'F' && dec[4] == '-') {
+                    return dec;
+                }
+            }
+        } catch (Exception ignored) {
+            // Devolver los bytes originales para que la validación mágica informe el error
+        }
+        return raw;
+    }
+
+    private byte[] decodificarPdfBase64Obligatorio(String base64, String mensajeFaltante) {
+        if (base64 == null || base64.isBlank()) {
+            throw new IllegalArgumentException(mensajeFaltante);
+        }
+        String limpio = base64.trim();
+        int commaIdx = limpio.indexOf(',');
+        if (limpio.startsWith("data:") && commaIdx >= 0) {
+            limpio = limpio.substring(commaIdx + 1);
+        }
+        limpio = limpio.replaceAll("\\s+", "");
+        byte[] bytes;
+        try {
+            bytes = java.util.Base64.getDecoder().decode(limpio);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("El archivo PDF contrafirmado no tiene un formato Base64 válido.");
+        }
+        validarPdfActaRelevo(bytes);
+        return bytes;
+    }
+
     private List<ActivoFijo> resolverActivosParaRelevo(RelevoCustodia rel) {
         if (rel == null || rel.getUnidadEducativa() == null) {
             return List.of();
@@ -936,23 +987,43 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             }
         }
 
+        // Respaldo adicional si los activos exclusivos de la UE están vinculados al ambiente de la UE bajo custodia del saliente
+        if (candidatos.isEmpty() && salienteId != null && activoFijoRepository != null) {
+            List<ActivoFijo> porCustodio = activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(salienteId);
+            if (porCustodio != null) {
+                for (ActivoFijo a : porCustodio) {
+                    if (a != null && a.getAmbiente() != null && a.getAmbiente().getUnidadEducativa() != null
+                            && Objects.equals(a.getAmbiente().getUnidadEducativa().getIdUe(), ue.getIdUe())) {
+                        candidatos.add(a);
+                    }
+                }
+            }
+        }
+
         Set<Integer> idsVistos = new HashSet<>();
-        List<ActivoFijo> filtrados = new ArrayList<>();
-        boolean incluirSinFiltroCustodio = "APROBADO_FINAL".equalsIgnoreCase(rel.getEstadoRelevo());
+        List<ActivoFijo> activosVigentesAlcance = new ArrayList<>();
         for (ActivoFijo a : candidatos) {
             if (a == null || Boolean.TRUE.equals(a.getMarcaBaja())) {
                 continue;
             }
-            if (!incluirSinFiltroCustodio && salienteId != null
-                    && a.getUsuarioCustodio() != null
-                    && !Objects.equals(a.getUsuarioCustodio(), salienteId)) {
-                continue;
-            }
             if (a.getIdActivo() == null || idsVistos.add(a.getIdActivo())) {
-                filtrados.add(a);
+                activosVigentesAlcance.add(a);
             }
         }
-        return filtrados;
+
+        boolean incluirSinFiltroCustodio = "APROBADO_FINAL".equalsIgnoreCase(rel.getEstadoRelevo());
+        if (incluirSinFiltroCustodio || salienteId == null) {
+            return activosVigentesAlcance;
+        }
+
+        List<ActivoFijo> filtradosPorSaliente = new ArrayList<>();
+        for (ActivoFijo a : activosVigentesAlcance) {
+            if (a.getUsuarioCustodio() == null || Objects.equals(a.getUsuarioCustodio(), salienteId)) {
+                filtradosPorSaliente.add(a);
+            }
+        }
+        // Evitar conteo erróneo "0 BIENES" cuando la UE posee activos vigentes en su alcance pero el custodio fue migrado o difiere
+        return filtradosPorSaliente.isEmpty() ? activosVigentesAlcance : filtradosPorSaliente;
     }
 
     private boolean coincidenDirectores(HistorialMovimiento mov, RelevoCustodia rel) {
@@ -1004,6 +1075,91 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             );
         }
         return Optional.empty();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] obtenerActaFirmadaRelevo(Integer idRelevoOMovimiento, Integer idUsuarioSolicitante) {
+        log.info("Descargando acta firmada/sellada de relevo ID: {} (solicitante: {})", idRelevoOMovimiento, idUsuarioSolicitante);
+        if (idRelevoOMovimiento == null) {
+            throw new IllegalArgumentException("El ID del relevo es obligatorio.");
+        }
+
+        Optional<RelevoCustodia> relevoPorId = relevoCustodiaRepository != null
+                ? relevoCustodiaRepository.findById(idRelevoOMovimiento)
+                : Optional.empty();
+        Optional<HistorialMovimiento> movOpt = buscarMovimientoRelevoSeguro(idRelevoOMovimiento);
+
+        RelevoCustodia relevo = null;
+        HistorialMovimiento cabecera = null;
+
+        // Priorizar siempre relevos_custodia cuando existe ese ID para evitar colisión con historial_movimientos ajenos
+        if (relevoPorId.isPresent()) {
+            relevo = relevoPorId.get();
+            if (movOpt.isPresent() && coincidenDirectores(movOpt.get(), relevo)) {
+                cabecera = movOpt.get();
+            }
+        } else if (movOpt.isPresent()) {
+            cabecera = movOpt.get();
+            relevo = buscarRelevoAsociado(
+                    idRelevoOMovimiento,
+                    cabecera,
+                    List.of("EN_VALIDACION_UBM", "APROBADO_FINAL", "OBSERVADO_RECHAZADO", "PENDIENTE_FIRMA")
+            ).orElse(null);
+        }
+
+        if (relevo == null && cabecera == null) {
+            throw new IllegalArgumentException("Expediente de relevo de custodia no encontrado con ID: " + idRelevoOMovimiento);
+        }
+
+        // Validación RBAC: solo Administrador UBM (Rol 1) o directores participantes del relevo (Saliente, Entrante o Titular de la U.E.)
+        if (idUsuarioSolicitante != null && usuarioRepository != null) {
+            Usuario solicitante = usuarioRepository.findById(idUsuarioSolicitante).orElse(null);
+            if (solicitante == null || Boolean.TRUE.equals(solicitante.getMarcaBaja())) {
+                throw new SecurityException("Acceso denegado: usuario no autorizado o inactivo.");
+            }
+            boolean esAdminUbm = Objects.equals(solicitante.getRol(), 1);
+            boolean esParticipante = (relevo != null && esParticipanteEnRelevo(idUsuarioSolicitante, relevo))
+                    || (cabecera != null && (Objects.equals(idUsuarioSolicitante, cabecera.getUsuarioEmisor())
+                        || Objects.equals(idUsuarioSolicitante, cabecera.getUsuarioReceptor())));
+            if (!esAdminUbm && !esParticipante) {
+                throw new SecurityException("Acceso denegado: solo el Administrador UBM o los directores participantes pueden descargar el acta sellada del relevo.");
+            }
+        }
+
+        // 1. Leer primero desde relevos_custodia.documento_acta
+        if (relevo != null && relevo.getDocumentoActa() != null && relevo.getDocumentoActa().length > 0) {
+            byte[] norm = normalizarBytesPdf(relevo.getDocumentoActa());
+            if (norm != null && norm.length > 0) {
+                return norm;
+            }
+        }
+
+        // 2. Respaldo desde historial_movimientos asociado al relevo
+        if (cabecera != null) {
+            if (cabecera.getDocumentoRespaldoSellado() != null && cabecera.getDocumentoRespaldoSellado().length > 0) {
+                byte[] norm = normalizarBytesPdf(cabecera.getDocumentoRespaldoSellado());
+                if (norm != null && norm.length > 0) {
+                    return norm;
+                }
+            }
+            if (cabecera.getCodigoVerificacionUuid() != null) {
+                List<HistorialMovimiento> grupo = historialMovimientoRepository
+                        .findByCodigoVerificacionUuidOrderByFechaHoraMovimientoDesc(cabecera.getCodigoVerificacionUuid());
+                if (grupo != null) {
+                    for (HistorialMovimiento m : grupo) {
+                        if (m.getDocumentoRespaldoSellado() != null && m.getDocumentoRespaldoSellado().length > 0) {
+                            byte[] norm = normalizarBytesPdf(m.getDocumentoRespaldoSellado());
+                            if (norm != null && norm.length > 0) {
+                                return norm;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        throw new IllegalArgumentException("El expediente de relevo no cuenta con un acta firmada cargada todavía.");
     }
 
     @Override
@@ -1150,7 +1306,12 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 HistorialMovimiento first = entry.getValue().get(0);
                 boolean salienteCoincide = saliente != null && Objects.equals(first.getUsuarioEmisor(), saliente.getIdUsuario());
                 boolean entranteCoincide = entrante != null && Objects.equals(first.getUsuarioReceptor(), entrante.getIdUsuario());
-                if (salienteCoincide && entranteCoincide) {
+                Integer idUeMov = (first.getActivoFijo() != null && first.getActivoFijo().getAmbiente() != null
+                        && first.getActivoFijo().getAmbiente().getUnidadEducativa() != null)
+                        ? first.getActivoFijo().getAmbiente().getUnidadEducativa().getIdUe()
+                        : null;
+                boolean ueCoincide = (ue == null || idUeMov == null || Objects.equals(ue.getIdUe(), idUeMov));
+                if (salienteCoincide && entranteCoincide && ueCoincide) {
                     matchedEntry = entry;
                     break;
                 }
@@ -1598,6 +1759,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         List<ActivoFijo> activos = resolverActivosParaRelevo(rel);
 
         HistorialMovimiento cabeceraSim = new HistorialMovimiento();
+        cabeceraSim.setIdMovimiento(rel.getIdRelevo());
         cabeceraSim.setFechaHoraMovimiento(rel.getFechaInicioProceso());
         cabeceraSim.setCodigoVerificacionUuid("RELEVO_EXP_" + rel.getIdRelevo());
         cabeceraSim.setObservaciones("Expediente formal de relevo de custodia directiva");
@@ -1619,6 +1781,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         log.info("Subiendo acta firmada para relevo con movimiento ID: {} (tamaño: {} bytes, operador: {})",
                 idMovimiento, bytesFirmados != null ? bytesFirmados.length : 0, idUsuarioOperador);
 
+        bytesFirmados = normalizarBytesPdf(bytesFirmados);
         validarPdfActaRelevo(bytesFirmados);
 
         Optional<HistorialMovimiento> movOpt = buscarMovimientoRelevoSeguro(idMovimiento);
@@ -1756,9 +1919,11 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .codigoUuidRespaldo(uuidRelevo)
                 .build());
 
+        final Integer finalIdRelevo = relevoOpt.map(RelevoCustodia::getIdRelevo).orElse(null);
         final String finalUuid = uuidRelevo;
         return listarRelevosCustodia().stream()
-                .filter(r -> (finalUuid != null && Objects.equals(r.getCodigoVerificacionUuid(), finalUuid))
+                .filter(r -> (finalIdRelevo != null && Objects.equals(r.getIdRelevo(), finalIdRelevo))
+                        || (finalUuid != null && Objects.equals(r.getCodigoVerificacionUuid(), finalUuid))
                         || Objects.equals(r.getIdMovimiento(), idMovimiento)
                         || Objects.equals(r.getIdRelevo(), idMovimiento))
                 .findFirst()
@@ -1829,6 +1994,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             throw new IllegalStateException("Solo se pueden dictaminar relevos en estado pendiente de aprobación UBM (estado actual: " + cabecera.getEstadoMovimiento() + ")");
         }
 
+        byte[] bytesContrafirmados = null;
         if (dto.isAprobado()) {
             if (dto.getNroResolucionRespaldo() == null || dto.getNroResolucionRespaldo().isBlank()) {
                 throw new IllegalArgumentException("El número de resolución de respaldo es obligatorio para aprobar el relevo de custodia");
@@ -1841,6 +2007,10 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             if (!tieneActaRelevo && !tieneActaMov) {
                 throw new IllegalStateException("No se puede aprobar el relevo sin un acta firmada en formato PDF previamente cargada");
             }
+            bytesContrafirmados = decodificarPdfBase64Obligatorio(
+                    dto.obtenerActaContrafirmadaBase64(),
+                    "Debe adjuntar el Acta de Relevo PDF con las tres firmas completas (Director Saliente, Director Entrante y firma/sello oficial UBM) para aprobar el traspaso de custodia."
+            );
         } else {
             if (dto.getObservaciones() == null || dto.getObservaciones().isBlank()) {
                 throw new IllegalArgumentException("Las observaciones son obligatorias para observar un relevo de custodia");
@@ -1865,6 +2035,10 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 m.setFechaAutorizacion(ahora);
                 m.setNroResolucionRespaldo(dto.getNroResolucionRespaldo() != null ? dto.getNroResolucionRespaldo().trim() : null);
                 m.setObservaciones(dto.getObservaciones());
+                if (dto.isAprobado() && bytesContrafirmados != null) {
+                    m.setDocumentoRespaldoSellado(bytesContrafirmados);
+                    m.setEstaSellado(true);
+                }
                 historialMovimientoRepository.save(m);
 
                 ActivoFijo activo = m.getActivoFijo();
@@ -1896,13 +2070,19 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 ueRelevo = rel.getUnidadEducativa();
             }
 
+            if (dto.isAprobado() && bytesContrafirmados != null) {
+                rel.setDocumentoActa(bytesContrafirmados);
+            }
+
             // Relevo originado por Reasignación (sin filas previas en historial_movimientos):
             // Resolver activos exactos por tipoAlcance (sin tocar otras U.E.) y generar trazabilidad histórica al aprobar
             if (cabecera == null && rel.getUnidadEducativa() != null) {
                 Integer salienteId = rel.getDirectorSaliente() != null ? rel.getDirectorSaliente().getIdUsuario() : null;
                 Integer entranteId = rel.getDirectorEntrante() != null ? rel.getDirectorEntrante().getIdUsuario() : null;
                 List<ActivoFijo> activos = resolverActivosParaRelevo(rel);
-                byte[] actaBytes = rel.getDocumentoActa();
+                byte[] actaBytes = (dto.isAprobado() && bytesContrafirmados != null)
+                        ? bytesContrafirmados
+                        : rel.getDocumentoActa();
                 boolean actaSellada = actaBytes != null && actaBytes.length > 0;
 
                 if (dto.isAprobado() && entranteId != null) {
@@ -2026,9 +2206,11 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .codigoUuidRespaldo(uuidRelevo)
                 .build());
 
+        final Integer finalIdRelevo = relevoOpt.map(RelevoCustodia::getIdRelevo).orElse(null);
         final String finalUuid = uuidRelevo;
         return listarRelevosCustodia().stream()
-                .filter(r -> (finalUuid != null && Objects.equals(r.getCodigoVerificacionUuid(), finalUuid))
+                .filter(r -> (finalIdRelevo != null && Objects.equals(r.getIdRelevo(), finalIdRelevo))
+                        || (finalUuid != null && Objects.equals(r.getCodigoVerificacionUuid(), finalUuid))
                         || Objects.equals(r.getIdMovimiento(), idMovimiento)
                         || Objects.equals(r.getIdRelevo(), idMovimiento))
                 .findFirst()

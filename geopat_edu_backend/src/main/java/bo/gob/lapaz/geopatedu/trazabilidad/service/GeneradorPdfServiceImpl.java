@@ -397,9 +397,21 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
             Document document = new Document(PageSize.LETTER, 36, 36, 36, 54);
             PdfWriter writer = PdfWriter.getInstance(document, baos);
+            java.time.LocalDateTime fechaBaseRel = (movimiento != null && movimiento.getFechaHoraMovimiento() != null)
+                    ? movimiento.getFechaHoraMovimiento() : java.time.LocalDateTime.now();
+            int numCorrelativoRel = 0;
+            if (movimiento != null && movimiento.getIdMovimiento() != null && movimiento.getIdMovimiento() > 0) {
+                numCorrelativoRel = movimiento.getIdMovimiento();
+            } else if (movimiento != null && movimiento.getCodigoVerificacionUuid() != null
+                    && movimiento.getCodigoVerificacionUuid().startsWith("RELEVO_EXP_")) {
+                try {
+                    numCorrelativoRel = Integer.parseInt(movimiento.getCodigoVerificacionUuid().replace("RELEVO_EXP_", "").trim());
+                } catch (NumberFormatException ignored) {}
+            }
+            String nroActaRel = String.format("ACTA-REL-%d-%05d", fechaBaseRel.getYear(), numCorrelativoRel);
             String refRel = movimiento != null && movimiento.getNroResolucionRespaldo() != null && !movimiento.getNroResolucionRespaldo().isBlank()
                     ? movimiento.getNroResolucionRespaldo()
-                    : ("RELEVO-" + (ue != null && ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "OFICIAL"));
+                    : nroActaRel;
             String elabRel = saliente != null
                     ? ((saliente.getNombres() != null ? saliente.getNombres() : "") + " " + (saliente.getApellidos() != null ? saliente.getApellidos() : "")).trim()
                     : "UBM - GAMLP";
@@ -459,21 +471,20 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                     ? activos.stream().filter(a -> (idsActivosEnBaja != null && idsActivosEnBaja.contains(a.getIdActivo())) || Objects.equals(a.getEstadoLegal(), 3)).count()
                     : 0;
 
+            agregarCeldaMeta(metaTable, "N° Acta de Relevo:", nroActaRel, fontBold, fontBold);
+            agregarCeldaMeta(metaTable, "Fecha de Elaboración:", fechaTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Edificio Escolar (Predio):", sieTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Código SIE Académico:", codigoSieAcademicoTexto, fontBold, fontBold);
             agregarCeldaMeta(metaTable, "Unidad Educativa:", colegioTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Turno Escolar:", turnoTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Alcance del Relevo:", textoAlcanceRelevo, fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Fecha de Elaboración:", fechaTexto, fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Total Bienes en Padrón:", String.valueOf(activos != null ? activos.size() : 0), fontBold, fontBold);
             agregarCeldaMeta(metaTable, "Código Verificación UUID:", uuidTexto, fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Total Bienes en Padrón:", String.valueOf(activos != null ? activos.size() : 0), fontBold, fontRegular);
+            agregarCeldaMeta(metaTable, "Régimen de Entrega:", esRespEdificio ? "Custodia Titular + Áreas Compartidas" : "Custodia Exclusiva de Turno", fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Director Saliente (Entrega):", salienteTexto, fontBold, fontRegular);
             agregarCeldaMeta(metaTable, "Director Entrante (Recibe):", entranteTexto, fontBold, fontRegular);
             if (totalEnBaja > 0) {
                 agregarCeldaMeta(metaTable, "Bienes en Trámite de Baja:", totalEnBaja + " activos (congelados)", fontBold, fontRegular);
-                agregarCeldaMeta(metaTable, "Régimen de Entrega:", esRespEdificio ? "Custodia Titular + Áreas Compartidas" : "Custodia Exclusiva de Turno", fontBold, fontRegular);
-            } else {
-                agregarCeldaMeta(metaTable, "Régimen de Entrega:", esRespEdificio ? "Custodia Titular + Áreas Compartidas" : "Custodia Exclusiva de Turno", fontBold, fontRegular);
                 agregarCeldaMeta(metaTable, "Estado del Trámite:", "Entrega-Recepción de Custodia", fontBold, fontRegular);
             }
 
@@ -484,6 +495,7 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             tablaActivos.setWidthPercentage(100f);
             tablaActivos.setWidths(new float[]{6f, 20f, 32f, 18f, 12f, 12f});
             tablaActivos.setHeaderRows(1);
+            tablaActivos.setSplitLate(false);
             tablaActivos.setSpacingAfter(12f);
 
             String[] headers = {"N°", "Código Patrimonial", "Descripción del Bien", "Aula / Ambiente", "Régimen Uso", "Estado Físico"};
@@ -549,10 +561,21 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                         "manteniéndose congelada toda reubicación administrativa hasta la emisión del dictamen definitivo por la UBM.";
             }
 
+            PdfPTable legalTable = new PdfPTable(1);
+            legalTable.setWidthPercentage(100f);
+            legalTable.setSpacingAfter(14f);
             Paragraph pLegal = new Paragraph(textoLegal, fontLegal);
             pLegal.setAlignment(Element.ALIGN_JUSTIFIED);
-            pLegal.setSpacingAfter(14f);
-            document.add(pLegal);
+            pLegal.setLeading(10f);
+            PdfPCell cellLegal = new PdfPCell();
+            cellLegal.setBorder(PdfPCell.NO_BORDER);
+            cellLegal.setPaddingLeft(0f);
+            cellLegal.setPaddingRight(2f);
+            cellLegal.setPaddingTop(0f);
+            cellLegal.setPaddingBottom(0f);
+            cellLegal.addElement(pLegal);
+            legalTable.addCell(cellLegal);
+            document.add(legalTable);
 
             // 5. Tres Bloques Formales de Firma (Director Saliente, Director Entrante y Homologación UBM)
             PdfPTable firmasTable = new PdfPTable(3);
@@ -598,8 +621,8 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
             Paragraph pFirmaUbm = new Paragraph(
                     "\n\n\n___________________________\n" +
                     "HOMOLOGACIÓN Y V°B° UBM\n" +
-                    "Unidad de Bienes Muebles\n" +
-                    "Dirección de Administración General",
+                    "Administrador / Técnico UBM — Firma y Sello Oficial\n" +
+                    "Unidad de Bienes Muebles — GAMLP",
                     fontBold
             );
             pFirmaUbm.setAlignment(Element.ALIGN_CENTER);

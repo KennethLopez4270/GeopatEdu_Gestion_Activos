@@ -132,13 +132,16 @@ public class RelevoCustodiaController {
         return ResponseEntity.ok(resultado);
     }
 
-    @GetMapping("/{idMovimiento}/documento-sellado")
-    @Operation(summary = "Descargar documento firmado y sellado del relevo", description = "Retorna el PDF escaneado con sellos y firmas adjunto al trámite")
+    @GetMapping({"/{idMovimiento}/documento-sellado", "/{idMovimiento}/acta-firmada"})
+    @Operation(summary = "Descargar documento firmado y sellado del relevo", description = "Retorna el PDF escaneado con sellos y firmas adjunto al trámite de relevo")
     public ResponseEntity<byte[]> descargarDocumentoSellado(
-            @Parameter(description = "ID del movimiento", example = "10")
-            @PathVariable Integer idMovimiento) {
+            @Parameter(description = "ID del relevo o movimiento", example = "10")
+            @PathVariable Integer idMovimiento,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
         log.info("REST: Descargando PDF sellado de relevo ID: {}", idMovimiento);
-        byte[] pdf = movimientoTrazabilidadService.obtenerDocumentoSelladoMovimiento(idMovimiento);
+        Integer idSolicitante = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idUsuario);
+        byte[] pdf = movimientoTrazabilidadService.obtenerActaFirmadaRelevo(idMovimiento, idSolicitante);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"acta_relevo_" + idMovimiento + "_sellado.pdf\"")

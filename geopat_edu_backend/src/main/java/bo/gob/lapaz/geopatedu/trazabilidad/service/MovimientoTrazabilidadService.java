@@ -32,6 +32,10 @@ public interface MovimientoTrazabilidadService {
 
     byte[] obtenerDocumentoSelladoMovimiento(Integer idMovimiento);
 
+    default byte[] obtenerActaFirmadaRelevo(Integer idRelevoOMovimiento, Integer idUsuarioSolicitante) {
+        return obtenerDocumentoSelladoMovimiento(idRelevoOMovimiento);
+    }
+
     List<HistorialMovimientoDTO> obtenerLineaTiempoActivo(Integer idActivo);
 
     List<HistorialMovimientoDTO> listarMovimientosPorUnidadEducativa(Integer idUe);
