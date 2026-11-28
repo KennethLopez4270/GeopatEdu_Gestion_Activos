@@ -830,6 +830,8 @@ class GeneradorPdfServiceTest {
             assertTrue(texto.contains("DIRECTOR(A) SALIENTE (ENTREGÓ)"));
             assertTrue(texto.contains("DIRECTOR(A) ENTRANTE (RECIBIÓ)"));
             assertTrue(texto.contains("HOMOLOGACIÓN Y V°B° UBM"));
+            assertTrue(texto.contains("Firma y Sello Oficial"));
+            assertTrue(texto.contains("ACTA-REL-2026-00500"), "Debe incluir correlativo anual de 5 dígitos ACTA-REL-2026-00500");
         }
     }
 

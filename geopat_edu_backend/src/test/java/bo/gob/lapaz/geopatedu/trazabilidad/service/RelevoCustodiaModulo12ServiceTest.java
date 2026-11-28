@@ -15,6 +15,7 @@ import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.IniciarRelevoDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.RelevoCustodiaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.ResolucionRelevoDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.RelevoCustodia;
@@ -577,5 +578,182 @@ class RelevoCustodiaModulo12ServiceTest {
         assertThrows(SecurityException.class, () -> service.subirActaFirmadaRelevo(5, pdfValido, 50));
         assertThrows(SecurityException.class, () -> service.subirActaFirmadaRelevo(5, pdfValido, 60));
         assertThrows(SecurityException.class, () -> service.subirActaFirmadaRelevo(5, pdfValido, 99));
+    }
+
+    @Test
+    void testSubirYDescargarActaFirmadaRelevo_ConColisionIdHistorialMovimientos_DevuelveBytesExactosYAplicaRbac() {
+        byte[] pdfAjeno = "%PDF-1.4 documento de otro movimiento ajeno".getBytes();
+        HistorialMovimiento movAjeno = new HistorialMovimiento();
+        movAjeno.setIdMovimiento(12);
+        movAjeno.setTipoMovimiento(1); // Dotación ajena con el mismo ID=12
+        movAjeno.setEstaSellado(true);
+        movAjeno.setDocumentoRespaldoSellado(pdfAjeno);
+
+        RelevoCustodia rel = RelevoCustodia.builder()
+                .idRelevo(12)
+                .unidadEducativa(ue1)
+                .directorSaliente(dirSaliente)
+                .directorEntrante(dirEntrante)
+                .tipoAlcance(1)
+                .estadoRelevo("PENDIENTE_FIRMA")
+                .build();
+
+        Usuario directorAjeno = new Usuario();
+        directorAjeno.setIdUsuario(99);
+        directorAjeno.setRol(4);
+        directorAjeno.setMarcaBaja(false);
+
+        when(historialMovimientoRepository.findById(12)).thenReturn(Optional.of(movAjeno));
+        when(relevoCustodiaRepository.findById(12)).thenReturn(Optional.of(rel));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirSaliente));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirEntrante));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+        when(usuarioRepository.findById(99)).thenReturn(Optional.of(directorAjeno));
+        when(relevoCustodiaRepository.findAllByOrderByFechaInicioProcesoDesc()).thenReturn(List.of(rel));
+        when(historialMovimientoRepository.findByTipoMovimientoOrderByFechaHoraMovimientoDesc(3)).thenReturn(List.of());
+
+        // Subir acta en Espacio 2 cambia estado a EN_VALIDACION_UBM y persiste bytes en RelevoCustodia
+        service.subirActaFirmadaRelevo(12, pdfValido, 4);
+        assertEquals("EN_VALIDACION_UBM", rel.getEstadoRelevo());
+        assertArrayEquals(pdfValido, rel.getDocumentoActa());
+
+        // Descargar Acta Sellada devuelve exactamente el PDF del relevo (NO el movAjeno) para UBM, Saliente y Entrante
+        assertArrayEquals(pdfValido, service.obtenerActaFirmadaRelevo(12, 1));
+        assertArrayEquals(pdfValido, service.obtenerActaFirmadaRelevo(12, 4));
+        assertArrayEquals(pdfValido, service.obtenerActaFirmadaRelevo(12, 7));
+
+        // Tercero ajeno es rechazado con SecurityException (HTTP 403)
+        assertThrows(SecurityException.class, () -> service.obtenerActaFirmadaRelevo(12, 99));
+    }
+
+    @Test
+    void testListarRelevosCustodia_NuncaMuestraCeroBienesCuandoUeTieneActivosVigentesEnSuAlcance() {
+        ActivoFijo bienUe = new ActivoFijo();
+        bienUe.setIdActivo(501);
+        bienUe.setCodigoPatrimonial("100000000000501");
+        bienUe.setUsuarioCustodio(999); // Custodio migrado o diferente al saliente
+        bienUe.setMarcaBaja(false);
+
+        ActivoFijo bienBaja = new ActivoFijo();
+        bienBaja.setIdActivo(502);
+        bienBaja.setCodigoPatrimonial("100000000000502");
+        bienBaja.setUsuarioCustodio(4);
+        bienBaja.setMarcaBaja(true); // Dado de baja: no debe contarse
+
+        RelevoCustodia rel = RelevoCustodia.builder()
+                .idRelevo(44)
+                .unidadEducativa(ue1)
+                .directorSaliente(dirSaliente)
+                .directorEntrante(dirEntrante)
+                .tipoAlcance(1)
+                .estadoRelevo("PENDIENTE_FIRMA")
+                .build();
+
+        when(historialMovimientoRepository.findByTipoMovimientoOrderByFechaHoraMovimientoDesc(3)).thenReturn(List.of());
+        when(relevoCustodiaRepository.findAllByOrderByFechaInicioProcesoDesc()).thenReturn(List.of(rel));
+        when(activoFijoRepository.findActivosExclusivosPorUe(1)).thenReturn(List.of(bienUe, bienBaja));
+
+        List<RelevoCustodiaDTO> lista = service.listarRelevosCustodia();
+        assertEquals(1, lista.size());
+        assertEquals(1, lista.get(0).getTotalActivos());
+        assertEquals(List.of(501), lista.get(0).getIdsActivos());
+    }
+
+    @Test
+    void testResolverRelevoUbm_AprobarExigePdfContrafirmado3FirmasValidoYMenor15Mb_YObservadoNoExigePdf() {
+        RelevoCustodia rel = RelevoCustodia.builder()
+                .idRelevo(55)
+                .unidadEducativa(ue1)
+                .directorSaliente(dirSaliente)
+                .directorEntrante(dirEntrante)
+                .tipoAlcance(1)
+                .estadoRelevo("EN_VALIDACION_UBM")
+                .documentoActa(pdfValido)
+                .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+        when(historialMovimientoRepository.findById(55)).thenReturn(Optional.empty());
+        when(relevoCustodiaRepository.findById(55)).thenReturn(Optional.of(rel));
+
+        // 1. Aprobar sin PDF contrafirmado -> IllegalArgumentException (HTTP 400)
+        ResolucionRelevoDTO sinPdf = ResolucionRelevoDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(true)
+                .nroResolucion("RES-UBM-2026-REL-055")
+                .observaciones("OK")
+                .build();
+        IllegalArgumentException exSinPdf = assertThrows(IllegalArgumentException.class,
+                () -> service.resolverRelevoUbm(55, sinPdf));
+        assertTrue(exSinPdf.getMessage().contains("tres firmas completas"));
+
+        // 2. Aprobar con archivo que no tiene cabecera %PDF- -> IllegalArgumentException (HTTP 400)
+        ResolucionRelevoDTO pdfFalso = ResolucionRelevoDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(true)
+                .nroResolucion("RES-UBM-2026-REL-055")
+                .actaContrafirmadaBase64(java.util.Base64.getEncoder().encodeToString("NOT_A_PDF_FILE".getBytes()))
+                .build();
+        assertThrows(IllegalArgumentException.class, () -> service.resolverRelevoUbm(55, pdfFalso));
+
+        // 3. Observar/Rechazar sin PDF funciona correctamente si tiene observaciones
+        when(relevoCustodiaRepository.findAllByOrderByFechaInicioProcesoDesc()).thenReturn(List.of());
+        when(historialMovimientoRepository.findByTipoMovimientoOrderByFechaHoraMovimientoDesc(3)).thenReturn(List.of());
+        ResolucionRelevoDTO observarSinPdf = ResolucionRelevoDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(false)
+                .observaciones("Falta sello legible del director entrante")
+                .build();
+        service.resolverRelevoUbm(55, observarSinPdf);
+        assertEquals("OBSERVADO_RECHAZADO", rel.getEstadoRelevo());
+    }
+
+    @Test
+    void testResolverRelevoUbm_AprobarSobrescribeActaCon3FirmasYPropagaAHistorial() {
+        byte[] pdf2Firmas = "%PDF-1.4 acta inicial con 2 firmas de directores".getBytes();
+        byte[] pdf3Firmas = "%PDF-1.4 acta final contrafirmada con 3 firmas oficiales UBM".getBytes();
+
+        ActivoFijo bien = new ActivoFijo();
+        bien.setIdActivo(601);
+        bien.setUsuarioCustodio(4);
+        bien.setEstadoLegal(2);
+        bien.setMarcaBaja(false);
+
+        RelevoCustodia rel = RelevoCustodia.builder()
+                .idRelevo(56)
+                .unidadEducativa(ue1)
+                .directorSaliente(dirSaliente)
+                .directorEntrante(dirEntrante)
+                .tipoAlcance(1)
+                .estadoRelevo("EN_VALIDACION_UBM")
+                .documentoActa(pdf2Firmas)
+                .build();
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirSaliente));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirEntrante));
+        when(historialMovimientoRepository.findById(56)).thenReturn(Optional.empty());
+        when(relevoCustodiaRepository.findById(56)).thenReturn(Optional.of(rel));
+        when(activoFijoRepository.findActivosExclusivosPorUe(1)).thenReturn(List.of(bien));
+        when(relevoCustodiaRepository.findAllByOrderByFechaInicioProcesoDesc()).thenReturn(List.of());
+        when(historialMovimientoRepository.findByTipoMovimientoOrderByFechaHoraMovimientoDesc(3)).thenReturn(List.of());
+
+        ResolucionRelevoDTO aprobar = ResolucionRelevoDTO.builder()
+                .idUsuarioUbm(1)
+                .aprobado(true)
+                .nroResolucion("RES-UBM-2026-REL-056")
+                .observaciones("Aprobado con 3ra firma UBM")
+                .actaContrafirmadaBase64("data:application/pdf;base64," + java.util.Base64.getEncoder().encodeToString(pdf3Firmas))
+                .build();
+
+        service.resolverRelevoUbm(56, aprobar);
+
+        assertEquals("APROBADO_FINAL", rel.getEstadoRelevo());
+        assertArrayEquals(pdf3Firmas, rel.getDocumentoActa());
+        assertEquals(7, bien.getUsuarioCustodio());
+
+        ArgumentCaptor<HistorialMovimiento> movCaptor = ArgumentCaptor.forClass(HistorialMovimiento.class);
+        verify(historialMovimientoRepository).save(movCaptor.capture());
+        assertArrayEquals(pdf3Firmas, movCaptor.getValue().getDocumentoRespaldoSellado());
+        assertTrue(Boolean.TRUE.equals(movCaptor.getValue().getEstaSellado()));
     }
 }

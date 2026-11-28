@@ -240,4 +240,83 @@ describe('Módulo 12 — Relevo de Custodia, Control de Plazos y Modo Saliente',
     expect(source).toContain("if (mov?.tipoMovimiento === 3)")
     expect(source).toContain("return 'Acta de Relevo Firmada'")
   })
+
+  it('Espacio 3 exige PDF contrafirmado (3 firmas) para habilitar Confirmar y Aprobar Traspaso y permite Observar sin PDF', async () => {
+    authStore.usuario = { idUsuario: 1, nombres: 'Gonzalo', apellidos: 'Alarcon', rol: 1 }
+    trazabilidadService.listarRelevosCustodia.mockResolvedValue([
+      {
+        idMovimiento: 40,
+        idRelevo: 40,
+        idUe: 1,
+        nombreColegio: 'U.E. Copacabana',
+        codigoSieAcademico: '80730001',
+        turnoDesc: 'Turno Mañana',
+        idUsuarioSaliente: 4,
+        nombreDirectorSaliente: 'Víctor Morales',
+        carnetDirectorSaliente: '4000004',
+        idUsuarioEntrante: 7,
+        nombreDirectorEntrante: 'Rolando Mendoza',
+        carnetDirectorEntrante: '7000007',
+        totalActivos: 15,
+        tipoAlcance: 3,
+        nombreAlcance: 'Completa (Exclusivos y Compartidos)',
+        estadoTramite: 3,
+        estadoTramiteDesc: '3. Pendiente Aprobación UBM',
+        estadoRelevo: 'EN_VALIDACION_UBM',
+        tienePdfFirmado: true
+      }
+    ])
+
+    const wrapper = mount(RelevoCustodiaView, {
+      global: { stubs: { SearchableSelect: true } }
+    })
+    await flushPromises()
+
+    // Verificar tabla con scroll horizontal sin overflow-hidden en el card padre
+    const scrollContainer = wrapper.find('[data-testid="tabla-historial-relevos-scroll"]')
+    expect(scrollContainer.exists()).toBe(true)
+    expect(scrollContainer.classes()).toContain('overflow-x-auto')
+    expect(scrollContainer.element.parentElement.className).not.toContain('overflow-hidden')
+    expect(wrapper.find('[data-testid="btn-acta-sellada-relevo"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="btn-aprobar-traspaso-relevo"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="btn-observar-traspaso-relevo"]').exists()).toBe(true)
+
+    // Descargar Acta Sellada invoca el servicio con idRelevo=40
+    trazabilidadService.descargarDocumentoSelladoRelevo.mockResolvedValue(new Blob(['%PDF-1.4']))
+    await wrapper.find('[data-testid="btn-acta-sellada-relevo"]').trigger('click')
+    await flushPromises()
+    expect(trazabilidadService.descargarDocumentoSelladoRelevo).toHaveBeenCalledWith(40)
+
+    // Abrir modal de Aprobación -> botón Confirmar y Aprobar Traspaso deshabilitado hasta adjuntar PDF
+    await wrapper.find('[data-testid="btn-aprobar-traspaso-relevo"]').trigger('click')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid="btn-descargar-acta-directores-relevo"]').exists()).toBe(true)
+    const btnConfirmar = wrapper.find('[data-testid="btn-confirmar-dictamen-relevo"]')
+    expect(btnConfirmar.exists()).toBe(true)
+    expect(btnConfirmar.attributes('disabled')).toBeDefined()
+
+    // Adjuntar un PDF válido de contrafirma UBM -> habilita el botón
+    const pdfFile = new File(['%PDF-1.4 contrafirma 3 firmas'], 'acta_3_firmas.pdf', { type: 'application/pdf' })
+    const inputFile = wrapper.find('[data-testid="input-pdf-contrafirma-relevo"]')
+    Object.defineProperty(inputFile.element, 'files', { value: [pdfFile], configurable: true })
+    await inputFile.trigger('change')
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid="btn-confirmar-dictamen-relevo"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.text()).toContain('acta_3_firmas.pdf')
+
+    // Quitar el PDF -> vuelve a deshabilitar el botón
+    await wrapper.find('[data-testid="btn-quitar-pdf-contrafirma-relevo"]').trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="btn-confirmar-dictamen-relevo"]').attributes('disabled')).toBeDefined()
+
+    // Cerrar y abrir modal de Observar -> NO exige PDF y habilita confirmación
+    wrapper.vm.cerrarModalDictamen()
+    await wrapper.vm.$nextTick()
+    await wrapper.find('[data-testid="btn-observar-traspaso-relevo"]').trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="input-pdf-contrafirma-relevo"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="btn-confirmar-dictamen-relevo"]').attributes('disabled')).toBeUndefined()
+  })
 })
