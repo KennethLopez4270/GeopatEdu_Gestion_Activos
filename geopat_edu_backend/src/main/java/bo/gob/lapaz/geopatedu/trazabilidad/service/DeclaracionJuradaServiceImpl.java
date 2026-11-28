@@ -676,7 +676,7 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
      * y la custodia titular real ({@code usuario_custodio}), garantizando partición estricta sin
      * absorción de bienes entre turnos en ambientes compartidos ({@code tipo_uso = 2, id_ue IS NULL}).
      */
-    List<ActivoFijo> resolverActivosPorAlcanceYCustodio(
+    public List<ActivoFijo> resolverActivosPorAlcanceYCustodio(
             UnidadEducativa ue,
             SieInfraestructura infra,
             int tipoAlcance,

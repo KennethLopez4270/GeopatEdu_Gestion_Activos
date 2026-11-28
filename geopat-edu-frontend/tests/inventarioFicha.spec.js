@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { useAuthStore } from '@/store/authStore'
 import router from '@/router/index.js'
@@ -295,5 +295,54 @@ describe('InventarioView - Ficha Tecnica y Custodio Titular', () => {
         idUsuario: 15
       })
     )
+  })
+
+  it('muestra "Custodio titular" en la columna RÉGIMEN de InventarioView para un activo en aula compartida (sin "Directores Co-responsables")', async () => {
+    const authStore = useAuthStore()
+    authStore.usuario = { idUsuario: 15, rol: 4, idUe: 2, nombres: 'Lucía', apellidos: 'Mamani' }
+    authStore.token = 'fake-jwt'
+
+    inventarioService.listarActivosPorUnidadEducativa.mockResolvedValue([
+      {
+        idActivo: 701,
+        codigoPatrimonial: '100000000000701',
+        nombreBien: 'Pupitre Unipersonal',
+        categoria: 1,
+        nombreCategoria: 'Mobiliario Escolar',
+        idAmbiente: 1,
+        nombreAmbiente: 'Aula 101',
+        nombreEdificio: 'Edificio Prueba A',
+        idSieInfraestructura: 10,
+        idUe: null,
+        esAmbienteCompartido: true,
+        tipoUsoAmbiente: 2,
+        usuarioCustodio: 15,
+        nombreCustodio: 'Lucía Mamani',
+        ciCustodio: '8888882',
+        detalleCustodiaCompartida: 'Custodio titular: Lucía Mamani (Tarde Prueba A • CI: 8888882)',
+        estadoFisico: 1,
+        esOperativo: true,
+        estadoLegal: 1,
+        marcaBaja: false
+      }
+    ])
+
+    const wrapper = mount(InventarioView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          SearchableSelect: true,
+          Code128Barcode: true,
+          BarcodeCameraScannerModal: true
+        }
+      }
+    })
+
+    await flushPromises()
+
+    const detalleRegimen = wrapper.get('[data-testid="detalle-regimen-custodio"]')
+    expect(detalleRegimen.text()).toContain('Custodio titular: Lucía Mamani')
+    expect(detalleRegimen.text()).toContain('Tarde Prueba A')
+    expect(wrapper.text()).not.toContain('Directores Co-responsables')
   })
 })

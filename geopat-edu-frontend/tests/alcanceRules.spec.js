@@ -120,5 +120,33 @@ describe('alcanceRules.spec.js - Reglas de Negocio de Responsable de lo Comparti
       const resultado = filtrarActivosPorAlcance(bienes, ALCANCES.COMPLETA)
       expect(resultado).toHaveLength(3)
     })
+
+    it('partición estricta por usuarioCustodio: Mañana (ue_responsable) NO absorbe bienes de Tarde en Alcance 2/3 y Tarde incluye sus bienes en aula compartida dentro de Alcance 1', () => {
+      const padronEdificio = [
+        // 2 bienes exclusivos en Dirección Mañana (custodio 9001)
+        { idActivo: 1, nombreBien: 'Escritorio Dir 1', tipoUsoAmbiente: 1, esAmbienteCompartido: false, usuarioCustodio: 9001 },
+        { idActivo: 2, nombreBien: 'Escritorio Dir 2', tipoUsoAmbiente: 1, esAmbienteCompartido: false, usuarioCustodio: 9001 },
+        // 3 bienes en Aula 101 compartida (custodio 9001 - Mañana)
+        { idActivo: 3, nombreBien: 'Pupitre M1', tipoUsoAmbiente: 2, esAmbienteCompartido: true, usuarioCustodio: 9001 },
+        { idActivo: 4, nombreBien: 'Pupitre M2', tipoUsoAmbiente: 2, esAmbienteCompartido: true, usuarioCustodio: 9001 },
+        { idActivo: 5, nombreBien: 'Pupitre M3', tipoUsoAmbiente: 2, esAmbienteCompartido: true, usuarioCustodio: 9001 },
+        // 2 bienes en Aula 101 compartida (custodio 9002 - Tarde)
+        { idActivo: 6, nombreBien: 'Pupitre T1', tipoUsoAmbiente: 2, esAmbienteCompartido: true, usuarioCustodio: 9002 },
+        { idActivo: 7, nombreBien: 'Pupitre T2', tipoUsoAmbiente: 2, esAmbienteCompartido: true, usuarioCustodio: 9002 }
+      ]
+
+      const ctxManana = { esUeResponsable: true, idDirectorTitular: 9001, idsOtrosDirectores: [9002] }
+      const ctxTarde = { esUeResponsable: false, idDirectorTitular: 9002, idsOtrosDirectores: [9001] }
+
+      const mananaA1 = filtrarActivosPorAlcance(padronEdificio, ALCANCES.SOLO_EXCLUSIVOS, ctxManana)
+      const mananaA2 = filtrarActivosPorAlcance(padronEdificio, ALCANCES.SOLO_COMPARTIDOS, ctxManana)
+      const mananaA3 = filtrarActivosPorAlcance(padronEdificio, ALCANCES.COMPLETA, ctxManana)
+      const tardeA1 = filtrarActivosPorAlcance(padronEdificio, ALCANCES.SOLO_EXCLUSIVOS, ctxTarde)
+
+      expect(mananaA1.map(a => a.idActivo)).toEqual([1, 2])
+      expect(mananaA2.map(a => a.idActivo)).toEqual([3, 4, 5])
+      expect(mananaA3.map(a => a.idActivo)).toEqual([1, 2, 3, 4, 5])
+      expect(tardeA1.map(a => a.idActivo)).toEqual([6, 7])
+    })
   })
 })

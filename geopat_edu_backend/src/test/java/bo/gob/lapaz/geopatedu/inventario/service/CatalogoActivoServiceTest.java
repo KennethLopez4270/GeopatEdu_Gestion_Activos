@@ -1489,4 +1489,70 @@ class CatalogoActivoServiceTest {
                 assertTrue(ex.getMessage().contains("Acceso denegado"));
                 verify(activoFijoRepository, org.mockito.Mockito.never()).save(any());
         }
+
+        @Test
+        void testListarPorUnidadEducativa_AulaCompartidaConCustodioIndividual_MuestraCustodioTitularYNoCoResponsables() {
+                SieInfraestructura sie = new SieInfraestructura();
+                sie.setIdSieInfraestructura(50);
+                sie.setNombreEdificio("Edificio Prueba A");
+                sie.setUeResponsable(null); // Sin responsable designado: antes caía en "Directores Co-responsables"
+
+                UnidadEducativa ueTarde = new UnidadEducativa();
+                ueTarde.setIdUe(202);
+                ueTarde.setNombreColegio("Tarde Prueba A");
+                ueTarde.setTurno(2);
+                ueTarde.setSieInfraestructura(sie);
+                ueTarde.setUsuarioDirectorTitularActual(9002);
+
+                Usuario dirTarde = new Usuario();
+                dirTarde.setIdUsuario(9002);
+                dirTarde.setNombres("Lucía");
+                dirTarde.setApellidos("Mamani");
+                dirTarde.setCarnetIdentidad("8888882");
+                dirTarde.setRol(4);
+                dirTarde.setUnidadEducativa(ueTarde);
+
+                Ambiente aula101 = new Ambiente();
+                aula101.setIdAmbiente(301);
+                aula101.setNombreAmbiente("Aula 101");
+                aula101.setTipoUso(2); // Compartido
+                aula101.setSieInfraestructura(sie);
+                aula101.setUnidadEducativa(null);
+
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(1);
+                cat.setNombreBien("Pupitre Unipersonal");
+                cat.setCategoria(1);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(701);
+                activo.setCodigoPatrimonial("100000000000701");
+                activo.setAmbiente(aula101);
+                activo.setCatalogoBien(cat);
+                activo.setUsuarioCustodio(9002);
+                activo.setEstadoFisico(1);
+                activo.setEsOperativo(true);
+                activo.setEstadoLegal(1);
+                activo.setMarcaBaja(false);
+
+                when(unidadEducativaRepository.findById(202)).thenReturn(Optional.of(ueTarde));
+                when(activoFijoRepository.findByAmbiente_SieInfraestructura_IdSieInfraestructura(50))
+                                .thenReturn(List.of(activo));
+                when(usuarioRepository.findById(9002)).thenReturn(Optional.of(dirTarde));
+                when(unidadEducativaRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(50))
+                                .thenReturn(List.of(ueTarde));
+
+                List<ActivoFijoDTO> res = catalogoActivoService.listarPorUnidadEducativa(202);
+
+                assertEquals(1, res.size());
+                ActivoFijoDTO dto = res.get(0);
+                assertTrue(Boolean.TRUE.equals(dto.getEsAmbienteCompartido()));
+                assertNotNull(dto.getDetalleCustodiaCompartida());
+                assertTrue(dto.getDetalleCustodiaCompartida().contains("Custodio titular: Lucía Mamani"),
+                                "Debe priorizar Custodio titular real: " + dto.getDetalleCustodiaCompartida());
+                assertTrue(dto.getDetalleCustodiaCompartida().contains("Tarde Prueba A"));
+                assertTrue(dto.getDetalleCustodiaCompartida().contains("8888882"));
+                assertTrue(!dto.getDetalleCustodiaCompartida().contains("Directores Co-responsables"),
+                                "No debe mostrar 'Directores Co-responsables' cuando el bien tiene custodio individual");
+        }
 }
