@@ -64,6 +64,9 @@ public class SolicitudIncorporacionDTO {
     @Schema(description = "Indica si tiene documento de acta adjunto")
     private Boolean tieneDocumentoActa;
 
+    @Schema(description = "Cantidad total de documentos y evidencias adjuntas activas (incluye respaldo legado si aplica)", example = "2")
+    private Integer totalDocumentosAdjuntos;
+
     @Schema(description = "Lista de bienes incorporados o propuestos en el trámite")
     private List<DetalleIncorporacionDTO> detalles;
 }

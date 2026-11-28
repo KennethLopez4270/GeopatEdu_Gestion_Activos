@@ -82,7 +82,7 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
         String contentType = validarYDetectarContentType(bytes);
         String sha256 = calcularSha256(bytes);
         String nombreLimpio = limpiarNombreArchivo(nombreArchivo, contentType, "adjunto_baja_" + idMovimiento);
-        String tipoLimpio = limpiarTipoDocumento(tipoDocumento, "OTRO_RESPALDO");
+        String tipoLimpio = limpiarTipoDocumento(tipoDocumento, contentType, "OTRO_RESPALDO");
         LocalDateTime ahora = LocalDateTime.now();
 
         DocumentoAdjuntoTramite adj = DocumentoAdjuntoTramite.builder()
@@ -181,8 +181,7 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
     public List<DocumentoAdjuntoDTO> listarAdjuntosIncorporacion(Integer idSolicitudInc, Integer idUsuarioOperador) {
         Usuario operador = resolverOperador(idUsuarioOperador);
         SolicitudIncorporacion sol = buscarSolicitudIncorporacion(idSolicitudInc);
-        Integer idUeSol = sol.getUnidadEducativa() != null ? sol.getUnidadEducativa().getIdUe() : null;
-        validarAccesoLectura(operador, idUeSol);
+        validarAccesoLecturaIncorporacion(operador, sol);
 
         List<DocumentoAdjuntoTramite> activos = adjuntoRepository
                 .findBySolicitudIncorporacion_IdSolicitudIncAndMarcaBajaFalseOrderByFechaSubidaAsc(idSolicitudInc);
@@ -233,7 +232,7 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
         String contentType = validarYDetectarContentType(bytes);
         String sha256 = calcularSha256(bytes);
         String nombreLimpio = limpiarNombreArchivo(nombreArchivo, contentType, "adjunto_incorporacion_" + idSolicitudInc);
-        String tipoLimpio = limpiarTipoDocumento(tipoDocumento, "OTRO_RESPALDO");
+        String tipoLimpio = limpiarTipoDocumento(tipoDocumento, contentType, "OTRO_RESPALDO");
 
         DocumentoAdjuntoTramite adj = DocumentoAdjuntoTramite.builder()
                 .solicitudIncorporacion(sol)
@@ -288,8 +287,7 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
             Integer idSolicitudInc, Long idAdjunto, Integer idUsuarioOperador) {
         Usuario operador = resolverOperador(idUsuarioOperador);
         SolicitudIncorporacion sol = buscarSolicitudIncorporacion(idSolicitudInc);
-        Integer idUeSol = sol.getUnidadEducativa() != null ? sol.getUnidadEducativa().getIdUe() : null;
-        validarAccesoLectura(operador, idUeSol);
+        validarAccesoLecturaIncorporacion(operador, sol);
 
         DocumentoAdjuntoTramite adj = adjuntoRepository.findById(idAdjunto)
                 .filter(a -> !Boolean.TRUE.equals(a.getMarcaBaja()))
@@ -382,14 +380,22 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
                 "Acceso denegado: no tiene jurisdicción sobre los documentos adjuntos de este trámite.");
     }
 
-    private void validarAccesoLectura(Usuario operador, Integer idUeTramite) {
+    private void validarAccesoLecturaIncorporacion(Usuario operador, SolicitudIncorporacion sol) {
         Integer rol = operador.getRol();
         if (Objects.equals(rol, 1) || Objects.equals(rol, 3)) {
             return;
         }
+        UnidadEducativa ueSol = sol != null ? sol.getUnidadEducativa() : null;
+        Integer idUeSol = ueSol != null ? ueSol.getIdUe() : null;
         Integer idUeOp = operador.getUnidadEducativa() != null ? operador.getUnidadEducativa().getIdUe() : null;
-        if (idUeTramite != null && Objects.equals(idUeOp, idUeTramite)) {
-            return;
+        if (Objects.equals(rol, 4) || Objects.equals(rol, 5)) {
+            if (idUeSol != null && Objects.equals(idUeOp, idUeSol)) {
+                return;
+            }
+            if (Objects.equals(rol, 4) && ueSol != null
+                    && Objects.equals(ueSol.getUsuarioDirectorTitularActual(), operador.getIdUsuario())) {
+                return;
+            }
         }
         throw new SecurityException(
                 "Acceso denegado: no tiene jurisdicción sobre los documentos adjuntos de este trámite.");
@@ -571,8 +577,15 @@ public class DocumentoAdjuntoServiceImpl implements DocumentoAdjuntoService {
         return baseFallback + ext;
     }
 
-    private String limpiarTipoDocumento(String tipo, String fallback) {
-        if (tipo == null || tipo.isBlank()) return fallback;
+    private String limpiarTipoDocumento(String tipo, String contentType, String fallback) {
+        boolean sinCategoriaExplicita = tipo == null || tipo.isBlank()
+                || "OTRO_RESPALDO".equalsIgnoreCase(tipo.trim());
+        if (sinCategoriaExplicita && contentType != null && contentType.startsWith("image/")) {
+            return "Fotografía de Evidencia";
+        }
+        if (tipo == null || tipo.isBlank()) {
+            return fallback;
+        }
         String limpio = tipo.trim();
         return limpio.length() > 80 ? limpio.substring(0, 80) : limpio;
     }

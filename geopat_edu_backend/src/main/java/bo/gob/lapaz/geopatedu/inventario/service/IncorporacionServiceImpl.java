@@ -27,6 +27,7 @@ import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
 import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
+import bo.gob.lapaz.geopatedu.trazabilidad.repository.DocumentoAdjuntoTramiteRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.RelevoCustodiaRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.service.GeneradorPdfService;
@@ -72,6 +73,9 @@ public class IncorporacionServiceImpl implements IncorporacionService {
 
     @Autowired(required = false)
     private GeneradorPdfService generadorPdfService;
+
+    @Autowired(required = false)
+    private DocumentoAdjuntoTramiteRepository documentoAdjuntoTramiteRepository;
 
     @Override
     @Transactional
@@ -784,6 +788,17 @@ public class IncorporacionServiceImpl implements IncorporacionService {
             fotoSolicitud = detalleDTOs.get(0).getEvidenciaFoto();
         }
 
+        boolean tieneActaLegada = s.getDocumentoActa() != null && s.getDocumentoActa().length > 0;
+        int totalAdjuntos = 0;
+        if (documentoAdjuntoTramiteRepository != null && s.getIdSolicitudInc() != null) {
+            long conteo = documentoAdjuntoTramiteRepository
+                    .countBySolicitudIncorporacion_IdSolicitudIncAndMarcaBajaFalse(s.getIdSolicitudInc());
+            totalAdjuntos = (int) conteo;
+        }
+        if (totalAdjuntos == 0 && tieneActaLegada) {
+            totalAdjuntos = 1;
+        }
+
         return SolicitudIncorporacionDTO.builder()
                 .idSolicitudInc(s.getIdSolicitudInc())
                 .idUe(ue != null ? ue.getIdUe() : null)
@@ -800,7 +815,8 @@ public class IncorporacionServiceImpl implements IncorporacionService {
                 .nombreEstadoFisico(CatalogoActivoServiceImpl.formatearNombreEstadoFisico(s.getEstadoFisico()))
                 .costoEstimado(s.getCostoEstimado())
                 .evidenciaFoto(fotoSolicitud)
-                .tieneDocumentoActa(s.getDocumentoActa() != null && s.getDocumentoActa().length > 0)
+                .tieneDocumentoActa(tieneActaLegada)
+                .totalDocumentosAdjuntos(totalAdjuntos)
                 .detalles(detalleDTOs)
                 .build();
     }
