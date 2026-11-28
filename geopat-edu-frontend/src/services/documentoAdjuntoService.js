@@ -37,6 +37,19 @@ const documentoAdjuntoService = {
     return Array.isArray(response.data) ? response.data : [response.data]
   },
 
+  async obtenerBlobAdjunto(modulo, idReferencia, adjunto) {
+    let url
+    if (adjunto?.esLegado || !adjunto?.idAdjunto) {
+      url = modulo === 'incorporaciones'
+        ? `/inventario/incorporaciones/${idReferencia}/documento-respaldo`
+        : `/trazabilidad/bajas/${idReferencia}/expediente-pdf`
+    } else {
+      url = `${basePath(modulo, idReferencia)}/adjuntos/${adjunto.idAdjunto}/descargar`
+    }
+    const response = await api.get(url, { responseType: 'blob' })
+    return response.data
+  },
+
   async descargarAdjunto(modulo, idReferencia, adjunto) {
     let url
     if (adjunto?.esLegado || !adjunto?.idAdjunto) {

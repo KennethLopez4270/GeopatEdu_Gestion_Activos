@@ -104,7 +104,23 @@
         class="flex items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs"
       >
         <div class="flex items-start gap-2.5 min-w-0 flex-1">
+          <!-- Miniatura clicable para imágenes (cuando ya cargó la vista previa) -->
+          <button
+            v-if="esAdjuntoImagen(adj) && miniaturasUrl[claveAdjunto(adj)]"
+            type="button"
+            data-testid="miniatura-adjunto-imagen"
+            @click="abrirVistaPreviaImagen(adj)"
+            class="w-11 h-11 rounded-lg overflow-hidden border border-indigo-200 bg-slate-100 shrink-0 hover:border-sky-500 transition-colors cursor-pointer"
+            :title="`Ampliar imagen: ${adj.nombreArchivo}`"
+          >
+            <img
+              :src="miniaturasUrl[claveAdjunto(adj)]"
+              :alt="adj.nombreArchivo"
+              class="w-full h-full object-cover"
+            />
+          </button>
           <span
+            v-else
             class="px-1.5 py-0.5 rounded text-[10px] font-black uppercase shrink-0 mt-0.5 border"
             :class="adj.contentType === 'application/pdf'
               ? 'bg-rose-50 text-rose-700 border-rose-200'
@@ -134,6 +150,18 @@
         </div>
 
         <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            v-if="esAdjuntoImagen(adj)"
+            type="button"
+            data-testid="btn-preview-adjunto-imagen"
+            @click="abrirVistaPreviaImagen(adj)"
+            class="gp-btn gp-btn-secondary text-[11px] py-1 px-2"
+            title="Vista previa rápida de la fotografía"
+          >
+            <Eye class="w-3.5 h-3.5 text-indigo-600" />
+            <span>Vista previa</span>
+          </button>
+
           <button
             type="button"
             data-testid="btn-descargar-adjunto"
@@ -202,12 +230,43 @@
         </button>
       </div>
     </div>
+
+    <!-- Modal rápido de vista previa de fotografía adjunta -->
+    <div
+      v-if="imagenPreviewUrl"
+      data-testid="modal-preview-adjunto-imagen"
+      class="gp-modal-backdrop !z-[70]"
+      @click.self="cerrarVistaPreviaImagen"
+    >
+      <div class="gp-modal max-w-2xl bg-white border border-slate-200 shadow-2xl rounded-2xl overflow-hidden">
+        <div class="gp-modal-header border-b border-slate-100">
+          <div class="gp-modal-title text-slate-900 text-xs font-bold truncate">
+            {{ imagenPreviewTitulo }}
+          </div>
+          <button
+            type="button"
+            @click="cerrarVistaPreviaImagen"
+            class="gp-modal-close text-slate-400 hover:text-slate-600"
+            title="Cerrar vista previa"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+        <div class="p-4 bg-slate-100 flex items-center justify-center min-h-[260px]">
+          <img
+            :src="imagenPreviewUrl"
+            :alt="imagenPreviewTitulo"
+            class="max-w-full max-h-[70vh] object-contain rounded-lg"
+          />
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
-import { Paperclip, Upload, Download, Trash2 } from 'lucide-vue-next'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { Paperclip, Upload, Download, Trash2, Eye, X } from 'lucide-vue-next'
 import documentoAdjuntoService from '@/services/documentoAdjuntoService'
 import { toast } from '@/utils/notify'
 
@@ -250,6 +309,73 @@ const errorMensaje = ref('')
 const adjuntosServidor = ref([])
 const archivosPendientes = ref([])
 const descripcion = ref('')
+const miniaturasUrl = ref({})
+const imagenPreviewUrl = ref('')
+const imagenPreviewTitulo = ref('')
+
+function claveAdjunto(adj) {
+  return String(adj?.idAdjunto || adj?.nombreArchivo || 'adj')
+}
+
+function esAdjuntoImagen(adj) {
+  if (!adj) return false
+  if (String(adj.contentType || '').toLowerCase().startsWith('image/')) return true
+  return /\.(jpe?g|png|webp)$/i.test(String(adj.nombreArchivo || ''))
+}
+
+function liberarMiniaturas() {
+  if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    for (const url of Object.values(miniaturasUrl.value)) {
+      try { URL.revokeObjectURL(url) } catch { /* noop */ }
+    }
+  }
+  miniaturasUrl.value = {}
+}
+
+async function cargarMiniaturasImagenes(lista) {
+  liberarMiniaturas()
+  if (typeof documentoAdjuntoService.obtenerBlobAdjunto !== 'function') return
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return
+  const imagenes = (lista || []).filter(adj => esAdjuntoImagen(adj) && adj.idAdjunto)
+  for (const img of imagenes) {
+    try {
+      const blob = await documentoAdjuntoService.obtenerBlobAdjunto(props.modulo, props.idReferencia, img)
+      if (blob instanceof Blob && blob.size > 0) {
+        miniaturasUrl.value = {
+          ...miniaturasUrl.value,
+          [claveAdjunto(img)]: URL.createObjectURL(blob)
+        }
+      }
+    } catch {
+      // Silencioso: conserva la insignia IMG y el botón Ver / Descargar
+    }
+  }
+}
+
+async function abrirVistaPreviaImagen(adj) {
+  const key = claveAdjunto(adj)
+  if (!miniaturasUrl.value[key] && typeof documentoAdjuntoService.obtenerBlobAdjunto === 'function'
+      && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    try {
+      const blob = await documentoAdjuntoService.obtenerBlobAdjunto(props.modulo, props.idReferencia, adj)
+      if (blob instanceof Blob && blob.size > 0) {
+        miniaturasUrl.value = { ...miniaturasUrl.value, [key]: URL.createObjectURL(blob) }
+      }
+    } catch (err) {
+      errorMensaje.value = extraerError(err, 'No se pudo cargar la vista previa de la fotografía.')
+      return
+    }
+  }
+  if (miniaturasUrl.value[key]) {
+    imagenPreviewTitulo.value = adj.nombreArchivo || 'Fotografía de Evidencia'
+    imagenPreviewUrl.value = miniaturasUrl.value[key]
+  }
+}
+
+function cerrarVistaPreviaImagen() {
+  imagenPreviewUrl.value = ''
+  imagenPreviewTitulo.value = ''
+}
 
 const opcionesTipoDocumento = computed(() => {
   if (props.modulo === 'incorporaciones') {
@@ -321,6 +447,7 @@ async function cargarAdjuntos() {
       tienePdf: tienePdfEnLista(adjuntosServidor.value),
       total: adjuntosServidor.value.length
     })
+    cargarMiniaturasImagenes(adjuntosServidor.value)
   } catch (err) {
     errorMensaje.value = extraerError(err, 'No se pudieron cargar los documentos adjuntos.')
   } finally {
@@ -480,6 +607,10 @@ onMounted(() => {
   if (props.idReferencia) {
     cargarAdjuntos()
   }
+})
+
+onUnmounted(() => {
+  liberarMiniaturas()
 })
 
 defineExpose({ subirPendientes, cargarAdjuntos, obtenerPendientes, limpiarPendientes })

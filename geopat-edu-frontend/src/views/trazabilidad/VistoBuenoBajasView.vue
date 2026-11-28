@@ -273,14 +273,15 @@
                   class="flex items-center justify-end gap-1.5"
                 >
                   <button
-                    v-if="exp.tieneExpedientePdf"
+                    v-if="obtenerTotalDocumentosBaja(exp) > 0"
                     type="button"
-                    @click="descargarExpedientePdf(exp)"
-                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-rose-700 hover:text-rose-800 border-rose-200 bg-rose-50 hover:bg-rose-100 flex items-center gap-1"
-                    :title="`Descargar Expediente PDF (${exp.expedienteNombreArchivo || 'expediente.pdf'})`"
+                    data-testid="btn-ver-documentos-baja"
+                    @click="abrirModalDocumentos(exp)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-sky-700 hover:text-sky-800 border-sky-200 bg-sky-50 hover:bg-sky-100 flex items-center gap-1"
+                    title="Ver y descargar todos los documentos y fotografías adjuntas"
                   >
                     <FileText class="w-3.5 h-3.5" />
-                    <span>PDF</span>
+                    <span>Ver Documentos ({{ obtenerTotalDocumentosBaja(exp) }})</span>
                   </button>
 
                   <button
@@ -314,14 +315,15 @@
                   class="flex items-center justify-end gap-1.5"
                 >
                   <button
-                    v-if="exp.tieneExpedientePdf"
+                    v-if="obtenerTotalDocumentosBaja(exp) > 0"
                     type="button"
-                    @click="descargarExpedientePdf(exp)"
-                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-rose-700 hover:text-rose-800 border-rose-200 bg-rose-50 hover:bg-rose-100 flex items-center gap-1"
-                    :title="`Descargar Expediente PDF (${exp.expedienteNombreArchivo || 'expediente.pdf'})`"
+                    data-testid="btn-ver-documentos-baja"
+                    @click="abrirModalDocumentos(exp)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-sky-700 hover:text-sky-800 border-sky-200 bg-sky-50 hover:bg-sky-100 flex items-center gap-1"
+                    title="Ver y descargar todos los documentos y fotografías adjuntas"
                   >
                     <FileText class="w-3.5 h-3.5" />
-                    <span>PDF</span>
+                    <span>Ver Documentos ({{ obtenerTotalDocumentosBaja(exp) }})</span>
                   </button>
 
                   <button
@@ -349,14 +351,15 @@
                 <!-- Si ya fue dictaminado o está en otro estado -->
                 <div v-else class="flex items-center justify-end gap-1.5">
                   <button
-                    v-if="exp.tieneExpedientePdf"
+                    v-if="obtenerTotalDocumentosBaja(exp) > 0"
                     type="button"
-                    @click="descargarExpedientePdf(exp)"
-                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-rose-700 hover:text-rose-800 border-rose-200 bg-rose-50 hover:bg-rose-100 flex items-center gap-1"
-                    :title="`Descargar Expediente PDF (${exp.expedienteNombreArchivo || 'expediente.pdf'})`"
+                    data-testid="btn-ver-documentos-baja"
+                    @click="abrirModalDocumentos(exp)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-sky-700 hover:text-sky-800 border-sky-200 bg-sky-50 hover:bg-sky-100 flex items-center gap-1"
+                    title="Ver y descargar todos los documentos y fotografías adjuntas"
                   >
                     <FileText class="w-3.5 h-3.5" />
-                    <span>PDF</span>
+                    <span>Ver Documentos ({{ obtenerTotalDocumentosBaja(exp) }})</span>
                   </button>
 
                   <button
@@ -769,6 +772,38 @@
         </div>
       </div>
     </div>
+    <!-- Modal Unificado: Todos los Documentos y Evidencias del Expediente -->
+    <div
+      v-if="expedienteDocumentosModal"
+      data-testid="modal-documentos-baja"
+      class="gp-modal-backdrop !z-[55]"
+      @click.self="expedienteDocumentosModal = null"
+    >
+      <div class="gp-modal max-w-2xl w-full bg-white border border-slate-200 shadow-2xl rounded-2xl flex flex-col max-h-[85vh]">
+        <div class="gp-modal-header border-b border-slate-100 shrink-0">
+          <div class="gp-modal-title text-slate-900 flex items-center gap-2">
+            <FileText class="w-5 h-5 text-sky-600" />
+            <span>Documentos del Expediente #EXP-{{ expedienteDocumentosModal.idMovimiento }}</span>
+          </div>
+          <button type="button" @click="expedienteDocumentosModal = null" class="gp-modal-close text-slate-400 hover:text-slate-600">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+        <div class="gp-modal-body overflow-y-auto">
+          <MultiDocumentoAdjuntos
+            modulo="bajas"
+            :id-referencia="expedienteDocumentosModal.idMovimiento"
+            :solo-lectura="true"
+            titulo="Documentos y Evidencias Adjuntas"
+          />
+        </div>
+        <div class="px-5 py-3 border-t border-slate-100 flex justify-end shrink-0">
+          <button type="button" @click="expedienteDocumentosModal = null" class="gp-btn gp-btn-secondary text-xs py-1.5 px-4">
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -827,6 +862,18 @@ const mostrarModalVistoBueno = ref(false)
 const mostrarModalReparacion = ref(false)
 const mostrarModalZoom = ref(false)
 const mostrarModalDetalle = ref(false)
+const expedienteDocumentosModal = ref(null)
+
+function obtenerTotalDocumentosBaja(exp) {
+  if (!exp) return 0
+  if (typeof exp.totalDocumentosAdjuntos === 'number') return exp.totalDocumentosAdjuntos
+  if (typeof exp.cantidadAdjuntos === 'number' && exp.cantidadAdjuntos > 0) return exp.cantidadAdjuntos
+  return (exp.tieneExpedientePdf ? 1 : 0) + (exp.evidenciaFoto ? 1 : 0)
+}
+
+function abrirModalDocumentos(exp) {
+  expedienteDocumentosModal.value = exp
+}
 
 const filtroSoloMisCustodias = ref(false)
 

@@ -312,16 +312,17 @@
 
               <!-- Acción -->
               <td class="text-right">
-                <div class="flex items-center justify-end gap-1.5 ml-auto">
+                <div class="flex items-center justify-end gap-1.5 ml-auto flex-wrap">
                   <button
-                    v-if="exp.tieneExpedientePdf"
+                    v-if="obtenerTotalDocumentosBaja(exp) > 0"
                     type="button"
-                    @click="descargarExpedientePdf(exp)"
-                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-rose-700 hover:text-rose-800 border-rose-200 bg-rose-50 hover:bg-rose-100 flex items-center gap-1"
-                    :title="`Descargar Expediente escaneado (${exp.expedienteNombreArchivo || 'expediente.pdf'})`"
+                    data-testid="btn-ver-documentos-baja"
+                    @click="abrirModalDocumentos(exp)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-sky-700 hover:text-sky-800 border-sky-200 bg-sky-50 hover:bg-sky-100 flex items-center gap-1"
+                    title="Ver y descargar todos los documentos y fotografías adjuntas de este expediente"
                   >
                     <FileText class="w-3.5 h-3.5" />
-                    <span>Expediente</span>
+                    <span>Ver Documentos ({{ obtenerTotalDocumentosBaja(exp) }})</span>
                   </button>
 
                   <button
@@ -444,6 +445,16 @@
                 </div>
               </div>
 
+              <!-- Sección única y protagonista: Múltiples Documentos y Evidencias Adjuntas (solo lectura UBM) -->
+              <MultiDocumentoAdjuntos
+                v-if="expedienteSeleccionado?.idMovimiento"
+                modulo="bajas"
+                :id-referencia="expedienteSeleccionado.idMovimiento"
+                :solo-lectura="true"
+                titulo="Documentos y Evidencias Adjuntas"
+                @actualizado="onAdjuntosResolucionActualizados"
+              />
+
               <!-- Dictamen / Observación UBM previa (bloque independiente) -->
               <div v-if="expedienteSeleccionado?.dictamenUbm" data-testid="bloque-dictamen-ubm-modal">
                 <label class="gp-label text-amber-800">Dictamen / Observación UBM:</label>
@@ -482,8 +493,11 @@
                 </div>
               </div>
 
-              <!-- Expediente Escaneado de Respaldo PDF -->
-              <div v-if="expedienteSeleccionado?.tieneExpedientePdf">
+              <!-- Fallback legado ÚNICAMENTE si el expediente antiguo tiene 0 archivos en Documentos y Evidencias Adjuntas -->
+              <div
+                v-if="mostrarFallbackLegadoResolucion && expedienteSeleccionado?.tieneExpedientePdf"
+                data-testid="bloque-expediente-legado-baja"
+              >
                 <label class="gp-label text-slate-700">Expediente escaneado:</label>
                 <div class="p-3 rounded-xl border border-rose-200 bg-rose-50/50 flex items-center justify-between gap-3">
                   <div class="flex items-center gap-2.5 min-w-0">
@@ -515,11 +529,13 @@
                 </div>
               </div>
 
-              <!-- Fotografía del Daño -->
-              <div>
+              <!-- Fotografía del Daño (fallback legado si 0 adjuntos en lista) -->
+              <div
+                v-if="mostrarFallbackLegadoResolucion && expedienteSeleccionado?.evidenciaFoto"
+                data-testid="bloque-evidencia-foto-legada-baja"
+              >
                 <label class="gp-label text-slate-700">Evidencia Fotográfica In Situ:</label>
                 <div
-                  v-if="expedienteSeleccionado?.evidenciaFoto"
                   @click="abrirZoomModal(expedienteSeleccionado.evidenciaFoto, expedienteSeleccionado.nombreBien)"
                   class="rounded-xl overflow-hidden border border-slate-200 bg-slate-50 aspect-video flex items-center justify-center cursor-pointer hover:border-sky-500 transition-all group relative"
                 >
@@ -529,15 +545,6 @@
                   </div>
                 </div>
               </div>
-
-              <!-- Múltiples Documentos Adjuntos (solo lectura UBM) -->
-              <MultiDocumentoAdjuntos
-                v-if="expedienteSeleccionado?.idMovimiento"
-                modulo="bajas"
-                :id-referencia="expedienteSeleccionado.idMovimiento"
-                :solo-lectura="true"
-                titulo="Documentos y Evidencias Adjuntas"
-              />
             </div>
 
             <!-- Panel Derecho: Formulario de Resolución Administrativa -->
@@ -693,6 +700,54 @@
       </div>
     </div>
 
+    <!-- Modal Unificado: Todos los Documentos y Fotografías del Expediente -->
+    <div
+      v-if="expedienteDocumentosModal"
+      data-testid="modal-documentos-baja"
+      class="gp-modal-backdrop !z-[55]"
+      @click.self="cerrarModalDocumentos"
+    >
+      <div class="gp-modal max-w-2xl w-full bg-white border border-slate-200 shadow-2xl rounded-2xl flex flex-col max-h-[85vh]">
+        <div class="gp-modal-header border-b border-slate-100 shrink-0">
+          <div class="gp-modal-title text-slate-900 flex items-center gap-2">
+            <FileText class="w-5 h-5 text-sky-600" />
+            <span>Documentos del Expediente #EXP-{{ expedienteDocumentosModal.idMovimiento }}</span>
+          </div>
+          <button type="button" @click="cerrarModalDocumentos" class="gp-modal-close text-slate-400 hover:text-slate-600">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+        <div class="gp-modal-body overflow-y-auto space-y-4">
+          <MultiDocumentoAdjuntos
+            modulo="bajas"
+            :id-referencia="expedienteDocumentosModal.idMovimiento"
+            :solo-lectura="true"
+            titulo="Documentos y Evidencias Adjuntas"
+            @actualizado="onAdjuntosModalDocumentosActualizados"
+          />
+          <div
+            v-if="adjuntosDocsCargados && totalAdjuntosDocs === 0 && expedienteDocumentosModal.tieneExpedientePdf"
+            class="flex items-center justify-between p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs"
+          >
+            <span class="font-semibold text-amber-900">Expediente PDF legado</span>
+            <button
+              type="button"
+              @click="descargarExpedientePdf(expedienteDocumentosModal)"
+              class="gp-btn gp-btn-secondary !py-1 !px-2.5 !text-xs"
+            >
+              <Download class="w-3.5 h-3.5" />
+              <span>Descargar PDF</span>
+            </button>
+          </div>
+        </div>
+        <div class="px-5 py-3 border-t border-slate-100 flex justify-end shrink-0">
+          <button type="button" @click="cerrarModalDocumentos" class="gp-btn gp-btn-secondary text-xs py-1.5 px-4">
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Modal Detalle de Expediente Resuelto -->
     <div v-if="mostrarModalDetalle" class="gp-modal-backdrop" @click.self="mostrarModalDetalle = false">
       <div class="gp-modal max-w-2xl bg-white border border-slate-200 shadow-2xl rounded-2xl">
@@ -777,8 +832,18 @@
             </div>
           </div>
 
-          <!-- Expediente Escaneado en PDF de Respaldo -->
-          <div v-if="expedienteSeleccionado?.tieneExpedientePdf">
+          <!-- Documentos y Evidencias Adjuntas (unificado) -->
+          <MultiDocumentoAdjuntos
+            v-if="expedienteSeleccionado?.idMovimiento"
+            modulo="bajas"
+            :id-referencia="expedienteSeleccionado.idMovimiento"
+            :solo-lectura="true"
+            titulo="Documentos y Evidencias Adjuntas"
+            @actualizado="onAdjuntosDetalleActualizados"
+          />
+
+          <!-- Fallback legado si el expediente antiguo tiene 0 adjuntos en la lista -->
+          <div v-if="mostrarFallbackLegadoDetalle && expedienteSeleccionado?.tieneExpedientePdf">
             <label class="gp-label text-slate-700">Expediente escaneado:</label>
             <div class="p-3 rounded-xl border border-rose-200 bg-rose-50/50 flex items-center justify-between gap-3">
               <div class="flex items-center gap-2.5 min-w-0">
@@ -1051,8 +1116,60 @@ async function cargarDatos() {
   }
 }
 
+const expedienteDocumentosModal = ref(null)
+const adjuntosDocsCargados = ref(false)
+const totalAdjuntosDocs = ref(0)
+const adjuntosResolucionCargados = ref(false)
+const totalAdjuntosResolucion = ref(0)
+const adjuntosDetalleCargados = ref(false)
+const totalAdjuntosDetalle = ref(0)
+
+function obtenerTotalDocumentosBaja(exp) {
+  if (!exp) return 0
+  if (typeof exp.totalDocumentosAdjuntos === 'number') return exp.totalDocumentosAdjuntos
+  if (typeof exp.cantidadAdjuntos === 'number' && exp.cantidadAdjuntos > 0) return exp.cantidadAdjuntos
+  return (exp.tieneExpedientePdf ? 1 : 0) + (exp.evidenciaFoto ? 1 : 0)
+}
+
+const mostrarFallbackLegadoResolucion = computed(() => {
+  return Boolean(adjuntosResolucionCargados.value && totalAdjuntosResolucion.value === 0)
+})
+
+const mostrarFallbackLegadoDetalle = computed(() => {
+  return Boolean(adjuntosDetalleCargados.value && totalAdjuntosDetalle.value === 0)
+})
+
+function onAdjuntosResolucionActualizados(info) {
+  adjuntosResolucionCargados.value = true
+  totalAdjuntosResolucion.value = info?.total ?? 0
+}
+
+function onAdjuntosDetalleActualizados(info) {
+  adjuntosDetalleCargados.value = true
+  totalAdjuntosDetalle.value = info?.total ?? 0
+}
+
+function abrirModalDocumentos(exp) {
+  adjuntosDocsCargados.value = false
+  totalAdjuntosDocs.value = obtenerTotalDocumentosBaja(exp)
+  expedienteDocumentosModal.value = exp
+}
+
+function cerrarModalDocumentos() {
+  expedienteDocumentosModal.value = null
+  adjuntosDocsCargados.value = false
+  totalAdjuntosDocs.value = 0
+}
+
+function onAdjuntosModalDocumentosActualizados(info) {
+  adjuntosDocsCargados.value = true
+  totalAdjuntosDocs.value = info?.total ?? 0
+}
+
 // Modal Dictamen UBM
 function abrirModalResolucion(exp) {
+  adjuntosResolucionCargados.value = false
+  totalAdjuntosResolucion.value = obtenerTotalDocumentosBaja(exp)
   expedienteSeleccionado.value = exp
   nroResolucion.value = `RES-UBM-BAJA-${anioActual}-00${exp.idMovimiento || 1}`
   fundamentacionUbm.value = ''

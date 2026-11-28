@@ -611,13 +611,15 @@
                     <span>Ver</span>
                   </button>
                   <button
-                    v-if="rep.tieneExpedientePdf"
+                    v-if="(rep.totalDocumentosAdjuntos || rep.cantidadAdjuntos || (rep.tieneExpedientePdf ? 1 : 0) + (rep.evidenciaFoto ? 1 : 0)) > 0"
                     type="button"
-                    @click="descargarExpedientePdf(rep)"
-                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-rose-700 hover:text-rose-800 border-rose-200 bg-rose-50 hover:bg-rose-100"
-                    :title="`Descargar Expediente PDF (${rep.expedienteNombreArchivo || 'expediente.pdf'})`"
+                    data-testid="btn-ver-documentos-baja"
+                    @click="abrirModalDetalle(rep)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-sky-700 hover:text-sky-800 border-sky-200 bg-sky-50 hover:bg-sky-100 inline-flex items-center gap-1"
+                    title="Ver todos los documentos y fotografías adjuntas"
                   >
                     <FileText class="w-3.5 h-3.5" />
+                    <span>Ver Documentos ({{ rep.totalDocumentosAdjuntos ?? rep.cantidadAdjuntos ?? ((rep.tieneExpedientePdf ? 1 : 0) + (rep.evidenciaFoto ? 1 : 0)) }})</span>
                   </button>
                   <button
                     v-if="rep.evidenciaFoto"
