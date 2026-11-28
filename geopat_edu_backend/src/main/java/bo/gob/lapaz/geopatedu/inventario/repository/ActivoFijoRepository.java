@@ -58,8 +58,8 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
         SELECT a FROM ActivoFijo a
         LEFT JOIN FETCH a.catalogoBien
         LEFT JOIN FETCH a.ambiente amb
-        LEFT JOIN FETCH amb.unidadEducativa
-        WHERE (amb.unidadEducativa.idUe = :idUe OR a.usuarioCustodio = :usuarioCustodio)
+        LEFT JOIN FETCH amb.unidadEducativa ue
+        WHERE (ue.idUe = :idUe OR a.usuarioCustodio = :usuarioCustodio)
           AND a.marcaBaja = false
         ORDER BY a.codigoPatrimonial ASC
     """)
@@ -92,16 +92,20 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
 
     @org.springframework.data.jpa.repository.Query("""
         SELECT COUNT(a) FROM ActivoFijo a
+        LEFT JOIN a.ambiente amb
+        LEFT JOIN amb.unidadEducativa ue
+        LEFT JOIN amb.sieInfraestructura sie
         WHERE a.usuarioCustodio = :usuarioCustodio
           AND a.marcaBaja = false
           AND (
-            a.ambiente.unidadEducativa.idUe = :idUe
+            ue.idUe = :idUe
             OR (
-              a.ambiente.sieInfraestructura.idSieInfraestructura = (
-                SELECT u.sieInfraestructura.idSieInfraestructura FROM UnidadEducativa u
+              sie.idSieInfraestructura = (
+                SELECT u.sieInfraestructura.idSieInfraestructura
+                FROM UnidadEducativa u
                 WHERE u.idUe = :idUe
               )
-              AND (a.ambiente.tipoUso = 2 OR a.ambiente.unidadEducativa IS NULL)
+              AND (amb.tipoUso = 2 OR ue IS NULL)
             )
           )
     """)
@@ -114,7 +118,7 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
         LEFT JOIN FETCH a.ambiente amb
         LEFT JOIN FETCH amb.unidadEducativa ue
         LEFT JOIN FETCH amb.sieInfraestructura sie
-        WHERE (:idUe IS NULL OR amb.unidadEducativa.idUe = :idUe)
+        WHERE (:idUe IS NULL OR ue.idUe = :idUe)
         ORDER BY a.codigoPatrimonial ASC
     """)
     List<ActivoFijo> findActivosParaReporte(@org.springframework.data.repository.query.Param("idUe") Integer idUe);

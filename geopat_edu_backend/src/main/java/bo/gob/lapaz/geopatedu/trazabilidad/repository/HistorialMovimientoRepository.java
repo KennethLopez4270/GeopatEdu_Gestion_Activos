@@ -38,13 +38,17 @@ public interface HistorialMovimientoRepository extends JpaRepository<HistorialMo
         SELECT DISTINCT m FROM HistorialMovimiento m
         LEFT JOIN FETCH m.activoFijo a
         LEFT JOIN FETCH a.catalogoBien c
+        LEFT JOIN FETCH a.ambiente amb
+        LEFT JOIN FETCH amb.unidadEducativa ambUe
         LEFT JOIN FETCH m.ambienteOrigen orig
+        LEFT JOIN FETCH orig.unidadEducativa origUe
         LEFT JOIN FETCH m.ambienteDestino dest
+        LEFT JOIN FETCH dest.unidadEducativa destUe
         WHERE m.tipoMovimiento = 2
           AND (
-               orig.unidadEducativa.idUe = :idUe
-               OR dest.unidadEducativa.idUe = :idUe
-               OR a.ambiente.unidadEducativa.idUe = :idUe
+               origUe.idUe = :idUe
+               OR destUe.idUe = :idUe
+               OR ambUe.idUe = :idUe
                OR a.usuarioCustodio IN (SELECT u.idUsuario FROM Usuario u WHERE u.unidadEducativa.idUe = :idUe)
                OR m.usuarioEmisor IN (SELECT u.idUsuario FROM Usuario u WHERE u.unidadEducativa.idUe = :idUe)
           )
@@ -71,15 +75,19 @@ public interface HistorialMovimientoRepository extends JpaRepository<HistorialMo
         LEFT JOIN FETCH a.catalogoBien c
         LEFT JOIN FETCH a.ambiente amb
         LEFT JOIN FETCH amb.unidadEducativa ue
+        LEFT JOIN FETCH amb.sieInfraestructura ambSie
         LEFT JOIN FETCH m.ambienteOrigen orig
+        LEFT JOIN FETCH orig.unidadEducativa origUe
+        LEFT JOIN FETCH orig.sieInfraestructura origSie
         LEFT JOIN FETCH m.ambienteDestino dest
+        LEFT JOIN FETCH dest.unidadEducativa destUe
         WHERE (m.tipoMovimiento = 6 OR (m.tipoMovimiento = 3 AND m.usuarioReceptor IS NULL))
           AND (
-               amb.unidadEducativa.idUe = :idUe
-               OR orig.unidadEducativa.idUe = :idUe
-               OR dest.unidadEducativa.idUe = :idUe
-               OR (amb.tipoUso = 2 AND amb.sieInfraestructura.idSieInfraestructura IN (SELECT ue2.sieInfraestructura.idSieInfraestructura FROM UnidadEducativa ue2 WHERE ue2.idUe = :idUe))
-               OR (orig.tipoUso = 2 AND orig.sieInfraestructura.idSieInfraestructura IN (SELECT ue3.sieInfraestructura.idSieInfraestructura FROM UnidadEducativa ue3 WHERE ue3.idUe = :idUe))
+               ue.idUe = :idUe
+               OR origUe.idUe = :idUe
+               OR destUe.idUe = :idUe
+               OR (amb.tipoUso = 2 AND ambSie.idSieInfraestructura IN (SELECT ue2.sieInfraestructura.idSieInfraestructura FROM UnidadEducativa ue2 WHERE ue2.idUe = :idUe))
+               OR (orig.tipoUso = 2 AND origSie.idSieInfraestructura IN (SELECT ue3.sieInfraestructura.idSieInfraestructura FROM UnidadEducativa ue3 WHERE ue3.idUe = :idUe))
                OR a.usuarioCustodio IN (SELECT u.idUsuario FROM Usuario u WHERE u.unidadEducativa.idUe = :idUe)
                OR m.usuarioEmisor IN (SELECT u.idUsuario FROM Usuario u WHERE u.unidadEducativa.idUe = :idUe)
           )
