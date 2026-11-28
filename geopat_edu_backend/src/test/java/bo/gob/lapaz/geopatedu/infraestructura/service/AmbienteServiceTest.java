@@ -315,8 +315,10 @@ class AmbienteServiceTest {
         List<AmbienteDTO> list = ambienteService.listarAmbientesVisiblesPorUnidadEducativa(1, 10);
 
         assertEquals(2, list.size());
-        assertEquals(10, list.get(0).getIdUe());
-        assertNull(list.get(1).getIdUe());
+        AmbienteDTO dtoExcl = list.stream().filter(a -> a.getIdAmbiente().equals(1)).findFirst().orElseThrow();
+        AmbienteDTO dtoComp = list.stream().filter(a -> a.getIdAmbiente().equals(2)).findFirst().orElseThrow();
+        assertEquals(10, dtoExcl.getIdUe());
+        assertNull(dtoComp.getIdUe());
     }
 
     @Test

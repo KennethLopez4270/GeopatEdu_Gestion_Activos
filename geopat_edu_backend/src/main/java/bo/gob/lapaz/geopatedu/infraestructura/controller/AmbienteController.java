@@ -40,7 +40,7 @@ public class AmbienteController {
         return ResponseEntity.ok(ambienteService.listarTodos());
     }
 
-    @GetMapping("/unidad-educativa/{idUe}")
+    @GetMapping({"/unidad-educativa/{idUe}", "/unidad/{idUe}"})
     @Operation(summary = "Listar ambientes visibles por Unidad Educativa", description = "Retorna las aulas compartidas del predio y los ambientes exclusivos de la U.E.")
     public ResponseEntity<List<AmbienteDTO>> listarPorUnidadEducativa(
             @Parameter(description = "ID de la Unidad Educativa", example = "1")

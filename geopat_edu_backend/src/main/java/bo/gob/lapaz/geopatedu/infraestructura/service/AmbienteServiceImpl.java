@@ -9,6 +9,7 @@ import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.AmbienteRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.SieInfraestructuraRepository;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.inventario.entity.ActivoFijo;
 import bo.gob.lapaz.geopatedu.inventario.repository.ActivoFijoRepository;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
 import bo.gob.lapaz.geopatedu.seguridad.entity.Usuario;
@@ -23,9 +24,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -439,10 +443,48 @@ public class AmbienteServiceImpl implements AmbienteService {
     @Transactional(readOnly = true)
     public List<AmbienteDTO> listarAmbientesVisiblesPorUnidadEducativa(Integer idSieInfraestructura, Integer idUe) {
         log.info("Consultando ambientes visibles para SIE Edificio: {} y UE ID: {}", idSieInfraestructura, idUe);
-        return ambienteRepository.findAmbientesVisiblesPorUnidadEducativa(idSieInfraestructura, idUe)
-                .stream()
-                .map(this::mapToDTO)
-                .toList();
+        List<Ambiente> lista = new ArrayList<>(ambienteRepository.findAmbientesVisiblesPorUnidadEducativa(idSieInfraestructura, idUe));
+
+        // Salvaguarda defensiva consistente con CatalogoActivoServiceImpl:
+        // Si la U.E. tiene activos vigentes asignados a un ambiente del mismo edificio con tipoUso = 1 y ue IS NULL
+        // donde activo.usuarioCustodio == idDirectorTitularUe, incluir también ese ambiente
+        // (sin exponer jamás ambientes exclusivos de otra U.E. con ue.idUe != idUe).
+        if (idUe != null && idSieInfraestructura != null && unidadEducativaRepository != null && activoFijoRepository != null) {
+            UnidadEducativa ue = unidadEducativaRepository.findById(idUe).orElse(null);
+            if (ue != null) {
+                Integer idDirectorTitular = ue.getUsuarioDirectorTitularActual();
+                if (idDirectorTitular == null && usuarioRepository != null) {
+                    idDirectorTitular = usuarioRepository.findByUnidadEducativa_IdUeAndMarcaBajaFalse(idUe)
+                            .stream()
+                            .filter(u -> u.getRol() != null && u.getRol() == 4)
+                            .map(Usuario::getIdUsuario)
+                            .findFirst()
+                            .orElse(null);
+                }
+                if (idDirectorTitular != null) {
+                    Set<Integer> idsActuales = lista.stream().map(Ambiente::getIdAmbiente).collect(Collectors.toSet());
+                    List<ActivoFijo> activosDirector = activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(idDirectorTitular);
+                    for (ActivoFijo act : activosDirector) {
+                        Ambiente ambAct = act.getAmbiente();
+                        if (ambAct != null && Boolean.FALSE.equals(ambAct.getMarcaBaja())
+                                && !idsActuales.contains(ambAct.getIdAmbiente())) {
+                            Integer idSieAmb = (ambAct.getSieInfraestructura() != null)
+                                    ? ambAct.getSieInfraestructura().getIdSieInfraestructura()
+                                    : null;
+                            if (Objects.equals(idSieAmb, idSieInfraestructura)) {
+                                if (Integer.valueOf(1).equals(ambAct.getTipoUso()) && ambAct.getUnidadEducativa() == null) {
+                                    lista.add(ambAct);
+                                    idsActuales.add(ambAct.getIdAmbiente());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        lista.sort(Comparator.comparing(Ambiente::getNombreAmbiente, String.CASE_INSENSITIVE_ORDER));
+        return lista.stream().map(this::mapToDTO).toList();
     }
 
     @Override
