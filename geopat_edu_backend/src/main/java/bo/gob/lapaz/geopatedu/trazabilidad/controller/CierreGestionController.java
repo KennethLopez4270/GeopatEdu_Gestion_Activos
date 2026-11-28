@@ -99,17 +99,22 @@ public class CierreGestionController {
     @Operation(summary = "Etapa 3A: Descargar documento PDF sellado y firmado", description = "Descarga el acta firmada por el director escolar remitida para homologación de la UBM")
     public ResponseEntity<byte[]> obtenerDocumentoSellado(
             @Parameter(description = "ID de la declaración jurada", example = "1")
-            @PathVariable Integer idDeclaracion) {
-        log.info("REST: Descargando documento sellado para declaración ID: {}", idDeclaracion);
-        byte[] pdf = declaracionJuradaService.obtenerPdfSellado(idDeclaracion);
+            @PathVariable Integer idDeclaracion,
+            @RequestParam(value = "idUsuario", required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuario(authHeader, idUsuario);
+        log.info("REST: Descargando documento sellado para declaración ID: {} por usuario ID: {}", idDeclaracion, idOperador);
+        byte[] pdf = idOperador != null
+                ? declaracionJuradaService.obtenerPdfSellado(idDeclaracion, idOperador)
+                : declaracionJuradaService.obtenerPdfSellado(idDeclaracion);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"declaracion-cierre-" + idDeclaracion + "-firmada.pdf\"")
                 .body(pdf);
     }
 
-    @PatchMapping("/{idDeclaracion}/validar-ubm")
-    @Operation(summary = "Etapa 3B: Dictamen de validación o devolución UBM", description = "El Administrador UBM consolida y archiva oficialmente el cierre anual o lo observa, notificando al Director")
+    @PatchMapping(value = "/{idDeclaracion}/validar-ubm", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Etapa 3B (JSON): Dictamen de validación o devolución UBM", description = "El Administrador UBM consolida y archiva oficialmente el cierre anual o lo observa, notificando al Director")
     public ResponseEntity<DeclaracionJuradaDTO> validarUbm(
             @Parameter(description = "ID de la declaración jurada", example = "1")
             @PathVariable Integer idDeclaracion,
@@ -118,9 +123,40 @@ public class CierreGestionController {
         if (dto != null) {
             dto.setIdUsuarioUbm(resolverIdUsuario(authHeader, dto.getIdUsuarioUbm()));
         }
-        log.info("REST: Validando cierre anual ID: {} por UBM, aprobado: {}", idDeclaracion, dto != null && dto.isAprobado());
+        log.info("REST: Validando cierre anual ID: {} por UBM, aprobado/accion: {}", idDeclaracion, dto != null ? (dto.getAccion() != null ? dto.getAccion() : dto.isAprobado()) : null);
         DeclaracionJuradaDTO resultado = declaracionJuradaService.validarCierreUbm(idDeclaracion, dto);
         return ResponseEntity.ok(resultado);
+    }
+
+    @PostMapping(value = {"/{idDeclaracion}/contrafirma-ubm", "/{idDeclaracion}/validar-ubm"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Etapa 3B (Multipart): Contrafirma y Sellado Definitivo UBM con archivo PDF con ambas firmas")
+    public ResponseEntity<DeclaracionJuradaDTO> contrafirmarUbmMultipart(
+            @PathVariable Integer idDeclaracion,
+            @RequestParam("idUsuarioUbm") Integer idUsuarioUbm,
+            @RequestParam(value = "accion", required = false) String accion,
+            @RequestParam(value = "aprobado", required = false, defaultValue = "false") boolean aprobado,
+            @RequestParam(value = "dictamenUbm", required = false) String dictamenUbm,
+            @org.springframework.web.bind.annotation.RequestPart(value = "archivoContrafirmaPdf", required = false) MultipartFile archivoContrafirmaPdf,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
+        Integer idOperador = resolverIdUsuario(authHeader, idUsuarioUbm);
+        ValidacionUbmDeclaracionDTO dto = ValidacionUbmDeclaracionDTO.builder()
+                .idUsuarioUbm(idOperador)
+                .aprobado(aprobado)
+                .accion(accion)
+                .dictamenUbm(dictamenUbm)
+                .build();
+        byte[] bytes = (archivoContrafirmaPdf != null && !archivoContrafirmaPdf.isEmpty()) ? archivoContrafirmaPdf.getBytes() : null;
+        DeclaracionJuradaDTO resultado = declaracionJuradaService.contrafirmarDeclaracionUbm(idDeclaracion, dto, bytes);
+        return ResponseEntity.ok(resultado);
+    }
+
+    @PostMapping(value = "/{idDeclaracion}/contrafirma-ubm", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "Etapa 3B (JSON): Contrafirma UBM mediante endpoint dedicado")
+    public ResponseEntity<DeclaracionJuradaDTO> contrafirmarUbmJson(
+            @PathVariable Integer idDeclaracion,
+            @RequestBody ValidacionUbmDeclaracionDTO dto,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        return validarUbm(idDeclaracion, dto, authHeader);
     }
 
     @GetMapping("/edificio/{idSie}/cuadre")

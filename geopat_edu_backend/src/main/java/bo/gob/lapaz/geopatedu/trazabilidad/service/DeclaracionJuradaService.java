@@ -22,6 +22,8 @@ public interface DeclaracionJuradaService {
 
     byte[] obtenerPdfSellado(Integer idDeclaracion);
 
+    byte[] obtenerPdfSellado(Integer idDeclaracion, Integer idOperador);
+
     List<DeclaracionJuradaDTO> listarTodasDeclaraciones(Integer idUe);
 
     DeclaracionJuradaDTO generarCierreGestionAnual(bo.gob.lapaz.geopatedu.trazabilidad.dto.DeclaracionCierreAnualCreateDTO dto);
@@ -31,6 +33,8 @@ public interface DeclaracionJuradaService {
     DeclaracionJuradaDTO subirPdfSelladoCierre(Integer idDeclaracion, byte[] archivoPdf, Integer idUsuario);
 
     DeclaracionJuradaDTO validarCierreUbm(Integer idDeclaracion, bo.gob.lapaz.geopatedu.trazabilidad.dto.ValidacionUbmDeclaracionDTO dto);
+
+    DeclaracionJuradaDTO contrafirmarDeclaracionUbm(Integer idDeclaracion, bo.gob.lapaz.geopatedu.trazabilidad.dto.ValidacionUbmDeclaracionDTO dto, byte[] archivoContrafirmaPdf);
 
     bo.gob.lapaz.geopatedu.trazabilidad.dto.CuadreInventarioEdificioDTO obtenerCuadreInventarioEdificio(Integer idSieInfraestructura, Integer gestion);
 }

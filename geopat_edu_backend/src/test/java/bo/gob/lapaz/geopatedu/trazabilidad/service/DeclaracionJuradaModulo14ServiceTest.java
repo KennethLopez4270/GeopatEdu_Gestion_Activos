@@ -208,7 +208,7 @@ class DeclaracionJuradaModulo14ServiceTest {
         assertEquals(3, res.getEstadoDeclaracion());
         ArgumentCaptor<BitacoraCreateDTO> captor = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
         verify(bitacoraAuditoriaService).registrarEvento(captor.capture());
-        assertEquals("CARGA_PDF_CIERRE_GESTION", captor.getValue().getAccionRealizada());
+        assertEquals("DECLARACION_FIRMADA_DIRECTOR", captor.getValue().getAccionRealizada());
         assertEquals("declaraciones_juradas", captor.getValue().getTablaAfectada());
         assertEquals(50, captor.getValue().getIdRegistroAfectado());
     }
@@ -252,7 +252,7 @@ class DeclaracionJuradaModulo14ServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.validarCierreUbm(60,
                 ValidacionUbmDeclaracionDTO.builder().idUsuarioUbm(1).aprobado(false).dictamenUbm("   ").build()));
 
-        // 5. Aprobación exitosa (3 -> 4) registra APROBACION_CIERRE_UBM
+        // 5. Aprobación exitosa (3 -> 4) registra DECLARACION_SELLADA_UBM
         when(declaracionJuradaRepository.save(any(DeclaracionJurada.class))).thenAnswer(inv -> inv.getArgument(0));
         when(detalleDeclaracionActivoRepository.findByDeclaracionJurada_IdDeclaracion(60)).thenReturn(List.of());
 
@@ -260,6 +260,7 @@ class DeclaracionJuradaModulo14ServiceTest {
                 ValidacionUbmDeclaracionDTO.builder()
                         .idUsuarioUbm(1)
                         .aprobado(true)
+                        .archivoContrafirmaPdf("%PDF-1.4 contrafirmado UBM".getBytes(StandardCharsets.US_ASCII))
                         .dictamenUbm("Validado conforme al padrón UBM.")
                         .build());
 
@@ -278,7 +279,7 @@ class DeclaracionJuradaModulo14ServiceTest {
 
         ArgumentCaptor<BitacoraCreateDTO> captor = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
         verify(bitacoraAuditoriaService, org.mockito.Mockito.times(2)).registrarEvento(captor.capture());
-        assertEquals("APROBACION_CIERRE_UBM", captor.getAllValues().get(0).getAccionRealizada());
+        assertEquals("DECLARACION_SELLADA_UBM", captor.getAllValues().get(0).getAccionRealizada());
         assertEquals("OBSERVACION_CIERRE_UBM", captor.getAllValues().get(1).getAccionRealizada());
     }
 

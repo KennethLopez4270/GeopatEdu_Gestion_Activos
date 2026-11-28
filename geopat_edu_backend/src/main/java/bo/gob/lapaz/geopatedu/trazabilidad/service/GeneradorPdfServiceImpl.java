@@ -1094,11 +1094,13 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                         PdfPCell cellDirector = new PdfPCell();
                         cellDirector.setBorder(PdfPCell.NO_BORDER);
                         cellDirector.setHorizontalAlignment(Element.ALIGN_CENTER);
+                        String sieTexto = (codigoSie != null && !codigoSie.isBlank() && !"N/A".equals(codigoSie)) ? " • SIE: " + codigoSie : "";
                         Paragraph pFirma1 = new Paragraph("\n\n_________________________________________\n" +
-                                        "FIRMA Y SELLO DEL DIRECTOR(A)\n" +
+                                        "DIRECTOR / FUNCIONARIO CUSTODIO\n" +
                                         nombreDirSolo + "\n" +
-                                        "CI: " + ciDir + "\n" +
-                                        nombreColegio.toUpperCase(), fontBold);
+                                        "CI: " + (ciDir != null ? ciDir : "—") + "\n" +
+                                        nombreColegio.toUpperCase() + sieTexto + "\n" +
+                                        "FIRMA Y SELLO OFICIAL", fontBold);
                         pFirma1.setAlignment(Element.ALIGN_CENTER);
                         cellDirector.addElement(pFirma1);
                         firmasTable.addCell(cellDirector);
@@ -1107,7 +1109,8 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                         cellUbm.setBorder(PdfPCell.NO_BORDER);
                         cellUbm.setHorizontalAlignment(Element.ALIGN_CENTER);
                         Paragraph pFirma2 = new Paragraph("\n\n_________________________________________\n" +
-                                        "SELLO DE RECEPCIÓN Y ARCHIVO UBM\n" +
+                                        "RECEPCIÓN Y CONFORMIDAD — UNIDAD DE BIENES MUEBLES (UBM / GAMLP)\n" +
+                                        "FIRMA Y SELLO OFICIAL UBM\n" +
                                         "UNIDAD DE BIENES MUEBLES (UBM)\n" +
                                         "DIRECCIÓN DE ADMINISTRACIÓN GENERAL — GAMLP", fontBold);
                         pFirma2.setAlignment(Element.ALIGN_CENTER);
@@ -2873,25 +2876,34 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                         Document document = new Document(PageSize.LETTER, 40, 40, 40, 54);
                         PdfWriter writer = PdfWriter.getInstance(document, baos);
 
-            String nroResRaw = (movimiento != null && movimiento.getNroResolucionRespaldo() != null && !movimiento.getNroResolucionRespaldo().isBlank())
-                    ? movimiento.getNroResolucionRespaldo().trim()
-                    : ("ACTA-BAJ-" + LocalDateTime.now().getYear() + "-"
-                            + String.format("%05d", movimiento != null && movimiento.getIdMovimiento() != null ? movimiento.getIdMovimiento() : 1));
-            String codigoActaBaja = nroResRaw;
-            String nroResolucionTecnica = nroResRaw;
-            if (nroResRaw.contains(" | ")) {
-                String[] partes = nroResRaw.split("\\s*\\|\\s*", 2);
-                codigoActaBaja = partes[0].trim();
-                nroResolucionTecnica = partes.length > 1 && !partes[1].isBlank() ? partes[1].trim() : codigoActaBaja;
-            }
-            String nomEval = evaluadorUbm != null
-                    ? ((evaluadorUbm.getNombres() != null ? evaluadorUbm.getNombres() : "") + " "
-                    + (evaluadorUbm.getApellidos() != null ? evaluadorUbm.getApellidos() : "")).trim()
-                    : "Unidad de Bienes Muebles (UBM)";
-            if (nomEval.isBlank()) nomEval = "Unidad de Bienes Muebles (UBM)";
+                        String nroResRaw = (movimiento != null && movimiento.getNroResolucionRespaldo() != null
+                                        && !movimiento.getNroResolucionRespaldo().isBlank())
+                                                        ? movimiento.getNroResolucionRespaldo().trim()
+                                                        : ("ACTA-BAJ-" + LocalDateTime.now().getYear() + "-"
+                                                                        + String.format("%05d", movimiento != null
+                                                                                        && movimiento.getIdMovimiento() != null
+                                                                                                        ? movimiento.getIdMovimiento()
+                                                                                                        : 1));
+                        String codigoActaBaja = nroResRaw;
+                        String nroResolucionTecnica = nroResRaw;
+                        if (nroResRaw.contains(" | ")) {
+                                String[] partes = nroResRaw.split("\\s*\\|\\s*", 2);
+                                codigoActaBaja = partes[0].trim();
+                                nroResolucionTecnica = partes.length > 1 && !partes[1].isBlank() ? partes[1].trim()
+                                                : codigoActaBaja;
+                        }
+                        String nomEval = evaluadorUbm != null
+                                        ? ((evaluadorUbm.getNombres() != null ? evaluadorUbm.getNombres() : "") + " "
+                                                        + (evaluadorUbm.getApellidos() != null
+                                                                        ? evaluadorUbm.getApellidos()
+                                                                        : ""))
+                                                        .trim()
+                                        : "Unidad de Bienes Muebles (UBM)";
+                        if (nomEval.isBlank())
+                                nomEval = "Unidad de Bienes Muebles (UBM)";
 
-            writer.setPageEvent(new PiePaginaOficialPdfEvent(nomEval, codigoActaBaja));
-            document.open();
+                        writer.setPageEvent(new PiePaginaOficialPdfEvent(nomEval, codigoActaBaja));
+                        document.open();
 
                         Font fontBold = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8, Color.BLACK);
                         Font fontRegular = FontFactory.getFont(FontFactory.HELVETICA, 8, Color.BLACK);
@@ -2971,19 +2983,20 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                         metaTable.setWidths(new float[] { 24f, 26f, 24f, 26f });
                         metaTable.setSpacingAfter(12f);
 
-            agregarCeldaMeta(metaTable, "N° Acta de Baja:", codigoActaBaja, fontBold, fontBold);
-            agregarCeldaMeta(metaTable, "Nro. Resolución UBM:", nroResolucionTecnica, fontBold, fontBold);
-            agregarCeldaMeta(metaTable, "Fecha de Emisión:", fechaRes, fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Código SIE Académico:", codigoSie, fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Unidad Educativa:", nombreUe, fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Ambiente / Ubicación:", nombreAmbiente, fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Director Custodio:", nomDir + " (CI: " + ciDir + ")", fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Código Patrimonial:", codPat, fontBold, fontBold);
-            agregarCeldaMeta(metaTable, "Bien Clasificador:", nombreBien, fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Descripción del Bien:", descripcionBien, fontBold, fontRegular);
-            agregarCeldaMeta(metaTable, "Causal / Motivo de Baja:", tipoBajaDesc, fontBold, fontBold);
-            agregarCeldaMeta(metaTable, "Código UUID Verificación:", uuid, fontBold, fontRegular);
-            document.add(metaTable);
+                        agregarCeldaMeta(metaTable, "N° Acta de Baja:", codigoActaBaja, fontBold, fontBold);
+                        agregarCeldaMeta(metaTable, "Nro. Resolución UBM:", nroResolucionTecnica, fontBold, fontBold);
+                        agregarCeldaMeta(metaTable, "Fecha de Emisión:", fechaRes, fontBold, fontRegular);
+                        agregarCeldaMeta(metaTable, "Código SIE Académico:", codigoSie, fontBold, fontRegular);
+                        agregarCeldaMeta(metaTable, "Unidad Educativa:", nombreUe, fontBold, fontRegular);
+                        agregarCeldaMeta(metaTable, "Ambiente / Ubicación:", nombreAmbiente, fontBold, fontRegular);
+                        agregarCeldaMeta(metaTable, "Director Custodio:", nomDir + " (CI: " + ciDir + ")", fontBold,
+                                        fontRegular);
+                        agregarCeldaMeta(metaTable, "Código Patrimonial:", codPat, fontBold, fontBold);
+                        agregarCeldaMeta(metaTable, "Bien Clasificador:", nombreBien, fontBold, fontRegular);
+                        agregarCeldaMeta(metaTable, "Descripción del Bien:", descripcionBien, fontBold, fontRegular);
+                        agregarCeldaMeta(metaTable, "Causal / Motivo de Baja:", tipoBajaDesc, fontBold, fontBold);
+                        agregarCeldaMeta(metaTable, "Código UUID Verificación:", uuid, fontBold, fontRegular);
+                        document.add(metaTable);
 
                         // 3. Dictamen Técnico UBM y Antecedentes
                         PdfPTable dictamenTable = new PdfPTable(1);
@@ -2999,70 +3012,74 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                         dictamenTable.addCell(cDict);
                         document.add(dictamenTable);
 
-            // 4. Cláusula Normativa Oficial envuelta en tabla 100% para proteger márgenes
-            PdfPTable normativaTable = new PdfPTable(1);
-            normativaTable.setWidthPercentage(100f);
-            normativaTable.setSpacingAfter(14f);
-            PdfPCell cNorm = new PdfPCell(new Phrase(
-                    "MARCO LEGAL Y RESOLUCIÓN DE DESCARGO PATRIMONIAL:\n"
-                    + "En cumplimiento del Decreto Supremo N° 0181 (Normas Básicas del Sistema de Administración de Bienes y Servicios — NB-SABS, "
-                    + "Capítulo de Disposición y Baja de Bienes), la Ley N° 1178 (SAFCO) de Administración y Control Gubernamentales y la "
-                    + "Resolución Administrativa N° 002/2008 D.A.G. (Dirección de Administración General del GAMLP), la Unidad de Bienes Muebles (UBM) "
-                    + "resuelve emitir la presente Acta Oficial de Baja (" + codigoActaBaja + "). La baja definitiva y exclusión del Padrón Municipal "
-                    + "de Activos Fijos se consolidará una vez suscritas y selladas ambas firmas físicas (Director Custodio y Responsable UBM).",
-                    fontLegal));
-            cNorm.setBorder(PdfPCell.BOX);
-            cNorm.setBorderColor(COLOR_BORDE);
-            cNorm.setPadding(6f);
-            cNorm.setHorizontalAlignment(Element.ALIGN_JUSTIFIED);
-            normativaTable.addCell(cNorm);
-            document.add(normativaTable);
+                        // 4. Cláusula Normativa Oficial envuelta en tabla 100% para proteger márgenes
+                        PdfPTable normativaTable = new PdfPTable(1);
+                        normativaTable.setWidthPercentage(100f);
+                        normativaTable.setSpacingAfter(14f);
+                        PdfPCell cNorm = new PdfPCell(new Phrase(
+                                        "MARCO LEGAL Y RESOLUCIÓN DE DESCARGO PATRIMONIAL:\n"
+                                                        + "En cumplimiento del Decreto Supremo N° 0181 (Normas Básicas del Sistema de Administración de Bienes y Servicios — NB-SABS, "
+                                                        + "Capítulo de Disposición y Baja de Bienes), la Ley N° 1178 (SAFCO) de Administración y Control Gubernamentales y la "
+                                                        + "Resolución Administrativa N° 002/2008 D.A.G. (Dirección de Administración General del GAMLP), la Unidad de Bienes Muebles (UBM) "
+                                                        + "resuelve emitir la presente Acta Oficial de Baja ("
+                                                        + codigoActaBaja
+                                                        + "). La baja definitiva y exclusión del Padrón Municipal "
+                                                        + "de Activos Fijos se consolidará una vez suscritas y selladas ambas firmas físicas (Director Custodio y Responsable UBM).",
+                                        fontLegal));
+                        cNorm.setBorder(PdfPCell.BOX);
+                        cNorm.setBorderColor(COLOR_BORDE);
+                        cNorm.setPadding(6f);
+                        cNorm.setHorizontalAlignment(Element.ALIGN_JUSTIFIED);
+                        normativaTable.addCell(cNorm);
+                        document.add(normativaTable);
 
-            // 5. Bloques de Firma (Izquierda: Director Custodio | Derecha: Administrador / Técnico UBM)
-            PdfPTable firmasTable = new PdfPTable(2);
-            firmasTable.setWidthPercentage(100f);
-            firmasTable.setWidths(new float[]{50f, 50f});
-            firmasTable.setSpacingBefore(12f);
-            firmasTable.setSpacingAfter(12f);
+                        // 5. Bloques de Firma (Izquierda: Director Custodio | Derecha: Administrador /
+                        // Técnico UBM)
+                        PdfPTable firmasTable = new PdfPTable(2);
+                        firmasTable.setWidthPercentage(100f);
+                        firmasTable.setWidths(new float[] { 50f, 50f });
+                        firmasTable.setSpacingBefore(12f);
+                        firmasTable.setSpacingAfter(12f);
 
-            PdfPCell cDir = new PdfPCell();
-            cDir.setBorder(PdfPCell.NO_BORDER);
-            cDir.setPaddingRight(8f);
-            Paragraph pDir = new Paragraph(
-                    "\n\n\n___________________________________\n"
-                    + "DIRECTOR / FUNCIONARIO CUSTODIO\n"
-                    + nomDir + "\n"
-                    + "CI: " + ciDir + "\n"
-                    + nombreUe + " (SIE: " + codigoSie + ")\n"
-                    + "Firma y Sello",
-                    fontBold);
-            pDir.setAlignment(Element.ALIGN_CENTER);
-            cDir.addElement(pDir);
+                        PdfPCell cDir = new PdfPCell();
+                        cDir.setBorder(PdfPCell.NO_BORDER);
+                        cDir.setPaddingRight(8f);
+                        Paragraph pDir = new Paragraph(
+                                        "\n\n\n___________________________________\n"
+                                                        + "DIRECTOR / FUNCIONARIO CUSTODIO\n"
+                                                        + nomDir + "\n"
+                                                        + "CI: " + ciDir + "\n"
+                                                        + nombreUe + " (SIE: " + codigoSie + ")\n"
+                                                        + "Firma y Sello",
+                                        fontBold);
+                        pDir.setAlignment(Element.ALIGN_CENTER);
+                        cDir.addElement(pDir);
 
-            PdfPCell cUbm = new PdfPCell();
-            cUbm.setBorder(PdfPCell.NO_BORDER);
-            cUbm.setPaddingLeft(8f);
-            Paragraph pUbm = new Paragraph(
-                    "\n\n\n___________________________________\n"
-                    + "ADMINISTRADOR / TÉCNICO UBM — GAMLP\n"
-                    + nomEval + "\n"
-                    + "CI: " + ciUbm + "\n"
-                    + "Unidad de Bienes Muebles (D.A.G. - GAMLP)\n"
-                    + "Firma y Sello Oficial",
-                    fontBold);
-            pUbm.setAlignment(Element.ALIGN_CENTER);
-            cUbm.addElement(pUbm);
+                        PdfPCell cUbm = new PdfPCell();
+                        cUbm.setBorder(PdfPCell.NO_BORDER);
+                        cUbm.setPaddingLeft(8f);
+                        Paragraph pUbm = new Paragraph(
+                                        "\n\n\n___________________________________\n"
+                                                        + "ADMINISTRADOR / TÉCNICO UBM — GAMLP\n"
+                                                        + nomEval + "\n"
+                                                        + "CI: " + ciUbm + "\n"
+                                                        + "Unidad de Bienes Muebles (D.A.G. - GAMLP)\n"
+                                                        + "Firma y Sello Oficial",
+                                        fontBold);
+                        pUbm.setAlignment(Element.ALIGN_CENTER);
+                        cUbm.addElement(pUbm);
 
                         firmasTable.addCell(cDir);
                         firmasTable.addCell(cUbm);
                         document.add(firmasTable);
 
-            Paragraph pFooter = new Paragraph(
-                    "Documento oficial emitido por el Sistema GEOPAT-EDU (GAMLP) — Acta " + codigoActaBaja
-                    + " | Resolución: " + nroResolucionTecnica + " | UUID: " + uuid,
-                    fontFooter);
-            pFooter.setAlignment(Element.ALIGN_CENTER);
-            document.add(pFooter);
+                        Paragraph pFooter = new Paragraph(
+                                        "Documento oficial emitido por el Sistema GEOPAT-EDU (GAMLP) — Acta "
+                                                        + codigoActaBaja
+                                                        + " | Resolución: " + nroResolucionTecnica + " | UUID: " + uuid,
+                                        fontFooter);
+                        pFooter.setAlignment(Element.ALIGN_CENTER);
+                        document.add(pFooter);
 
                         document.close();
                         return baos.toByteArray();

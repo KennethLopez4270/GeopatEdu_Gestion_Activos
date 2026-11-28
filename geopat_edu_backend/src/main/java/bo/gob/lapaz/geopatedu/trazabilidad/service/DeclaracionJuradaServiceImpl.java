@@ -98,7 +98,8 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                 dto.getIdSieInfraestructura(), dto.getUsuarioDirector());
 
         SieInfraestructura infra = sieInfraestructuraRepository.findById(dto.getIdSieInfraestructura())
-                .orElseThrow(() -> new IllegalArgumentException("Infraestructura no encontrada con ID: " + dto.getIdSieInfraestructura()));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Infraestructura no encontrada con ID: " + dto.getIdSieInfraestructura()));
 
         List<ActivoFijo> activosEdificio = activoFijoRepository
                 .findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(dto.getIdSieInfraestructura());
@@ -136,7 +137,8 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         } else {
             pdf = generadorPdfService.generarPdfDeclaracionJurada(declaracion, detallesEnMemoria);
             if (pdf == null || pdf.length == 0) {
-                pdf = ("Declaracion Jurada Oficial GEOPAT-EDU. UUID: " + uuid + " - Fecha: " + LocalDateTime.now()).getBytes(StandardCharsets.UTF_8);
+                pdf = ("Declaracion Jurada Oficial GEOPAT-EDU. UUID: " + uuid + " - Fecha: " + LocalDateTime.now())
+                        .getBytes(StandardCharsets.UTF_8);
             }
         }
         declaracion.setDocumentoPdf(pdf);
@@ -178,15 +180,18 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         }
         Usuario ejecutor = usuarioRepository.findById(dto.getUsuarioEjecutor()).orElse(null);
         if (ejecutor == null || Boolean.TRUE.equals(ejecutor.getMarcaBaja())) {
-            throw new SecurityException("Operación no autorizada: el usuario ejecutor no existe o se encuentra inactivo");
+            throw new SecurityException(
+                    "Operación no autorizada: el usuario ejecutor no existe o se encuentra inactivo");
         }
 
         DeclaracionJurada declaracion = declaracionJuradaRepository.findById(idDeclaracion)
-                .orElseThrow(() -> new IllegalArgumentException("Declaración jurada no encontrada con ID: " + idDeclaracion));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Declaración jurada no encontrada con ID: " + idDeclaracion));
 
         Integer estadoActual = declaracion.getEstadoDeclaracion();
         if (estadoActual != null && estadoActual != 1 && estadoActual != 5) {
-            throw new IllegalStateException("No se puede adjuntar PDF sellado en el estado actual de la declaración (" + estadoActual + ")");
+            throw new IllegalStateException(
+                    "No se puede adjuntar PDF sellado en el estado actual de la declaración (" + estadoActual + ")");
         }
 
         declaracion.setDocumentoSellado(dto.getDocumentoSellado());
@@ -219,7 +224,8 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         log.info("Verificando autenticidad de declaración jurada con UUID: {}", codigoVerificacionUuid);
 
         DeclaracionJurada decl = declaracionJuradaRepository.findByCodigoVerificacionUuid(codigoVerificacionUuid.trim())
-                .orElseThrow(() -> new IllegalArgumentException("Declaración jurada no encontrada para el código UUID: " + codigoVerificacionUuid));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Declaración jurada no encontrada para el código UUID: " + codigoVerificacionUuid));
 
         List<DetalleDeclaracionActivo> detalles = detalleDeclaracionActivoRepository
                 .findByDeclaracionJurada_IdDeclaracion(decl.getIdDeclaracion());
@@ -247,7 +253,8 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
     public List<DeclaracionJuradaDTO> listarSelladasPorInfraestructura(Integer idSieInfraestructura) {
         log.info("Listando declaraciones juradas selladas para edificio ID: {}", idSieInfraestructura);
         return declaracionJuradaRepository
-                .findBySieInfraestructura_IdSieInfraestructuraAndEstaSelladoTrueOrderByFechaSelladoDesc(idSieInfraestructura)
+                .findBySieInfraestructura_IdSieInfraestructuraAndEstaSelladoTrueOrderByFechaSelladoDesc(
+                        idSieInfraestructura)
                 .stream()
                 .map(d -> {
                     List<DetalleDeclaracionActivo> detalles = detalleDeclaracionActivoRepository
@@ -262,10 +269,12 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
     public byte[] obtenerPdfOriginal(Integer idDeclaracion) {
         log.info("Descargando PDF original de declaración jurada ID: {}", idDeclaracion);
         DeclaracionJurada declaracion = declaracionJuradaRepository.findById(idDeclaracion)
-                .orElseThrow(() -> new IllegalArgumentException("Declaración jurada no encontrada con ID: " + idDeclaracion));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Declaración jurada no encontrada con ID: " + idDeclaracion));
 
         if (declaracion.getDocumentoPdf() == null || declaracion.getDocumentoPdf().length == 0) {
-            throw new IllegalArgumentException("No existe PDF original registrado para la declaración jurada ID: " + idDeclaracion);
+            throw new IllegalArgumentException(
+                    "No existe PDF original registrado para la declaración jurada ID: " + idDeclaracion);
         }
 
         return declaracion.getDocumentoPdf();
@@ -274,12 +283,37 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
     @Override
     @Transactional(readOnly = true)
     public byte[] obtenerPdfSellado(Integer idDeclaracion) {
-        log.info("Descargando PDF sellado de declaración jurada ID: {}", idDeclaracion);
-        DeclaracionJurada declaracion = declaracionJuradaRepository.findById(idDeclaracion)
-                .orElseThrow(() -> new IllegalArgumentException("Declaración jurada no encontrada con ID: " + idDeclaracion));
+        return obtenerPdfSellado(idDeclaracion, null);
+    }
 
-        if (!Boolean.TRUE.equals(declaracion.getEstaSellado()) || declaracion.getDocumentoSellado() == null || declaracion.getDocumentoSellado().length == 0) {
-            throw new IllegalArgumentException("No existe PDF sellado registrado para la declaración jurada ID: " + idDeclaracion);
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] obtenerPdfSellado(Integer idDeclaracion, Integer idOperador) {
+        log.info("Descargando PDF firmado/sellado de declaración jurada ID: {} por operador ID: {}", idDeclaracion, idOperador);
+        DeclaracionJurada declaracion = declaracionJuradaRepository.findById(idDeclaracion)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Declaración jurada no encontrada con ID: " + idDeclaracion));
+
+        if (declaracion.getDocumentoSellado() == null || declaracion.getDocumentoSellado().length == 0) {
+            throw new IllegalArgumentException("No existe documento PDF firmado o sellado registrado para la declaración jurada ID: " + idDeclaracion);
+        }
+
+        if (idOperador != null) {
+            Usuario operador = usuarioRepository.findById(idOperador).orElse(null);
+            if (operador != null && !Boolean.TRUE.equals(operador.getMarcaBaja())) {
+                Integer rol = operador.getRol();
+                boolean esNivelCentral = (rol != null && (rol == 1 || rol == 3));
+                if (!esNivelCentral) {
+                    UnidadEducativa ueDecl = declaracion.getUnidadEducativa();
+                    Integer idUeDecl = ueDecl != null ? ueDecl.getIdUe() : null;
+                    Integer idUeOperador = operador.getUnidadEducativa() != null ? operador.getUnidadEducativa().getIdUe() : null;
+                    boolean esMismaUe = (idUeDecl != null && Objects.equals(idUeDecl, idUeOperador));
+                    boolean esDirectorDecl = Objects.equals(idOperador, declaracion.getUsuarioDirector());
+                    if (!esMismaUe && !esDirectorDecl) {
+                        throw new SecurityException("Acceso denegado: no tiene autorización para descargar la declaración jurada de otra Unidad Educativa");
+                    }
+                }
+            }
         }
 
         return declaracion.getDocumentoSellado();
@@ -323,7 +357,8 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
 
         Usuario operador = usuarioRepository.findById(dto.getUsuarioDirector()).orElse(null);
         if (operador == null || Boolean.TRUE.equals(operador.getMarcaBaja())) {
-            throw new SecurityException("Acceso denegado: el emisor debe ser un Director de Unidad Educativa activo (Rol 4) o un Administrador UBM activo (Rol 1).");
+            throw new SecurityException(
+                    "Acceso denegado: el emisor debe ser un Director de Unidad Educativa activo (Rol 4) o un Administrador UBM activo (Rol 1).");
         }
 
         Usuario director;
@@ -334,12 +369,14 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         if (Objects.equals(operador.getRol(), 4)) {
             if (ue.getUsuarioDirectorTitularActual() == null
                     || !Objects.equals(ue.getUsuarioDirectorTitularActual(), dto.getUsuarioDirector())) {
-                throw new SecurityException("Acceso denegado: Únicamente el Director Titular en ejercicio de la Unidad Educativa puede emitir la Declaración Jurada y Cierre de Gestión Anual.");
+                throw new SecurityException(
+                        "Acceso denegado: Únicamente el Director Titular en ejercicio de la Unidad Educativa puede emitir la Declaración Jurada y Cierre de Gestión Anual.");
             }
             director = operador;
         } else if (Objects.equals(operador.getRol(), 1)) {
             if (!Boolean.TRUE.equals(dto.getEmisionAsistidaUbm())) {
-                throw new SecurityException("Acceso denegado: la emisión por Administrador UBM requiere confirmación expresa de emisión asistida (emisionAsistidaUbm=true).");
+                throw new SecurityException(
+                        "Acceso denegado: la emisión por Administrador UBM requiere confirmación expresa de emisión asistida (emisionAsistidaUbm=true).");
             }
             motivoAsistida = dto.getMotivoEmisionAsistida() != null ? dto.getMotivoEmisionAsistida().trim() : "";
             if (motivoAsistida.isEmpty()) {
@@ -347,30 +384,39 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
             }
             Integer idTitularActual = ue.getUsuarioDirectorTitularActual();
             Usuario titular = idTitularActual != null ? usuarioRepository.findById(idTitularActual).orElse(null) : null;
-            if (titular == null || Boolean.TRUE.equals(titular.getMarcaBaja()) || !Objects.equals(titular.getRol(), 4)) {
-                throw new IllegalStateException("No se puede emitir la Declaración Jurada asistida: la Unidad Educativa no cuenta con un Director Titular activo (Rol 4) al cual atribuir la custodia.");
+            if (titular == null || Boolean.TRUE.equals(titular.getMarcaBaja())
+                    || !Objects.equals(titular.getRol(), 4)) {
+                throw new IllegalStateException(
+                        "No se puede emitir la Declaración Jurada asistida: la Unidad Educativa no cuenta con un Director Titular activo (Rol 4) al cual atribuir la custodia.");
             }
             director = titular;
             operadorUbm = operador;
             esEmisionAsistida = true;
         } else {
-            throw new SecurityException("Acceso denegado: únicamente el Director Titular de la U.E. (Rol 4) o el Administrador UBM en modo asistido (Rol 1) pueden emitir la Declaración Jurada y Cierre de Gestión Anual.");
+            throw new SecurityException(
+                    "Acceso denegado: únicamente el Director Titular de la U.E. (Rol 4) o el Administrador UBM en modo asistido (Rol 1) pueden emitir la Declaración Jurada y Cierre de Gestión Anual.");
         }
 
         if (relevoCustodiaRepository != null
-                && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(idUe, ESTADOS_RELEVO_ABIERTO)) {
-            throw new IllegalStateException("No se puede emitir el Cierre de Gestión Anual mientras la Unidad Educativa tenga un proceso de Relevo de Custodia abierto.");
+                && relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(idUe,
+                        ESTADOS_RELEVO_ABIERTO)) {
+            throw new IllegalStateException(
+                    "No se puede emitir el Cierre de Gestión Anual mientras la Unidad Educativa tenga un proceso de Relevo de Custodia abierto.");
         }
 
         if (transferenciaCustodiaRepository != null) {
             List<TransferenciaCustodia> transferenciasUe = transferenciaCustodiaRepository
-                    .findByMarcaBajaFalseAndUeOrigen_IdUeOrMarcaBajaFalseAndUeDestino_IdUeOrderByFechaCreacionDesc(idUe, idUe);
-            List<String> pendientes = transferenciasUe == null ? List.of() : transferenciasUe.stream()
-                    .filter(t -> t != null && "PENDIENTE_FIRMA".equalsIgnoreCase(t.getEstadoActa()))
-                    .map(t -> t.getCodigoActa() != null ? t.getCodigoActa() : ("#" + t.getIdTransferencia()))
-                    .toList();
+                    .findByMarcaBajaFalseAndUeOrigen_IdUeOrMarcaBajaFalseAndUeDestino_IdUeOrderByFechaCreacionDesc(idUe,
+                            idUe);
+            List<String> pendientes = transferenciasUe == null ? List.of()
+                    : transferenciasUe.stream()
+                            .filter(t -> t != null && "PENDIENTE_FIRMA".equalsIgnoreCase(t.getEstadoActa()))
+                            .map(t -> t.getCodigoActa() != null ? t.getCodigoActa() : ("#" + t.getIdTransferencia()))
+                            .toList();
             if (!pendientes.isEmpty()) {
-                throw new IllegalStateException("No se puede emitir el Cierre de Gestión Anual mientras la Unidad Educativa tenga transferencias entre U.E. pendientes de firma: " + String.join(", ", pendientes) + ".");
+                throw new IllegalStateException(
+                        "No se puede emitir el Cierre de Gestión Anual mientras la Unidad Educativa tenga transferencias entre U.E. pendientes de firma: "
+                                + String.join(", ", pendientes) + ".");
             }
         }
 
@@ -380,13 +426,17 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         }
 
         int gestion = (dto.getGestion() != null && dto.getGestion() > 0) ? dto.getGestion() : Year.now().getValue();
-        int tipoAlcance = (dto.getTipoAlcance() != null && dto.getTipoAlcance() >= 1 && dto.getTipoAlcance() <= 3) ? dto.getTipoAlcance() : 1;
+        int tipoAlcance = (dto.getTipoAlcance() != null && dto.getTipoAlcance() >= 1 && dto.getTipoAlcance() <= 3)
+                ? dto.getTipoAlcance()
+                : 1;
 
-        // Regla 5: Alcances 2 y 3 SOLO los puede emitir la unidad responsable de lo compartido de ese edificio
+        // Regla 5: Alcances 2 y 3 SOLO los puede emitir la unidad responsable de lo
+        // compartido de ese edificio
         UnidadEducativa ueResp = infra.getUeResponsable();
         if (ueResp == null) {
             List<UnidadEducativa> uesDelEdificio = unidadEducativaRepository
-                    .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(infra.getIdSieInfraestructura());
+                    .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(
+                            infra.getIdSieInfraestructura());
             boolean esUnica = uesDelEdificio.size() <= 1;
             boolean esManana = TurnoUtil.esTurnoManana(ue.getTurno());
             if (esUnica || esManana) {
@@ -399,43 +449,61 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
 
         if ((tipoAlcance == 2 || tipoAlcance == 3) && !esResponsable) {
             String colegioResp = (ueResp != null) ? ueResp.getNombreColegio() : "otra Unidad Educativa";
-            throw new IllegalArgumentException("Los alcances 2 (solo compartidos) y 3 (completa) únicamente pueden ser emitidos por la Unidad Educativa designada como responsable de bienes compartidos del edificio (" + colegioResp + ").");
+            throw new IllegalArgumentException(
+                    "Los alcances 2 (solo compartidos) y 3 (completa) únicamente pueden ser emitidos por la Unidad Educativa designada como responsable de bienes compartidos del edificio ("
+                            + colegioResp + ").");
         }
 
-        // Regla 5: Una misma unidad emite o bien 3 (completa), o bien dos actas separadas (1 y 2). Si ya tiene 3, no puede 1 ni 2; si ya emitió 1 o 2, no puede 3.
-        List<DeclaracionJurada> actasUeGestion = declaracionJuradaRepository.findByUnidadEducativa_IdUeAndGestion(idUe, gestion)
+        // Regla 5: Una misma unidad emite o bien 3 (completa), o bien dos actas
+        // separadas (1 y 2). Si ya tiene 3, no puede 1 ni 2; si ya emitió 1 o 2, no
+        // puede 3.
+        List<DeclaracionJurada> actasUeGestion = declaracionJuradaRepository
+                .findByUnidadEducativa_IdUeAndGestion(idUe, gestion)
                 .stream()
                 .filter(d -> d.getEstadoDeclaracion() == null || d.getEstadoDeclaracion() != 5)
                 .toList();
 
         boolean tieneCompleta = actasUeGestion.stream().anyMatch(d -> Integer.valueOf(3).equals(d.getTipoAlcance()));
         if (tieneCompleta) {
-            throw new IllegalArgumentException("La Unidad Educativa ya cuenta con una declaración Completa (Alcance 3) registrada para la gestión " + gestion + "; no se permite emitir actas adicionales.");
+            throw new IllegalArgumentException(
+                    "La Unidad Educativa ya cuenta con una declaración Completa (Alcance 3) registrada para la gestión "
+                            + gestion + "; no se permite emitir actas adicionales.");
         }
 
         if (tipoAlcance == 3) {
-            boolean tieneParciales = actasUeGestion.stream().anyMatch(d -> Integer.valueOf(1).equals(d.getTipoAlcance()) || Integer.valueOf(2).equals(d.getTipoAlcance()));
+            boolean tieneParciales = actasUeGestion.stream().anyMatch(d -> Integer.valueOf(1).equals(d.getTipoAlcance())
+                    || Integer.valueOf(2).equals(d.getTipoAlcance()));
             if (tieneParciales) {
-                throw new IllegalArgumentException("La Unidad Educativa ya cuenta con declaraciones parciales (Alcances 1 o 2) para la gestión " + gestion + "; no puede emitir un Acta Completa (Alcance 3).");
+                throw new IllegalArgumentException(
+                        "La Unidad Educativa ya cuenta con declaraciones parciales (Alcances 1 o 2) para la gestión "
+                                + gestion + "; no puede emitir un Acta Completa (Alcance 3).");
             }
         } else if (tipoAlcance == 1) {
-            boolean tieneExclusivos = actasUeGestion.stream().anyMatch(d -> Integer.valueOf(1).equals(d.getTipoAlcance()));
+            boolean tieneExclusivos = actasUeGestion.stream()
+                    .anyMatch(d -> Integer.valueOf(1).equals(d.getTipoAlcance()));
             if (tieneExclusivos) {
-                throw new IllegalArgumentException("La Unidad Educativa ya emitió un Acta de Bienes Exclusivos (Alcance 1) para la gestión " + gestion + ".");
+                throw new IllegalArgumentException(
+                        "La Unidad Educativa ya emitió un Acta de Bienes Exclusivos (Alcance 1) para la gestión "
+                                + gestion + ".");
             }
         } else if (tipoAlcance == 2) {
-            boolean tieneCompartidos = actasUeGestion.stream().anyMatch(d -> Integer.valueOf(2).equals(d.getTipoAlcance()));
+            boolean tieneCompartidos = actasUeGestion.stream()
+                    .anyMatch(d -> Integer.valueOf(2).equals(d.getTipoAlcance()));
             if (tieneCompartidos) {
-                throw new IllegalArgumentException("Ya existe un Acta de Bienes Compartidos (Alcance 2) emitida por esta Unidad Educativa para la gestión " + gestion + ".");
+                throw new IllegalArgumentException(
+                        "Ya existe un Acta de Bienes Compartidos (Alcance 2) emitida por esta Unidad Educativa para la gestión "
+                                + gestion + ".");
             }
         }
 
-        // Obtención de activos según alcance y custodia titular real (partición estricta por usuario_custodio)
+        // Obtención de activos según alcance y custodia titular real (partición
+        // estricta por usuario_custodio)
         List<ActivoFijo> activos = resolverActivosPorAlcanceYCustodio(
                 ue, infra, tipoAlcance, director.getIdUsuario(), esResponsable);
 
         if (activos == null || activos.isEmpty()) {
-            throw new IllegalStateException("No se registran activos vigentes en el alcance seleccionado para emitir la Declaración Jurada Anual.");
+            throw new IllegalStateException(
+                    "No se registran activos vigentes en el alcance seleccionado para emitir la Declaración Jurada Anual.");
         }
 
         // Validaciones patrimoniales previas obligatorias sobre los activos del alcance
@@ -443,7 +511,8 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                 .filter(a -> Objects.equals(a.getEstadoLegal(), 2))
                 .count();
         if (activosTransitorios > 0) {
-            throw new IllegalStateException("No se puede emitir el Cierre de Gestión Anual: existen " + activosTransitorios
+            throw new IllegalStateException("No se puede emitir el Cierre de Gestión Anual: existen "
+                    + activosTransitorios
                     + " activo(s) en estado legal transitorio (pendientes de consolidación de dotación o incorporación).");
         }
 
@@ -451,8 +520,9 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                 .filter(a -> Objects.equals(a.getEstadoLegal(), 3))
                 .count();
         if (activosEnBajaCongelados > 0) {
-            throw new IllegalStateException("No se puede emitir el Cierre de Gestión Anual: existen " + activosEnBajaCongelados
-                    + " activo(s) congelados en trámite de baja patrimonial.");
+            throw new IllegalStateException(
+                    "No se puede emitir el Cierre de Gestión Anual: existen " + activosEnBajaCongelados
+                            + " activo(s) congelados en trámite de baja patrimonial.");
         }
 
         if (historialMovimientoRepository != null) {
@@ -461,23 +531,28 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                     .filter(Objects::nonNull)
                     .toList();
             if (!idsActivosAlcance.isEmpty()) {
-                List<Integer> idsConBajaAbierta = historialMovimientoRepository.findIdsActivosConTramiteBajaAbierto(idsActivosAlcance);
+                List<Integer> idsConBajaAbierta = historialMovimientoRepository
+                        .findIdsActivosConTramiteBajaAbierto(idsActivosAlcance);
                 if (idsConBajaAbierta != null && !idsConBajaAbierta.isEmpty()) {
-                    throw new IllegalStateException("No se puede emitir el Cierre de Gestión Anual: existen " + idsConBajaAbierta.size()
-                            + " activo(s) con trámites de baja o reporte de daño abiertos en curso.");
+                    throw new IllegalStateException(
+                            "No se puede emitir el Cierre de Gestión Anual: existen " + idsConBajaAbierta.size()
+                                    + " activo(s) con trámites de baja o reporte de daño abiertos en curso.");
                 }
             }
         }
 
-        // Regla 5: NINGÚN activo puede figurar en dos actas para la misma gestión (solo contar actas no rechazadas ni anuladas)
-        List<DeclaracionJurada> actasEdificio = declaracionJuradaRepository.findBySieInfraestructura_IdSieInfraestructuraAndGestion(infra.getIdSieInfraestructura(), gestion)
+        // Regla 5: NINGÚN activo puede figurar en dos actas para la misma gestión (solo
+        // contar actas no rechazadas ni anuladas)
+        List<DeclaracionJurada> actasEdificio = declaracionJuradaRepository
+                .findBySieInfraestructura_IdSieInfraestructuraAndGestion(infra.getIdSieInfraestructura(), gestion)
                 .stream()
                 .filter(d -> d.getEstadoDeclaracion() == null || d.getEstadoDeclaracion() != 5)
                 .toList();
 
         Set<Integer> activosYaDeclarados = new HashSet<>();
         for (DeclaracionJurada act : actasEdificio) {
-            List<DetalleDeclaracionActivo> dets = detalleDeclaracionActivoRepository.findByDeclaracionJurada_IdDeclaracion(act.getIdDeclaracion());
+            List<DetalleDeclaracionActivo> dets = detalleDeclaracionActivoRepository
+                    .findByDeclaracionJurada_IdDeclaracion(act.getIdDeclaracion());
             for (DetalleDeclaracionActivo det : dets) {
                 if (det.getActivoFijo() != null) {
                     activosYaDeclarados.add(det.getActivoFijo().getIdActivo());
@@ -492,7 +567,9 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
             }
         }
         if (!duplicados.isEmpty()) {
-            throw new IllegalArgumentException("Solapamiento de inventario: Los siguientes activos ya figuran en otra declaración activa para la gestión " + gestion + ": " + String.join(", ", duplicados));
+            throw new IllegalArgumentException(
+                    "Solapamiento de inventario: Los siguientes activos ya figuran en otra declaración activa para la gestión "
+                            + gestion + ": " + String.join(", ", duplicados));
         }
 
         int totalVigentes = activos.size();
@@ -565,9 +642,11 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
             try {
                 if (notificacionService != null) {
                     notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
-                            .tituloAlerta("Declaración Jurada Anual " + guardada.getGestion() + " emitida de forma asistida por UBM")
+                            .tituloAlerta("Declaración Jurada Anual " + guardada.getGestion()
+                                    + " emitida de forma asistida por UBM")
                             .mensajeAlerta("La Unidad de Bienes Muebles (UBM) generó el borrador de Cierre de Gestión "
-                                    + guardada.getGestion() + " (Alcance " + tipoAlcance + ") para " + ue.getNombreColegio()
+                                    + guardada.getGestion() + " (Alcance " + tipoAlcance + ") para "
+                                    + ue.getNombreColegio()
                                     + " (UUID: " + uuid + "). Motivo: " + motivoAsistida
                                     + ". Por favor descargue, firme, selle y cargue el PDF oficial en Cierre de Gestión.")
                             .tipoNotificacion(1)
@@ -636,18 +715,22 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
     public byte[] descargarPdfCartaCierre(Integer idDeclaracion) {
         log.info("Descargando PDF Carta de Cierre Anual para declaración ID: {}", idDeclaracion);
         DeclaracionJurada decl = declaracionJuradaRepository.findById(idDeclaracion)
-                .orElseThrow(() -> new IllegalArgumentException("Declaración jurada no encontrada con ID: " + idDeclaracion));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Declaración jurada no encontrada con ID: " + idDeclaracion));
 
         if (decl.getDocumentoPdf() != null && decl.getDocumentoPdf().length > 0) {
             return decl.getDocumentoPdf();
         }
 
         UnidadEducativa ue = decl.getUnidadEducativa();
-        Usuario dir = decl.getUsuarioDirector() != null ? usuarioRepository.findById(decl.getUsuarioDirector()).orElse(null) : null;
+        Usuario dir = decl.getUsuarioDirector() != null
+                ? usuarioRepository.findById(decl.getUsuarioDirector()).orElse(null)
+                : null;
         List<DetalleDeclaracionActivo> detallesCongelados = detalleDeclaracionActivoRepository
                 .findByDeclaracionJurada_IdDeclaracion(idDeclaracion);
         List<ActivoFijo> activos = detallesCongelados != null && !detallesCongelados.isEmpty()
-                ? detallesCongelados.stream().map(DetalleDeclaracionActivo::getActivoFijo).filter(Objects::nonNull).toList()
+                ? detallesCongelados.stream().map(DetalleDeclaracionActivo::getActivoFijo).filter(Objects::nonNull)
+                        .toList()
                 : resolverActivosSegunAlcance(decl);
 
         byte[] pdf = generadorPdfService.generarPdfDeclaracionJuradaAnual(decl, ue, dir, activos);
@@ -672,9 +755,12 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
     }
 
     /**
-     * Resuelve el padrón exacto de activos vigentes de una Unidad Educativa según el Alcance (1, 2 o 3)
-     * y la custodia titular real ({@code usuario_custodio}), garantizando partición estricta sin
-     * absorción de bienes entre turnos en ambientes compartidos ({@code tipo_uso = 2, id_ue IS NULL}).
+     * Resuelve el padrón exacto de activos vigentes de una Unidad Educativa según
+     * el Alcance (1, 2 o 3)
+     * y la custodia titular real ({@code usuario_custodio}), garantizando partición
+     * estricta sin
+     * absorción de bienes entre turnos en ambientes compartidos
+     * ({@code tipo_uso = 2, id_ue IS NULL}).
      */
     public List<ActivoFijo> resolverActivosPorAlcanceYCustodio(
             UnidadEducativa ue,
@@ -686,7 +772,8 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         Integer idUe = ue != null ? ue.getIdUe() : null;
         Integer idSie = infra != null ? infra.getIdSieInfraestructura() : null;
 
-        // Identificar directores titulares de otros turnos del mismo edificio para evitar solapamientos
+        // Identificar directores titulares de otros turnos del mismo edificio para
+        // evitar solapamientos
         Set<Integer> idsOtrosDirectores = new HashSet<>();
         if (idSie != null && unidadEducativaRepository != null) {
             List<UnidadEducativa> uesEdificio = unidadEducativaRepository
@@ -709,7 +796,8 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
             List<ActivoFijo> rawExcl = activoFijoRepository.findActivosExclusivosPorUe(idUe);
             if (rawExcl != null) {
                 exclusivosPropios = rawExcl.stream()
-                        .filter(a -> a.getUsuarioCustodio() == null || !idsOtrosDirectores.contains(a.getUsuarioCustodio()))
+                        .filter(a -> a.getUsuarioCustodio() == null
+                                || !idsOtrosDirectores.contains(a.getUsuarioCustodio()))
                         .toList();
             }
         }
@@ -722,8 +810,10 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
             List<ActivoFijo> rawComp = activoFijoRepository.findActivosCompartidosPorInfraestructura(idSie);
             if (rawComp != null) {
                 if (esResponsable) {
-                    // U.E. responsable en Alcance 2/3: solo bienes bajo su propia custodia o sin custodio asignado;
-                    // jamás absorbe bienes cuyo usuarioCustodio sea el director de otro turno (Tarde/Noche).
+                    // U.E. responsable en Alcance 2/3: solo bienes bajo su propia custodia o sin
+                    // custodio asignado;
+                    // jamás absorbe bienes cuyo usuarioCustodio sea el director de otro turno
+                    // (Tarde/Noche).
                     compartidosPropios = rawComp.stream()
                             .filter(a -> {
                                 Integer cust = a.getUsuarioCustodio();
@@ -737,10 +827,12 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                             })
                             .toList();
                 } else {
-                    // U.E. concurrente en Alcance 1: incluye los bienes ubicados en aulas compartidas
+                    // U.E. concurrente en Alcance 1: incluye los bienes ubicados en aulas
+                    // compartidas
                     // que tienen explícitamente como usuarioCustodio a su propio director titular.
                     compartidosPropios = rawComp.stream()
-                            .filter(a -> idDirectorTitular != null && Objects.equals(a.getUsuarioCustodio(), idDirectorTitular))
+                            .filter(a -> idDirectorTitular != null
+                                    && Objects.equals(a.getUsuarioCustodio(), idDirectorTitular))
                             .toList();
                 }
             }
@@ -793,30 +885,42 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         }
         Usuario operador = usuarioRepository.findById(idUsuario).orElse(null);
         if (operador == null || Boolean.TRUE.equals(operador.getMarcaBaja())) {
-            throw new SecurityException("Operación no autorizada: el usuario operador no existe o se encuentra inactivo");
+            throw new SecurityException(
+                    "Operación no autorizada: el usuario operador no existe o se encuentra inactivo");
         }
 
         DeclaracionJurada declaracion = declaracionJuradaRepository.findById(idDeclaracion)
-                .orElseThrow(() -> new IllegalArgumentException("Declaración jurada no encontrada con ID: " + idDeclaracion));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Declaración jurada no encontrada con ID: " + idDeclaracion));
 
         Integer estadoActual = declaracion.getEstadoDeclaracion();
         if (estadoActual != null && estadoActual != 1 && estadoActual != 5) {
-            throw new IllegalStateException("Solo se puede subir el PDF sellado cuando la declaración está generada (1) u observada (5); estado actual: " + estadoActual);
+            throw new IllegalStateException(
+                    "Solo se puede subir el PDF sellado cuando la declaración está generada (1) u observada (5); estado actual: "
+                            + estadoActual);
         }
 
         UnidadEducativa ue = declaracion.getUnidadEducativa();
         Integer titularUe = ue != null ? ue.getUsuarioDirectorTitularActual() : null;
-        boolean autorizado = Objects.equals(operador.getRol(), 1)
-                || Objects.equals(idUsuario, declaracion.getUsuarioDirector())
-                || (titularUe != null && Objects.equals(idUsuario, titularUe));
-        if (!autorizado) {
-            throw new SecurityException("Operación no autorizada: solo el Director Titular de la U.E. o el Administrador UBM puede remitir el acta sellada");
+        Integer rolOperador = operador.getRol();
+        boolean esUbm = Objects.equals(rolOperador, 1);
+        boolean esDirectorTitular = Objects.equals(rolOperador, 4)
+                && (Objects.equals(idUsuario, declaracion.getUsuarioDirector())
+                || (titularUe != null && Objects.equals(idUsuario, titularUe)));
+
+        // Protección Anti-IDOR y bloqueo de Modo Saliente
+        if (Objects.equals(rolOperador, 4) && (operador.getUnidadEducativa() == null || (ue != null && !Objects.equals(operador.getUnidadEducativa().getIdUe(), ue.getIdUe())))) {
+            esDirectorTitular = false;
+        }
+
+        if (!esUbm && !esDirectorTitular) {
+            throw new SecurityException("Operación no autorizada: solo el Director Titular activo de la U.E. o el Administrador UBM puede remitir la declaración jurada firmada");
         }
 
         declaracion.setDocumentoSellado(archivoPdf);
-        declaracion.setEstaSellado(true);
-        declaracion.setFechaSellado(LocalDateTime.now());
-        declaracion.setEstadoDeclaracion(3); // ENVIADA_PENDIENTE_UBM
+        declaracion.setEstaSellado(false); // NO sellada definitiva todavía
+        declaracion.setFechaSellado(null);
+        declaracion.setEstadoDeclaracion(3); // PENDIENTE_CONTRAFIRMA_UBM
 
         DeclaracionJurada actualizada = declaracionJuradaRepository.save(declaracion);
 
@@ -824,19 +928,21 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         String sieUe = ue != null && ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "N/A";
         bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
                 .idUsuario(idUsuario)
-                .accionRealizada("CARGA_PDF_CIERRE_GESTION")
+                .accionRealizada("DECLARACION_FIRMADA_DIRECTOR")
                 .tablaAfectada("declaraciones_juradas")
                 .idRegistroAfectado(actualizada.getIdDeclaracion())
-                .detalleCambio("Carga de PDF sellado de Cierre de Gestión " + declaracion.getGestion()
+                .detalleCambio("Carga de PDF firmado por Director para Cierre de Gestión " + declaracion.getGestion()
                         + " (Alcance " + declaracion.getTipoAlcance() + ") para U.E. " + nombreUe
-                        + " (SIE: " + sieUe + ", " + archivoPdf.length + " bytes).")
+                        + " (SIE: " + sieUe + ", " + archivoPdf.length + " bytes). PENDIENTE_CONTRAFIRMA_UBM.")
                 .codigoUuidRespaldo(declaracion.getCodigoVerificacionUuid())
                 .build());
 
         try {
             notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
                     .tituloAlerta("Declaración Jurada Anual Remitida - " + nombreUe)
-                    .mensajeAlerta("El Director de " + nombreUe + " ha remitido el acta oficial firmada y sellada para la gestión " + declaracion.getGestion() + " (UUID: " + declaracion.getCodigoVerificacionUuid() + ").")
+                    .mensajeAlerta("El Director de " + nombreUe
+                            + " ha remitido el acta oficial firmada y sellada para la gestión "
+                            + declaracion.getGestion() + " (UUID: " + declaracion.getCodigoVerificacionUuid() + ").")
                     .tipoNotificacion(1)
                     .rolDestino(1) // Admin UBM
                     .build());
@@ -852,60 +958,86 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
     @Override
     @Transactional
     public DeclaracionJuradaDTO validarCierreUbm(Integer idDeclaracion, ValidacionUbmDeclaracionDTO dto) {
-        log.info("Validando Cierre Anual ID: {} por UBM, aprobado: {}", idDeclaracion, dto != null && dto.isAprobado());
+        return contrafirmarDeclaracionUbm(idDeclaracion, dto, dto != null ? dto.obtenerBytesPdf() : null);
+    }
+
+    @Override
+    @Transactional
+    public DeclaracionJuradaDTO contrafirmarDeclaracionUbm(Integer idDeclaracion, ValidacionUbmDeclaracionDTO dto, byte[] archivoContrafirmaPdf) {
+        log.info("Procesando Contrafirma UBM para Cierre Anual ID: {}, aprobado/accion: {}",
+                idDeclaracion, dto != null ? (dto.getAccion() != null ? dto.getAccion() : dto.isAprobado()) : null);
 
         if (dto == null || dto.getIdUsuarioUbm() == null) {
-            throw new SecurityException("Operación no autorizada: debe especificar el usuario Administrador UBM (Rol 1)");
+            throw new SecurityException(
+                    "Operación no autorizada: debe especificar el usuario Administrador UBM (Rol 1)");
         }
         Usuario operador = usuarioRepository.findById(dto.getIdUsuarioUbm()).orElse(null);
         if (operador == null || Boolean.TRUE.equals(operador.getMarcaBaja()) || !Objects.equals(operador.getRol(), 1)) {
-            throw new SecurityException("Operación no autorizada: solo un Administrador UBM activo (Rol 1) puede validar u observar el Cierre de Gestión");
+            throw new SecurityException("Operación no autorizada: solo un Administrador UBM activo (Rol 1) puede contrafirmar o dictaminar el Cierre de Gestión");
         }
 
         DeclaracionJurada declaracion = declaracionJuradaRepository.findById(idDeclaracion)
-                .orElseThrow(() -> new IllegalArgumentException("Declaración jurada no encontrada con ID: " + idDeclaracion));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Declaración jurada no encontrada con ID: " + idDeclaracion));
 
         if (!Objects.equals(declaracion.getEstadoDeclaracion(), 3)) {
-            throw new IllegalStateException("Solo se pueden dictaminar declaraciones en estado ENVIADA_PENDIENTE_UBM (3); estado actual: " + declaracion.getEstadoDeclaracion());
+            throw new IllegalStateException("Solo se pueden dictaminar declaraciones en estado PENDIENTE_CONTRAFIRMA_UBM (3); estado actual: " + declaracion.getEstadoDeclaracion());
         }
 
         if (declaracion.getDocumentoSellado() == null || declaracion.getDocumentoSellado().length == 0) {
-            throw new IllegalStateException("No se puede dictaminar el cierre sin el documento PDF firmado y sellado previamente cargado");
+            throw new IllegalStateException("No se puede contrafirmar el cierre sin el documento PDF firmado previamente por el Director");
         }
 
+        boolean esAprobar = dto.esAprobado();
         String dictamenLimpio = dto.getDictamenUbm() != null ? dto.getDictamenUbm().trim() : "";
-        if (!dto.isAprobado() && dictamenLimpio.isEmpty()) {
-            throw new IllegalArgumentException("El dictamen u observación técnica es obligatorio para observar un Cierre de Gestión");
+
+        if (esAprobar) {
+            byte[] pdfFinal = (archivoContrafirmaPdf != null && archivoContrafirmaPdf.length > 0)
+                    ? archivoContrafirmaPdf
+                    : dto.obtenerBytesPdf();
+            if (pdfFinal == null || pdfFinal.length == 0) {
+                throw new IllegalArgumentException("Debe adjuntar el PDF de la Declaración Jurada Anual con ambas firmas (Director y firma/sello oficial UBM) para completar el sellado definitivo.");
+            }
+            validarPdfDeclaracion(pdfFinal);
+            declaracion.setDocumentoSellado(pdfFinal);
+            declaracion.setEstaSellado(true);
+            declaracion.setFechaSellado(LocalDateTime.now());
+            declaracion.setEstadoDeclaracion(4); // SELLADA_UBM / CONSOLIDADA_ARCHIVADA_UBM
+            if (dictamenLimpio.isEmpty()) {
+                dictamenLimpio = "Contrafirma y sellado oficial UBM conforme a normativa patrimonial.";
+            }
+        } else {
+            // OBSERVAR_ACTA / OBSERVAR
+            if (dictamenLimpio.isEmpty()) {
+                throw new IllegalArgumentException("El dictamen u observación técnica es obligatorio para observar y devolver la Declaración Jurada");
+            }
+            declaracion.setEstaSellado(false);
+            declaracion.setEstadoDeclaracion(5); // PENDIENTE_FIRMA_DIRECTOR (Devuelta/Observada)
         }
 
         declaracion.setDictamenUbm(dictamenLimpio);
-        if (dto.isAprobado()) {
-            declaracion.setEstadoDeclaracion(4); // CONSOLIDADA_ARCHIVADA_UBM
-        } else {
-            declaracion.setEstadoDeclaracion(5); // OBSERVADA_POR_UBM
-        }
-
         DeclaracionJurada actualizada = declaracionJuradaRepository.save(declaracion);
 
         UnidadEducativa ue = declaracion.getUnidadEducativa();
         String nombreUe = ue != null ? ue.getNombreColegio() : "Unidad Educativa";
         String sieUe = ue != null && ue.getCodigoSieAcademico() != null ? ue.getCodigoSieAcademico() : "N/A";
+
         bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
                 .idUsuario(dto.getIdUsuarioUbm())
-                .accionRealizada(dto.isAprobado() ? "APROBACION_CIERRE_UBM" : "OBSERVACION_CIERRE_UBM")
+                .accionRealizada(esAprobar ? "DECLARACION_SELLADA_UBM" : "OBSERVACION_CIERRE_UBM")
                 .tablaAfectada("declaraciones_juradas")
                 .idRegistroAfectado(actualizada.getIdDeclaracion())
-                .detalleCambio((dto.isAprobado() ? "Aprobación UBM" : "Observación UBM")
-                        + " de Cierre de Gestión " + declaracion.getGestion()
+                .detalleCambio((esAprobar ? "Contrafirma y Sellado Definitivo UBM" : "Observación UBM")
+                        + " de Declaración Jurada Anual " + declaracion.getGestion()
                         + " (Alcance " + declaracion.getTipoAlcance() + ") para U.E. " + nombreUe
                         + " (SIE: " + sieUe + "). Dictamen: " + dictamenLimpio)
                 .codigoUuidRespaldo(declaracion.getCodigoVerificacionUuid())
                 .build());
 
         try {
-            String estadoTexto = dto.isAprobado() ? "APROBADO Y CONSOLIDADO" : "OBSERVADO";
+            String estadoTexto = esAprobar ? "SELLADO Y CONSOLIDADO DEFINITIVO" : "OBSERVADO Y DEVUELTO";
             notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
-                    .tituloAlerta("Dictamen UBM sobre Cierre Anual " + declaracion.getGestion() + " - " + estadoTexto)
+                    .tituloAlerta("Dictamen UBM sobre Declaración Jurada Anual " + declaracion.getGestion() + " - " + estadoTexto)
                     .mensajeAlerta("La Unidad de Bienes Muebles (UBM) ha dictaminado: " + dictamenLimpio)
                     .tipoNotificacion(1)
                     .usuarioDestino(declaracion.getUsuarioDirector())
@@ -925,19 +1057,19 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
 
         List<DetalleDeclaracionActivoDTO> detalleDTOs = detalles != null
                 ? detalles.stream()
-                .map(det -> {
-                    ActivoFijo act = det.getActivoFijo();
-                    CatalogoBien cat = act != null ? act.getCatalogoBien() : null;
-                    return DetalleDeclaracionActivoDTO.builder()
-                            .idDetalleDeclaracion(det.getIdDetalleDeclaracion())
-                            .idActivo(act != null ? act.getIdActivo() : null)
-                            .codigoPatrimonial(act != null ? act.getCodigoPatrimonial() : null)
-                            .nombreBien(cat != null ? cat.getNombreBien() : null)
-                            .estadoFisicoAlFirmar(det.getEstadoFisicoAlFirmar())
-                            .esOperativoAlFirmar(det.getEsOperativoAlFirmar())
-                            .build();
-                })
-                .toList()
+                        .map(det -> {
+                            ActivoFijo act = det.getActivoFijo();
+                            CatalogoBien cat = act != null ? act.getCatalogoBien() : null;
+                            return DetalleDeclaracionActivoDTO.builder()
+                                    .idDetalleDeclaracion(det.getIdDetalleDeclaracion())
+                                    .idActivo(act != null ? act.getIdActivo() : null)
+                                    .codigoPatrimonial(act != null ? act.getCodigoPatrimonial() : null)
+                                    .nombreBien(cat != null ? cat.getNombreBien() : null)
+                                    .estadoFisicoAlFirmar(det.getEstadoFisicoAlFirmar())
+                                    .esOperativoAlFirmar(det.getEsOperativoAlFirmar())
+                                    .build();
+                        })
+                        .toList()
                 : Collections.emptyList();
 
         String nombreDir = null;
@@ -988,10 +1120,12 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                     default -> "Mañana";
                 } : "Mañana")
                 .gestion(d.getGestion() != null ? d.getGestion() : Year.now().getValue())
-                .estadoDeclaracion(d.getEstadoDeclaracion() != null ? d.getEstadoDeclaracion() : (Boolean.TRUE.equals(d.getEstaSellado()) ? 4 : 1))
+                .estadoDeclaracion(d.getEstadoDeclaracion() != null ? d.getEstadoDeclaracion()
+                        : (Boolean.TRUE.equals(d.getEstaSellado()) ? 4 : 1))
                 .observacion(d.getObservacion())
                 .dictamenUbm(d.getDictamenUbm())
-                .totalActivosVigentes(d.getTotalActivosValidados() != null ? d.getTotalActivosValidados() : detalleDTOs.size())
+                .totalActivosVigentes(
+                        d.getTotalActivosValidados() != null ? d.getTotalActivosValidados() : detalleDTOs.size())
                 .totalOperativos(d.getTotalOperativos() != null ? d.getTotalOperativos() : 0)
                 .totalNoOperativos(d.getTotalNoOperativos() != null ? d.getTotalNoOperativos() : 0)
                 .totalBajas(d.getTotalBajas() != null ? d.getTotalBajas() : 0)
@@ -1004,10 +1138,12 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
     @Override
     @Transactional(readOnly = true)
     public CuadreInventarioEdificioDTO obtenerCuadreInventarioEdificio(Integer idSieInfraestructura, Integer gestion) {
-        log.info("Obteniendo reporte de cuadre de inventario para edificio ID: {}, gestión: {}", idSieInfraestructura, gestion);
+        log.info("Obteniendo reporte de cuadre de inventario para edificio ID: {}, gestión: {}", idSieInfraestructura,
+                gestion);
 
         SieInfraestructura infra = sieInfraestructuraRepository.findById(idSieInfraestructura)
-                .orElseThrow(() -> new IllegalArgumentException("Infraestructura no encontrada con ID: " + idSieInfraestructura));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Infraestructura no encontrada con ID: " + idSieInfraestructura));
 
         int gestionEval = (gestion != null && gestion > 0) ? gestion : Year.now().getValue();
 
@@ -1051,9 +1187,11 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         List<String> sobrantes = new ArrayList<>();
         for (Map.Entry<Integer, Integer> entry : frecuencias.entrySet()) {
             if (!idsFisicos.contains(entry.getKey())) {
-                sobrantes.add(codigoPorId.getOrDefault(entry.getKey(), "ID-" + entry.getKey()) + " (No pertenece al predio)");
+                sobrantes.add(
+                        codigoPorId.getOrDefault(entry.getKey(), "ID-" + entry.getKey()) + " (No pertenece al predio)");
             } else if (entry.getValue() > 1) {
-                sobrantes.add(codigoPorId.getOrDefault(entry.getKey(), "ID-" + entry.getKey()) + " (Duplicado en " + entry.getValue() + " actas)");
+                sobrantes.add(codigoPorId.getOrDefault(entry.getKey(), "ID-" + entry.getKey()) + " (Duplicado en "
+                        + entry.getValue() + " actas)");
             }
         }
 
