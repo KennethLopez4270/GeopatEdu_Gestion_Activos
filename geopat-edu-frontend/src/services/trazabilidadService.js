@@ -125,10 +125,10 @@ export const trazabilidadService = {
 
   /**
    * Descarga el documento sellado y firmado adjunto al trámite de relevo
-   * @param {number} idMovimiento ID del movimiento de relevo
+   * @param {number} idMovimiento ID del relevo o movimiento de relevo
    */
   async descargarDocumentoSelladoRelevo(idMovimiento) {
-    const response = await api.get(`/trazabilidad/relevos/${idMovimiento}/documento-sellado`, {
+    const response = await api.get(`/trazabilidad/relevos/${idMovimiento}/acta-firmada`, {
       responseType: 'blob'
     })
     triggerFileDownload(response.data, `acta_relevo_${idMovimiento}_firmada.pdf`, 'application/pdf')

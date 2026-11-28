@@ -680,8 +680,8 @@
     <!-- ESPACIO 3: APROBACIÓN FINAL UBM E HISTORIAL                     -->
     <!-- ============================================================== -->
     <div v-if="seccionActiva === 'bandeja'" class="space-y-4">
-      <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm text-slate-800">
-        <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+      <div class="bg-white border border-slate-200 rounded-2xl shadow-sm text-slate-800">
+        <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 rounded-t-2xl">
           <div class="flex items-center gap-2">
             <UserCheck class="w-4 h-4 text-sky-700" />
             <h3 class="font-bold text-slate-900 text-sm">Historial General de Transferencias de Custodia Directiva</h3>
@@ -691,19 +691,19 @@
           </span>
         </div>
 
-        <div class="overflow-x-auto">
-          <table class="w-full text-xs text-left">
+        <div class="overflow-x-auto w-full" data-testid="tabla-historial-relevos-scroll">
+          <table class="w-full min-w-[1050px] text-xs text-left">
             <thead class="bg-slate-100 text-slate-700 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
               <tr>
-                <th class="p-3.5">ID / UUID</th>
-                <th class="p-3.5">Unidad Educativa</th>
-                <th class="p-3.5">Director Saliente</th>
-                <th class="p-3.5">Director Entrante</th>
-                <th class="p-3.5 text-center">Total Activos</th>
-                <th class="p-3.5 text-center">Fechas (Inicio / Límite)</th>
-                <th class="p-3.5 text-center">Plazo / Días Retraso</th>
-                <th class="p-3.5 text-center">Estado Trámite</th>
-                <th class="p-3.5 text-right">Acciones</th>
+                <th class="px-3 py-3">ID / UUID</th>
+                <th class="px-3 py-3">Unidad Educativa</th>
+                <th class="px-3 py-3">Director Saliente</th>
+                <th class="px-3 py-3">Director Entrante</th>
+                <th class="px-3 py-3 text-center">Total Activos</th>
+                <th class="px-3 py-3 text-center">Fechas (Inicio / Límite)</th>
+                <th class="px-3 py-3 text-center">Plazo / Días Retraso</th>
+                <th class="px-3 py-3 text-center">Estado Trámite</th>
+                <th class="px-3 py-3 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200 text-slate-800">
@@ -714,38 +714,38 @@
               </tr>
               <tr
                 v-for="r in relevosPaginados"
-                :key="r.idMovimiento"
+                :key="r.idRelevo || r.idMovimiento"
                 class="hover:bg-slate-50/80 transition-colors"
                 :class="{ 'bg-sky-50/40': r.estadoTramite === 3 }"
               >
                 <!-- ID & UUID -->
-                <td class="p-3.5">
-                  <div class="font-mono text-xs font-bold text-slate-900">#{{ r.idMovimiento }}</div>
-                  <div class="text-[10px] text-sky-700 font-mono truncate max-w-[120px]" :title="r.codigoVerificacionUuid">
+                <td class="px-3 py-3">
+                  <div class="font-mono text-xs font-bold text-slate-900">#{{ r.idRelevo || r.idMovimiento }}</div>
+                  <div class="text-[10px] text-sky-700 font-mono truncate max-w-[110px]" :title="r.codigoVerificacionUuid">
                     {{ r.codigoVerificacionUuid }}
                   </div>
                 </td>
 
                 <!-- Unidad Educativa -->
-                <td class="p-3.5">
+                <td class="px-3 py-3">
                   <div class="text-xs font-bold text-slate-900">{{ r.nombreColegio }}</div>
                   <div class="text-[11px] text-slate-500">SIE: {{ r.codigoSieAcademico }} &bull; {{ r.turnoDesc }}</div>
                 </td>
 
                 <!-- Director Saliente -->
-                <td class="p-3.5">
+                <td class="px-3 py-3">
                   <div class="text-xs text-slate-800">{{ r.nombreDirectorSaliente }}</div>
                   <div class="text-[10px] text-slate-500">CI: {{ r.carnetDirectorSaliente }}</div>
                 </td>
 
                 <!-- Director Entrante -->
-                <td class="p-3.5">
+                <td class="px-3 py-3">
                   <div class="text-xs text-slate-800 font-semibold">{{ r.nombreDirectorEntrante }}</div>
                   <div class="text-[10px] text-slate-500">CI: {{ r.carnetDirectorEntrante }}</div>
                 </td>
 
                 <!-- Total Activos y Alcance -->
-                <td class="p-3.5 text-center">
+                <td class="px-3 py-3 text-center">
                   <span class="gp-badge gp-badge-info text-xs font-black">
                     {{ r.totalActivos }} bienes
                   </span>
@@ -765,7 +765,7 @@
                 </td>
 
                 <!-- Fechas (Inicio / Límite) -->
-                <td class="p-3.5 text-center">
+                <td class="px-3 py-3 text-center">
                   <div class="text-xs font-semibold text-slate-900 flex items-center justify-center gap-1">
                     <Calendar class="w-3.5 h-3.5 text-slate-400" />
                     <span>{{ formatFecha(r.fechaInicioProceso || r.fechaRegistro) }}</span>
@@ -776,7 +776,7 @@
                 </td>
 
                 <!-- Plazo / Días Retraso con Semáforo -->
-                <td class="p-3.5 text-center">
+                <td class="px-3 py-3 text-center">
                   <template v-if="r.estadoTramite === 4">
                     <span class="gp-badge gp-badge-success text-[10px] font-bold">
                       Concluido ({{ r.diasTranscurridos || 0 }}d)
@@ -808,7 +808,7 @@
                 </td>
 
                 <!-- Estado Trámite -->
-                <td class="p-3.5 text-center">
+                <td class="px-3 py-3 text-center">
                   <span
                     class="gp-badge text-[10px] font-bold"
                     :class="{
@@ -823,14 +823,15 @@
                 </td>
 
                 <!-- Acciones -->
-                <td class="p-3.5 text-right whitespace-nowrap">
-                  <div class="flex items-center justify-end gap-1.5">
+                <td class="px-3 py-3 text-right">
+                  <div class="flex flex-wrap items-center justify-end gap-1.5 min-w-[210px]">
                     <!-- Ver PDF Firmado Sellado -->
                     <button
                       v-if="r.tienePdfFirmado"
                       type="button"
+                      data-testid="btn-acta-sellada-relevo"
                       @click="descargarPdfSellado(r)"
-                      class="gp-btn gp-btn-secondary text-xs py-1 px-2.5 flex items-center gap-1 font-bold"
+                      class="gp-btn gp-btn-secondary text-[11px] py-1 px-2 flex items-center gap-1 font-bold"
                       title="Descargar documento firmado y sellado"
                     >
                       <Download class="w-3.5 h-3.5 text-emerald-700" />
@@ -841,7 +842,7 @@
                     <button
                       type="button"
                       @click="descargarActaPreliminar(r)"
-                      class="gp-btn gp-btn-secondary text-xs py-1 px-2"
+                      class="gp-btn gp-btn-secondary text-[11px] py-1 px-2"
                       title="Descargar acta borrador oficial"
                     >
                       <FileText class="w-3.5 h-3.5 text-sky-700" />
@@ -851,18 +852,20 @@
                     <template v-if="authStore.isAdmin && r.estadoTramite === 3">
                       <button
                         type="button"
+                        data-testid="btn-aprobar-traspaso-relevo"
                         @click="abrirModalResolucion(r, true)"
-                        class="gp-btn gp-btn-success text-xs py-1 px-2.5 font-bold flex items-center gap-1"
+                        class="gp-btn gp-btn-success text-[11px] py-1 px-2 font-bold flex items-center gap-1"
                         title="Aprobar transferencia de custodia en base de datos"
                       >
                         <Check class="w-3.5 h-3.5" />
-                        <span>Aprobar Transferencia</span>
+                        <span>Aprobar Traspaso</span>
                       </button>
 
                       <button
                         type="button"
+                        data-testid="btn-observar-traspaso-relevo"
                         @click="abrirModalResolucion(r, false)"
-                        class="gp-btn gp-btn-danger text-xs py-1 px-2.5 font-bold flex items-center gap-1"
+                        class="gp-btn gp-btn-danger text-[11px] py-1 px-2 font-bold flex items-center gap-1"
                         title="Observar o devolver trámite"
                       >
                         <X class="w-3.5 h-3.5" />
@@ -1074,15 +1077,15 @@
     <!-- MODAL DE DICTAMEN / APROBACIÓN FINAL UBM (ESPACIO 3) -->
     <div
       v-if="mostrarModalDictamen"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm overflow-y-auto"
     >
-      <div class="bg-white border border-slate-200 max-w-lg w-full shadow-2xl rounded-2xl p-6 space-y-4 text-slate-800 animate-in fade-in zoom-in-95 duration-150">
+      <div class="bg-white border border-slate-200 max-w-lg w-full shadow-2xl rounded-2xl p-6 space-y-4 text-slate-800 animate-in fade-in zoom-in-95 duration-150 my-auto">
         <div class="flex items-center justify-between pb-3 border-b border-slate-200">
           <div class="flex items-center gap-2">
             <CheckCircle2 v-if="esAprobacionDictamen" class="w-5 h-5 text-emerald-600" />
             <XCircle v-else class="w-5 h-5 text-rose-600" />
             <h3 class="font-bold text-sm text-slate-900">
-              {{ esAprobacionDictamen ? 'Aprobar Transferencia de Custodia Directiva' : 'Observar y Devolver Trámite' }}
+              {{ esAprobacionDictamen ? 'Aprobar Traspaso de Custodia Directiva (3ra Firma UBM)' : 'Observar y Devolver Trámite' }}
             </h3>
           </div>
           <button
@@ -1097,29 +1100,101 @@
         <div class="space-y-3 text-xs">
           <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
             <p class="text-slate-700">
-              Trámite: <strong class="font-mono text-slate-900">#{{ relevoParaDictamen?.idMovimiento }}</strong> &bull;
+              Trámite: <strong class="font-mono text-slate-900">#{{ relevoParaDictamen?.idRelevo || relevoParaDictamen?.idMovimiento }}</strong> &bull;
               Colegio: <strong class="text-slate-900">{{ relevoParaDictamen?.nombreColegio }}</strong>
             </p>
             <p class="text-slate-500 text-[11px]">
-              Al aprobar, el sistema actualizará en PostgreSQL el campo <span class="font-mono font-bold">usuario_custodio</span> de todos los activos transferidos en favor del Director Entrante.
+              Al aprobar, el sistema guardará el acta final con las 3 firmas y actualizará en PostgreSQL el campo <span class="font-mono font-bold">usuario_custodio</span> de todos los activos transferidos en favor del Director Entrante.
             </p>
           </div>
 
-          <div v-if="esAprobacionDictamen">
-            <label class="block text-slate-700 font-semibold mb-1">
-              Número de Resolución Administrativa de Respaldo UBM:
-            </label>
-            <input
-              v-model.trim="nroResolucionDictamen"
-              type="text"
-              :placeholder="`Ej. RES-UBM-${anioActual}-REL-001`"
-              class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-sky-500/20"
-            />
+          <!-- Flujo guiado de 2 pasos para Contrafirma UBM (solo al Aprobar) -->
+          <div v-if="esAprobacionDictamen" class="space-y-3">
+            <!-- Paso 1: Descargar acta firmada por ambos directores -->
+            <div class="p-3 rounded-xl border border-sky-200 bg-sky-50/70 space-y-2">
+              <div class="flex items-center gap-2 text-sky-900 font-bold text-xs">
+                <span class="w-5 h-5 rounded-full bg-sky-600 text-white flex items-center justify-center text-[10px] font-black shrink-0">1</span>
+                <span>Paso 1: Descargar Acta firmada por los Directores</span>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">
+                Descargue el documento remitido con las firmas del Director Saliente y Director Entrante para estampar la firma y sello oficial de la UBM (3er bloque).
+              </p>
+              <button
+                type="button"
+                data-testid="btn-descargar-acta-directores-relevo"
+                @click="descargarPdfSellado(relevoParaDictamen)"
+                class="gp-btn gp-btn-secondary w-full justify-center py-2 text-xs font-bold flex items-center gap-1.5"
+              >
+                <Download class="w-3.5 h-3.5 text-sky-700" />
+                <span>Descargar Acta firmada por los Directores</span>
+              </button>
+            </div>
+
+            <!-- Paso 2: Subir PDF final contrafirmado (3 firmas) obligatorio -->
+            <div class="p-3 rounded-xl border border-emerald-200 bg-emerald-50/70 space-y-2">
+              <div class="flex items-center gap-2 text-emerald-900 font-bold text-xs">
+                <span class="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] font-black shrink-0">2</span>
+                <span>Paso 2: Adjuntar PDF Final Contrafirmado (3 firmas) *</span>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">
+                Cargue el acta escaneada con las <strong>3 firmas completas</strong> (Director Saliente + Director Entrante + Firma/Sello UBM). Formato <strong>.PDF</strong>, máximo <strong>15 MB</strong>.
+              </p>
+
+              <div v-if="archivoContrafirmaUbm" class="p-2.5 bg-white border border-emerald-300 rounded-xl flex items-center justify-between gap-2">
+                <div class="min-w-0 flex items-center gap-2">
+                  <FileCheck class="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div class="min-w-0">
+                    <p class="text-xs font-bold text-emerald-900 truncate">{{ archivoContrafirmaUbm.name }}</p>
+                    <p class="text-[10px] text-slate-500">{{ (archivoContrafirmaUbm.size / 1024).toFixed(1) }} KB</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-testid="btn-quitar-pdf-contrafirma-relevo"
+                  @click="quitarArchivoContrafirma"
+                  class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold shrink-0"
+                >
+                  Quitar
+                </button>
+              </div>
+
+              <div v-else>
+                <input
+                  ref="inputContrafirmaRef"
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  data-testid="input-pdf-contrafirma-relevo"
+                  @change="onArchivoContrafirmaSeleccionado"
+                  class="hidden"
+                  id="input-pdf-contrafirma-relevo"
+                />
+                <label
+                  for="input-pdf-contrafirma-relevo"
+                  class="p-3 rounded-xl border-2 border-dashed border-emerald-300 hover:border-emerald-500 bg-white cursor-pointer block text-center transition-colors"
+                >
+                  <span class="text-xs text-slate-600 block">
+                    Haga clic aquí para cargar el <strong>PDF final con las 3 firmas</strong> (máx. 15 MB)
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-slate-700 font-semibold mb-1">
+                Número de Resolución Administrativa de Respaldo UBM:
+              </label>
+              <input
+                v-model.trim="nroResolucionDictamen"
+                type="text"
+                :placeholder="`Ej. RES-UBM-${anioActual}-REL-001`"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+              />
+            </div>
           </div>
 
           <div>
             <label class="block text-slate-700 font-semibold mb-1">
-              Observaciones Técnicas o Fundamentación:
+              Observaciones Técnicas o Fundamentación{{ !esAprobacionDictamen ? ' *' : '' }}:
             </label>
             <textarea
               v-model.trim="observacionesDictamen"
@@ -1140,13 +1215,14 @@
           </button>
           <button
             type="button"
+            data-testid="btn-confirmar-dictamen-relevo"
             @click="confirmarDictamenUbm"
-            :disabled="dictaminando || (esAprobacionDictamen && !nroResolucionDictamen) || (!esAprobacionDictamen && !observacionesDictamen)"
+            :disabled="dictaminando || (esAprobacionDictamen && (!nroResolucionDictamen || !archivoContrafirmaUbm)) || (!esAprobacionDictamen && !observacionesDictamen)"
             class="gp-btn text-xs font-bold"
             :class="esAprobacionDictamen ? 'gp-btn-success' : 'gp-btn-danger'"
           >
             <RefreshCw v-if="dictaminando" class="w-3.5 h-3.5 animate-spin" />
-            <span>{{ esAprobacionDictamen ? 'Aprobar Transferencia de Custodia' : 'Confirmar Observación' }}</span>
+            <span>{{ esAprobacionDictamen ? 'Confirmar y Aprobar Traspaso' : 'Confirmar Observación' }}</span>
           </button>
         </div>
       </div>
@@ -1190,7 +1266,7 @@ import { seguridadService } from '@/services/seguridadService'
 import infraestructuraService from '@/services/infraestructuraService'
 import inspeccionPerimetralService from '@/services/inspeccionPerimetralService'
 import { determinarAlcanceRelevo } from '@/utils/alcanceRules'
-import { notifyError } from '@/utils/notify'
+import { notifyError, notifyExito } from '@/utils/notify'
 
 const authStore = useAuthStore()
 const route = useRoute()
@@ -1376,6 +1452,8 @@ const esAprobacionDictamen = ref(true)
 const relevoParaDictamen = ref(null)
 const nroResolucionDictamen = ref('')
 const observacionesDictamen = ref('')
+const archivoContrafirmaUbm = ref(null)
+const inputContrafirmaRef = ref(null)
 
 // Cálculos
 const relevosPendientesFirma = computed(() => {
@@ -1562,14 +1640,44 @@ async function iniciarTramiteRelevo() {
   }
 }
 
+async function extraerMensajeErrorBlob(error, fallback) {
+  const data = error?.response?.data
+  if (data && typeof Blob !== 'undefined' && data instanceof Blob) {
+    try {
+      const texto = await data.text()
+      const parsed = JSON.parse(texto)
+      if (parsed?.mensaje) return parsed.mensaje
+      if (parsed?.message) return parsed.message
+    } catch {
+      // Ignorar si no es JSON
+    }
+  }
+  return data?.mensaje || data?.message || fallback
+}
+
+function archivoABase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const res = typeof reader.result === 'string' ? reader.result : ''
+      const idx = res.indexOf(',')
+      resolve(idx >= 0 ? res.slice(idx + 1) : res)
+    }
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo PDF seleccionado.'))
+    reader.readAsDataURL(file)
+  })
+}
+
 // Acciones Espacio 2: Descargar PDF Carta
 async function descargarActaPreliminar(relevo) {
   descargandoPdf.value = true
   try {
-    await trazabilidadService.descargarActaConformidadPdf(relevo.idMovimiento)
+    const targetId = relevo.idRelevo || relevo.idMovimiento
+    await trazabilidadService.descargarActaConformidadPdf(targetId)
   } catch (error) {
     console.error('Error al descargar acta preliminar:', error)
-    await notifyError('No se pudo generar o descargar el acta preliminar en PDF.')
+    const msg = await extraerMensajeErrorBlob(error, 'No se pudo generar o descargar el acta preliminar en PDF.')
+    await notifyError(msg)
   } finally {
     descargandoPdf.value = false
   }
@@ -1600,8 +1708,10 @@ async function subirActaFirmada(relevo) {
 
   subiendoPdf.value = true
   try {
-    await trazabilidadService.subirActaFirmadaRelevo(relevo.idMovimiento, file)
+    const targetId = relevo.idRelevo || relevo.idMovimiento
+    await trazabilidadService.subirActaFirmadaRelevo(targetId, file)
     delete archivoSeleccionadoPorRelevo.value[relevo.idMovimiento]
+    notifyExito('Expediente firmado remitido correctamente a la UBM para validación final.')
     await cargarDatos()
     seccionActiva.value = 'bandeja'
   } catch (error) {
@@ -1612,14 +1722,15 @@ async function subirActaFirmada(relevo) {
   }
 }
 
-// Acciones Espacio 3: Aprobación Final UBM
+// Acciones Espacio 3: Aprobación Final UBM con Contrafirma Obligatoria (3ra firma)
 function abrirModalResolucion(relevo, esAprobacion) {
   relevoParaDictamen.value = relevo
   esAprobacionDictamen.value = esAprobacion
+  archivoContrafirmaUbm.value = null
   const correlativo = String(relevo?.idRelevo || relevo?.idMovimiento || 1).padStart(3, '0')
   nroResolucionDictamen.value = `RES-UBM-${new Date().getFullYear()}-REL-${correlativo}`
   observacionesDictamen.value = esAprobacion
-    ? 'Expediente técnico revisado con acta oficial debidamente suscrita por ambas autoridades escolares.'
+    ? 'Expediente técnico revisado con acta oficial debidamente suscrita con las tres firmas (Saliente, Entrante y UBM).'
     : 'Acta remitida presenta falta de sellos legibles o inconsistencia en conteo físico in situ.'
   mostrarModalDictamen.value = true
 }
@@ -1627,6 +1738,32 @@ function abrirModalResolucion(relevo, esAprobacion) {
 function cerrarModalDictamen() {
   mostrarModalDictamen.value = false
   relevoParaDictamen.value = null
+  archivoContrafirmaUbm.value = null
+}
+
+function onArchivoContrafirmaSeleccionado(event) {
+  const file = event.target.files?.[0]
+  if (!file) return
+  const esPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
+  if (!esPdf) {
+    notifyError('El acta contrafirmada debe estar en formato PDF (.pdf).')
+    if (event.target) event.target.value = ''
+    return
+  }
+  const maxBytes = 15 * 1024 * 1024
+  if (file.size > maxBytes) {
+    notifyError('El archivo PDF excede el tamaño máximo permitido de 15 MB.')
+    if (event.target) event.target.value = ''
+    return
+  }
+  archivoContrafirmaUbm.value = file
+}
+
+function quitarArchivoContrafirma() {
+  archivoContrafirmaUbm.value = null
+  if (inputContrafirmaRef.value) {
+    inputContrafirmaRef.value.value = ''
+  }
 }
 
 async function confirmarDictamenUbm() {
@@ -1634,6 +1771,10 @@ async function confirmarDictamenUbm() {
   const idUsuarioUbm = authStore.usuario?.idUsuario
   if (!idUsuarioUbm) {
     await notifyError('No se pudo identificar al usuario Administrador UBM en sesión.')
+    return
+  }
+  if (esAprobacionDictamen.value && !archivoContrafirmaUbm.value) {
+    await notifyError('Debe adjuntar el Acta de Relevo PDF con las tres firmas completas (Saliente, Entrante y UBM) para aprobar.')
     return
   }
   if (!esAprobacionDictamen.value && !observacionesDictamen.value.trim()) {
@@ -1650,7 +1791,18 @@ async function confirmarDictamenUbm() {
       observaciones: observacionesDictamen.value
     }
 
-    await trazabilidadService.resolverRelevoUbm(relevoParaDictamen.value.idMovimiento, dto)
+    if (esAprobacionDictamen.value && archivoContrafirmaUbm.value) {
+      dto.actaContrafirmadaBase64 = await archivoABase64(archivoContrafirmaUbm.value)
+      dto.nombreArchivoPdf = archivoContrafirmaUbm.value.name
+    }
+
+    const targetId = relevoParaDictamen.value.idRelevo || relevoParaDictamen.value.idMovimiento
+    await trazabilidadService.resolverRelevoUbm(targetId, dto)
+    notifyExito(
+      esAprobacionDictamen.value
+        ? 'Traspaso de custodia aprobado y acta final con 3 firmas registrada exitosamente.'
+        : 'Trámite observado y devuelto a los directores para subsanación.'
+    )
     cerrarModalDictamen()
     await cargarDatos()
   } catch (error) {
@@ -1670,11 +1822,14 @@ watch(idUeActiva, (nuevaUe, viejaUe) => {
 })
 
 async function descargarPdfSellado(relevo) {
+  if (!relevo) return
   try {
-    await trazabilidadService.descargarDocumentoSelladoRelevo(relevo.idMovimiento)
+    const targetId = relevo.idRelevo || relevo.idMovimiento
+    await trazabilidadService.descargarDocumentoSelladoRelevo(targetId)
   } catch (error) {
     console.error('Error al descargar documento sellado:', error)
-    await notifyError('No se pudo descargar el documento sellado.')
+    const msg = await extraerMensajeErrorBlob(error, 'No se pudo descargar el documento sellado.')
+    await notifyError(msg)
   }
 }
 
