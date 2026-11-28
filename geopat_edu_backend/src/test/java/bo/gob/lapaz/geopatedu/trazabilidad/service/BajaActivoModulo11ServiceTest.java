@@ -320,13 +320,14 @@ class BajaActivoModulo11ServiceTest {
                 .build();
 
         HistorialMovimientoDTO resAprob = service.resolverBajaUbm(80, dtoAprobar);
-        assertEquals(4, resAprob.getEstadoMovimiento());
-        assertTrue(Boolean.TRUE.equals(activo.getMarcaBaja()));
-        assertEquals(4, activo.getEstadoLegal());
-        assertTrue(Boolean.TRUE.equals(mov.getEstaSellado()));
-        assertArrayEquals(pdfValido, mov.getDocumentoRespaldoSellado());
+        assertEquals(MovimientoTrazabilidadServiceImpl.ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR, resAprob.getEstadoMovimiento());
+        assertFalse(Boolean.TRUE.equals(activo.getMarcaBaja()));
+        assertEquals(3, activo.getEstadoLegal());
+        assertFalse(Boolean.TRUE.equals(mov.getEstaSellado()));
+        assertTrue(resAprob.getNroResolucionRespaldo().startsWith("ACTA-BAJ-"));
+        assertTrue(resAprob.getNroResolucionRespaldo().contains("RES-UBM-BAJA-2026-080"));
         verify(bitacoraAuditoriaService).registrarEvento(argThat(b ->
-                "APROBACION_BAJA_UBM".equals(b.getAccionRealizada())
+                "BAJA_PREAPROBADA_ACTA_EMITIDA".equals(b.getAccionRealizada())
                         && "historial_movimientos".equals(b.getTablaAfectada())));
     }
 

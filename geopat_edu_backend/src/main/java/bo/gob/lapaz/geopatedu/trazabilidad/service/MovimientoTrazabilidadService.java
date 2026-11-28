@@ -62,6 +62,19 @@ public interface MovimientoTrazabilidadService {
 
     HistorialMovimientoDTO resolverBajaUbm(Integer idMovimiento, ResolucionBajaUbmDTO dto);
 
+    default HistorialMovimientoDTO subirActaBajaDirector(Integer idMovimiento, Integer idUsuarioOperador, byte[] archivoPdf) {
+        throw new UnsupportedOperationException("Subida de acta de baja firmada por Director no implementada");
+    }
+
+    default HistorialMovimientoDTO finalizarBajaContrafirmaUbm(
+            Integer idMovimiento, Integer idUsuarioUbm, String accion, String motivoObservacion, byte[] archivoPdfContrafirmado) {
+        throw new UnsupportedOperationException("Contrafirma final UBM de baja no implementada");
+    }
+
+    default byte[] descargarActaSelladaBaja(Integer idMovimiento, Integer idUsuarioSolicitante) {
+        throw new UnsupportedOperationException("Descarga de acta sellada de baja no implementada");
+    }
+
     HistorialMovimientoDTO adjuntarOReemplazarExpedientePdf(Integer idMovimiento, Integer idUsuario, byte[] bytesPdf, String nombreArchivo);
 
     byte[] descargarExpedientePdf(Integer idMovimiento, Integer idUsuarioSolicitante);

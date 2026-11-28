@@ -97,6 +97,12 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
     private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM",
             "OBSERVADO_RECHAZADO");
 
+    public static final int ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR = 8;
+    public static final int ESTADO_BAJA_PENDIENTE_CONTRAFIRMA_UBM = 9;
+    private static final long MAX_PDF_BAJA_BYTES = 15L * 1024L * 1024L;
+    private static final java.util.regex.Pattern PATRON_CORRELATIVO_BAJA =
+            java.util.regex.Pattern.compile("^ACTA-BAJ-(\\d{4})-(\\d{5})");
+
     private Usuario validarOperadorTrasladoInterno(Integer idUsuario, boolean soloDirector) {
         if (idUsuario == null) {
             throw new SecurityException("Acceso denegado: debe especificar un usuario operador válido.");
@@ -2786,7 +2792,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         int cantidadTablaAdjuntos = res.cantidadAdjuntos();
         int totalDocsAdjuntos = cantidadTablaAdjuntos;
         if (totalDocsAdjuntos == 0) {
-            // Fallback legado únicamente cuando el expediente histórico tiene 0 registros en documentos_adjuntos_tramite
+            // Fallback legado únicamente cuando el expediente histórico tiene 0 registros
+            // en documentos_adjuntos_tramite
             if (primerPdf != null) {
                 totalDocsAdjuntos++;
             }
@@ -3725,9 +3732,11 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .orElseThrow(
                         () -> new IllegalArgumentException("Movimiento de baja no encontrado con ID: " + idMovimiento));
 
-        if (!Objects.equals(mov.getEstadoMovimiento(), 4)) {
+        if (!Objects.equals(mov.getEstadoMovimiento(), 4)
+                && !Objects.equals(mov.getEstadoMovimiento(), ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR)
+                && !Objects.equals(mov.getEstadoMovimiento(), ESTADO_BAJA_PENDIENTE_CONTRAFIRMA_UBM)) {
             throw new IllegalStateException(
-                    "El Acta Oficial de Baja Definitiva solo puede emitirse para trámites aprobados por la UBM (estado 4).");
+                    "El Acta Oficial de Baja solo puede emitirse para trámites pre-aprobados o aprobados por la UBM (estados 8, 9 o 4).");
         }
 
         ActivoFijo activo = mov.getActivoFijo();
@@ -3844,23 +3853,27 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                                 idMovimiento, "application/pdf");
                 if (!tienePdfActivo) {
                     throw new IllegalArgumentException(
-                            "No es posible aprobar la baja definitiva: el trámite no cuenta con ningún documento PDF activo adjunto.");
+                            "No es posible pre-aprobar la baja: el trámite no cuenta con ningún documento PDF activo adjunto.");
                 }
-            }
-            byte[] pdfResolucion = resolverBytesPdfResolucionUbm(dto);
-            if (pdfResolucion != null && pdfResolucion.length > 0) {
-                mov.setDocumentoRespaldoSellado(pdfResolucion);
-                mov.setEstaSellado(true);
             }
             if (dto.getTipoBaja() != null) {
                 mov.setTipoBaja(dto.getTipoBaja());
             }
-            mov.setEstadoMovimiento(4); // 4 = BAJA_APROBADA_UBM
+
+            // Generar correlativo anual ACTA-BAJ-YYYY-00001 (5 dígitos, reinicia cada año)
+            String codigoActaBaja = generarCorrelativoActaBajaAnual(LocalDateTime.now().getYear());
+            String refCombinada = construirReferenciaActaBaja(codigoActaBaja, nroResolucionLimpio);
+            mov.setNroResolucionRespaldo(refCombinada);
+
+            // Paso de pre-aprobación: pasa a PENDIENTE_FIRMA_ACTA_DIRECTOR (8) y MANTIENE el bien congelado
+            // (marcaBaja = false, estadoLegal = 3) hasta completar las 2 firmas físicas (Director + UBM).
+            mov.setEstadoMovimiento(ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR);
+            mov.setEstaSellado(false);
+            mov.setDocumentoRespaldoSellado(null);
+
             if (activo != null) {
-                activo.setMarcaBaja(true);
-                activo.setEstadoLegal(4); // 4 = Baja Definitiva (Desincorporado en conceptos grupo 9)
-                activo.setEstadoFisico(4); // 4 = Irreparable
-                activo.setEsOperativo(false);
+                activo.setMarcaBaja(false);
+                activo.setEstadoLegal(3); // 3 = En Trámite de Baja (congelado hasta contrafirma UBM)
                 Integer tipoBajaFinal = mov.getTipoBaja() != null ? mov.getTipoBaja() : dto.getTipoBaja();
                 if (tipoBajaFinal != null) {
                     activo.setTipoBaja(tipoBajaFinal);
@@ -3870,22 +3883,22 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 activoFijoRepository.save(activo);
             }
 
-            // Notificación directa al Director solicitante
+            // Notificación directa al Director Titular para descargar, firmar y remitir el Acta Oficial de Baja
             if (directorNotificar != null && notificacionService != null) {
                 notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
                         .usuarioDestino(directorNotificar)
                         .tipoNotificacion(3)
-                        .tituloAlerta("Resolución UBM: Baja Definitiva Admitida")
-                        .mensajeAlerta("[RESOLUCIÓN UBM - BAJA ADMITIDA] Se aprobó la baja definitiva del activo " +
-                                codPatrimonial + " mediante Resolución " + nroResolucionLimpio + ". Dictamen: "
-                                + dictamenLimpio)
+                        .tituloAlerta("Acta Oficial de Baja Emitida — Pendiente Firma Directoral")
+                        .mensajeAlerta("[ACTA DE BAJA EMITIDA - " + codigoActaBaja
+                                + "] La UBM pre-aprobó la baja del activo " + codPatrimonial
+                                + ". Descargue el Acta Oficial de Baja, fírmela físicamente y súbala en PDF para contrafirma UBM.")
                         .build());
             }
 
-            accionBitacora = "APROBACION_BAJA_UBM";
+            accionBitacora = "BAJA_PREAPROBADA_ACTA_EMITIDA";
             detalleBitacora = String.format(
-                    "Baja definitiva aprobada por UBM para bien %s (%s) de %s. Nro Resolución: %s. Dictamen: %s",
-                    codPatrimonial, nombreBien, nombreColegio, nroResolucionLimpio,
+                    "Baja pre-aprobada por UBM con acta %s para bien %s (%s) de %s. Pendiente firma del Director (activo congelado). Dictamen: %s",
+                    refCombinada, codPatrimonial, nombreBien, nombreColegio,
                     dictamenLimpio != null ? dictamenLimpio : "-");
         } else if (dto.esObservado()) {
             mov.setEstadoMovimiento(5); // 5 = OBSERVADO_POR_UBM
@@ -3965,6 +3978,339 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .build());
 
         return mapToDTO(guardado, guardado.getEvidenciaFoto() != null);
+    }
+
+    String generarCorrelativoActaBajaAnual(int anio) {
+        String prefijo = "ACTA-BAJ-" + anio + "-";
+        List<String> existentes = historialMovimientoRepository.findNrosResolucionConPrefijo(prefijo);
+        int maxSec = 0;
+        Set<String> codigosExistentes = new HashSet<>();
+        if (existentes != null) {
+            for (String ref : existentes) {
+                if (ref == null) continue;
+                String trimmed = ref.trim();
+                java.util.regex.Matcher matcher = PATRON_CORRELATIVO_BAJA.matcher(trimmed);
+                if (matcher.find()) {
+                    String cod = matcher.group(0);
+                    codigosExistentes.add(cod);
+                    try {
+                        int num = Integer.parseInt(matcher.group(2));
+                        if (num > maxSec) {
+                            maxSec = num;
+                        }
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+        }
+        int siguiente = maxSec + 1;
+        String candidato = String.format("ACTA-BAJ-%d-%05d", anio, siguiente);
+        while (codigosExistentes.contains(candidato)) {
+            siguiente++;
+            candidato = String.format("ACTA-BAJ-%d-%05d", anio, siguiente);
+        }
+        return candidato;
+    }
+
+    private String construirReferenciaActaBaja(String codigoActaBaja, String nroResolucionLimpio) {
+        if (nroResolucionLimpio == null || nroResolucionLimpio.isBlank()
+                || nroResolucionLimpio.startsWith("ACTA-BAJ-")) {
+            return codigoActaBaja;
+        }
+        String combinada = codigoActaBaja + " | " + nroResolucionLimpio.trim();
+        return combinada.length() > 100 ? combinada.substring(0, 100) : combinada;
+    }
+
+    private void validarPdfActaBajaObligatorio(byte[] bytes, String mensajeFaltante) {
+        if (bytes == null || bytes.length == 0) {
+            throw new IllegalArgumentException(mensajeFaltante);
+        }
+        if (bytes.length > MAX_PDF_BAJA_BYTES) {
+            throw new IllegalArgumentException("El archivo PDF del Acta de Baja excede el tamaño máximo permitido de 15 MB.");
+        }
+        if (bytes.length < 5
+                || bytes[0] != '%'
+                || bytes[1] != 'P'
+                || bytes[2] != 'D'
+                || bytes[3] != 'F'
+                || bytes[4] != '-') {
+            throw new IllegalArgumentException("El archivo adjunto no es un documento PDF válido (se requiere cabecera %PDF-).");
+        }
+    }
+
+    private UnidadEducativa resolverUeDelMovimientoBaja(HistorialMovimiento mov) {
+        if (mov == null) return null;
+        if (mov.getAmbienteOrigen() != null && mov.getAmbienteOrigen().getUnidadEducativa() != null) {
+            return mov.getAmbienteOrigen().getUnidadEducativa();
+        }
+        ActivoFijo activo = mov.getActivoFijo();
+        if (activo != null && activo.getAmbiente() != null && activo.getAmbiente().getUnidadEducativa() != null) {
+            return activo.getAmbiente().getUnidadEducativa();
+        }
+        Integer idCust = (activo != null && activo.getUsuarioCustodio() != null)
+                ? activo.getUsuarioCustodio()
+                : mov.getUsuarioEmisor();
+        if (idCust != null && usuarioRepository != null) {
+            Usuario u = usuarioRepository.findById(idCust).orElse(null);
+            if (u != null && u.getUnidadEducativa() != null) {
+                return u.getUnidadEducativa();
+            }
+            if (unidadEducativaRepository != null) {
+                return unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(idCust).orElse(null);
+            }
+        }
+        return null;
+    }
+
+    @Override
+    @Transactional
+    public HistorialMovimientoDTO subirActaBajaDirector(Integer idMovimiento, Integer idUsuarioOperador, byte[] archivoPdf) {
+        log.info("Paso Adicional 1 (Bajas): Subiendo Acta Oficial de Baja firmada por Director para movimiento ID: {}, operador: {}",
+                idMovimiento, idUsuarioOperador);
+
+        if (idUsuarioOperador == null) {
+            throw new SecurityException("Acceso denegado: debe identificar al usuario operador.");
+        }
+        Usuario operador = usuarioRepository.findById(idUsuarioOperador)
+                .filter(u -> !Boolean.TRUE.equals(u.getMarcaBaja()))
+                .orElseThrow(() -> new SecurityException("Acceso denegado: usuario operador no encontrado o inactivo."));
+
+        HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
+                .orElseThrow(() -> new IllegalArgumentException("Movimiento de baja no encontrado con ID: " + idMovimiento));
+
+        UnidadEducativa ueBaja = resolverUeDelMovimientoBaja(mov);
+        boolean esUbm = Objects.equals(operador.getRol(), 1);
+        boolean esDirectorTitularPropio = false;
+        if (Objects.equals(operador.getRol(), 4)) {
+            UnidadEducativa ueTitular = resolverUeTitularDirector(operador);
+            if (ueBaja != null && ueBaja.getUsuarioDirectorTitularActual() != null) {
+                esDirectorTitularPropio = Objects.equals(ueBaja.getUsuarioDirectorTitularActual(), operador.getIdUsuario());
+            } else if (ueBaja != null && ueTitular != null) {
+                esDirectorTitularPropio = Objects.equals(ueTitular.getIdUe(), ueBaja.getIdUe());
+            } else if (ueBaja == null && mov.getActivoFijo() != null) {
+                esDirectorTitularPropio = Objects.equals(mov.getActivoFijo().getUsuarioCustodio(), operador.getIdUsuario());
+            }
+        }
+        if (!esUbm && !esDirectorTitularPropio) {
+            throw new SecurityException(
+                    "Acceso denegado: únicamente el Director Titular activo de la Unidad Educativa del activo (o UBM) puede subir el Acta de Baja firmada.");
+        }
+
+        if (!Objects.equals(mov.getEstadoMovimiento(), ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR)) {
+            throw new IllegalArgumentException(
+                    "El expediente debe encontrarse en estado PENDIENTE_FIRMA_ACTA_DIRECTOR (8) para cargar el acta firmada por el Director. Estado actual: "
+                            + mov.getEstadoMovimiento());
+        }
+
+        validarPdfActaBajaObligatorio(archivoPdf,
+                "Debe adjuntar el documento PDF del Acta Oficial de Baja firmada por el Director.");
+
+        mov.setDocumentoRespaldoSellado(archivoPdf);
+        mov.setEstaSellado(false);
+        mov.setEstadoMovimiento(ESTADO_BAJA_PENDIENTE_CONTRAFIRMA_UBM);
+
+        ActivoFijo activo = mov.getActivoFijo();
+        if (activo != null) {
+            activo.setMarcaBaja(false);
+            activo.setEstadoLegal(3);
+            activoFijoRepository.save(activo);
+        }
+
+        HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
+
+        String codPat = activo != null && activo.getCodigoPatrimonial() != null ? activo.getCodigoPatrimonial() : "S/C";
+        String nroActa = mov.getNroResolucionRespaldo() != null ? mov.getNroResolucionRespaldo() : ("#" + idMovimiento);
+        if (notificacionService != null) {
+            notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                    .rolDestino(1)
+                    .tipoNotificacion(3)
+                    .tituloAlerta("Acta de Baja Firmada por Director — Pendiente Contrafirma UBM")
+                    .mensajeAlerta("El Director remitió el Acta Oficial de Baja firmada (" + nroActa
+                            + ") para el activo " + codPat + ". Requiere contrafirma y sello oficial UBM para ejecutar la baja definitiva.")
+                    .build());
+        }
+
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(operador.getIdUsuario())
+                .accionRealizada("BAJA_ACTA_FIRMADA_DIRECTOR")
+                .tablaAfectada("historial_movimientos")
+                .idRegistroAfectado(guardado.getIdMovimiento())
+                .detalleCambio("Carga de Acta de Baja firmada por Director (" + nroActa + ", " + archivoPdf.length
+                        + " bytes) para activo " + codPat + ". Pasa a PENDIENTE_CONTRAFIRMA_ACTA_UBM (estado 9).")
+                .codigoUuidRespaldo(guardado.getCodigoVerificacionUuid())
+                .build());
+
+        return mapToDTO(guardado, guardado.getEvidenciaFoto() != null);
+    }
+
+    @Override
+    @Transactional
+    public HistorialMovimientoDTO finalizarBajaContrafirmaUbm(
+            Integer idMovimiento, Integer idUsuarioUbm, String accion, String motivoObservacion, byte[] archivoPdfContrafirmado) {
+        log.info("Paso Adicional 2 (Bajas): Contrafirma UBM para movimiento ID: {}, operador: {}, accion: {}",
+                idMovimiento, idUsuarioUbm, accion);
+
+        if (idUsuarioUbm == null) {
+            throw new SecurityException("Acceso denegado: debe identificar al Administrador UBM (Rol 1).");
+        }
+        Usuario usuarioUbm = usuarioRepository.findById(idUsuarioUbm)
+                .filter(u -> !Boolean.TRUE.equals(u.getMarcaBaja()) && Objects.equals(u.getRol(), 1))
+                .orElseThrow(() -> new SecurityException(
+                        "Acceso denegado: solo un Administrador UBM (Rol 1) activo puede contrafirmar o cerrar bajas definitivas."));
+
+        HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
+                .orElseThrow(() -> new IllegalArgumentException("Movimiento de baja no encontrado con ID: " + idMovimiento));
+
+        if (!Objects.equals(mov.getEstadoMovimiento(), ESTADO_BAJA_PENDIENTE_CONTRAFIRMA_UBM)) {
+            throw new IllegalArgumentException(
+                    "El expediente debe encontrarse en estado PENDIENTE_CONTRAFIRMA_ACTA_UBM (9) para ejecutar la contrafirma UBM. Estado actual: "
+                            + mov.getEstadoMovimiento());
+        }
+
+        ActivoFijo activo = mov.getActivoFijo();
+        String codPat = activo != null && activo.getCodigoPatrimonial() != null ? activo.getCodigoPatrimonial() : "S/C";
+        String nroActa = mov.getNroResolucionRespaldo() != null ? mov.getNroResolucionRespaldo() : ("#" + idMovimiento);
+        Integer directorNotificar = (activo != null && activo.getUsuarioCustodio() != null)
+                ? activo.getUsuarioCustodio()
+                : mov.getUsuarioEmisor();
+
+        String accionNorm = accion != null ? accion.trim().toUpperCase(java.util.Locale.ROOT) : "APROBAR";
+
+        if ("OBSERVAR_ACTA".equals(accionNorm) || "OBSERVAR".equals(accionNorm)) {
+            String motivoLimpio = motivoObservacion != null ? motivoObservacion.trim() : "";
+            if (motivoLimpio.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "El motivo de observación es obligatorio para devolver el Acta de Baja al Director.");
+            }
+            mov.setEstadoMovimiento(ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR);
+            mov.setEstaSellado(false);
+            mov.setFechaObservacionUbm(LocalDateTime.now());
+            mov.setDictamenUbm(motivoLimpio);
+            String obsPrev = mov.getObservaciones() != null ? mov.getObservaciones() : "";
+            mov.setObservaciones((obsPrev + " | [Acta Baja Observada UBM]: " + motivoLimpio).trim());
+
+            if (activo != null) {
+                activo.setMarcaBaja(false);
+                activo.setEstadoLegal(3);
+                activoFijoRepository.save(activo);
+            }
+
+            HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
+
+            if (directorNotificar != null && notificacionService != null) {
+                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                        .usuarioDestino(directorNotificar)
+                        .tipoNotificacion(1)
+                        .tituloAlerta("Acta de Baja Observada por UBM — Requiere Nueva Firma")
+                        .mensajeAlerta("La UBM observó el Acta de Baja (" + nroActa + ") del activo " + codPat
+                                + ". Motivo: " + motivoLimpio + ". Por favor subsane y vuelva a subir el PDF firmado.")
+                        .build());
+            }
+
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(usuarioUbm.getIdUsuario())
+                    .accionRealizada("BAJA_ACTA_OBSERVADA_UBM")
+                    .tablaAfectada("historial_movimientos")
+                    .idRegistroAfectado(guardado.getIdMovimiento())
+                    .detalleCambio("Acta de Baja observada por UBM (" + nroActa + ") para activo " + codPat
+                            + ". Devuelta a PENDIENTE_FIRMA_ACTA_DIRECTOR (estado 8). Motivo: " + motivoLimpio)
+                    .codigoUuidRespaldo(guardado.getCodigoVerificacionUuid())
+                    .build());
+
+            return mapToDTO(guardado, guardado.getEvidenciaFoto() != null);
+        }
+
+        if (!"APROBAR".equals(accionNorm)) {
+            throw new IllegalArgumentException("Acción no válida para contrafirma UBM: '" + accion
+                    + "'. Use 'APROBAR' o 'OBSERVAR_ACTA'.");
+        }
+
+        validarPdfActaBajaObligatorio(archivoPdfContrafirmado,
+                "Debe adjuntar el Acta Oficial de Baja PDF con ambas firmas (Director y firma/sello oficial UBM) para ejecutar la baja definitiva.");
+
+        mov.setDocumentoRespaldoSellado(archivoPdfContrafirmado);
+        mov.setEstaSellado(true);
+        mov.setEstadoMovimiento(4); // 4 = BAJA_DEFINITIVA_CONSOLIDADA
+        mov.setUsuarioAutorizador(usuarioUbm.getIdUsuario());
+        mov.setFechaAutorizacion(LocalDateTime.now());
+
+        if (activo != null) {
+            activo.setMarcaBaja(true);
+            activo.setEstadoLegal(4); // 4 = Baja Definitiva (Desincorporado)
+            activo.setEstadoFisico(4); // 4 = Irreparable
+            activo.setEsOperativo(false);
+            if (mov.getTipoBaja() != null) {
+                activo.setTipoBaja(mov.getTipoBaja());
+            }
+            activo.setFechaModificacion(LocalDateTime.now());
+            activo.setUsuarioModificacion(usuarioUbm.getIdUsuario());
+            activoFijoRepository.save(activo);
+        }
+
+        HistorialMovimiento guardado = historialMovimientoRepository.save(mov);
+
+        if (directorNotificar != null && notificacionService != null) {
+            notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                    .usuarioDestino(directorNotificar)
+                    .tipoNotificacion(3)
+                    .tituloAlerta("Baja Definitiva Consolidada y Sellada — " + nroActa)
+                    .mensajeAlerta("La UBM contrafirmó y selló el Acta Oficial de Baja (" + nroActa
+                            + ") para el activo " + codPat + ". El bien ha sido desincorporado definitivamente del padrón.")
+                    .build());
+        }
+
+        bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                .idUsuario(usuarioUbm.getIdUsuario())
+                .accionRealizada("BAJA_DEFINITIVA_CONSOLIDADA")
+                .tablaAfectada("historial_movimientos")
+                .idRegistroAfectado(guardado.getIdMovimiento())
+                .detalleCambio("Baja definitiva consolidada tras contrafirma obligatoria UBM (" + nroActa
+                        + ", " + archivoPdfContrafirmado.length + " bytes) para activo " + codPat
+                        + ". Activo marcado con marca_baja=true y estado_legal=4.")
+                .codigoUuidRespaldo(guardado.getCodigoVerificacionUuid())
+                .build());
+
+        return mapToDTO(guardado, guardado.getEvidenciaFoto() != null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] descargarActaSelladaBaja(Integer idMovimiento, Integer idUsuarioSolicitante) {
+        if (idUsuarioSolicitante == null) {
+            throw new SecurityException("Acceso denegado: debe identificar al usuario solicitante.");
+        }
+        Usuario solicitante = usuarioRepository.findById(idUsuarioSolicitante)
+                .filter(u -> !Boolean.TRUE.equals(u.getMarcaBaja()))
+                .orElseThrow(() -> new SecurityException("Acceso denegado: usuario solicitante no encontrado o inactivo."));
+
+        HistorialMovimiento mov = historialMovimientoRepository.findById(idMovimiento)
+                .orElseThrow(() -> new IllegalArgumentException("Movimiento de baja no encontrado con ID: " + idMovimiento));
+
+        Integer rol = solicitante.getRol();
+        boolean autorizado = Objects.equals(rol, 1) || Objects.equals(rol, 3);
+        if (!autorizado && (Objects.equals(rol, 4) || Objects.equals(rol, 5) || Objects.equals(rol, 6))) {
+            UnidadEducativa ueBaja = resolverUeDelMovimientoBaja(mov);
+            UnidadEducativa ueSol = Objects.equals(rol, 4)
+                    ? resolverUeTitularDirector(solicitante)
+                    : solicitante.getUnidadEducativa();
+            if (ueSol == null) {
+                ueSol = solicitante.getUnidadEducativa();
+            }
+            if (ueBaja != null && ueSol != null && Objects.equals(ueBaja.getIdUe(), ueSol.getIdUe())) {
+                autorizado = true;
+            } else if (mov.getActivoFijo() != null && Objects.equals(mov.getActivoFijo().getUsuarioCustodio(), solicitante.getIdUsuario())) {
+                autorizado = true;
+            }
+        }
+        if (!autorizado) {
+            throw new SecurityException("Acceso denegado: no tiene jurisdicción para descargar el Acta de Baja de otra Unidad Educativa.");
+        }
+
+        byte[] pdf = mov.getDocumentoRespaldoSellado();
+        if (pdf == null || pdf.length == 0) {
+            throw new IllegalArgumentException("Este expediente de baja aún no cuenta con un Acta Oficial PDF firmada o sellada.");
+        }
+        return pdf;
     }
 
     @Override

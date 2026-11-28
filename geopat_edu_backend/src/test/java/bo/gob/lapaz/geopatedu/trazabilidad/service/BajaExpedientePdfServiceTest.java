@@ -669,8 +669,9 @@ class BajaExpedientePdfServiceTest {
                 HistorialMovimientoDTO dtoResultado = service.resolverBajaUbm(64, resolucionDTO);
 
                 assertNotNull(dtoResultado);
-                assertEquals(4, dtoResultado.getEstadoMovimiento());
-                assertEquals("RES-UBM-BAJA-2026-999", dtoResultado.getNroResolucionRespaldo());
+                assertEquals(MovimientoTrazabilidadServiceImpl.ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR, dtoResultado.getEstadoMovimiento());
+                assertTrue(dtoResultado.getNroResolucionRespaldo().startsWith("ACTA-BAJ-"));
+                assertTrue(dtoResultado.getNroResolucionRespaldo().contains("RES-UBM-BAJA-2026-999"));
                 assertTrue(Boolean.TRUE.equals(dtoResultado.getTieneExpedientePdf()));
                 assertEquals("expediente_escolar_original.pdf", dtoResultado.getExpedienteNombreArchivo());
                 assertEquals((long) pdfValidoBytes.length, dtoResultado.getExpedienteTamanoBytes());
@@ -1348,7 +1349,8 @@ class BajaExpedientePdfServiceTest {
                                 .aprobado(true)
                                 .nroResolucion("RES-REL-2026-099")
                                 .observaciones("Aprobación formal de relevo")
-                                .actaContrafirmadaBase64(java.util.Base64.getEncoder().encodeToString("%PDF-1.4 contrafirma UBM".getBytes()))
+                                .actaContrafirmadaBase64(java.util.Base64.getEncoder()
+                                                .encodeToString("%PDF-1.4 contrafirma UBM".getBytes()))
                                 .build();
 
                 service.resolverRelevoUbm(701, resolucion);
@@ -1399,18 +1401,17 @@ class BajaExpedientePdfServiceTest {
 
                 HistorialMovimientoDTO res = service.resolverBajaUbm(810, aprobacion);
 
-                assertEquals(4, res.getEstadoMovimiento()); // BAJA_APROBADA_UBM
-                assertTrue(Boolean.TRUE.equals(activo.getMarcaBaja()));
-                assertEquals(4, activo.getEstadoLegal()); // 4 = Baja Definitiva (conceptos grupo 9)
-                assertFalse(activo.getEsOperativo());
+                assertEquals(MovimientoTrazabilidadServiceImpl.ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR, res.getEstadoMovimiento());
+                assertFalse(Boolean.TRUE.equals(activo.getMarcaBaja()));
+                assertEquals(3, activo.getEstadoLegal()); // Congelado hasta completar las 2 firmas físicas
 
                 verify(notificacionService).crearNotificacion(
                                 argThat(n -> n.getUsuarioDestino() != null && n.getUsuarioDestino().equals(4) &&
-                                                n.getTituloAlerta().contains("Baja Definitiva Admitida")));
+                                                n.getTituloAlerta().contains("Acta Oficial de Baja Emitida")));
         }
 
         @Test
-        @DisplayName("Desenlace 1 (Aprobada) con relevo abierto: Activo pasa a marcaBaja = true con el nuevo titular custodio")
+        @DisplayName("Desenlace 1 (Pre-aprobada) con relevo abierto: Activo sigue congelado y notifica al nuevo titular custodio")
         void testBajaAprobadaConRelevoAbiertoMantieneMarcaBajaTrueYNotificaNuevoCustodio() {
                 ActivoFijo activoRelevado = new ActivoFijo();
                 activoRelevado.setIdActivo(401);
@@ -1443,9 +1444,9 @@ class BajaExpedientePdfServiceTest {
 
                 HistorialMovimientoDTO resultado = service.resolverBajaUbm(801, aprobacionBaja);
 
-                assertEquals(4, resultado.getEstadoMovimiento()); // BAJA_APROBADA_UBM
-                assertTrue(Boolean.TRUE.equals(activoRelevado.getMarcaBaja())); // Pasa a marcaBaja = true
-                assertEquals(4, activoRelevado.getEstadoLegal()); // 4 = Baja Definitiva (conceptos grupo 9)
+                assertEquals(MovimientoTrazabilidadServiceImpl.ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR, resultado.getEstadoMovimiento());
+                assertFalse(Boolean.TRUE.equals(activoRelevado.getMarcaBaja()));
+                assertEquals(3, activoRelevado.getEstadoLegal());
 
                 // La notificación debe dirigirse al custodio actual (director entrante ID 7)
                 verify(notificacionService).crearNotificacion(

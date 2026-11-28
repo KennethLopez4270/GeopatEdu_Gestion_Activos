@@ -270,13 +270,58 @@ public class BajaActivoController {
     }
 
     @GetMapping("/bajas/{idMovimiento}/acta-oficial-pdf")
-    @Operation(summary = "Descargar Acta / Resolución Oficial de Baja Definitiva en PDF (solo bajas aprobadas estado 4)")
+    @Operation(summary = "Descargar Acta / Resolución Oficial de Baja en PDF (disponible desde pre-aprobación UBM)")
     public ResponseEntity<byte[]> descargarActaOficialBajaPdf(@PathVariable Integer idMovimiento) {
-        log.info("REST: Generando Acta Oficial de Baja Definitiva PDF para movimiento ID: {}", idMovimiento);
+        log.info("REST: Generando Acta Oficial de Baja PDF para movimiento ID: {}", idMovimiento);
         byte[] pdf = movimientoTrazabilidadService.generarActaOficialBajaPdf(idMovimiento);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"acta_oficial_baja_" + idMovimiento + ".pdf\"")
+                .body(pdf);
+    }
+
+    @PostMapping(value = "/bajas/{idMovimiento}/acta-firmada-director", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Paso Adicional 1: Subir Acta Oficial de Baja firmada por el Director Titular")
+    public ResponseEntity<HistorialMovimientoDTO> subirActaBajaDirector(
+            @PathVariable Integer idMovimiento,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestPart(value = "archivo", required = false) MultipartFile archivo,
+            @RequestPart(value = "archivoActaFirmada", required = false) MultipartFile archivoActaFirmada,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
+        Integer idOperador = resolverIdUsuario(idUsuario, authHeader);
+        MultipartFile file = archivo != null ? archivo : archivoActaFirmada;
+        byte[] bytes = (file != null && !file.isEmpty()) ? file.getBytes() : null;
+        return ResponseEntity.ok(movimientoTrazabilidadService.subirActaBajaDirector(idMovimiento, idOperador, bytes));
+    }
+
+    @PostMapping(value = "/bajas/{idMovimiento}/contrafirma-ubm", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Paso Adicional 2: Contrafirma obligatoria UBM con PDF final (ambas firmas) para ejecutar baja definitiva, u observar acta")
+    public ResponseEntity<HistorialMovimientoDTO> finalizarBajaContrafirmaUbm(
+            @PathVariable Integer idMovimiento,
+            @RequestParam(required = false) Integer idUsuarioUbm,
+            @RequestParam(defaultValue = "APROBAR") String accion,
+            @RequestParam(required = false) String motivoObservacion,
+            @RequestPart(value = "archivo", required = false) MultipartFile archivo,
+            @RequestPart(value = "archivoActaSellada", required = false) MultipartFile archivoActaSellada,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
+        Integer idOperador = resolverIdUsuario(idUsuarioUbm, authHeader);
+        MultipartFile file = archivo != null ? archivo : archivoActaSellada;
+        byte[] bytes = (file != null && !file.isEmpty()) ? file.getBytes() : null;
+        return ResponseEntity.ok(movimientoTrazabilidadService.finalizarBajaContrafirmaUbm(
+                idMovimiento, idOperador, accion, motivoObservacion, bytes));
+    }
+
+    @GetMapping("/bajas/{idMovimiento}/acta-sellada")
+    @Operation(summary = "Descargar Acta Oficial de Baja firmada por Director o sellada final con ambas firmas (RBAC)")
+    public ResponseEntity<byte[]> descargarActaSelladaBaja(
+            @PathVariable Integer idMovimiento,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuario(idUsuario, authHeader);
+        byte[] pdf = movimientoTrazabilidadService.descargarActaSelladaBaja(idMovimiento, idOperador);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"acta_baja_sellada_" + idMovimiento + ".pdf\"")
                 .body(pdf);
     }
 

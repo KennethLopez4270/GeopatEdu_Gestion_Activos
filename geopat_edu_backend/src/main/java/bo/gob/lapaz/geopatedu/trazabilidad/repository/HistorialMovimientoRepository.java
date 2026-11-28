@@ -120,7 +120,7 @@ public interface HistorialMovimientoRepository extends JpaRepository<HistorialMo
         FROM HistorialMovimiento m
         WHERE m.activoFijo.idActivo = :idActivo
           AND (m.tipoMovimiento = 6 OR (m.tipoMovimiento = 3 AND m.usuarioReceptor IS NULL))
-          AND m.estadoMovimiento IN (1, 3, 5)
+          AND m.estadoMovimiento IN (1, 3, 5, 8, 9)
     """)
     boolean existeTramiteBajaAbierto(@Param("idActivo") Integer idActivo);
 
@@ -133,20 +133,28 @@ public interface HistorialMovimientoRepository extends JpaRepository<HistorialMo
         FROM HistorialMovimiento m
         WHERE m.activoFijo.idActivo IN :idsActivos
           AND (m.tipoMovimiento = 6 OR (m.tipoMovimiento = 3 AND m.usuarioReceptor IS NULL))
-          AND m.estadoMovimiento IN (1, 3, 5)
+          AND m.estadoMovimiento IN (1, 3, 5, 8, 9)
     """)
     List<Integer> findIdsActivosConTramiteBajaAbierto(@Param("idsActivos") List<Integer> idsActivos);
 
     /**
-     * Determina si existen trámites abiertos (estados 1, 2, 3 o 5) que referencien al ambiente
+     * Determina si existen trámites abiertos (estados 1, 2, 3, 5, 8 o 9) que referencien al ambiente
      * como origen o destino, para impedir su baja lógica mientras existan trámites en curso.
      */
     @Query("""
         SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END
         FROM HistorialMovimiento m
-        WHERE m.estadoMovimiento IN (1, 2, 3, 5)
+        WHERE m.estadoMovimiento IN (1, 2, 3, 5, 8, 9)
           AND (m.ambienteOrigen.idAmbiente = :idAmbiente OR m.ambienteDestino.idAmbiente = :idAmbiente)
     """)
     boolean existsTramiteAbiertoPorAmbiente(@Param("idAmbiente") Integer idAmbiente);
+
+    @Query("""
+        SELECT m.nroResolucionRespaldo
+        FROM HistorialMovimiento m
+        WHERE m.nroResolucionRespaldo IS NOT NULL
+          AND m.nroResolucionRespaldo LIKE CONCAT(:prefijo, '%')
+    """)
+    List<String> findNrosResolucionConPrefijo(@Param("prefijo") String prefijo);
 }
 

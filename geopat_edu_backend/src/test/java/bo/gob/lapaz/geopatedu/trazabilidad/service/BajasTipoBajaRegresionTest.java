@@ -207,8 +207,9 @@ class BajasTipoBajaRegresionTest {
 
         HistorialMovimientoDTO res = movimientoTrazabilidadService.resolverBajaUbm(900, dto);
 
-        assertTrue(activo.getMarcaBaja());
-        assertEquals(4, activo.getEstadoLegal());
+        assertEquals(MovimientoTrazabilidadServiceImpl.ESTADO_BAJA_PENDIENTE_FIRMA_DIRECTOR, res.getEstadoMovimiento());
+        assertEquals(false, activo.getMarcaBaja());
+        assertEquals(3, activo.getEstadoLegal());
         assertEquals(5, activo.getTipoBaja());
         assertEquals(5, mov.getTipoBaja());
         assertEquals(5, res.getTipoBaja());
