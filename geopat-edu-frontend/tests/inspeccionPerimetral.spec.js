@@ -7,7 +7,8 @@ import {
   clasificarEscaneoAmbiente,
   formatearEstadoGps,
   puedeOperarEscaneo,
-  obtenerPestanaInicialInspeccion
+  obtenerPestanaInicialInspeccion,
+  enmascararCodigoPatrimonial
 } from '@/utils/inspeccionPerimetral'
 
 const mockValidarUbicacion = vi.fn()
@@ -420,6 +421,171 @@ describe('inspeccionPerimetral.spec.js - Escaneo por Ambiente, Estado GPS y Ruta
       expect(tabla.text()).toContain('100000000000202')
       expect(tabla.text()).toContain('U.E. Bolívar Tarde')
       expect(tabla.text()).toContain('Carlos Quispe')
+    } finally {
+      Object.defineProperty(navigator, 'geolocation', { configurable: true, value: originalGeo })
+    }
+  })
+
+  it('blindaje anti-fraude: en Pestaña 2 NO existe input manual ni botón "+ Marcar Verificado", sí botón "Escanear con Cámara" y enmascara códigos pendientes', async () => {
+    vi.clearAllMocks()
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = { idUsuario: 4, rol: 4, idUe: 1 }
+    authStore.ueActiva = { idUe: 1, nombreColegio: 'U.E. Copacabana' }
+
+    mockListarAmbientesPorUnidad.mockResolvedValue([
+      { idAmbiente: 2, nombreAmbiente: 'Aula 101', tipoUso: 2, idSieInfraestructura: 1 }
+    ])
+    mockObtenerPadronAmbiente.mockResolvedValue({
+      idAmbiente: 2,
+      nombreAmbiente: 'Aula 101',
+      idSieInfraestructura: 1,
+      nombrePredio: 'Módulo Copacabana',
+      activos: [
+        {
+          idActivo: 10,
+          codigoPatrimonial: '100000000000942',
+          nombreBien: 'Pupitre Escolar Metálico',
+          categoria: 1,
+          nombreCategoria: 'Mobiliario Escolar'
+        },
+        {
+          idActivo: 11,
+          codigoPatrimonial: '100000000000815',
+          nombreBien: 'Pizarra Acrílica',
+          categoria: 1,
+          nombreCategoria: 'Mobiliario Escolar'
+        }
+      ]
+    })
+
+    const originalGeo = navigator.geolocation
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition: vi.fn() }
+    })
+
+    try {
+      const wrapper = mount(InspeccionPerimetralView, {
+        global: { stubs: { BarcodeCameraScannerModal: true } }
+      })
+      await flushPromises()
+
+      await wrapper.get('[data-testid="tab-escaneo-ambiente"]').trigger('click')
+      await flushPromises()
+
+      const selectAmb = wrapper.get('[data-testid="select-ambiente-inspeccion"]')
+      await selectAmb.find('.cursor-pointer').trigger('click')
+      await flushPromises()
+      await selectAmb.findAll('button').find(b => b.text().includes('Aula 101')).trigger('click')
+      await flushPromises()
+
+      // 1. No debe existir input manual de código de barras ni botón "Marcar Verificado"
+      expect(wrapper.find('input[placeholder*="código de barras"]').exists()).toBe(false)
+      expect(wrapper.find('input[placeholder*="15 dígitos"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('Marcar Verificado')
+
+      // 2. Sí existe el botón principal de Escanear con Cámara y el aviso de auditoría física
+      const btnCamara = wrapper.get('[data-testid="btn-escanear-camara-ambiente"]')
+      expect(btnCamara.text()).toContain('Escanear con Cámara')
+      expect(wrapper.get('[data-testid="aviso-auditoria-solo-camara"]').text()).toContain('ingreso manual deshabilitado')
+
+      // 3. En Pendientes de Escanear los códigos se muestran enmascarados (•••••••••••0942) con select-none y SIN exponer el código completo en el DOM
+      expect(enmascararCodigoPatrimonial('100000000000942')).toBe('•••••••••••0942')
+      const celdasPendientes = wrapper.findAll('[data-testid="codigo-pendiente-enmascarado"]')
+      expect(celdasPendientes).toHaveLength(2)
+      expect(celdasPendientes[0].text()).toBe('•••••••••••0942')
+      expect(celdasPendientes[0].classes()).toContain('select-none')
+      expect(wrapper.html()).not.toContain('100000000000942')
+      expect(wrapper.html()).not.toContain('100000000000815')
+    } finally {
+      Object.defineProperty(navigator, 'geolocation', { configurable: true, value: originalGeo })
+    }
+  })
+
+  it('callback de cámara: código del aula mueve a Verificados con badge "Escaneo Cámara" y código ajeno rechaza manteniendo el conteo', async () => {
+    vi.clearAllMocks()
+    authStore.token = TOKEN_FUTURO
+    authStore.usuario = { idUsuario: 4, rol: 4, idUe: 1 }
+    authStore.ueActiva = { idUe: 1, nombreColegio: 'U.E. Copacabana' }
+
+    mockListarAmbientesPorUnidad.mockResolvedValue([
+      { idAmbiente: 2, nombreAmbiente: 'Aula 101', tipoUso: 2, idSieInfraestructura: 1 }
+    ])
+    mockObtenerPadronAmbiente.mockResolvedValue({
+      idAmbiente: 2,
+      nombreAmbiente: 'Aula 101',
+      idSieInfraestructura: 1,
+      nombrePredio: 'Módulo Copacabana',
+      activos: [
+        {
+          idActivo: 10,
+          codigoPatrimonial: '100000000000942',
+          nombreBien: 'Pupitre Escolar Metálico',
+          categoria: 1,
+          nombreCategoria: 'Mobiliario Escolar'
+        },
+        {
+          idActivo: 11,
+          codigoPatrimonial: '100000000000815',
+          nombreBien: 'Pizarra Acrílica',
+          categoria: 1,
+          nombreCategoria: 'Mobiliario Escolar'
+        }
+      ]
+    })
+
+    const originalGeo = navigator.geolocation
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition: vi.fn() }
+    })
+
+    try {
+      const wrapper = mount(InspeccionPerimetralView, {
+        global: { stubs: { BarcodeCameraScannerModal: true } }
+      })
+      await flushPromises()
+
+      await wrapper.get('[data-testid="tab-escaneo-ambiente"]').trigger('click')
+      await flushPromises()
+      const selectAmb = wrapper.get('[data-testid="select-ambiente-inspeccion"]')
+      await selectAmb.find('.cursor-pointer').trigger('click')
+      await flushPromises()
+      await selectAmb.findAll('button').find(b => b.text().includes('Aula 101')).trigger('click')
+      await flushPromises()
+
+      // 1. Escanear por cámara un código perteneciente al aula
+      await wrapper.get('[data-testid="btn-escanear-camara-ambiente"]').trigger('click')
+      await flushPromises()
+      let modal = wrapper.findComponent({ name: 'BarcodeCameraScannerModal' })
+      expect(modal.props('soloCamara')).toBe(true)
+      modal.vm.$emit('scan', '100000000000942')
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('Verificados: 1 / 2 (50%)')
+      expect(wrapper.text()).toContain('100000000000942')
+      expect(wrapper.get('[data-testid="badge-escaneo-camara"]').text()).toContain('Escaneo Cámara')
+      expect(wrapper.findAll('[data-testid="codigo-pendiente-enmascarado"]')).toHaveLength(1)
+
+      // 2. Escanear por cámara un código ajeno al aula -> rechaza y mantiene el conteo en 1 / 2
+      await wrapper.get('[data-testid="btn-escanear-camara-ambiente"]').trigger('click')
+      await flushPromises()
+      modal = wrapper.findComponent({ name: 'BarcodeCameraScannerModal' })
+      modal.vm.$emit('scan', '100000000009999')
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('Verificados: 1 / 2 (50%)')
+      const errBox = wrapper.get('[data-testid="error-escaneo-ambiente"]')
+      expect(errBox.text()).toContain('100000000009999')
+      expect(errBox.text()).toContain('no corresponde al ambiente')
+
+      // 3. Error de permiso/cámara no disponible muestra alerta clara
+      await wrapper.get('[data-testid="btn-escanear-camara-ambiente"]').trigger('click')
+      await flushPromises()
+      modal = wrapper.findComponent({ name: 'BarcodeCameraScannerModal' })
+      modal.vm.$emit('camera-error', 'Permiso de cámara denegado. Habilite el acceso a la cámara en su navegador.')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="error-escaneo-ambiente"]').text()).toContain('Permiso de cámara denegado')
     } finally {
       Object.defineProperty(navigator, 'geolocation', { configurable: true, value: originalGeo })
     }

@@ -595,6 +595,139 @@ class InspeccionPerimetralModulo13ServiceTest {
         verify(verificacionRepository, never()).findHistorialCompletoByActivoId(any());
     }
 
+    @Test
+    void testRegistrarInspeccionAmbiente_RechazaCodigoDeOtroAmbienteDadoDeBajaOInexistente() {
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorManana));
+        when(ambienteRepository.findById(101)).thenReturn(Optional.of(aulaExclusivaManana));
+        when(activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(101))
+                .thenReturn(List.of(activoPredio1));
+
+        // 1. Código perteneciente a otro ambiente (Dirección Turno Tarde)
+        ActivoFijo activoOtraAula = new ActivoFijo();
+        activoOtraAula.setIdActivo(502);
+        activoOtraAula.setCodigoPatrimonial("100000000000502");
+        activoOtraAula.setAmbiente(aulaExclusivaTarde);
+        activoOtraAula.setMarcaBaja(false);
+        when(activoFijoRepository.findByCodigoPatrimonial("100000000000502"))
+                .thenReturn(Optional.of(activoOtraAula));
+
+        IllegalArgumentException exOtraAula = assertThrows(IllegalArgumentException.class, () ->
+                service.registrarInspeccionAmbiente(101,
+                        RegistrarInspeccionAmbienteRequestDTO.builder()
+                                .latitud(-16.4957).longitud(-68.1190)
+                                .codigosEscaneados(List.of("100000000000501", "100000000000502"))
+                                .build(), 4));
+        assertTrue(exOtraAula.getMessage().contains("100000000000502"));
+        assertTrue(exOtraAula.getMessage().contains("Dirección Turno Tarde"));
+
+        // 2. Código dado de baja (marcaBaja == true)
+        ActivoFijo activoBaja = new ActivoFijo();
+        activoBaja.setIdActivo(503);
+        activoBaja.setCodigoPatrimonial("100000000000503");
+        activoBaja.setAmbiente(aulaExclusivaManana);
+        activoBaja.setMarcaBaja(true);
+        when(activoFijoRepository.findByCodigoPatrimonial("100000000000503"))
+                .thenReturn(Optional.of(activoBaja));
+
+        IllegalArgumentException exBaja = assertThrows(IllegalArgumentException.class, () ->
+                service.registrarInspeccionAmbiente(101,
+                        RegistrarInspeccionAmbienteRequestDTO.builder()
+                                .latitud(-16.4957).longitud(-68.1190)
+                                .codigosEscaneados(List.of("100000000000503"))
+                                .build(), 4));
+        assertTrue(exBaja.getMessage().contains("100000000000503"));
+        assertTrue(exBaja.getMessage().toLowerCase().contains("dado de baja"));
+
+        // 3. Código inexistente en padrón
+        when(activoFijoRepository.findByCodigoPatrimonial("999999999999999"))
+                .thenReturn(Optional.empty());
+
+        IllegalArgumentException exInexistente = assertThrows(IllegalArgumentException.class, () ->
+                service.registrarInspeccionAmbiente(101,
+                        RegistrarInspeccionAmbienteRequestDTO.builder()
+                                .latitud(-16.4957).longitud(-68.1190)
+                                .codigosEscaneados(List.of("999999999999999"))
+                                .build(), 4));
+        assertTrue(exInexistente.getMessage().contains("999999999999999"));
+
+        verify(verificacionRepository, never()).save(any());
+        verify(bitacoraAuditoriaService, never()).registrarEvento(any());
+    }
+
+    @Test
+    void testRegistrarInspeccionAmbiente_CodigosValidosRegistraMetodoEscaneoOpticoEnVerificacionYBitacora() {
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorManana));
+        when(ambienteRepository.findById(101)).thenReturn(Optional.of(aulaExclusivaManana));
+        when(activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(101))
+                .thenReturn(List.of(activoPredio1));
+        when(verificacionRepository.save(any(VerificacionPerimetral.class))).thenAnswer(inv -> {
+            VerificacionPerimetral v = inv.getArgument(0);
+            v.setIdVerificacion(912);
+            return v;
+        });
+
+        ResultadoInspeccionAmbienteDTO res = service.registrarInspeccionAmbiente(
+                101,
+                RegistrarInspeccionAmbienteRequestDTO.builder()
+                        .latitud(-16.4957)
+                        .longitud(-68.1190)
+                        .precisionGpsM(5.0)
+                        .observacion("Cotejo físico de aula")
+                        .codigosEscaneados(List.of("100000000000501"))
+                        .build(),
+                4);
+
+        assertEquals(1, res.getTotalVerificadosEnAula());
+        ArgumentCaptor<VerificacionPerimetral> verifCaptor = ArgumentCaptor.forClass(VerificacionPerimetral.class);
+        verify(verificacionRepository, times(1)).save(verifCaptor.capture());
+        assertTrue(verifCaptor.getValue().getObservacion().contains("ESCANEO_OPTICO_CAMARA"));
+
+        ArgumentCaptor<BitacoraCreateDTO> bitCaptor = ArgumentCaptor.forClass(BitacoraCreateDTO.class);
+        verify(bitacoraAuditoriaService, times(1)).registrarEvento(bitCaptor.capture());
+        assertTrue(bitCaptor.getValue().getDetalleCambio().contains("ESCANEO_OPTICO_CAMARA"));
+    }
+
+    @Test
+    void testGenerarConstanciaPdfAmbiente_IncluyeLeyendaDeVerificacionOpticaSinIngresoManual() throws Exception {
+        VerificacionPerimetral v = VerificacionPerimetral.builder()
+                .idVerificacion(44)
+                .activo(activoPredio1)
+                .sieInfraestructura(predio1)
+                .ambienteEscaneado(aulaExclusivaManana)
+                .ambienteRegistrado(aulaExclusivaManana)
+                .usuarioVerificador(directorManana)
+                .modoEscaneo("AMBIENTE")
+                .latitud(-16.4957)
+                .longitud(-68.1190)
+                .precisionGpsM(5.0)
+                .distanciaPerimetroM(0.0)
+                .dentroPerimetro(true)
+                .coincideAmbiente(true)
+                .fechaVerificacion(LocalDateTime.now())
+                .build();
+
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorManana));
+        when(ambienteRepository.findById(101)).thenReturn(Optional.of(aulaExclusivaManana));
+        when(activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(101))
+                .thenReturn(List.of(activoPredio1));
+        when(verificacionRepository.findTop50ByAmbienteEscaneado_IdAmbienteOrderByFechaVerificacionDesc(101))
+                .thenReturn(List.of(v));
+        when(verificacionRepository.findByActivo_IdActivoInOrderByFechaVerificacionDesc(List.of(501)))
+                .thenReturn(List.of(v));
+
+        byte[] pdf = service.generarConstanciaPdfAmbiente(101, 4);
+        assertNotNull(pdf);
+        try (PdfReader reader = new PdfReader(pdf)) {
+            String texto = new PdfTextExtractor(reader).getTextFromPage(1);
+            assertTrue(texto.contains("Método de verificación:"),
+                    "El PDF debe incluir el rótulo 'Método de verificación:'");
+            assertTrue(texto.contains("Escaneo óptico de código de barras (cámara)"),
+                    "El PDF debe incluir la leyenda de escaneo óptico por cámara");
+            assertTrue(texto.contains("sin ingreso manual"),
+                    "El PDF debe indicar explícitamente que no se permite ingreso manual");
+        }
+    }
+
     private int contarImagenes(PdfReader reader, int pageNum) {
         PdfDictionary page = reader.getPageN(pageNum);
         PdfDictionary resources = page.getAsDict(PdfName.RESOURCES);
