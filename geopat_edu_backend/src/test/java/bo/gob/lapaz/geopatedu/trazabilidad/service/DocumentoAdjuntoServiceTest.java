@@ -337,4 +337,86 @@ class DocumentoAdjuntoServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.subirAdjuntoBaja(
                 100, pdfBytes, "tarde.pdf", "OTRO_RESPALDO", null, 4));
     }
+
+    @Test
+    void testIncorporacionAdjuntos_RbacAntiIdorPropiaUeYUbmOk_OtraUe403() {
+        Usuario secretariaUe1 = new Usuario();
+        secretariaUe1.setIdUsuario(5);
+        secretariaUe1.setRol(5);
+        secretariaUe1.setUnidadEducativa(ue1);
+        secretariaUe1.setMarcaBaja(false);
+
+        SolicitudIncorporacion solUe1 = new SolicitudIncorporacion();
+        solUe1.setIdSolicitudInc(500);
+        solUe1.setUnidadEducativa(ue1);
+        solUe1.setUsuarioDirector(4);
+        solUe1.setEstadoTramite(1);
+
+        byte[] pdfBytes = "%PDF-1.4 acta donacion".getBytes(StandardCharsets.ISO_8859_1);
+        DocumentoAdjuntoTramite adj = DocumentoAdjuntoTramite.builder()
+                .idAdjunto(51L)
+                .solicitudIncorporacion(solUe1)
+                .tipoDocumento("Acta de Donación")
+                .nombreArchivo("acta_donacion.pdf")
+                .contentType("application/pdf")
+                .tamanoBytes((long) pdfBytes.length)
+                .archivoBytes(pdfBytes)
+                .marcaBaja(false)
+                .build();
+
+        Usuario adminUbm = new Usuario();
+        adminUbm.setIdUsuario(1);
+        adminUbm.setRol(1);
+        adminUbm.setMarcaBaja(false);
+
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorUe1));
+        when(usuarioRepository.findById(5)).thenReturn(Optional.of(secretariaUe1));
+        when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorUe2));
+        when(solicitudIncorporacionRepository.findById(500)).thenReturn(Optional.of(solUe1));
+        when(adjuntoRepository.findBySolicitudIncorporacion_IdSolicitudIncAndMarcaBajaFalseOrderByFechaSubidaAsc(500))
+                .thenReturn(List.of(adj));
+        when(adjuntoRepository.findById(51L)).thenReturn(Optional.of(adj));
+
+        // Propia U.E. (Director Rol 4 y Secretaría Rol 5) y UBM (Rol 1) -> permitido
+        assertEquals(1, service.listarAdjuntosIncorporacion(500, 4).size());
+        assertEquals(1, service.listarAdjuntosIncorporacion(500, 5).size());
+        assertEquals(1, service.listarAdjuntosIncorporacion(500, 1).size());
+        assertArrayEquals(pdfBytes, service.descargarAdjuntoIncorporacion(500, 51L, 4).bytes());
+        assertArrayEquals(pdfBytes, service.descargarAdjuntoIncorporacion(500, 51L, 5).bytes());
+        assertArrayEquals(pdfBytes, service.descargarAdjuntoIncorporacion(500, 51L, 1).bytes());
+
+        // Otra U.E. (Director UE 2) -> Anti-IDOR HTTP 403 (SecurityException)
+        assertThrows(SecurityException.class, () -> service.listarAdjuntosIncorporacion(500, 7));
+        assertThrows(SecurityException.class, () -> service.descargarAdjuntoIncorporacion(500, 51L, 7));
+    }
+
+    @Test
+    void testSubirAdjuntoImagenSinCategoriaExplicita_AsignaFotografiaDeEvidencia() {
+        SolicitudIncorporacion solUe1 = new SolicitudIncorporacion();
+        solUe1.setIdSolicitudInc(501);
+        solUe1.setUnidadEducativa(ue1);
+        solUe1.setUsuarioDirector(4);
+        solUe1.setEstadoTramite(1);
+
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorUe1));
+        when(solicitudIncorporacionRepository.findById(501)).thenReturn(Optional.of(solUe1));
+        when(adjuntoRepository.countBySolicitudIncorporacion_IdSolicitudIncAndMarcaBajaFalse(501)).thenReturn(0L, 1L);
+        when(adjuntoRepository.save(any(DocumentoAdjuntoTramite.class))).thenAnswer(inv -> {
+            DocumentoAdjuntoTramite d = inv.getArgument(0);
+            if (d.getIdAdjunto() == null) d.setIdAdjunto(60L);
+            return d;
+        });
+
+        byte[] jpg = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10};
+        DocumentoAdjuntoDTO resImg = service.subirAdjuntoIncorporacion(501, jpg, "foto_entrega.jpg", null, null, 4);
+        assertEquals("Fotografía de Evidencia", resImg.getTipoDocumento(),
+                "Una imagen sin categoría explícita debe recibir 'Fotografía de Evidencia'");
+
+        byte[] pdf = "%PDF-1.4 factura".getBytes(StandardCharsets.ISO_8859_1);
+        DocumentoAdjuntoDTO resPdf = service.subirAdjuntoIncorporacion(
+                501, pdf, "factura.pdf", "Factura / Recibo", "Factura original", 4);
+        assertEquals("Factura / Recibo", resPdf.getTipoDocumento(),
+                "Un PDF con categoría explícita debe conservar exactamente su categoría");
+    }
 }

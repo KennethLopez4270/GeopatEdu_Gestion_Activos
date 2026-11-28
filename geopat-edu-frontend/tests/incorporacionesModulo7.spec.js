@@ -8,7 +8,18 @@ import BandejaIncorporacionesView from '@/views/inventario/BandejaIncorporacione
 import InventarioView from '@/views/inventario/InventarioView.vue'
 import inventarioService from '@/services/inventarioService'
 import trazabilidadService from '@/services/trazabilidadService'
+import documentoAdjuntoService from '@/services/documentoAdjuntoService'
 import { notifyAdvertencia, notifyError } from '@/utils/notify'
+
+vi.mock('@/services/documentoAdjuntoService', () => ({
+  default: {
+    listarAdjuntos: vi.fn().mockResolvedValue([]),
+    subirAdjunto: vi.fn().mockResolvedValue({}),
+    subirAdjuntosMultiples: vi.fn().mockResolvedValue([]),
+    descargarAdjunto: vi.fn().mockResolvedValue(new Blob(['%PDF-1.4'])),
+    eliminarAdjunto: vi.fn().mockResolvedValue()
+  }
+}))
 
 vi.mock('@/services/inventarioService', () => ({
   default: {
@@ -244,5 +255,145 @@ describe('Módulo 7 - Donaciones e Incorporaciones (Frontend)', () => {
     const btnDoc = wrapper.find('[data-testid="btn-documento-sellado-historial"]')
     expect(btnDoc.exists()).toBe(true)
     expect(btnDoc.text()).toContain('Acta de Incorporación / Donación')
+  })
+
+  it('DeclaracionAltasView: en Mis Trámites muestra Ver Documentos (N) y al abrirlo lista todos los adjuntos con descarga individual', async () => {
+    const authStore = useAuthStore()
+    authStore.usuario = { idUsuario: 4, rol: 4, idUe: 1, nombreColegio: 'U.E. Simón Bolívar' }
+
+    inventarioService.listarIncorporacionesPorUnidadEducativa.mockResolvedValueOnce([
+      {
+        idSolicitudInc: 12,
+        idUe: 1,
+        nombreColegio: 'U.E. Simón Bolívar',
+        usuarioDirector: 4,
+        origenIncorporacion: 2,
+        estadoTramite: 2,
+        tieneDocumentoActa: true,
+        totalDocumentosAdjuntos: 2,
+        fechaRegistro: '2026-11-21T10:00:00',
+        observacion: 'Aprobada',
+        detalles: [{ idDetalleInc: 102, nombreBien: 'Pupitre Escolar' }]
+      }
+    ])
+
+    documentoAdjuntoService.listarAdjuntos.mockResolvedValueOnce([
+      {
+        idAdjunto: 1001,
+        idSolicitudInc: 12,
+        tipoDocumento: 'ACTA_DONACION',
+        nombreArchivo: 'acta_donacion.pdf',
+        contentType: 'application/pdf',
+        tamanoBytes: 120400,
+        nombreUsuarioSubida: 'Lic. Director Bolívar',
+        esLegado: false
+      },
+      {
+        idAdjunto: 1002,
+        idSolicitudInc: 12,
+        tipoDocumento: 'Fotografía de Evidencia',
+        nombreArchivo: 'evidencia_entrega.jpg',
+        contentType: 'image/jpeg',
+        tamanoBytes: 85200,
+        nombreUsuarioSubida: 'Lic. Director Bolívar',
+        esLegado: false
+      }
+    ])
+
+    const wrapper = mount(DeclaracionAltasView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          SearchableSelect: true,
+          BasePagination: true,
+          Code128Barcode: true,
+          BarcodeCameraScannerModal: true
+        }
+      }
+    })
+    await flushPromises()
+
+    wrapper.vm.modoVista = 'historial'
+    await wrapper.vm.$nextTick()
+
+    const btnDocs = wrapper.find('[data-testid="btn-ver-documentos-incorporacion"]')
+    expect(btnDocs.exists()).toBe(true)
+    expect(btnDocs.text()).toContain('Ver Documentos (2)')
+    expect(wrapper.text()).not.toContain('Respaldo PDF')
+
+    await btnDocs.trigger('click')
+    await flushPromises()
+
+    const modal = wrapper.find('[data-testid="modal-documentos-incorporacion"]')
+    expect(modal.exists()).toBe(true)
+    expect(modal.text()).toContain('acta_donacion.pdf')
+    expect(modal.text()).toContain('evidencia_entrega.jpg')
+    expect(modal.text()).toContain('Fotografía de Evidencia')
+
+    const btnsDescarga = modal.findAll('[data-testid="btn-descargar-adjunto"]')
+    expect(btnsDescarga.length).toBe(2)
+    await btnsDescarga[1].trigger('click')
+    await flushPromises()
+
+    expect(documentoAdjuntoService.descargarAdjunto).toHaveBeenCalledWith(
+      'incorporaciones',
+      12,
+      expect.objectContaining({ idAdjunto: 1002, nombreArchivo: 'evidencia_entrega.jpg' })
+    )
+  })
+
+  it('BandejaIncorporacionesView: con adjuntos múltiples NO renderiza la caja duplicada "Ver PDF del Acta" y muestra todos los archivos en una sola lista', async () => {
+    const authStore = useAuthStore()
+    authStore.usuario = { idUsuario: 1, rol: 1, nombres: 'Admin', apellidos: 'UBM' }
+
+    documentoAdjuntoService.listarAdjuntos.mockResolvedValueOnce([
+      {
+        idAdjunto: 2001,
+        idSolicitudInc: 11,
+        tipoDocumento: 'ACTA_DONACION',
+        nombreArchivo: 'acta_notariada.pdf',
+        contentType: 'application/pdf',
+        tamanoBytes: 245000,
+        nombreUsuarioSubida: 'Lic. Director Bolívar',
+        esLegado: false
+      },
+      {
+        idAdjunto: 2002,
+        idSolicitudInc: 11,
+        tipoDocumento: 'Fotografía de Evidencia',
+        nombreArchivo: 'foto_bienes.jpg',
+        contentType: 'image/jpeg',
+        tamanoBytes: 98000,
+        nombreUsuarioSubida: 'Lic. Director Bolívar',
+        esLegado: false
+      }
+    ])
+
+    const wrapper = mount(BandejaIncorporacionesView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          SearchableSelect: true,
+          BasePagination: true,
+          Code128Barcode: true,
+          BarcodeCameraScannerModal: true
+        }
+      }
+    })
+    await flushPromises()
+
+    const botonesEval = wrapper.findAll('[data-testid="btn-abrir-evaluacion"]')
+    await botonesEval[0].trigger('click')
+    await flushPromises()
+
+    // No debe existir la caja duplicada "Ver PDF del Acta"
+    expect(wrapper.find('[data-testid="bloque-acta-legada-fallback"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Ver PDF del Acta')
+
+    // Todos los archivos aparecen en una sola lista unificada con contador 2 / 10
+    expect(wrapper.text()).toContain('2 / 10 archivo(s)')
+    expect(wrapper.text()).toContain('acta_notariada.pdf')
+    expect(wrapper.text()).toContain('foto_bienes.jpg')
+    expect(wrapper.findAll('[data-testid="btn-descargar-adjunto"]').length).toBe(2)
   })
 })
