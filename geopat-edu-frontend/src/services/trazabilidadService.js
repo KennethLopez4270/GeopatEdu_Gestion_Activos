@@ -252,14 +252,60 @@ export const trazabilidadService = {
   },
 
   /**
-   * Descarga el Acta / Resolución Oficial de Baja Definitiva en formato PDF GAMLP (solo bajas aprobadas)
-   * @param {number} idMovimiento ID del movimiento de baja aprobado
+   * Descarga el Acta / Resolución Oficial de Baja en formato PDF GAMLP (disponible desde pre-aprobación UBM)
+   * @param {number} idMovimiento ID del movimiento de baja
    */
   async descargarActaOficialBajaPdf(idMovimiento) {
     const response = await api.get(`/trazabilidad/bajas/${idMovimiento}/acta-oficial-pdf`, {
       responseType: 'blob'
     })
     triggerFileDownload(response.data, `acta_oficial_baja_${idMovimiento}.pdf`, 'application/pdf')
+    return response.data
+  },
+
+  /**
+   * Paso Adicional 1 (Director): Sube el Acta Oficial de Baja firmada físicamente por el Director Titular
+   * @param {number} idMovimiento ID del movimiento de baja (estado 8)
+   * @param {File} archivoPdf Archivo PDF firmado por el Director (<= 15 MB)
+   */
+  async subirActaBajaDirector(idMovimiento, archivoPdf) {
+    const formData = new FormData()
+    formData.append('archivo', archivoPdf)
+    const response = await api.post(`/trazabilidad/bajas/${idMovimiento}/acta-firmada-director`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    return response.data
+  },
+
+  /**
+   * Paso Adicional 2 (UBM): Contrafirma obligatoria con PDF final (ambas firmas) para ejecutar baja definitiva, u observar acta
+   * @param {number} idMovimiento ID del movimiento de baja (estado 9)
+   * @param {object} payload { accion: 'APROBAR'|'OBSERVAR_ACTA', motivoObservacion?, archivoPdf? }
+   */
+  async finalizarBajaContrafirmaUbm(idMovimiento, { accion = 'APROBAR', motivoObservacion = '', archivoPdf = null } = {}) {
+    const formData = new FormData()
+    formData.append('accion', accion)
+    if (motivoObservacion) {
+      formData.append('motivoObservacion', motivoObservacion)
+    }
+    if (archivoPdf) {
+      formData.append('archivo', archivoPdf)
+    }
+    const response = await api.post(`/trazabilidad/bajas/${idMovimiento}/contrafirma-ubm`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    return response.data
+  },
+
+  /**
+   * Descarga el Acta Oficial de Baja firmada por el Director (estado 9) o sellada final con ambas firmas (estado 4)
+   * @param {number} idMovimiento ID del movimiento de baja
+   */
+  async descargarActaSelladaBaja(idMovimiento) {
+    const response = await api.get(`/trazabilidad/bajas/${idMovimiento}/acta-sellada`, {
+      responseType: 'blob'
+    })
+    triggerFileDownload(response.data, `acta_baja_sellada_${idMovimiento}.pdf`, 'application/pdf')
     return response.data
   },
 

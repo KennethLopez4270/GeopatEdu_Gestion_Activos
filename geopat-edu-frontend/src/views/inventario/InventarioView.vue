@@ -4339,6 +4339,9 @@ function obtenerEtiquetaDocumentoSellado(mov) {
   if (mov?.tipoMovimiento === 3) {
     return 'Acta de Relevo Firmada'
   }
+  if (ref.startsWith('ACTA-BAJ-')) {
+    return 'Acta Sellada Final (PDF)'
+  }
   if (ref.startsWith('ACTA-INC-')) {
     return 'Acta de Incorporación / Donación'
   }
@@ -4350,7 +4353,13 @@ function obtenerEtiquetaDocumentoSellado(mov) {
 
 async function descargarSelladoHistorial(mov) {
   try {
-    await trazabilidadService.descargarDocumentoSelladoMovimiento(mov.idMovimiento || mov.idHistorial)
+    const ref = String(mov?.nroResolucionRespaldo || '')
+    const idMov = mov.idMovimiento || mov.idHistorial
+    if ((mov?.tipoMovimiento === 6 || ref.startsWith('ACTA-BAJ-')) && typeof trazabilidadService.descargarActaSelladaBaja === 'function') {
+      await trazabilidadService.descargarActaSelladaBaja(idMov)
+    } else {
+      await trazabilidadService.descargarDocumentoSelladoMovimiento(idMov)
+    }
   } catch (err) {
     console.error('Error al descargar documento sellado del historial:', err)
     notifyError(`No se pudo descargar el documento (${obtenerEtiquetaDocumentoSellado(mov)}).`)

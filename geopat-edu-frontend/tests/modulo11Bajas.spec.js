@@ -221,8 +221,8 @@ describe('modulo11Bajas.spec.js - Módulo 11 (Cargador PDF, Estado 7, Bandeja UB
     await btnInforme.trigger('click')
     expect(mockDescargarInformeBajasDeterioroPdf).toHaveBeenCalledWith(null)
 
-    // Botón Acta Oficial de Baja (PDF) en fila aprobada (estado 4)
-    const btnActa = wrapper.get('[data-testid="btn-acta-oficial-baja"]')
+    // Botón Acta Sellada Final (PDF) en fila aprobada (estado 4)
+    const btnActa = wrapper.get('[data-testid="btn-acta-sellada-final-baja"]')
     await btnActa.trigger('click')
     expect(mockDescargarActaOficialBajaPdf).toHaveBeenCalledWith(601)
 

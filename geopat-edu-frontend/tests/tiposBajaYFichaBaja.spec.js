@@ -179,9 +179,9 @@ describe('BandejaBajasView.vue - Ficha de Confirmación del Activo y Selector de
     expect(selectTipo.exists()).toBe(true)
     expect(selectTipo.element.value).toBe('5')
 
-    // Completar fundamentación y aprobar
+    // Completar fundamentación y pre-aprobar
     await wrapper.find('textarea').setValue('Resolución técnica emitida tras verificación física completa.')
-    const btnAprobar = wrapper.findAll('button').find((b) => b.text().includes('Admitir Baja'))
+    const btnAprobar = wrapper.findAll('button').find((b) => b.text().includes('Pre-aprobar y Emitir Acta de Baja'))
     await btnAprobar.trigger('click')
     await flushPromises()
 

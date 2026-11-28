@@ -118,7 +118,9 @@
             <option value="TODOS">Todos los estados</option>
             <option value="1">1. Pendientes de mi V°B° Directivo</option>
             <option value="3">3. Remitidos a UBM (Baja en trámite)</option>
-            <option value="4">4. Bajas Aprobadas por UBM</option>
+            <option value="8">8. Pendiente Firma Director (Acta emitida)</option>
+            <option value="9">9. Pendiente Contrafirma UBM</option>
+            <option value="4">4. Baja Definitiva Sellada</option>
             <option value="5">5. Observados por UBM (Subsanación)</option>
             <option value="6">6. Rechazadas Definitivamente por UBM</option>
             <option value="7">7. Derivados a Reparación en Colegio</option>
@@ -348,8 +350,11 @@
                   </button>
                 </div>
 
-                <!-- Si ya fue dictaminado o está en otro estado -->
-                <div v-else class="flex items-center justify-end gap-1.5">
+                <!-- Si está Pendiente de Firma Directoral (Estado 8) -->
+                <div
+                  v-else-if="(exp.estadoTramite || exp.estadoMovimiento) === 8"
+                  class="flex items-center justify-end gap-1.5 flex-wrap"
+                >
                   <button
                     v-if="obtenerTotalDocumentosBaja(exp) > 0"
                     type="button"
@@ -360,6 +365,44 @@
                   >
                     <FileText class="w-3.5 h-3.5" />
                     <span>Ver Documentos ({{ obtenerTotalDocumentosBaja(exp) }})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="btn-firmar-acta-baja-director"
+                    @click="abrirModalFirmaDirector(exp)"
+                    class="gp-btn gp-btn-primary py-1 px-2.5 text-xs font-bold flex items-center gap-1 shadow-xs"
+                    title="Descargar Acta Oficial de Baja, firmar físicamente y subir el PDF firmado"
+                  >
+                    <FileText class="w-3.5 h-3.5" />
+                    <span>Firmar Acta</span>
+                  </button>
+                </div>
+
+                <!-- Si ya fue dictaminado o está en otro estado -->
+                <div v-else class="flex items-center justify-end gap-1.5 flex-wrap">
+                  <button
+                    v-if="obtenerTotalDocumentosBaja(exp) > 0"
+                    type="button"
+                    data-testid="btn-ver-documentos-baja"
+                    @click="abrirModalDocumentos(exp)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-sky-700 hover:text-sky-800 border-sky-200 bg-sky-50 hover:bg-sky-100 flex items-center gap-1"
+                    title="Ver y descargar todos los documentos y fotografías adjuntas"
+                  >
+                    <FileText class="w-3.5 h-3.5" />
+                    <span>Ver Documentos ({{ obtenerTotalDocumentosBaja(exp) }})</span>
+                  </button>
+
+                  <button
+                    v-if="(exp.estadoTramite || exp.estadoMovimiento) === 4 && (exp.estaSellado || exp.tieneDocumentoSellado)"
+                    type="button"
+                    data-testid="btn-acta-sellada-final-baja"
+                    @click="descargarActaSelladaFinal(exp)"
+                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-emerald-700 hover:text-emerald-800 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 flex items-center gap-1"
+                    title="Descargar Acta Oficial de Baja Sellada Final con ambas firmas (PDF)"
+                  >
+                    <Download class="w-3.5 h-3.5" />
+                    <span>Acta Sellada Final (PDF)</span>
                   </button>
 
                   <button
@@ -804,6 +847,100 @@
         </div>
       </div>
     </div>
+
+    <!-- Modal Guiado en 2 Pasos: Firma Directoral del Acta Oficial de Baja (Estado 8) -->
+    <div
+      v-if="mostrarModalFirmaDirector && expedienteFirmaDirector"
+      data-testid="modal-firma-acta-baja-director"
+      class="gp-modal-backdrop overflow-y-auto p-4 !z-[55]"
+      @click.self="cerrarModalFirmaDirector"
+    >
+      <div class="gp-modal max-w-xl w-full bg-white border border-slate-200 shadow-2xl rounded-2xl flex flex-col max-h-[90vh] overflow-hidden">
+        <div class="gp-modal-header border-b border-slate-100 shrink-0">
+          <div class="gp-modal-title text-slate-900 flex items-center gap-2">
+            <FileText class="w-5 h-5 text-amber-600" />
+            <span>Firma Directoral de Acta Oficial de Baja &bull; #EXP-{{ expedienteFirmaDirector.idMovimiento }}</span>
+          </div>
+          <button type="button" @click="cerrarModalFirmaDirector" class="gp-modal-close text-slate-400 hover:text-slate-600">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <div class="gp-modal-body overflow-y-auto space-y-4">
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+            <div class="font-mono font-bold text-sky-700">{{ expedienteFirmaDirector.nroResolucionRespaldo || 'ACTA-BAJ' }}</div>
+            <div class="font-bold text-slate-900">{{ expedienteFirmaDirector.codigoPatrimonial }} &mdash; {{ expedienteFirmaDirector.nombreBien }}</div>
+            <p v-if="expedienteFirmaDirector.dictamenUbm" class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2 mt-1">
+              <strong>Observación / Dictamen UBM:</strong> {{ expedienteFirmaDirector.dictamenUbm }}
+            </p>
+          </div>
+
+          <!-- Paso 1: Descargar Acta Oficial de Baja -->
+          <div class="p-4 rounded-xl border border-sky-200 bg-sky-50/50 space-y-2.5">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-sky-600 text-white text-xs font-bold flex items-center justify-center shrink-0">1</span>
+              <h4 class="text-xs font-bold text-slate-900">Paso 1: Descargar, imprimir y firmar el Acta Oficial de Baja</h4>
+            </div>
+            <p class="text-[11px] text-slate-600">
+              Descargue el Acta Oficial de Baja (PDF), imprímala y estampe su firma y sello en el bloque izquierdo (Director / Funcionario Custodio).
+            </p>
+            <button
+              type="button"
+              data-testid="btn-descargar-acta-baja-paso1"
+              @click="descargarActaOficialBajaDirector(expedienteFirmaDirector)"
+              class="gp-btn gp-btn-secondary border-sky-300 text-sky-700 hover:bg-sky-100 text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Download class="w-4 h-4" />
+              <span>Descargar Acta Oficial de Baja (PDF)</span>
+            </button>
+          </div>
+
+          <!-- Paso 2: Subir PDF firmado por el Director -->
+          <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-2.5">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-amber-600 text-white text-xs font-bold flex items-center justify-center shrink-0">2</span>
+              <h4 class="text-xs font-bold text-slate-900">Paso 2: Adjuntar el PDF firmado por el Director (obligatorio, máx. 15 MB)</h4>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <label class="gp-btn gp-btn-secondary !py-1.5 !px-3 !text-xs cursor-pointer inline-flex items-center gap-1.5">
+                <Upload class="w-3.5 h-3.5" />
+                <span>{{ archivoActaFirmadaDirector ? 'Cambiar PDF firmado' : 'Seleccionar PDF firmado' }}</span>
+                <input
+                  ref="inputActaFirmadaDirectorRef"
+                  data-testid="input-acta-firmada-director"
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  class="hidden"
+                  @change="manejarSeleccionActaDirector"
+                />
+              </label>
+              <span v-if="archivoActaFirmadaDirector" class="text-xs font-semibold text-emerald-700 truncate max-w-xs">
+                {{ archivoActaFirmadaDirector.name }}
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-500">
+              El bien permanecerá congelado en inventario hasta que la UBM contrafirme y selle el documento final.
+            </p>
+          </div>
+        </div>
+
+        <div class="gp-modal-footer border-t border-slate-100 shrink-0 flex items-center justify-end gap-2">
+          <button type="button" @click="cerrarModalFirmaDirector" class="gp-btn gp-btn-secondary text-xs">
+            Cancelar
+          </button>
+          <button
+            type="button"
+            data-testid="btn-remitir-acta-director"
+            @click="confirmarEnvioActaDirector"
+            :disabled="!archivoActaFirmadaDirector || procesando"
+            class="gp-btn gp-btn-primary text-xs font-bold inline-flex items-center gap-1.5"
+          >
+            <Send class="w-3.5 h-3.5" />
+            <span>{{ procesando ? 'Remitiendo...' : 'Remitir Acta Firmada a la UBM' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -825,7 +962,8 @@ import {
   AlertTriangle,
   AlertCircle,
   Check,
-  Download
+  Download,
+  Upload
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import BasePagination from '@/components/common/BasePagination.vue'
@@ -863,6 +1001,10 @@ const mostrarModalReparacion = ref(false)
 const mostrarModalZoom = ref(false)
 const mostrarModalDetalle = ref(false)
 const expedienteDocumentosModal = ref(null)
+const mostrarModalFirmaDirector = ref(false)
+const expedienteFirmaDirector = ref(null)
+const archivoActaFirmadaDirector = ref(null)
+const inputActaFirmadaDirectorRef = ref(null)
 
 function obtenerTotalDocumentosBaja(exp) {
   if (!exp) return 0
@@ -1165,6 +1307,77 @@ function abrirModalDetalle(exp) {
   mostrarModalDetalle.value = true
 }
 
+function abrirModalFirmaDirector(exp) {
+  expedienteFirmaDirector.value = exp
+  archivoActaFirmadaDirector.value = null
+  if (inputActaFirmadaDirectorRef.value) inputActaFirmadaDirectorRef.value.value = ''
+  mostrarModalFirmaDirector.value = true
+}
+
+function cerrarModalFirmaDirector() {
+  mostrarModalFirmaDirector.value = false
+  expedienteFirmaDirector.value = null
+  archivoActaFirmadaDirector.value = null
+  if (inputActaFirmadaDirectorRef.value) inputActaFirmadaDirectorRef.value.value = ''
+}
+
+function manejarSeleccionActaDirector(event) {
+  const file = event?.target?.files?.[0] || null
+  if (!file) {
+    archivoActaFirmadaDirector.value = null
+    return
+  }
+  const esPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
+  if (!esPdf) {
+    notifyAdvertencia('Solo se permiten archivos en formato PDF (.pdf).', 'Formato Inválido')
+    archivoActaFirmadaDirector.value = null
+    if (inputActaFirmadaDirectorRef.value) inputActaFirmadaDirectorRef.value.value = ''
+    return
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    notifyAdvertencia('El archivo PDF no debe superar los 15 MB.', 'Archivo Demasiado Grande')
+    archivoActaFirmadaDirector.value = null
+    if (inputActaFirmadaDirectorRef.value) inputActaFirmadaDirectorRef.value.value = ''
+    return
+  }
+  archivoActaFirmadaDirector.value = file
+}
+
+async function descargarActaOficialBajaDirector(exp) {
+  try {
+    await trazabilidadService.descargarActaOficialBajaPdf(exp.idMovimiento)
+  } catch (err) {
+    notifyError(err?.response?.data?.mensaje || 'No se pudo descargar el Acta Oficial de Baja (PDF).')
+  }
+}
+
+async function descargarActaSelladaFinal(exp) {
+  try {
+    await trazabilidadService.descargarActaSelladaBaja(exp.idMovimiento)
+  } catch (err) {
+    notifyError(err?.response?.data?.mensaje || 'No se pudo descargar el Acta Sellada Final (PDF).')
+  }
+}
+
+async function confirmarEnvioActaDirector() {
+  if (!expedienteFirmaDirector.value || !archivoActaFirmadaDirector.value) return
+  procesando.value = true
+  try {
+    await trazabilidadService.subirActaBajaDirector(
+      expedienteFirmaDirector.value.idMovimiento,
+      archivoActaFirmadaDirector.value
+    )
+    cerrarModalFirmaDirector()
+    await cargarDatos()
+    await notifyExito('Acta Oficial de Baja firmada remitida a la UBM para contrafirma y cierre definitivo.', 'Acta Remitida')
+  } catch (error) {
+    const msg = error?.response?.data?.mensaje || error?.response?.data?.message || 'No se pudo subir el Acta firmada.'
+    await notifyError(msg, 'Error al Remitir Acta')
+  } finally {
+    procesando.value = false
+  }
+}
+
 // Helpers
 function obtenerBadgeEstadoFisico(estado) {
   switch (estado) {
@@ -1195,6 +1408,8 @@ function obtenerBadgeTramite(estado) {
     case 5: return 'gp-badge-warning'
     case 6: return 'gp-badge-neutral'
     case 7: return 'gp-badge-success'
+    case 8: return 'gp-badge-warning'
+    case 9: return 'gp-badge-info'
     default: return 'gp-badge-neutral'
   }
 }
@@ -1204,10 +1419,12 @@ function obtenerTextoTramite(estado) {
     case 1: return 'En Revisión Director'
     case 2: return 'En Trámite'
     case 3: return 'Baja Solicitada a UBM'
-    case 4: return 'Baja Aprobada UBM'
+    case 4: return 'BAJA DEFINITIVA SELLADA'
     case 5: return 'Observado por UBM'
     case 6: return 'Rechazado Definitivamente'
     case 7: return 'Reparación en Colegio'
+    case 8: return 'PENDIENTE FIRMA DIRECTOR'
+    case 9: return 'PENDIENTE CONTRAFIRMA UBM'
     default: return 'Sin Definir'
   }
 }

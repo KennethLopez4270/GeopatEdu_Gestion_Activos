@@ -141,7 +141,9 @@
           <select v-model="filtroEstadoTramite" class="gp-select text-xs w-full py-2.5 bg-white border-slate-300 text-slate-900">
             <option value="TODOS">Todos los estados</option>
             <option value="3">3. Pendientes de Dictamen UBM</option>
-            <option value="4">4. Bajas Aprobadas (Ejecutadas)</option>
+            <option value="8">8. Pendiente Firma Director</option>
+            <option value="9">9. Pendiente Contrafirma UBM</option>
+            <option value="4">4. Baja Definitiva Sellada</option>
             <option value="5">5. Observadas por UBM (Subsanación)</option>
             <option value="6">6. Rechazadas Definitivamente</option>
             <option value="7">7. Cerradas - Reparación Interna en Colegio</option>
@@ -325,38 +327,41 @@
                     <span>Ver Documentos ({{ obtenerTotalDocumentosBaja(exp) }})</span>
                   </button>
 
+                  <!-- Una vez sellada la baja definitiva: Acta Sellada Final (PDF) -->
                   <button
                     v-if="(exp.estadoTramite || exp.estadoMovimiento) === 4"
                     type="button"
-                    data-testid="btn-acta-oficial-baja"
-                    @click="descargarActaOficialBaja(exp)"
+                    data-testid="btn-acta-sellada-final-baja"
+                    @click="descargarActaFinalBaja(exp)"
                     class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-emerald-700 hover:text-emerald-800 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 flex items-center gap-1"
-                    title="Descargar Acta / Resolución Oficial de Baja (PDF GAMLP)"
+                    title="Descargar Acta Sellada Final de Baja con ambas firmas (PDF)"
                   >
                     <Download class="w-3.5 h-3.5" />
-                    <span>Acta Oficial de Baja (PDF)</span>
+                    <span>Acta Sellada Final (PDF)</span>
                   </button>
 
-                  <button
-                    v-if="exp.estaSellado"
-                    type="button"
-                    @click="descargarResolucionSellada(exp)"
-                    class="gp-btn gp-btn-secondary !py-1 !px-2 !text-xs text-amber-700 hover:text-amber-800 border-amber-200 bg-amber-50 hover:bg-amber-100 flex items-center gap-1"
-                    :title="`Descargar Resolución Administrativa (${exp.nroResolucionRespaldo || 'sellada'})`"
-                  >
-                    <ShieldCheck class="w-3.5 h-3.5" />
-                    <span>Resolución</span>
-                  </button>
-
-                  <!-- Si es Admin UBM y está pendiente de aprobación (Estado 3) -->
+                  <!-- Si es Admin UBM y está pendiente de dictamen (Estado 3) -->
                   <button
                     v-if="authStore.isAdmin && (exp.estadoTramite || exp.estadoMovimiento) === 3"
                     type="button"
+                    data-testid="btn-emitir-dictamen-baja"
                     @click="abrirModalResolucion(exp)"
                     class="gp-btn gp-btn-danger py-1 px-2.5 text-xs flex items-center gap-1.5"
                   >
                     <Scale class="w-3.5 h-3.5" />
                     <span>Emitir Dictamen UBM</span>
+                  </button>
+
+                  <!-- Si es Admin UBM y está pendiente de contrafirma final (Estado 9) -->
+                  <button
+                    v-else-if="authStore.isAdmin && (exp.estadoTramite || exp.estadoMovimiento) === 9"
+                    type="button"
+                    data-testid="btn-contrafirmar-baja-ubm"
+                    @click="abrirModalContrafirmaUbm(exp)"
+                    class="gp-btn gp-btn-primary py-1 px-2.5 text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <ShieldCheck class="w-3.5 h-3.5" />
+                    <span>Contrafirmar y Dar de Baja</span>
                   </button>
 
                   <!-- Si ya fue dictaminado o es consulta general -->
@@ -574,46 +579,6 @@
                   <p class="text-[11px] text-slate-500 mt-1">Identificador oficial archivado en la Dirección de Bienes Municipales</p>
                 </div>
 
-                <!-- PDF opcional de Resolución Administrativa firmada -->
-                <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
-                  <div class="flex items-center justify-between gap-2">
-                    <label class="gp-label mb-0 text-slate-700">Resolución Administrativa Firmada (PDF opcional)</label>
-                    <span class="text-[10px] text-slate-500">Máx. 15 MB</span>
-                  </div>
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <label class="gp-btn gp-btn-secondary !py-1.5 !px-3 !text-xs cursor-pointer inline-flex items-center gap-1.5">
-                      <Upload class="w-3.5 h-3.5" />
-                      <span>{{ archivoResolucionPdf ? 'Cambiar PDF' : 'Adjuntar Resolución PDF' }}</span>
-                      <input
-                        ref="inputResolucionPdfRef"
-                        data-testid="input-resolucion-pdf-ubm"
-                        type="file"
-                        accept=".pdf,application/pdf"
-                        class="hidden"
-                        @change="manejarSeleccionResolucionPdf"
-                      />
-                    </label>
-                    <div
-                      v-if="archivoResolucionPdf"
-                      class="flex items-center gap-2 bg-white border border-amber-200 rounded-lg px-2.5 py-1 text-[11px] text-amber-900 min-w-0 flex-1"
-                    >
-                      <FileText class="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                      <span class="truncate font-semibold">{{ archivoResolucionPdf.name }}</span>
-                      <button
-                        type="button"
-                        @click="limpiarResolucionPdf"
-                        class="text-slate-400 hover:text-rose-600 shrink-0 ml-auto"
-                        title="Quitar archivo"
-                      >
-                        <X class="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  <p class="text-[10px] text-slate-500">
-                    Si adjunta el PDF escaneado al admitir la baja, se archivará como documento sellado oficial del trámite.
-                  </p>
-                </div>
-
                 <div>
                   <div class="flex items-center justify-between mb-1">
                     <label class="gp-label mb-0 text-slate-700">Fundamentación del Dictamen UBM *</label>
@@ -631,12 +596,12 @@
                 <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
                   <div class="flex items-center gap-1.5 text-rose-600 font-bold">
                     <AlertTriangle class="w-4 h-4" />
-                    <span>Efecto Vinculante del Dictamen:</span>
+                    <span>Efecto del Dictamen Técnico UBM:</span>
                   </div>
-                  <p class="text-[11px] text-slate-500 leading-relaxed">
-                    <strong>Admitir:</strong> Activo dado de baja definitiva (marca_baja=true, estado_legal=4).<br />
-                    <strong>Observar (5):</strong> Activo continúa congelado (estado_legal=3) para subsanación directiva.<br />
-                    <strong>Rechazar (6):</strong> Trámite cerrado; el activo retorna a estado legal 1 (Operativo).
+                  <p class="text-[11px] text-slate-600 leading-relaxed">
+                    <strong>Pre-aprobar y Emitir Acta de Baja:</strong> emite el correlativo oficial de Acta de Baja; el bien permanece congelado hasta completar las 2 firmas físicas (Director y contrafirma UBM).<br />
+                    <strong>Observar Expediente:</strong> devuelve el trámite al Director para subsanación manteniendo el bien congelado.<br />
+                    <strong>Rechazar Solicitud:</strong> cierra el trámite definitivamente y restituye el bien a condición operativa.
                   </p>
                 </div>
               </div>
@@ -651,10 +616,10 @@
             @click="resolverExpedienteUbm('OBSERVAR')"
             :disabled="fundamentacionUbm.trim().length < 10 || procesando"
             class="gp-btn gp-btn-secondary text-amber-600 hover:text-amber-700 border-amber-200 bg-amber-50 py-2.5 text-xs font-bold flex items-center justify-center gap-1"
-            title="Observar el trámite para subsanación del Director (activo continúa congelado en estado 3)"
+            title="Observar el expediente para subsanación del Director"
           >
             <Ban class="w-4 h-4 shrink-0" />
-            <span class="truncate">Observar (5)</span>
+            <span class="truncate">Observar Expediente</span>
           </button>
 
           <button
@@ -662,10 +627,10 @@
             @click="resolverExpedienteUbm('RECHAZAR')"
             :disabled="fundamentacionUbm.trim().length < 10 || procesando"
             class="gp-btn gp-btn-secondary text-slate-600 hover:text-slate-800 border-slate-300 bg-slate-100 py-2.5 text-xs font-bold flex items-center justify-center gap-1"
-            title="Rechazar definitivamente la solicitud (el activo retorna a estado operativo 1)"
+            title="Rechazar definitivamente la solicitud y restituir el bien a estado operativo"
           >
             <XCircle class="w-4 h-4 shrink-0" />
-            <span class="truncate">Rechazar (6)</span>
+            <span class="truncate">Rechazar Solicitud</span>
           </button>
 
           <button
@@ -673,10 +638,10 @@
             @click="resolverExpedienteUbm('APROBAR')"
             :disabled="fundamentacionUbm.trim().length < 10 || !nroResolucion.trim() || procesando"
             class="gp-btn gp-btn-danger py-2.5 text-xs font-bold flex items-center justify-center gap-1 shadow-sm"
-            title="Admitir y ejecutar la baja definitiva en el padrón municipal"
+            title="Pre-aprobar y emitir el Acta Oficial de Baja para firma del Director y contrafirma UBM"
           >
             <Check class="w-4 h-4 shrink-0" :class="{ 'animate-pulse': procesando }" />
-            <span class="truncate">{{ procesando ? 'Procesando...' : 'Admitir Baja' }}</span>
+            <span class="truncate">{{ procesando ? 'Procesando...' : 'Pre-aprobar y Emitir Acta de Baja' }}</span>
           </button>
         </div>
       </div>
@@ -944,6 +909,126 @@
         </div>
       </div>
     </div>
+
+    <!-- Modal Guiado en 2 Pasos: Contrafirma Obligatoria UBM y Cierre Definitivo (Estado 9) -->
+    <div
+      v-if="mostrarModalContrafirmaUbm && expedienteContrafirma"
+      data-testid="modal-contrafirma-baja-ubm"
+      class="gp-modal-backdrop overflow-y-auto p-4 !z-[55]"
+      @click.self="cerrarModalContrafirmaUbm"
+    >
+      <div class="gp-modal max-w-2xl w-full bg-white border border-slate-200 shadow-2xl rounded-2xl flex flex-col max-h-[90vh] overflow-hidden">
+        <div class="gp-modal-header border-b border-slate-100 shrink-0">
+          <div class="gp-modal-title text-slate-900 flex items-center gap-2">
+            <ShieldCheck class="w-5 h-5 text-sky-600" />
+            <span>Contrafirma Obligatoria UBM y Cierre Definitivo &bull; #EXP-{{ expedienteContrafirma.idMovimiento }}</span>
+          </div>
+          <button type="button" @click="cerrarModalContrafirmaUbm" class="gp-modal-close text-slate-400 hover:text-slate-600">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <div class="gp-modal-body overflow-y-auto space-y-4">
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+            <div class="font-mono font-bold text-sky-700">{{ expedienteContrafirma.nroResolucionRespaldo || 'ACTA-BAJ' }}</div>
+            <div class="font-bold text-slate-900">{{ expedienteContrafirma.codigoPatrimonial }} &mdash; {{ expedienteContrafirma.nombreBien }}</div>
+            <div class="text-[11px] text-slate-500">{{ expedienteContrafirma.nombreColegio }}</div>
+          </div>
+
+          <!-- Paso 1: Descargar Acta firmada por el Director -->
+          <div class="p-4 rounded-xl border border-sky-200 bg-sky-50/50 space-y-2.5">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-sky-600 text-white text-xs font-bold flex items-center justify-center shrink-0">1</span>
+              <h4 class="text-xs font-bold text-slate-900">Paso 1: Revisar y descargar el Acta firmada por el Director</h4>
+            </div>
+            <p class="text-[11px] text-slate-600">
+              Descargue el PDF remitido por el Director Titular, verifique su firma y sello, y estampe la contrafirma y sello oficial de la UBM.
+            </p>
+            <button
+              type="button"
+              data-testid="btn-descargar-acta-director-paso1"
+              @click="descargarActaFirmadaPorDirector(expedienteContrafirma)"
+              class="gp-btn gp-btn-secondary border-sky-300 text-sky-700 hover:bg-sky-100 text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Download class="w-4 h-4" />
+              <span>Descargar Acta firmada por el Director</span>
+            </button>
+          </div>
+
+          <!-- Paso 2: Cargar PDF final contrafirmado (ambas firmas) -->
+          <div class="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2.5">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0">2</span>
+              <h4 class="text-xs font-bold text-slate-900">Paso 2: Adjuntar el PDF final contrafirmado (ambas firmas, obligatorio, máx. 15 MB)</h4>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <label class="gp-btn gp-btn-secondary !py-1.5 !px-3 !text-xs cursor-pointer inline-flex items-center gap-1.5">
+                <Upload class="w-3.5 h-3.5" />
+                <span>{{ archivoActaContrafirmadaUbm ? 'Cambiar PDF contrafirmado' : 'Seleccionar PDF final contrafirmado' }}</span>
+                <input
+                  ref="inputActaContrafirmadaUbmRef"
+                  data-testid="input-acta-contrafirmada-ubm"
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  class="hidden"
+                  @change="manejarSeleccionActaContrafirmadaUbm"
+                />
+              </label>
+              <span v-if="archivoActaContrafirmadaUbm" class="text-xs font-semibold text-emerald-700 truncate max-w-xs">
+                {{ archivoActaContrafirmadaUbm.name }}
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-600">
+              Al validar la contrafirma, el bien quedará desincorporado definitivamente del Padrón Municipal con respaldo sellado de ambas firmas.
+            </p>
+          </div>
+
+          <!-- Opción separada: Observar Acta (sin PDF, motivo obligatorio) -->
+          <div class="p-4 rounded-xl border border-amber-200 bg-amber-50/40 space-y-2">
+            <label class="text-xs font-bold text-amber-900 block">
+              ¿Firma ilegible o sello faltante? Observar Acta (devuelve al Director sin requerir PDF)
+            </label>
+            <textarea
+              v-model="motivoObservacionActa"
+              data-testid="textarea-motivo-observar-acta-baja"
+              rows="2"
+              maxlength="300"
+              class="gp-input w-full resize-none text-xs bg-white border-amber-300 text-slate-900"
+              placeholder="Indique el motivo de observación del acta firmada por el Director..."
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="gp-modal-footer border-t border-slate-100 shrink-0 flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            data-testid="btn-observar-acta-baja-ubm"
+            @click="confirmarContrafirmaUbm('OBSERVAR_ACTA')"
+            :disabled="!motivoObservacionActa.trim() || procesando"
+            class="gp-btn gp-btn-secondary text-amber-700 border-amber-300 bg-amber-50 text-xs font-bold inline-flex items-center gap-1.5"
+          >
+            <Ban class="w-3.5 h-3.5" />
+            <span>Observar Acta</span>
+          </button>
+
+          <div class="flex items-center gap-2">
+            <button type="button" @click="cerrarModalContrafirmaUbm" class="gp-btn gp-btn-secondary text-xs">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              data-testid="btn-ejecutar-baja-definitiva-ubm"
+              @click="confirmarContrafirmaUbm('APROBAR')"
+              :disabled="!archivoActaContrafirmadaUbm || procesando"
+              class="gp-btn gp-btn-danger text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Check class="w-3.5 h-3.5" />
+              <span>{{ procesando ? 'Ejecutando...' : 'Validar Contrafirma y Ejecutar Baja Definitiva' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -1006,6 +1091,11 @@ const filtroEstadoTramite = ref('TODOS')
 const mostrarModalResolucion = ref(false)
 const mostrarModalZoom = ref(false)
 const mostrarModalDetalle = ref(false)
+const mostrarModalContrafirmaUbm = ref(false)
+const expedienteContrafirma = ref(null)
+const archivoActaContrafirmadaUbm = ref(null)
+const inputActaContrafirmadaUbmRef = ref(null)
+const motivoObservacionActa = ref('')
 
 const expedienteSeleccionado = ref(null)
 const nroResolucion = ref('')
@@ -1252,35 +1342,21 @@ async function resolverExpedienteUbm(decision) {
     const accionStr = esAprobar ? 'APROBAR' : (esRechazar ? 'RECHAZAR' : 'OBSERVAR')
     const tipoBajaNum = tipoBajaSeleccionado.value || 1
 
-    let payload
-    if (esAprobar && archivoResolucionPdf.value) {
-      const formData = new FormData()
-      formData.append('idUsuarioUbm', String(idUsuarioUbmActual))
-      formData.append('aprobado', 'true')
-      formData.append('rechazoDefinitivo', 'false')
-      formData.append('accion', accionStr)
-      formData.append('nroResolucion', nroResolucion.value.trim())
-      formData.append('dictamenUbm', fundamentacionUbm.value.trim())
-      formData.append('tipoBaja', String(tipoBajaNum))
-      formData.append('archivoResolucionPdf', archivoResolucionPdf.value)
-      payload = formData
-    } else {
-      payload = {
-        idUsuarioUbm: idUsuarioUbmActual,
-        aprobado: esAprobar,
-        rechazoDefinitivo: esRechazar,
-        accion: accionStr,
-        nroResolucion: esAprobar ? nroResolucion.value.trim() : null,
-        dictamenUbm: fundamentacionUbm.value.trim(),
-        tipoBaja: tipoBajaNum
-      }
+    const payload = {
+      idUsuarioUbm: idUsuarioUbmActual,
+      aprobado: esAprobar,
+      rechazoDefinitivo: esRechazar,
+      accion: accionStr,
+      nroResolucion: esAprobar ? nroResolucion.value.trim() : null,
+      dictamenUbm: fundamentacionUbm.value.trim(),
+      tipoBaja: tipoBajaNum
     }
 
     await trazabilidadService.resolverBajaUbm(expedienteSeleccionado.value.idMovimiento, payload)
     cerrarModalResolucion()
     await cargarDatos()
     if (esAprobar) {
-      notifyExito('Baja patrimonial admitida y ejecutada en el Padrón Municipal.')
+      notifyExito('Baja pre-aprobada y Acta Oficial de Baja emitida. Pendiente firma física del Director y contrafirma UBM.')
     } else if (esRechazar) {
       notifyAdvertencia('Solicitud de baja rechazada definitivamente. El activo retoma su estado legal activo.')
     } else {
@@ -1330,6 +1406,95 @@ async function descargarResolucionSellada(exp) {
   } catch (err) {
     console.error('Error al descargar resolución sellada:', err)
     notifyError('No se pudo descargar la resolución administrativa.')
+  }
+}
+
+async function descargarActaFinalBaja(exp) {
+  try {
+    if ((exp?.estaSellado || exp?.tieneDocumentoSellado) && typeof trazabilidadService.descargarActaSelladaBaja === 'function') {
+      await trazabilidadService.descargarActaSelladaBaja(exp.idMovimiento)
+    } else {
+      await trazabilidadService.descargarActaOficialBajaPdf(exp.idMovimiento)
+    }
+  } catch (err) {
+    console.error('Error al descargar Acta Sellada Final de Baja:', err)
+    notifyError(
+      err.response?.data?.mensaje ||
+      err.response?.data?.message ||
+      'No se pudo descargar el Acta Sellada Final de Baja (PDF).'
+    )
+  }
+}
+
+function abrirModalContrafirmaUbm(exp) {
+  expedienteContrafirma.value = exp
+  archivoActaContrafirmadaUbm.value = null
+  motivoObservacionActa.value = ''
+  if (inputActaContrafirmadaUbmRef.value) inputActaContrafirmadaUbmRef.value.value = ''
+  mostrarModalContrafirmaUbm.value = true
+}
+
+function cerrarModalContrafirmaUbm() {
+  mostrarModalContrafirmaUbm.value = false
+  expedienteContrafirma.value = null
+  archivoActaContrafirmadaUbm.value = null
+  motivoObservacionActa.value = ''
+  if (inputActaContrafirmadaUbmRef.value) inputActaContrafirmadaUbmRef.value.value = ''
+}
+
+function manejarSeleccionActaContrafirmadaUbm(event) {
+  const file = event?.target?.files?.[0] || null
+  if (!file) {
+    archivoActaContrafirmadaUbm.value = null
+    return
+  }
+  const esPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
+  if (!esPdf) {
+    notifyAdvertencia('Solo se permiten archivos en formato PDF (.pdf).', 'Formato Inválido')
+    archivoActaContrafirmadaUbm.value = null
+    if (inputActaContrafirmadaUbmRef.value) inputActaContrafirmadaUbmRef.value.value = ''
+    return
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    notifyAdvertencia('El archivo PDF contrafirmado no debe superar los 15 MB.', 'Archivo Demasiado Grande')
+    archivoActaContrafirmadaUbm.value = null
+    if (inputActaContrafirmadaUbmRef.value) inputActaContrafirmadaUbmRef.value.value = ''
+    return
+  }
+  archivoActaContrafirmadaUbm.value = file
+}
+
+async function descargarActaFirmadaPorDirector(exp) {
+  try {
+    await trazabilidadService.descargarActaSelladaBaja(exp.idMovimiento)
+  } catch (err) {
+    notifyError(err?.response?.data?.mensaje || 'No se pudo descargar el Acta firmada por el Director.')
+  }
+}
+
+async function confirmarContrafirmaUbm(accion) {
+  if (!expedienteContrafirma.value) return
+  if (accion === 'APROBAR' && !archivoActaContrafirmadaUbm.value) return
+  if (accion === 'OBSERVAR_ACTA' && !motivoObservacionActa.value.trim()) return
+
+  procesando.value = true
+  try {
+    await trazabilidadService.finalizarBajaContrafirmaUbm(expedienteContrafirma.value.idMovimiento, {
+      accion,
+      motivoObservacion: accion === 'OBSERVAR_ACTA' ? motivoObservacionActa.value.trim() : '',
+      archivoPdf: accion === 'APROBAR' ? archivoActaContrafirmadaUbm.value : null
+    })
+    cerrarModalContrafirmaUbm()
+    await cargarDatos()
+    if (accion === 'APROBAR') {
+      notifyExito('Contrafirma UBM validada y baja definitiva ejecutada en el Padrón Municipal.')
+    } else {
+      notifyAdvertencia('Acta de Baja observada y devuelta al Director para corrección de firma.')
+    }
+  } catch (err) {
+    notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'Error al procesar la contrafirma UBM.')
+  } finally {
+    procesando.value = false
   }
 }
 
@@ -1392,6 +1557,8 @@ function obtenerBadgeTramite(estado) {
     case 5: return 'gp-badge-warning'
     case 6: return 'gp-badge-neutral'
     case 7: return 'gp-badge-success'
+    case 8: return 'gp-badge-warning'
+    case 9: return 'gp-badge-info'
     default: return 'gp-badge-neutral'
   }
 }
@@ -1401,10 +1568,12 @@ function obtenerTextoTramite(estado) {
     case 1: return 'En Revisión Director'
     case 2: return 'En Trámite'
     case 3: return 'Pendiente Dictamen UBM'
-    case 4: return 'Baja Aprobada UBM'
+    case 4: return 'BAJA DEFINITIVA SELLADA'
     case 5: return 'Observado por UBM'
     case 6: return 'Rechazado Definitivamente'
     case 7: return 'Reparación Interna en Colegio'
+    case 8: return 'PENDIENTE FIRMA DIRECTOR'
+    case 9: return 'PENDIENTE CONTRAFIRMA UBM'
     default: return 'Sin Definir'
   }
 }
