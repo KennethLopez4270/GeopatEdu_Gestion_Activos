@@ -508,6 +508,104 @@ class CatalogoActivoServiceTest {
         }
 
         @Test
+        void testGestionarActivoEnAula_ReubicacionAAmbienteExclusivoSinUe_Lanza400() {
+                SieInfraestructura sie = new SieInfraestructura();
+                sie.setIdSieInfraestructura(1);
+
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(10);
+                ue.setSieInfraestructura(sie);
+
+                Ambiente origen = new Ambiente();
+                origen.setIdAmbiente(1);
+                origen.setSieInfraestructura(sie);
+                origen.setUnidadEducativa(ue);
+                origen.setTipoUso(1);
+
+                Ambiente destinoExclSinUe = new Ambiente();
+                destinoExclSinUe.setIdAmbiente(2);
+                destinoExclSinUe.setSieInfraestructura(sie);
+                destinoExclSinUe.setTipoUso(1);
+                destinoExclSinUe.setUnidadEducativa(null);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(101);
+                activo.setAmbiente(origen);
+                activo.setMarcaBaja(false);
+
+                Usuario director = new Usuario();
+                director.setIdUsuario(4);
+                director.setRol(4);
+                director.setUnidadEducativa(ue);
+
+                when(activoFijoRepository.findById(101)).thenReturn(Optional.of(activo));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+                when(ambienteRepository.findById(2)).thenReturn(Optional.of(destinoExclSinUe));
+
+                bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto = bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO
+                                .builder()
+                                .idUsuario(4)
+                                .idAmbiente(2)
+                                .observacion("Traslado a aula exclusiva sin UE")
+                                .build();
+
+                IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                                () -> catalogoActivoService.gestionarActivoEnAula(101, dto));
+                assertTrue(ex.getMessage().contains("no tiene una Unidad Educativa asignada"));
+        }
+
+        @Test
+        void testGestionarActivoEnAula_DirectorReubicaAAmbienteExclusivoDeOtraUe_Lanza403() {
+                SieInfraestructura sie = new SieInfraestructura();
+                sie.setIdSieInfraestructura(1);
+
+                UnidadEducativa ue1 = new UnidadEducativa();
+                ue1.setIdUe(10);
+                ue1.setSieInfraestructura(sie);
+
+                UnidadEducativa ue2 = new UnidadEducativa();
+                ue2.setIdUe(20);
+                ue2.setSieInfraestructura(sie);
+
+                Ambiente origen = new Ambiente();
+                origen.setIdAmbiente(1);
+                origen.setSieInfraestructura(sie);
+                origen.setUnidadEducativa(ue1);
+                origen.setTipoUso(1);
+
+                Ambiente destinoExclOtraUe = new Ambiente();
+                destinoExclOtraUe.setIdAmbiente(3);
+                destinoExclOtraUe.setSieInfraestructura(sie);
+                destinoExclOtraUe.setTipoUso(1);
+                destinoExclOtraUe.setUnidadEducativa(ue2);
+
+                ActivoFijo activo = new ActivoFijo();
+                activo.setIdActivo(102);
+                activo.setAmbiente(origen);
+                activo.setMarcaBaja(false);
+
+                Usuario director = new Usuario();
+                director.setIdUsuario(4);
+                director.setRol(4);
+                director.setUnidadEducativa(ue1);
+
+                when(activoFijoRepository.findById(102)).thenReturn(Optional.of(activo));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+                when(ambienteRepository.findById(3)).thenReturn(Optional.of(destinoExclOtraUe));
+
+                bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO dto = bo.gob.lapaz.geopatedu.inventario.dto.GestionAulaDTO
+                                .builder()
+                                .idUsuario(4)
+                                .idAmbiente(3)
+                                .observacion("Traslado a aula de otra UE")
+                                .build();
+
+                SecurityException ex = assertThrows(SecurityException.class,
+                                () -> catalogoActivoService.gestionarActivoEnAula(102, dto));
+                assertTrue(ex.getMessage().contains("No puede reubicar activos a un ambiente exclusivo de otra Unidad Educativa"));
+        }
+
+        @Test
         void testRegistrarActivoIndividual_AmbienteCompartido_ResuelveCustodioDirectorResponsable() {
                 Ambiente ambCompartido = new Ambiente();
                 ambCompartido.setIdAmbiente(2);

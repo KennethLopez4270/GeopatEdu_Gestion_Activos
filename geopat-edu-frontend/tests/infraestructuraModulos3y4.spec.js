@@ -396,5 +396,40 @@ describe('Módulos 3 y 4 — InfraestructuraView y GestionAmbientesView', () => 
       expect(infraestructuraService.listarAmbientesPorEdificio).not.toHaveBeenCalled()
       expect(infraestructuraService.listarAmbientesVisiblesPorUnidadEducativa).not.toHaveBeenCalled()
     })
+
+    it('en uso exclusivo (tipoUso = 1) deshabilita el guardado y exige idUe si el usuario es UBM/DME', async () => {
+      authStore.usuario = {
+        idUsuario: 1,
+        rol: 1,
+        idUe: null,
+        nombreColegio: null
+      }
+      infraestructuraService.listarEdificios.mockResolvedValue([
+        { idSieInfraestructura: 1, nombreEdificio: 'Edificio Central' }
+      ])
+      infraestructuraService.listarUnidadesPorEdificio.mockResolvedValue([
+        { idUe: 10, idSieInfraestructura: 1, nombreColegio: 'U.E. Mañana' }
+      ])
+      infraestructuraService.listarAmbientesPorEdificio.mockResolvedValue([])
+
+      const wrapper = mount(GestionAmbientesView, {
+        global: { plugins: [pinia, router] }
+      })
+      await flushPromises()
+
+      wrapper.vm.abrirModalNuevoAmbiente()
+      await flushPromises()
+
+      wrapper.vm.formAmbiente.tipoUso = 1
+      wrapper.vm.formAmbiente.idUe = null
+      await flushPromises()
+
+      const submitBtn = wrapper.find('.gp-modal-footer button[type="submit"]')
+      expect(submitBtn.attributes('disabled')).toBeDefined()
+
+      await wrapper.vm.guardarNuevoAmbiente()
+      expect(wrapper.vm.errorModalAmbiente).toContain('Debe seleccionar la Unidad Educativa asignada')
+      expect(infraestructuraService.crearAmbiente).not.toHaveBeenCalled()
+    })
   })
 })

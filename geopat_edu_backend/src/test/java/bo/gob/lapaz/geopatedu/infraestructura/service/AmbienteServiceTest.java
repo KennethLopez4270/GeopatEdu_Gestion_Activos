@@ -690,4 +690,44 @@ class AmbienteServiceTest {
         assertTrue(ex.getMessage().contains("trámites patrimoniales abiertos"));
         verify(ambienteRepository, never()).save(any());
     }
+
+    @Test
+    void testRegistrarAmbiente_RolNoAutorizado_LanzaSecurityException() {
+        Usuario admin = new Usuario();
+        admin.setIdUsuario(1);
+        admin.setRol(1); // UBM (ambientes escolares son gestionados por la Dirección/Secretaría del predio)
+
+        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+        when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
+
+        AmbienteCreateDTO dto = AmbienteCreateDTO.builder()
+                .idSieInfraestructura(1)
+                .nombreAmbiente("Oficina Kardex Exclusiva")
+                .tipoUso(1)
+                .idUe(10)
+                .usuarioCreacion(1)
+                .build();
+
+        SecurityException ex = assertThrows(SecurityException.class,
+                () -> ambienteService.registrarAmbiente(dto));
+        assertTrue(ex.getMessage().contains("Solo el Director de Unidad Educativa (Rol 4) o Secretaría (Rol 5) pueden gestionar ambientes escolares"));
+    }
+
+    @Test
+    void testRegistrarAmbiente_ExclusivoUeDeOtraInfraestructura_LanzaSecurityException() {
+        when(sieInfraestructuraRepository.findById(1)).thenReturn(Optional.of(infra));
+        when(usuarioRepository.findById(4)).thenReturn(Optional.of(director));
+
+        AmbienteCreateDTO dto = AmbienteCreateDTO.builder()
+                .idSieInfraestructura(1)
+                .nombreAmbiente("Oficina Exclusiva Invalida")
+                .tipoUso(1)
+                .idUe(88) // UE ajena (no es la UE 10 del director)
+                .usuarioCreacion(4)
+                .build();
+
+        SecurityException ex = assertThrows(SecurityException.class,
+                () -> ambienteService.registrarAmbiente(dto));
+        assertTrue(ex.getMessage().contains("El ambiente es de uso exclusivo de otra Unidad Educativa"));
+    }
 }
