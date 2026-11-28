@@ -99,27 +99,82 @@ export function determinarAlcanceRelevo(esResponsable) {
 }
 
 /**
- * Filtra una lista de activos según el alcance seleccionado
- * 
+ * Determina si un activo está ubicado físicamente en un ambiente compartido (tipo_uso = 2 o sin idUe).
+ * @param {object} act
+ * @returns {boolean}
+ */
+export function esActivoEnAmbienteCompartido(act) {
+  if (!act) return false
+  if (act.esCompartido === true || act.esAmbienteCompartido === true) return true
+  if (act.tipoUso === 2 || act.tipoUsoAmbiente === 2) return true
+  if (act.ambiente && (act.ambiente.tipoUso === 2 || act.ambiente.idUe == null)) return true
+  return false
+}
+
+/**
+ * Filtra una lista de activos según el alcance seleccionado y la custodia titular real (usuarioCustodio).
+ *
+ * Reglas espejo del backend (`DeclaracionJuradaServiceImpl.resolverActivosPorAlcanceYCustodio`):
+ * - U.E. responsable (`esUeResponsable = true`):
+ *   * Alcance 1: exclusivos propios (excluyendo bienes con custodio de otro director titular).
+ *   * Alcance 2: compartidos del edificio donde `usuarioCustodio == idDirectorTitular` o `usuarioCustodio == null`
+ *     (jamás absorbe bienes de otros turnos como Tarde/Noche).
+ *   * Alcance 3: unión sin duplicados de Alcance 1 + Alcance 2.
+ * - U.E. concurrente (`esUeResponsable = false`, ej. Turno Tarde/Noche):
+ *   * Alcance 1: exclusivos propios + bienes ubicados en aulas compartidas cuyo `usuarioCustodio == idDirectorTitular`.
+ *
  * @param {Array} activos Lista de activos
  * @param {number} tipoAlcance Código de alcance (1, 2 o 3)
+ * @param {object} [opciones] Contexto directivo opcional { esUeResponsable, idDirectorTitular, idsOtrosDirectores }
  * @returns {Array} Activos filtrados
  */
-export function filtrarActivosPorAlcance(activos = [], tipoAlcance = ALCANCES.COMPLETA) {
+export function filtrarActivosPorAlcance(activos = [], tipoAlcance = ALCANCES.COMPLETA, opciones = {}) {
   if (!Array.isArray(activos)) return []
 
-  const esCompartido = (act) => {
-    if (act.esCompartido === true) return true
-    if (act.tipoUso === 2 || act.tipoUsoAmbiente === 2) return true
-    if (act.ambiente && (act.ambiente.tipoUso === 2 || act.ambiente.idUe == null)) return true
-    return false
+  const {
+    esUeResponsable = true,
+    idDirectorTitular = null,
+    idsOtrosDirectores = []
+  } = opciones || {}
+
+  const idDir = idDirectorTitular != null ? Number(idDirectorTitular) : null
+  const otrosSet = new Set(
+    (Array.isArray(idsOtrosDirectores) ? idsOtrosDirectores : [])
+      .filter((v) => v != null)
+      .map((v) => Number(v))
+  )
+
+  const obtenerCustodio = (act) => {
+    const raw = act?.usuarioCustodio ?? act?.idUsuarioCustodio ?? null
+    return raw != null ? Number(raw) : null
+  }
+
+  const esExclusivoPropio = (act) => {
+    if (esActivoEnAmbienteCompartido(act)) return false
+    const cust = obtenerCustodio(act)
+    if (cust != null && otrosSet.has(cust)) return false
+    return true
+  }
+
+  const esCompartidoPropio = (act) => {
+    if (!esActivoEnAmbienteCompartido(act)) return false
+    const cust = obtenerCustodio(act)
+    if (esUeResponsable) {
+      if (cust == null) return true
+      if (idDir != null) return cust === idDir
+      return !otrosSet.has(cust)
+    }
+    return idDir != null && cust === idDir
   }
 
   if (tipoAlcance === ALCANCES.SOLO_EXCLUSIVOS) {
-    return activos.filter(a => !esCompartido(a))
+    if (esUeResponsable) {
+      return activos.filter(esExclusivoPropio)
+    }
+    return activos.filter((a) => esExclusivoPropio(a) || esCompartidoPropio(a))
   }
   if (tipoAlcance === ALCANCES.SOLO_COMPARTIDOS) {
-    return activos.filter(a => esCompartido(a))
+    return activos.filter(esCompartidoPropio)
   }
-  return activos
+  return activos.filter((a) => esExclusivoPropio(a) || esCompartidoPropio(a))
 }

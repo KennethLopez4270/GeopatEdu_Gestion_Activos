@@ -594,7 +594,9 @@
                   </span>
                   <div
                     v-if="item.esAmbienteCompartido && item.detalleCustodiaCompartida"
-                    class="text-[10px] text-amber-800 font-medium mt-1 leading-tight"
+                    data-testid="detalle-regimen-custodio"
+                    class="text-[10px] text-amber-800 font-medium mt-1 leading-snug max-w-[230px]"
+                    :title="item.detalleCustodiaCompartida"
                   >
                     {{ item.detalleCustodiaCompartida }}
                   </div>

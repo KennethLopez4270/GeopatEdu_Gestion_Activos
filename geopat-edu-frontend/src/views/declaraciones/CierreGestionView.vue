@@ -357,8 +357,15 @@
             </thead>
             <tbody class="divide-y divide-slate-200 text-slate-800">
               <tr v-if="activosFiltradosPorAlcance.length === 0">
-                <td colspan="6" class="text-center py-8 text-slate-500 text-xs">
-                  No se registran bienes activos para el alcance seleccionado.
+                <td colspan="6" class="text-center py-8 text-slate-500 text-xs space-y-2">
+                  <p>No se registran bienes activos para el alcance seleccionado.</p>
+                  <p
+                    v-if="esUeResponsable && tipoAlcanceSeleccionado === ALCANCES.SOLO_EXCLUSIVOS && tieneCompartidosPropios"
+                    data-testid="nota-exclusivos-vacios-compartidos"
+                    class="max-w-xl mx-auto px-3 py-2 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 text-[11px] font-medium"
+                  >
+                    Esta U.E. no tiene bienes registrados en ambientes de uso exclusivo; sus activos vigentes en ambientes compartidos están disponibles en Alcance 2 y Alcance 3.
+                  </p>
                 </td>
               </tr>
               <tr v-for="act in activosCierrePaginados" :key="act.idActivo" class="hover:bg-slate-50/80 transition-colors">
@@ -1384,15 +1391,71 @@ const puedeSubirPdfSellado = computed(() => {
 
 // Helper: Determina si un activo es de uso compartido
 function esActivoCompartido(act) {
-  if (act.esCompartido === true) return true
+  if (act.esCompartido === true || act.esAmbienteCompartido === true) return true
   if (act.tipoUso === 2 || act.tipoUsoAmbiente === 2) return true
   if (act.ambiente && (act.ambiente.tipoUso === 2 || act.ambiente.idUe == null)) return true
   return false
 }
 
-// Activos filtrados según el alcance seleccionado
+// Director titular de la U.E. seleccionada y directores titulares de otros turnos del mismo edificio
+const idDirectorTitularActual = computed(() => {
+  if (ueActual.value?.usuarioDirectorTitularActual != null) {
+    return Number(ueActual.value.usuarioDirectorTitularActual)
+  }
+  const dir = usuarios.value.find(
+    (usr) => usr.rol === 4 && (usr.idUe === idUeSeleccionada.value || usr.unidadEducativa?.idUe === idUeSeleccionada.value)
+  )
+  if (dir?.idUsuario != null) return Number(dir.idUsuario)
+  if (authStore.usuario?.rol === 4 && authStore.usuario?.idUsuario != null) {
+    return Number(authStore.usuario.idUsuario)
+  }
+  return null
+})
+
+const idsOtrosDirectoresEdificio = computed(() => {
+  if (!edificioActual.value) return []
+  const sieId = edificioActual.value.idSieInfraestructura
+  const otros = []
+  for (const u of ues.value) {
+    const uSie = u.idSieInfraestructura || u.sieInfraestructura?.idSieInfraestructura
+    if (uSie !== sieId || u.idUe === idUeSeleccionada.value) continue
+    let idOtro = u.usuarioDirectorTitularActual ?? null
+    if (idOtro == null) {
+      const d = usuarios.value.find((usr) => usr.rol === 4 && (usr.idUe === u.idUe || usr.unidadEducativa?.idUe === u.idUe))
+      idOtro = d?.idUsuario ?? null
+    }
+    if (idOtro != null && Number(idOtro) !== idDirectorTitularActual.value) {
+      otros.push(Number(idOtro))
+    }
+  }
+  return otros
+})
+
+const opcionesFiltroAlcance = computed(() => ({
+  esUeResponsable: esUeResponsable.value,
+  idDirectorTitular: idDirectorTitularActual.value,
+  idsOtrosDirectores: idsOtrosDirectoresEdificio.value
+}))
+
+// Activos filtrados según el alcance seleccionado y la custodia titular real
 const activosFiltradosPorAlcance = computed(() => {
-  return filtrarActivosPorAlcance(activosDeLaUe.value, tipoAlcanceSeleccionado.value)
+  return filtrarActivosPorAlcance(
+    activosDeLaUe.value,
+    tipoAlcanceSeleccionado.value,
+    opcionesFiltroAlcance.value
+  )
+})
+
+const tieneCompartidosPropios = computed(() => {
+  return filtrarActivosPorAlcance(
+    activosDeLaUe.value,
+    ALCANCES.SOLO_COMPARTIDOS,
+    {
+      esUeResponsable: true,
+      idDirectorTitular: idDirectorTitularActual.value,
+      idsOtrosDirectores: idsOtrosDirectoresEdificio.value
+    }
+  ).length > 0
 })
 
 // Balance de la UE en tiempo real conforme al alcance seleccionado
