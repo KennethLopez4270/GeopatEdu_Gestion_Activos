@@ -148,7 +148,9 @@ class MigracionHistoricaServiceTest {
                         return c;
                 });
 
-                when(codigoAntiguoActivoRepository.existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(901, "GAMLP-001", 5))
+                when(codigoAntiguoActivoRepository
+                                .existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(
+                                                901, "GAMLP-001", 5))
                                 .thenReturn(false);
 
                 when(registroHistoricoActivoRepository.save(any(RegistroHistoricoActivo.class))).thenAnswer(i -> {
@@ -221,9 +223,13 @@ class MigracionHistoricaServiceTest {
                         return c;
                 });
 
-                when(codigoAntiguoActivoRepository.existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(901, "GAMLP-100", 5))
+                when(codigoAntiguoActivoRepository
+                                .existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(
+                                                901, "GAMLP-100", 5))
                                 .thenReturn(false);
-                when(codigoAntiguoActivoRepository.existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(901, "GAMLP-DUPLICADO", 5))
+                when(codigoAntiguoActivoRepository
+                                .existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(
+                                                901, "GAMLP-DUPLICADO", 5))
                                 .thenReturn(true);
 
                 when(registroHistoricoActivoRepository.save(any(RegistroHistoricoActivo.class))).thenAnswer(i -> {
@@ -265,7 +271,9 @@ class MigracionHistoricaServiceTest {
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(crearUsuarioActivo(1, 1, null)));
                 when(registroHistoricoCustodioRepository.save(any(RegistroHistoricoCustodio.class)))
                                 .thenAnswer(i -> i.getArgument(0));
-                when(codigoAntiguoActivoRepository.existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(eq(901), eq("REPETIDO"), eq(5)))
+                when(codigoAntiguoActivoRepository
+                                .existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(
+                                                eq(901), eq("REPETIDO"), eq(5)))
                                 .thenReturn(false);
                 when(registroHistoricoActivoRepository.save(any(RegistroHistoricoActivo.class)))
                                 .thenAnswer(i -> i.getArgument(0));
@@ -428,9 +436,6 @@ class MigracionHistoricaServiceTest {
                 when(registroHistoricoActivoRepository.findById(100)).thenReturn(Optional.of(regActivo));
                 when(catalogoBienRepository.findById(2)).thenReturn(Optional.of(cat));
                 when(ambienteRepository.findById(10)).thenReturn(Optional.of(ambCompartido));
-                when(resolutorCustodioService.resolverCustodioPorAmbiente(ambCompartido, 99)).thenReturn(8); // Director
-                                                                                                             // de UE
-                                                                                                             // responsable
                 when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> {
                         ActivoFijo a = i.getArgument(0);
                         a.setIdActivo(1);
@@ -446,7 +451,7 @@ class MigracionHistoricaServiceTest {
 
                 assertNotNull(res);
                 verify(activoFijoRepository).save(org.mockito.ArgumentMatchers
-                                .argThat(a -> Integer.valueOf(8).equals(a.getUsuarioCustodio()) &&
+                                .argThat(a -> Integer.valueOf(99).equals(a.getUsuarioCustodio()) &&
                                                 a.getAmbiente().equals(ambCompartido)));
         }
 
@@ -503,8 +508,6 @@ class MigracionHistoricaServiceTest {
                 when(registroHistoricoActivoRepository.findByRegistroHistoricoCustodio_IdHistoricoCustodio(5))
                                 .thenReturn(List.of(reg1));
                 when(catalogoBienRepository.findByMarcaBajaFalseOrderByNombreBienAsc()).thenReturn(List.of(cat));
-                when(resolutorCustodioService.resolverCustodioPorAmbiente(eq(ambCompartido), eq(4))).thenReturn(8); // Director
-                                                                                                                    // responsable
                 when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
                 when(registroHistoricoCustodioRepository.save(any(RegistroHistoricoCustodio.class)))
                                 .thenAnswer(i -> i.getArgument(0));
@@ -513,7 +516,7 @@ class MigracionHistoricaServiceTest {
 
                 assertNotNull(res);
                 verify(activoFijoRepository, org.mockito.Mockito.atLeastOnce()).save(org.mockito.ArgumentMatchers
-                                .argThat(a -> Integer.valueOf(8).equals(a.getUsuarioCustodio())));
+                                .argThat(a -> Integer.valueOf(4).equals(a.getUsuarioCustodio())));
         }
 
         @Test
@@ -572,7 +575,6 @@ class MigracionHistoricaServiceTest {
                 when(registroHistoricoActivoRepository.findByRegistroHistoricoCustodio_IdHistoricoCustodio(77))
                                 .thenReturn(List.of(reg));
                 when(catalogoBienRepository.findByMarcaBajaFalseOrderByNombreBienAsc()).thenReturn(List.of(cat));
-                when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 44)).thenReturn(44);
                 when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> {
                         ActivoFijo a = i.getArgument(0);
                         a.setIdActivo(900);
@@ -945,7 +947,8 @@ class MigracionHistoricaServiceTest {
                                 () -> migracionHistoricaService.procesarLoteHistorico(lote));
                 org.junit.jupiter.api.Assertions.assertTrue(
                                 ex.getMessage().contains("No hay activos nuevos para registrar"));
-                org.mockito.Mockito.verify(registroHistoricoCustodioRepository, org.mockito.Mockito.never()).save(any());
+                org.mockito.Mockito.verify(registroHistoricoCustodioRepository, org.mockito.Mockito.never())
+                                .save(any());
         }
 
         @Test
@@ -989,12 +992,14 @@ class MigracionHistoricaServiceTest {
                                 .idCatalogoCoincidente(15)
                                 .build();
 
-                List<RegistroHistoricoActivoDTO> resultado = migracionHistoricaService.actualizarItemsLote(30, List.of(dtoEdit), 1);
+                List<RegistroHistoricoActivoDTO> resultado = migracionHistoricaService.actualizarItemsLote(30,
+                                List.of(dtoEdit), 1);
 
                 assertEquals(1, resultado.size());
                 assertEquals(15, resultado.get(0).getIdCatalogoCoincidente());
                 assertEquals(Boolean.FALSE, resultado.get(0).getSinCatalogoMatch());
-                org.junit.jupiter.api.Assertions.assertTrue(item.getObservacionesExcel().contains("Clasificador: 43110"));
+                org.junit.jupiter.api.Assertions
+                                .assertTrue(item.getObservacionesExcel().contains("Clasificador: 43110"));
         }
 
         @Test
@@ -1022,11 +1027,13 @@ class MigracionHistoricaServiceTest {
                                 () -> migracionHistoricaService.rechazarLoteUbm(2, 1, "   "));
 
                 // UBM rechaza y anula el lote -> estado 5
-                ResumenCargaHistoricaDTO resRechazo = migracionHistoricaService.rechazarLoteUbm(2, 1, "Planilla con errores de catálogo");
+                ResumenCargaHistoricaDTO resRechazo = migracionHistoricaService.rechazarLoteUbm(2, 1,
+                                "Planilla con errores de catálogo");
                 assertEquals(5, resRechazo.getEstadoLote());
                 verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
 
-                // Al quedar estado 5, la consulta excluyendo estado 5 retorna false y permite recargar el mismo código
+                // Al quedar estado 5, la consulta excluyendo estado 5 retorna false y permite
+                // recargar el mismo código
                 when(codigoAntiguoActivoRepository
                                 .existsByTipoCodigoAndValorCodigoIgnoreCaseAndRegistroHistoricoActivo_RegistroHistoricoCustodio_EstadoLoteNot(
                                                 1, "SISPAM-LIBERADO", 5))
@@ -1094,11 +1101,14 @@ class MigracionHistoricaServiceTest {
                 when(registroHistoricoCustodioRepository.findById(40)).thenReturn(Optional.of(lote3));
                 when(unidadEducativaRepository.findByCodigoSieAcademicoAndMarcaBajaFalse("80730091"))
                                 .thenReturn(Optional.of(ue));
-                when(ambienteRepository.findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByNombreAmbienteAsc(10))
+                when(ambienteRepository
+                                .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByNombreAmbienteAsc(
+                                                10))
                                 .thenReturn(List.of(aula));
                 when(registroHistoricoActivoRepository.findByRegistroHistoricoCustodio_IdHistoricoCustodio(40))
                                 .thenReturn(List.of(itemSinCat));
-                when(activoHistoricoRepository.existsByRegistroHistoricoActivo_IdHistoricoActivo(401)).thenReturn(false);
+                when(activoHistoricoRepository.existsByRegistroHistoricoActivo_IdHistoricoActivo(401))
+                                .thenReturn(false);
                 when(catalogoBienRepository.findByMarcaBajaFalseOrderByNombreBienAsc()).thenReturn(List.of());
                 when(codigoAntiguoActivoRepository.findByRegistroHistoricoActivo_IdHistoricoActivo(401))
                                 .thenReturn(List.of(codItem));

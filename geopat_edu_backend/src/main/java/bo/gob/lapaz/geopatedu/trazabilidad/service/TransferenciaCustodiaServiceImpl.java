@@ -212,11 +212,9 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
                 formatearNombreUsuario(directorDestino),
                 dto.getMotivo().trim());
 
-        Integer custodioDestino = resolutorCustodioService != null
-                ? resolutorCustodioService.resolverCustodioPorAmbiente(ambienteDestino, directorDestino.getIdUsuario())
-                : directorDestino.getIdUsuario();
-        if (custodioDestino == null || custodioDestino <= 0) {
-            custodioDestino = directorDestino.getIdUsuario();
+        Integer custodioDestino = directorDestino != null ? directorDestino.getIdUsuario() : null;
+        if ((custodioDestino == null || custodioDestino <= 0) && resolutorCustodioService != null) {
+            custodioDestino = resolutorCustodioService.resolverCustodioPorAmbiente(ambienteDestino, null);
         }
 
         for (ActivoFijo activo : activos) {

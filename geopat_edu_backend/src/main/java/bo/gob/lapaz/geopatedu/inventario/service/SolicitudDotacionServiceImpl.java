@@ -90,65 +90,70 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
                 }
         }
 
-    String generarNumeroActaDotacionAnual(int anio) {
-        String prefijo = "ACTA-DOT-" + anio + "-";
-        List<SolicitudDotacion> existentes = solicitudDotacionRepository.findByNumeroActaAsignacionStartingWith(prefijo);
-        int maxCorrelativo = 0;
-        if (existentes != null) {
-            for (SolicitudDotacion s : existentes) {
-                String nro = s != null ? s.getNumeroActaAsignacion() : null;
-                if (nro != null && nro.startsWith(prefijo)) {
-                    String sufijo = nro.substring(prefijo.length()).trim();
-                    try {
-                        int val = Integer.parseInt(sufijo);
-                        if (val > maxCorrelativo) {
-                            maxCorrelativo = val;
+        String generarNumeroActaDotacionAnual(int anio) {
+                String prefijo = "ACTA-DOT-" + anio + "-";
+                List<SolicitudDotacion> existentes = solicitudDotacionRepository
+                                .findByNumeroActaAsignacionStartingWith(prefijo);
+                int maxCorrelativo = 0;
+                if (existentes != null) {
+                        for (SolicitudDotacion s : existentes) {
+                                String nro = s != null ? s.getNumeroActaAsignacion() : null;
+                                if (nro != null && nro.startsWith(prefijo)) {
+                                        String sufijo = nro.substring(prefijo.length()).trim();
+                                        try {
+                                                int val = Integer.parseInt(sufijo);
+                                                if (val > maxCorrelativo) {
+                                                        maxCorrelativo = val;
+                                                }
+                                        } catch (NumberFormatException ignored) {
+                                                // Ignorar formatos heredados no numéricos
+                                        }
+                                }
                         }
-                    } catch (NumberFormatException ignored) {
-                        // Ignorar formatos heredados no numéricos
-                    }
                 }
-            }
+                int siguiente = maxCorrelativo + 1;
+                while (siguiente <= 99999) {
+                        String candidato = String.format("%s%05d", prefijo, siguiente);
+                        if (!solicitudDotacionRepository.existsByNumeroActaAsignacion(candidato)) {
+                                return candidato;
+                        }
+                        siguiente++;
+                }
+                throw new IllegalStateException(
+                                "Se alcanzó el límite máximo anual de 99999 actas de dotación para la gestión " + anio
+                                                + ".");
         }
-        int siguiente = maxCorrelativo + 1;
-        while (siguiente <= 99999) {
-            String candidato = String.format("%s%05d", prefijo, siguiente);
-            if (!solicitudDotacionRepository.existsByNumeroActaAsignacion(candidato)) {
-                return candidato;
-            }
-            siguiente++;
-        }
-        throw new IllegalStateException("Se alcanzó el límite máximo anual de 99999 actas de dotación para la gestión " + anio + ".");
-    }
 
-    private byte[] validarPdfContrafirmadoUbm(String base64) {
-        final String mensajeObligatorio = "Debe adjuntar el Acta de Dotación PDF con ambas firmas (Director y sello/firma oficial UBM) para finalizar la dotación.";
-        if (base64 == null || base64.trim().isBlank()) {
-            throw new IllegalArgumentException(mensajeObligatorio);
+        private byte[] validarPdfContrafirmadoUbm(String base64) {
+                final String mensajeObligatorio = "Debe adjuntar el Acta de Dotación PDF con ambas firmas (Director y sello/firma oficial UBM) para finalizar la dotación.";
+                if (base64 == null || base64.trim().isBlank()) {
+                        throw new IllegalArgumentException(mensajeObligatorio);
+                }
+                String raw = base64.trim();
+                if (raw.startsWith("data:") && raw.contains(";base64,")) {
+                        raw = raw.substring(raw.indexOf(";base64,") + 8);
+                }
+                byte[] bytes;
+                try {
+                        bytes = java.util.Base64.getDecoder().decode(raw);
+                } catch (IllegalArgumentException e) {
+                        throw new IllegalArgumentException(mensajeObligatorio);
+                }
+                if (bytes.length == 0) {
+                        throw new IllegalArgumentException(mensajeObligatorio);
+                }
+                if (bytes.length > MAX_BYTES_ACTA_FIRMADA) {
+                        throw new IllegalArgumentException(
+                                        "El Acta de Dotación contrafirmada excede el tamaño máximo permitido de 15 MB.");
+                }
+                boolean esPdf = bytes.length >= 5
+                                && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F'
+                                && bytes[4] == '-';
+                if (!esPdf) {
+                        throw new IllegalArgumentException(mensajeObligatorio);
+                }
+                return bytes;
         }
-        String raw = base64.trim();
-        if (raw.startsWith("data:") && raw.contains(";base64,")) {
-            raw = raw.substring(raw.indexOf(";base64,") + 8);
-        }
-        byte[] bytes;
-        try {
-            bytes = java.util.Base64.getDecoder().decode(raw);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(mensajeObligatorio);
-        }
-        if (bytes.length == 0) {
-            throw new IllegalArgumentException(mensajeObligatorio);
-        }
-        if (bytes.length > MAX_BYTES_ACTA_FIRMADA) {
-            throw new IllegalArgumentException("El Acta de Dotación contrafirmada excede el tamaño máximo permitido de 15 MB.");
-        }
-        boolean esPdf = bytes.length >= 5
-                && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F' && bytes[4] == '-';
-        if (!esPdf) {
-            throw new IllegalArgumentException(mensajeObligatorio);
-        }
-        return bytes;
-    }
 
         private byte[] validarActaFirmadaBase64(String base64) {
                 if (base64 == null || base64.trim().isBlank()) {
@@ -871,12 +876,13 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
                         dotacion.setCatalogoBien(catalogoBien);
                 }
 
-                // Director Custodio del ambiente (resuelve custodio según si el ambiente es
-                // exclusivo o compartido)
-                Integer idDirectorCustodioFinal = resolutorCustodioService != null
-                                ? resolutorCustodioService.resolverCustodioPorAmbiente(ambienteDestino,
-                                                idDirectorTitularUe)
-                                : idDirectorTitularUe;
+                // El custodio patrimonial en una dotación es siempre fiel al Director Titular
+                // de la U.E. solicitante/beneficiaria (incluso si el aula destino es compartida).
+                Integer idDirectorCustodioFinal = idDirectorTitularUe;
+                if (idDirectorCustodioFinal == null && resolutorCustodioService != null) {
+                        idDirectorCustodioFinal = resolutorCustodioService.resolverCustodioPorAmbiente(ambienteDestino,
+                                        null);
+                }
 
                 String colegio = dotacion.getUnidadEducativa() != null
                                 ? dotacion.getUnidadEducativa().getNombreColegio()
@@ -1107,7 +1113,8 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
 
                 switch (decision) {
                         case "APROBAR" -> {
-                                // Contrafirma obligatoria de UBM: PDF válido <= 15 MB con ambas firmas (Director + UBM)
+                                // Contrafirma obligatoria de UBM: PDF válido <= 15 MB con ambas firmas
+                                // (Director + UBM)
                                 String actaContrafirmadaRaw = dto.obtenerActaContrafirmadaBase64();
                                 byte[] respaldoActaBytes = validarPdfContrafirmadoUbm(actaContrafirmadaRaw);
 
@@ -1124,17 +1131,19 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
                                 List<ActivoFijo> activos = activoFijoRepository
                                                 .findBySolicitudDotacion_IdSolicitudDotacion(idSolicitudDotacion);
 
-                                // Re-confirmar custodio por si hubo cambio de titular durante el lapso de firma
+                                // Re-confirmar custodio fiel al Director Titular activo de la U.E. solicitante
+                                // (sin sobrescribir por ue_responsable cuando el ambiente destino es compartido)
                                 Ambiente ambienteDestino = null;
                                 if (dotacion.getIdAmbienteDestino() != null) {
                                         ambienteDestino = ambienteRepository.findById(dotacion.getIdAmbienteDestino())
                                                         .orElse(null);
                                 }
                                 Integer custodioReconfirmado = directorTitularActivo.getIdUsuario();
-                                if (ambienteDestino != null && resolutorCustodioService != null) {
+                                if (custodioReconfirmado == null && ambienteDestino != null
+                                                && resolutorCustodioService != null) {
                                         custodioReconfirmado = resolutorCustodioService.resolverCustodioPorAmbiente(
                                                         ambienteDestino,
-                                                        custodioReconfirmado);
+                                                        null);
                                 }
                                 if (custodioReconfirmado == null) {
                                         throw new IllegalStateException("No se puede aprobar la dotación para "
@@ -1148,7 +1157,8 @@ public class SolicitudDotacionServiceImpl implements SolicitudDotacionService {
                                                         + ": la Unidad Educativa debe tener un Director Titular activo vinculado para recibir los bienes y firmar el acta.");
                                 }
 
-                                // Sobrescribir el acta almacenada con el PDF final contrafirmado (ambas firmas: Director + UBM)
+                                // Sobrescribir el acta almacenada con el PDF final contrafirmado (ambas firmas:
+                                // Director + UBM)
                                 dotacion.setActaFirmadaBase64(actaContrafirmadaRaw.trim());
                                 boolean tieneRespaldoActa = respaldoActaBytes != null && respaldoActaBytes.length > 0;
 

@@ -1031,9 +1031,10 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
         nuevoActivo.setOrigenAdquisicion(1); // 1 = Inventario Histórico
         nuevoActivo.setEstadoFisico(dto.getEstadoFisico() != null ? dto.getEstadoFisico() : 1);
         nuevoActivo.setEsOperativo(dto.getEstadoFisico() == null || dto.getEstadoFisico() != 4);
-        Integer custodioHomologado = resolutorCustodioService != null
-                ? resolutorCustodioService.resolverCustodioPorAmbiente(amb, dto.getUsuarioCustodio())
-                : dto.getUsuarioCustodio();
+        Integer custodioHomologado = dto.getUsuarioCustodio();
+        if (custodioHomologado == null && resolutorCustodioService != null) {
+            custodioHomologado = resolutorCustodioService.resolverCustodioPorAmbiente(amb, null);
+        }
         nuevoActivo.setUsuarioCustodio(custodioHomologado);
         nuevoActivo.setEstadoLegal(1); // 1 = Activo
         nuevoActivo.setAmbiente(amb);
@@ -1167,9 +1168,10 @@ public class MigracionHistoricaServiceImpl implements MigracionHistoricaService 
         for (RegistroHistoricoActivo act : activos) {
             if (!activoHistoricoRepository.existsByRegistroHistoricoActivo_IdHistoricoActivo(act.getIdHistoricoActivo())) {
                 Ambiente ambItem = resolverAmbienteParaItem(act, ue, ambientesEdificio);
-                Integer custodioItem = resolutorCustodioService != null
-                        ? resolutorCustodioService.resolverCustodioPorAmbiente(ambItem, idDirTitular)
-                        : idDirTitular;
+                Integer custodioItem = idDirTitular;
+                if (custodioItem == null && resolutorCustodioService != null) {
+                    custodioItem = resolutorCustodioService.resolverCustodioPorAmbiente(ambItem, null);
+                }
 
                 CatalogoBien catSeleccionado = resolverCatalogoParaItem(act, catalogoDisponible);
                 if (catSeleccionado == null) {

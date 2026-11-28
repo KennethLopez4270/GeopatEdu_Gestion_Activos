@@ -51,548 +51,556 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class IncorporacionServiceTest {
 
-    private static final byte[] PDF_VALIDO = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF".getBytes(StandardCharsets.US_ASCII);
+        private static final byte[] PDF_VALIDO = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"
+                        .getBytes(StandardCharsets.US_ASCII);
 
-    @Mock
-    private SolicitudIncorporacionRepository solicitudIncorporacionRepository;
+        @Mock
+        private SolicitudIncorporacionRepository solicitudIncorporacionRepository;
 
-    @Mock
-    private DetalleActivoIncorporacionRepository detalleActivoIncorporacionRepository;
+        @Mock
+        private DetalleActivoIncorporacionRepository detalleActivoIncorporacionRepository;
 
-    @Mock
-    private UnidadEducativaRepository unidadEducativaRepository;
+        @Mock
+        private UnidadEducativaRepository unidadEducativaRepository;
 
-    @Mock
-    private AmbienteRepository ambienteRepository;
+        @Mock
+        private AmbienteRepository ambienteRepository;
 
-    @Mock
-    private CatalogoBienRepository catalogoBienRepository;
+        @Mock
+        private CatalogoBienRepository catalogoBienRepository;
 
-    @Mock
-    private ActivoFijoRepository activoFijoRepository;
+        @Mock
+        private ActivoFijoRepository activoFijoRepository;
 
-    @Mock
-    private NotificacionService notificacionService;
+        @Mock
+        private NotificacionService notificacionService;
 
-    @Mock
-    private BitacoraAuditoriaService bitacoraAuditoriaService;
+        @Mock
+        private BitacoraAuditoriaService bitacoraAuditoriaService;
 
-    @Mock
-    private UsuarioRepository usuarioRepository;
+        @Mock
+        private UsuarioRepository usuarioRepository;
 
-    @Mock
-    private RelevoCustodiaRepository relevoCustodiaRepository;
+        @Mock
+        private RelevoCustodiaRepository relevoCustodiaRepository;
 
-    @Mock
-    private ResolutorCustodioService resolutorCustodioService;
+        @Mock
+        private ResolutorCustodioService resolutorCustodioService;
 
-    @Mock
-    private HistorialMovimientoRepository historialMovimientoRepository;
+        @Mock
+        private HistorialMovimientoRepository historialMovimientoRepository;
 
-    @InjectMocks
-    private IncorporacionServiceImpl incorporacionService;
+        @InjectMocks
+        private IncorporacionServiceImpl incorporacionService;
 
-    private UnidadEducativa crearUe(int idUe, int idDirectorTitular) {
-        SieInfraestructura sie = new SieInfraestructura();
-        sie.setIdSieInfraestructura(1);
-        sie.setNombreEdificio("Edificio Central");
-        UnidadEducativa ue = new UnidadEducativa();
-        ue.setIdUe(idUe);
-        ue.setNombreColegio("Colegio Bolivar");
-        ue.setCodigoSieAcademico("80730001");
-        ue.setMarcaBaja(false);
-        ue.setUsuarioDirectorTitularActual(idDirectorTitular);
-        ue.setSieInfraestructura(sie);
-        return ue;
-    }
+        private UnidadEducativa crearUe(int idUe, int idDirectorTitular) {
+                SieInfraestructura sie = new SieInfraestructura();
+                sie.setIdSieInfraestructura(1);
+                sie.setNombreEdificio("Edificio Central");
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(idUe);
+                ue.setNombreColegio("Colegio Bolivar");
+                ue.setCodigoSieAcademico("80730001");
+                ue.setMarcaBaja(false);
+                ue.setUsuarioDirectorTitularActual(idDirectorTitular);
+                ue.setSieInfraestructura(sie);
+                return ue;
+        }
 
-    private Usuario crearUsuario(int id, int rol, UnidadEducativa ue) {
-        Usuario u = new Usuario();
-        u.setIdUsuario(id);
-        u.setRol(rol);
-        u.setNombres("Usuario");
-        u.setApellidos("#" + id);
-        u.setMarcaBaja(false);
-        u.setUnidadEducativa(ue);
-        return u;
-    }
+        private Usuario crearUsuario(int id, int rol, UnidadEducativa ue) {
+                Usuario u = new Usuario();
+                u.setIdUsuario(id);
+                u.setRol(rol);
+                u.setNombres("Usuario");
+                u.setApellidos("#" + id);
+                u.setMarcaBaja(false);
+                u.setUnidadEducativa(ue);
+                return u;
+        }
 
-    private Ambiente crearAmbiente(int idAmb, UnidadEducativa ue, int tipoUso) {
-        Ambiente amb = new Ambiente();
-        amb.setIdAmbiente(idAmb);
-        amb.setNombreAmbiente("Aula " + idAmb);
-        amb.setTipoUso(tipoUso);
-        amb.setMarcaBaja(false);
-        amb.setSieInfraestructura(ue.getSieInfraestructura());
-        amb.setUnidadEducativa(tipoUso == 1 ? ue : null);
-        return amb;
-    }
+        private Ambiente crearAmbiente(int idAmb, UnidadEducativa ue, int tipoUso) {
+                Ambiente amb = new Ambiente();
+                amb.setIdAmbiente(idAmb);
+                amb.setNombreAmbiente("Aula " + idAmb);
+                amb.setTipoUso(tipoUso);
+                amb.setMarcaBaja(false);
+                amb.setSieInfraestructura(ue.getSieInfraestructura());
+                amb.setUnidadEducativa(tipoUso == 1 ? ue : null);
+                return amb;
+        }
 
-    @Test
-    void testCrearSolicitudIncorporacion_Success() {
-        UnidadEducativa ue = crearUe(1, 10);
-        Usuario dir = crearUsuario(10, 4, ue);
-        Ambiente amb = crearAmbiente(1, ue, 1);
+        @Test
+        void testCrearSolicitudIncorporacion_Success() {
+                UnidadEducativa ue = crearUe(1, 10);
+                Usuario dir = crearUsuario(10, 4, ue);
+                Ambiente amb = crearAmbiente(1, ue, 1);
 
-        DetalleIncorporacionCreateDTO det = DetalleIncorporacionCreateDTO.builder()
-                .idAmbiente(1)
-                .nombreBien("Mesa de Madera")
-                .estadoFisico(1)
-                .descripcionCaracteristicas("Mesa rústica")
-                .costoAdquisicion(BigDecimal.valueOf(500))
-                .fotoEvidencia(new byte[]{1, 2, 3})
-                .build();
+                DetalleIncorporacionCreateDTO det = DetalleIncorporacionCreateDTO.builder()
+                                .idAmbiente(1)
+                                .nombreBien("Mesa de Madera")
+                                .estadoFisico(1)
+                                .descripcionCaracteristicas("Mesa rústica")
+                                .costoAdquisicion(BigDecimal.valueOf(500))
+                                .fotoEvidencia(new byte[] { 1, 2, 3 })
+                                .build();
 
-        SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
-                .idUe(1)
-                .usuarioDirector(10)
-                .origenIncorporacion(2)
-                .documentoActa(PDF_VALIDO)
-                .detalles(List.of(det))
-                .build();
+                SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
+                                .idUe(1)
+                                .usuarioDirector(10)
+                                .origenIncorporacion(2)
+                                .documentoActa(PDF_VALIDO)
+                                .detalles(List.of(det))
+                                .build();
 
-        when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
-        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
-        when(ambienteRepository.findById(1)).thenReturn(Optional.of(amb));
-        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> {
-            SolicitudIncorporacion s = i.getArgument(0);
-            s.setIdSolicitudInc(5);
-            return s;
-        });
-        when(detalleActivoIncorporacionRepository.save(any(DetalleActivoIncorporacion.class))).thenAnswer(i -> {
-            DetalleActivoIncorporacion d = i.getArgument(0);
-            d.setIdDetalleInc(50);
-            return d;
-        });
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
+                when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
+                when(ambienteRepository.findById(1)).thenReturn(Optional.of(amb));
+                when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> {
+                        SolicitudIncorporacion s = i.getArgument(0);
+                        s.setIdSolicitudInc(5);
+                        return s;
+                });
+                when(detalleActivoIncorporacionRepository.save(any(DetalleActivoIncorporacion.class))).thenAnswer(i -> {
+                        DetalleActivoIncorporacion d = i.getArgument(0);
+                        d.setIdDetalleInc(50);
+                        return d;
+                });
 
-        SolicitudIncorporacionDTO res = incorporacionService.crearSolicitudIncorporacion(dto);
+                SolicitudIncorporacionDTO res = incorporacionService.crearSolicitudIncorporacion(dto);
 
-        assertNotNull(res);
-        assertEquals(5, res.getIdSolicitudInc());
-        assertEquals(1, res.getEstadoTramite()); // 1 = Pendiente UBM
-        assertEquals(1, res.getDetalles().size());
-        verify(solicitudIncorporacionRepository).save(any(SolicitudIncorporacion.class));
-        verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
-    }
+                assertNotNull(res);
+                assertEquals(5, res.getIdSolicitudInc());
+                assertEquals(1, res.getEstadoTramite()); // 1 = Pendiente UBM
+                assertEquals(1, res.getDetalles().size());
+                verify(solicitudIncorporacionRepository).save(any(SolicitudIncorporacion.class));
+                verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
+        }
 
-    @Test
-    void testCrearSolicitudIncorporacion_MissingActa_ThrowsException() {
-        UnidadEducativa ue = crearUe(1, 10);
-        Usuario dir = crearUsuario(10, 4, ue);
-        when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
+        @Test
+        void testCrearSolicitudIncorporacion_MissingActa_ThrowsException() {
+                UnidadEducativa ue = crearUe(1, 10);
+                Usuario dir = crearUsuario(10, 4, ue);
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
 
-        SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
-                .idUe(1)
-                .usuarioDirector(10)
-                .documentoActa(null)
-                .build();
+                SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
+                                .idUe(1)
+                                .usuarioDirector(10)
+                                .documentoActa(null)
+                                .build();
 
-        assertThrows(IllegalArgumentException.class, () -> incorporacionService.crearSolicitudIncorporacion(dto));
-    }
+                assertThrows(IllegalArgumentException.class,
+                                () -> incorporacionService.crearSolicitudIncorporacion(dto));
+        }
 
-    @Test
-    void testCrearSolicitudIncorporacion_EmptyDetalles_ThrowsException() {
-        UnidadEducativa ue = crearUe(1, 10);
-        Usuario dir = crearUsuario(10, 4, ue);
-        when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
+        @Test
+        void testCrearSolicitudIncorporacion_EmptyDetalles_ThrowsException() {
+                UnidadEducativa ue = crearUe(1, 10);
+                Usuario dir = crearUsuario(10, 4, ue);
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
 
-        SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
-                .idUe(1)
-                .usuarioDirector(10)
-                .documentoActa(PDF_VALIDO)
-                .detalles(List.of())
-                .build();
+                SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
+                                .idUe(1)
+                                .usuarioDirector(10)
+                                .documentoActa(PDF_VALIDO)
+                                .detalles(List.of())
+                                .build();
 
-        assertThrows(IllegalArgumentException.class, () -> incorporacionService.crearSolicitudIncorporacion(dto));
-    }
+                assertThrows(IllegalArgumentException.class,
+                                () -> incorporacionService.crearSolicitudIncorporacion(dto));
+        }
 
-    @Test
-    void testEvaluarSolicitudUbm_Observado() {
-        UnidadEducativa ue = crearUe(1, 10);
-        Usuario ubm = crearUsuario(1, 1, null);
-        Usuario dir = crearUsuario(10, 4, ue);
+        @Test
+        void testEvaluarSolicitudUbm_Observado() {
+                UnidadEducativa ue = crearUe(1, 10);
+                Usuario ubm = crearUsuario(1, 1, null);
+                Usuario dir = crearUsuario(10, 4, ue);
 
-        SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
-        solicitud.setIdSolicitudInc(1);
-        solicitud.setUnidadEducativa(ue);
-        solicitud.setUsuarioDirector(10);
-        solicitud.setEstadoTramite(1);
+                SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
+                solicitud.setIdSolicitudInc(1);
+                solicitud.setUnidadEducativa(ue);
+                solicitud.setUsuarioDirector(10);
+                solicitud.setEstadoTramite(1);
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
-        when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
-        when(solicitudIncorporacionRepository.findById(1)).thenReturn(Optional.of(solicitud));
-        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> i.getArgument(0));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
+                when(solicitudIncorporacionRepository.findById(1)).thenReturn(Optional.of(solicitud));
+                when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class)))
+                                .thenAnswer(i -> i.getArgument(0));
 
-        EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
-                .usuarioEvaluadorUbm(1)
-                .aprobado(false)
-                .observacion("Falta firma en acta notariada")
-                .build();
+                EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
+                                .usuarioEvaluadorUbm(1)
+                                .aprobado(false)
+                                .observacion("Falta firma en acta notariada")
+                                .build();
 
-        SolicitudIncorporacionDTO res = incorporacionService.evaluarSolicitudUbm(1, evaluacion);
+                SolicitudIncorporacionDTO res = incorporacionService.evaluarSolicitudUbm(1, evaluacion);
 
-        assertNotNull(res);
-        assertEquals(3, res.getEstadoTramite()); // 3 = Observado
-        verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
-        verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
-    }
+                assertNotNull(res);
+                assertEquals(3, res.getEstadoTramite()); // 3 = Observado
+                verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+                verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
+        }
 
-    @Test
-    void testEvaluarSolicitudUbm_Aprobado() {
-        UnidadEducativa ue = crearUe(1, 10);
-        Usuario ubm = crearUsuario(1, 1, null);
-        Usuario dir = crearUsuario(10, 4, ue);
-        Ambiente amb = crearAmbiente(2, ue, 1);
+        @Test
+        void testEvaluarSolicitudUbm_Aprobado() {
+                UnidadEducativa ue = crearUe(1, 10);
+                Usuario ubm = crearUsuario(1, 1, null);
+                Usuario dir = crearUsuario(10, 4, ue);
+                Ambiente amb = crearAmbiente(2, ue, 1);
 
-        SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
-        solicitud.setIdSolicitudInc(1);
-        solicitud.setUnidadEducativa(ue);
-        solicitud.setUsuarioDirector(10);
-        solicitud.setOrigenIncorporacion(2);
-        solicitud.setDocumentoActa(PDF_VALIDO);
-        solicitud.setEstadoTramite(1);
+                SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
+                solicitud.setIdSolicitudInc(1);
+                solicitud.setUnidadEducativa(ue);
+                solicitud.setUsuarioDirector(10);
+                solicitud.setOrigenIncorporacion(2);
+                solicitud.setDocumentoActa(PDF_VALIDO);
+                solicitud.setEstadoTramite(1);
 
-        DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
-        det.setIdDetalleInc(50);
-        det.setAmbiente(amb);
-        det.setEstadoFisico(1);
+                DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
+                det.setIdDetalleInc(50);
+                det.setAmbiente(amb);
+                det.setEstadoFisico(1);
 
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(8);
-        cat.setMarcaBaja(false);
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(8);
+                cat.setMarcaBaja(false);
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
-        when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
-        when(solicitudIncorporacionRepository.findById(1)).thenReturn(Optional.of(solicitud));
-        when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(1))
-                .thenReturn(List.of(det));
-        when(catalogoBienRepository.findById(8)).thenReturn(Optional.of(cat));
-        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> i.getArgument(0));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
+                when(solicitudIncorporacionRepository.findById(1)).thenReturn(Optional.of(solicitud));
+                when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(1))
+                                .thenReturn(List.of(det));
+                when(catalogoBienRepository.findById(8)).thenReturn(Optional.of(cat));
+                when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class)))
+                                .thenAnswer(i -> i.getArgument(0));
 
-        CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
-                .idDetalleInc(50)
-                .idCatalogo(8)
-                .build();
+                CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
+                                .idDetalleInc(50)
+                                .idCatalogo(8)
+                                .build();
 
-        EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
-                .usuarioEvaluadorUbm(1)
-                .aprobado(true)
-                .observacion("Todo conforme")
-                .catalogaciones(List.of(catDto))
-                .build();
+                EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
+                                .usuarioEvaluadorUbm(1)
+                                .aprobado(true)
+                                .observacion("Todo conforme")
+                                .catalogaciones(List.of(catDto))
+                                .build();
 
-        SolicitudIncorporacionDTO res = incorporacionService.evaluarSolicitudUbm(1, evaluacion);
+                SolicitudIncorporacionDTO res = incorporacionService.evaluarSolicitudUbm(1, evaluacion);
 
-        assertNotNull(res);
-        assertEquals(2, res.getEstadoTramite()); // 2 = Procesado
-        verify(activoFijoRepository).save(any(ActivoFijo.class));
-        verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
-        verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
-    }
+                assertNotNull(res);
+                assertEquals(2, res.getEstadoTramite()); // 2 = Procesado
+                verify(activoFijoRepository).save(any(ActivoFijo.class));
+                verify(bitacoraAuditoriaService).registrarEvento(any(BitacoraCreateDTO.class));
+                verify(notificacionService).crearNotificacion(any(NotificacionCreateDTO.class));
+        }
 
-    @Test
-    void testRegistrarSolicitudIncorporacion_DirectorSalienteBloqueado() {
-        SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
-                .idUe(1)
-                .usuarioDirector(4)
-                .observacion("Donación")
-                .detalles(List.of(DetalleIncorporacionCreateDTO.builder().idAmbiente(1).nombreBien("Silla").build()))
-                .build();
+        @Test
+        void testRegistrarSolicitudIncorporacion_DirectorSalienteBloqueado() {
+                SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
+                                .idUe(1)
+                                .usuarioDirector(4)
+                                .observacion("Donación")
+                                .detalles(List.of(DetalleIncorporacionCreateDTO.builder().idAmbiente(1)
+                                                .nombreBien("Silla").build()))
+                                .build();
 
-        when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                eq(1), eq(4), any())).thenReturn(true);
+                when(relevoCustodiaRepository
+                                .existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                                                eq(1), eq(4), any()))
+                                .thenReturn(true);
 
-        IllegalStateException ex = assertThrows(IllegalStateException.class,
-                () -> incorporacionService.crearSolicitudIncorporacion(dto));
+                IllegalStateException ex = assertThrows(IllegalStateException.class,
+                                () -> incorporacionService.crearSolicitudIncorporacion(dto));
 
-        assertTrue(ex.getMessage().contains("Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
-    }
+                assertTrue(ex.getMessage().contains(
+                                "Usted se encuentra en proceso de Relevo de Custodia como Director Saliente en esta Unidad Educativa; únicamente tiene habilitadas las funciones mínimas de entrega de inventario y carga del acta firmada."));
+        }
 
-    @Test
-    void testAprobarIncorporacion_AmbienteCompartido_AsignaCustodioDirectorResponsable() {
-        UnidadEducativa ue = crearUe(1, 4);
-        Usuario ubm = crearUsuario(1, 1, null);
-        Usuario dir = crearUsuario(4, 4, ue);
-        Ambiente ambCompartido = crearAmbiente(5, ue, 2);
+        @Test
+        void testAprobarIncorporacion_AmbienteCompartido_AsignaCustodioDirectorResponsable() {
+                UnidadEducativa ue = crearUe(1, 4);
+                Usuario ubm = crearUsuario(1, 1, null);
+                Usuario dir = crearUsuario(4, 4, ue);
+                Ambiente ambCompartido = crearAmbiente(5, ue, 2);
 
-        SolicitudIncorporacion sol = new SolicitudIncorporacion();
-        sol.setIdSolicitudInc(10);
-        sol.setUnidadEducativa(ue);
-        sol.setUsuarioDirector(4);
-        sol.setOrigenIncorporacion(2);
-        sol.setDocumentoActa(PDF_VALIDO);
-        sol.setEstadoTramite(1);
+                SolicitudIncorporacion sol = new SolicitudIncorporacion();
+                sol.setIdSolicitudInc(10);
+                sol.setUnidadEducativa(ue);
+                sol.setUsuarioDirector(4);
+                sol.setOrigenIncorporacion(2);
+                sol.setDocumentoActa(PDF_VALIDO);
+                sol.setEstadoTramite(1);
 
-        DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
-        det.setIdDetalleInc(100);
-        det.setSolicitudIncorporacion(sol);
-        det.setAmbiente(ambCompartido);
-        det.setNombreBien("Proyector Multimedia");
-        det.setEstadoFisico(1);
+                DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
+                det.setIdDetalleInc(100);
+                det.setSolicitudIncorporacion(sol);
+                det.setAmbiente(ambCompartido);
+                det.setNombreBien("Proyector Multimedia");
+                det.setEstadoFisico(1);
 
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(50);
-        cat.setCodigoClasificador("43120");
-        cat.setMarcaBaja(false);
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(50);
+                cat.setCodigoClasificador("43120");
+                cat.setMarcaBaja(false);
 
-        CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
-                .idDetalleInc(100)
-                .idCatalogo(50)
-                .build();
+                CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
+                                .idDetalleInc(100)
+                                .idCatalogo(50)
+                                .build();
 
-        EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
-                .aprobado(true)
-                .usuarioEvaluadorUbm(1)
-                .observacion("Incorporación aprobada en aula compartida")
-                .catalogaciones(List.of(catDto))
-                .build();
+                EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
+                                .aprobado(true)
+                                .usuarioEvaluadorUbm(1)
+                                .observacion("Incorporación aprobada en aula compartida")
+                                .catalogaciones(List.of(catDto))
+                                .build();
 
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
         when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir));
         when(solicitudIncorporacionRepository.findById(10)).thenReturn(Optional.of(sol));
         when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(10)).thenReturn(List.of(det));
         when(catalogoBienRepository.findById(50)).thenReturn(Optional.of(cat));
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(ambCompartido, 4)).thenReturn(8);
         when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
         when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> i.getArgument(0));
 
-        SolicitudIncorporacionDTO res = incorporacionService.evaluarSolicitudUbm(10, evaluacion);
+                SolicitudIncorporacionDTO res = incorporacionService.evaluarSolicitudUbm(10, evaluacion);
 
         assertNotNull(res);
+        // Custodio fiel al Director Titular de la U.E. solicitante (4), incluso en aula compartida
         verify(activoFijoRepository).save(argThat(a ->
-                Integer.valueOf(8).equals(a.getUsuarioCustodio()) &&
+                Integer.valueOf(4).equals(a.getUsuarioCustodio()) &&
                 a.getAmbiente().equals(ambCompartido)
         ));
     }
 
-    @Test
-    void testCrearSolicitudIncorporacion_ConIdCatalogo_AsignaCatalogoBienYExponeEnDTO() {
-        UnidadEducativa ue = crearUe(1, 10);
-        Usuario dir = crearUsuario(10, 4, ue);
-        Ambiente amb = crearAmbiente(1, ue, 1);
+        @Test
+        void testCrearSolicitudIncorporacion_ConIdCatalogo_AsignaCatalogoBienYExponeEnDTO() {
+                UnidadEducativa ue = crearUe(1, 10);
+                Usuario dir = crearUsuario(10, 4, ue);
+                Ambiente amb = crearAmbiente(1, ue, 1);
 
-        DetalleIncorporacionCreateDTO det = DetalleIncorporacionCreateDTO.builder()
-                .idAmbiente(1)
-                .idCatalogo(17)
-                .nombreBien("Laptop Donada")
-                .estadoFisico(1)
-                .descripcionCaracteristicas("Lenovo ThinkPad 16GB RAM")
-                .costoAdquisicion(BigDecimal.valueOf(4500))
-                .fotoEvidencia(new byte[]{1, 2, 3})
-                .build();
+                DetalleIncorporacionCreateDTO det = DetalleIncorporacionCreateDTO.builder()
+                                .idAmbiente(1)
+                                .idCatalogo(17)
+                                .nombreBien("Laptop Donada")
+                                .estadoFisico(1)
+                                .descripcionCaracteristicas("Lenovo ThinkPad 16GB RAM")
+                                .costoAdquisicion(BigDecimal.valueOf(4500))
+                                .fotoEvidencia(new byte[] { 1, 2, 3 })
+                                .build();
 
-        SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
-                .idUe(1)
-                .usuarioDirector(10)
-                .origenIncorporacion(2)
-                .documentoActa(PDF_VALIDO)
-                .detalles(List.of(det))
-                .build();
+                SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
+                                .idUe(1)
+                                .usuarioDirector(10)
+                                .origenIncorporacion(2)
+                                .documentoActa(PDF_VALIDO)
+                                .detalles(List.of(det))
+                                .build();
 
-        CatalogoBien cat = new CatalogoBien();
-        cat.setIdCatalogo(17);
-        cat.setCodigoClasificador("48111");
-        cat.setNombreBien("Computadora Portátil (Laptop)");
-        cat.setMarcaBaja(false);
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(17);
+                cat.setCodigoClasificador("48111");
+                cat.setNombreBien("Computadora Portátil (Laptop)");
+                cat.setMarcaBaja(false);
 
-        when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
-        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
-        when(ambienteRepository.findById(1)).thenReturn(Optional.of(amb));
-        when(catalogoBienRepository.findById(17)).thenReturn(Optional.of(cat));
-        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> {
-            SolicitudIncorporacion s = i.getArgument(0);
-            s.setIdSolicitudInc(6);
-            return s;
-        });
-        when(detalleActivoIncorporacionRepository.save(any(DetalleActivoIncorporacion.class))).thenAnswer(i -> {
-            DetalleActivoIncorporacion d = i.getArgument(0);
-            d.setIdDetalleInc(60);
-            return d;
-        });
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
+                when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
+                when(ambienteRepository.findById(1)).thenReturn(Optional.of(amb));
+                when(catalogoBienRepository.findById(17)).thenReturn(Optional.of(cat));
+                when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> {
+                        SolicitudIncorporacion s = i.getArgument(0);
+                        s.setIdSolicitudInc(6);
+                        return s;
+                });
+                when(detalleActivoIncorporacionRepository.save(any(DetalleActivoIncorporacion.class))).thenAnswer(i -> {
+                        DetalleActivoIncorporacion d = i.getArgument(0);
+                        d.setIdDetalleInc(60);
+                        return d;
+                });
 
-        SolicitudIncorporacionDTO res = incorporacionService.crearSolicitudIncorporacion(dto);
+                SolicitudIncorporacionDTO res = incorporacionService.crearSolicitudIncorporacion(dto);
 
-        assertNotNull(res);
-        assertEquals(1, res.getDetalles().size());
-        assertEquals(17, res.getDetalles().get(0).getIdCatalogo());
-        assertEquals("48111", res.getDetalles().get(0).getCodigoClasificador());
-        assertEquals("Computadora Portátil (Laptop)", res.getDetalles().get(0).getNombreBienCatalogo());
-        assertEquals("Laptop Donada", res.getDetalles().get(0).getNombreBien());
+                assertNotNull(res);
+                assertEquals(1, res.getDetalles().size());
+                assertEquals(17, res.getDetalles().get(0).getIdCatalogo());
+                assertEquals("48111", res.getDetalles().get(0).getCodigoClasificador());
+                assertEquals("Computadora Portátil (Laptop)", res.getDetalles().get(0).getNombreBienCatalogo());
+                assertEquals("Laptop Donada", res.getDetalles().get(0).getNombreBien());
 
-        verify(detalleActivoIncorporacionRepository).save(argThat(d ->
-                d.getCatalogoBien() != null && Integer.valueOf(17).equals(d.getCatalogoBien().getIdCatalogo())
-        ));
-    }
+                verify(detalleActivoIncorporacionRepository).save(argThat(d -> d.getCatalogoBien() != null
+                                && Integer.valueOf(17).equals(d.getCatalogoBien().getIdCatalogo())));
+        }
 
-    @Test
-    void testCrearSolicitudIncorporacion_SinIdCatalogo_PermiteNull() {
-        UnidadEducativa ue = crearUe(1, 10);
-        Usuario dir = crearUsuario(10, 4, ue);
-        Ambiente amb = crearAmbiente(1, ue, 1);
+        @Test
+        void testCrearSolicitudIncorporacion_SinIdCatalogo_PermiteNull() {
+                UnidadEducativa ue = crearUe(1, 10);
+                Usuario dir = crearUsuario(10, 4, ue);
+                Ambiente amb = crearAmbiente(1, ue, 1);
 
-        DetalleIncorporacionCreateDTO det = DetalleIncorporacionCreateDTO.builder()
-                .idAmbiente(1)
-                .idCatalogo(null)
-                .nombreBien("Bien sin homologar")
-                .estadoFisico(1)
-                .descripcionCaracteristicas("Declaración libre")
-                .costoAdquisicion(BigDecimal.valueOf(100))
-                .fotoEvidencia(new byte[]{1})
-                .build();
+                DetalleIncorporacionCreateDTO det = DetalleIncorporacionCreateDTO.builder()
+                                .idAmbiente(1)
+                                .idCatalogo(null)
+                                .nombreBien("Bien sin homologar")
+                                .estadoFisico(1)
+                                .descripcionCaracteristicas("Declaración libre")
+                                .costoAdquisicion(BigDecimal.valueOf(100))
+                                .fotoEvidencia(new byte[] { 1 })
+                                .build();
 
-        SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
-                .idUe(1)
-                .usuarioDirector(10)
-                .origenIncorporacion(2)
-                .documentoActa(PDF_VALIDO)
-                .detalles(List.of(det))
-                .build();
+                SolicitudIncorporacionCreateDTO dto = SolicitudIncorporacionCreateDTO.builder()
+                                .idUe(1)
+                                .usuarioDirector(10)
+                                .origenIncorporacion(2)
+                                .documentoActa(PDF_VALIDO)
+                                .detalles(List.of(det))
+                                .build();
 
-        when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
-        when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
-        when(ambienteRepository.findById(1)).thenReturn(Optional.of(amb));
-        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> {
-            SolicitudIncorporacion s = i.getArgument(0);
-            s.setIdSolicitudInc(7);
-            return s;
-        });
-        when(detalleActivoIncorporacionRepository.save(any(DetalleActivoIncorporacion.class))).thenAnswer(i -> {
-            DetalleActivoIncorporacion d = i.getArgument(0);
-            d.setIdDetalleInc(70);
-            return d;
-        });
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
+                when(unidadEducativaRepository.findById(1)).thenReturn(Optional.of(ue));
+                when(ambienteRepository.findById(1)).thenReturn(Optional.of(amb));
+                when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> {
+                        SolicitudIncorporacion s = i.getArgument(0);
+                        s.setIdSolicitudInc(7);
+                        return s;
+                });
+                when(detalleActivoIncorporacionRepository.save(any(DetalleActivoIncorporacion.class))).thenAnswer(i -> {
+                        DetalleActivoIncorporacion d = i.getArgument(0);
+                        d.setIdDetalleInc(70);
+                        return d;
+                });
 
-        SolicitudIncorporacionDTO res = incorporacionService.crearSolicitudIncorporacion(dto);
+                SolicitudIncorporacionDTO res = incorporacionService.crearSolicitudIncorporacion(dto);
 
-        assertNotNull(res);
-        assertNull(res.getDetalles().get(0).getIdCatalogo());
-        verify(detalleActivoIncorporacionRepository).save(argThat(d -> d.getCatalogoBien() == null));
-    }
+                assertNotNull(res);
+                assertNull(res.getDetalles().get(0).getIdCatalogo());
+                verify(detalleActivoIncorporacionRepository).save(argThat(d -> d.getCatalogoBien() == null));
+        }
 
-    @Test
-    void testEvaluarSolicitudUbm_FaltaIdCatalogoAlAprobar_LanzaExcepcion() {
-        UnidadEducativa ue = crearUe(1, 10);
-        Usuario ubm = crearUsuario(1, 1, null);
-        Usuario dir = crearUsuario(10, 4, ue);
+        @Test
+        void testEvaluarSolicitudUbm_FaltaIdCatalogoAlAprobar_LanzaExcepcion() {
+                UnidadEducativa ue = crearUe(1, 10);
+                Usuario ubm = crearUsuario(1, 1, null);
+                Usuario dir = crearUsuario(10, 4, ue);
 
-        SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
-        solicitud.setIdSolicitudInc(2);
-        solicitud.setUnidadEducativa(ue);
-        solicitud.setUsuarioDirector(10);
-        solicitud.setOrigenIncorporacion(2);
-        solicitud.setEstadoTramite(1);
+                SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
+                solicitud.setIdSolicitudInc(2);
+                solicitud.setUnidadEducativa(ue);
+                solicitud.setUsuarioDirector(10);
+                solicitud.setOrigenIncorporacion(2);
+                solicitud.setEstadoTramite(1);
 
-        DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
-        det.setIdDetalleInc(80);
+                DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
+                det.setIdDetalleInc(80);
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
-        when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
-        when(solicitudIncorporacionRepository.findById(2)).thenReturn(Optional.of(solicitud));
-        when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(2))
-                .thenReturn(List.of(det));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
+                when(solicitudIncorporacionRepository.findById(2)).thenReturn(Optional.of(solicitud));
+                when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(2))
+                                .thenReturn(List.of(det));
 
-        CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
-                .idDetalleInc(80)
-                .idCatalogo(null)
-                .build();
+                CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
+                                .idDetalleInc(80)
+                                .idCatalogo(null)
+                                .build();
 
-        EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
-                .usuarioEvaluadorUbm(1)
-                .aprobado(true)
-                .catalogaciones(List.of(catDto))
-                .build();
+                EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
+                                .usuarioEvaluadorUbm(1)
+                                .aprobado(true)
+                                .catalogaciones(List.of(catDto))
+                                .build();
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> incorporacionService.evaluarSolicitudUbm(2, evaluacion));
+                IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                                () -> incorporacionService.evaluarSolicitudUbm(2, evaluacion));
 
-        assertTrue(ex.getMessage().contains("Todos los bienes del lote deben tener un catálogo válido asignado para ser aprobados"));
-    }
+                assertTrue(ex.getMessage().contains(
+                                "Todos los bienes del lote deben tener un catálogo válido asignado para ser aprobados"));
+        }
 
-    @Test
-    void testEvaluarSolicitudUbm_PreservaIdCatalogoElegido() {
-        UnidadEducativa ue = crearUe(1, 10);
-        Usuario ubm = crearUsuario(1, 1, null);
-        Usuario dir = crearUsuario(10, 4, ue);
-        Ambiente amb = crearAmbiente(1, ue, 1);
+        @Test
+        void testEvaluarSolicitudUbm_PreservaIdCatalogoElegido() {
+                UnidadEducativa ue = crearUe(1, 10);
+                Usuario ubm = crearUsuario(1, 1, null);
+                Usuario dir = crearUsuario(10, 4, ue);
+                Ambiente amb = crearAmbiente(1, ue, 1);
 
-        SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
-        solicitud.setIdSolicitudInc(3);
-        solicitud.setUnidadEducativa(ue);
-        solicitud.setUsuarioDirector(10);
-        solicitud.setOrigenIncorporacion(2);
-        solicitud.setDocumentoActa(PDF_VALIDO);
-        solicitud.setEstadoTramite(1);
+                SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
+                solicitud.setIdSolicitudInc(3);
+                solicitud.setUnidadEducativa(ue);
+                solicitud.setUsuarioDirector(10);
+                solicitud.setOrigenIncorporacion(2);
+                solicitud.setDocumentoActa(PDF_VALIDO);
+                solicitud.setEstadoTramite(1);
 
-        DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
-        det.setIdDetalleInc(90);
-        det.setAmbiente(amb);
-        det.setNombreBien("Computadora Portátil");
-        det.setEstadoFisico(1);
+                DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
+                det.setIdDetalleInc(90);
+                det.setAmbiente(amb);
+                det.setNombreBien("Computadora Portátil");
+                det.setEstadoFisico(1);
 
-        CatalogoBien catLaptop = new CatalogoBien();
-        catLaptop.setIdCatalogo(17);
-        catLaptop.setCodigoClasificador("48111");
-        catLaptop.setNombreBien("Computadora Portátil (Laptop)");
-        catLaptop.setMarcaBaja(false);
+                CatalogoBien catLaptop = new CatalogoBien();
+                catLaptop.setIdCatalogo(17);
+                catLaptop.setCodigoClasificador("48111");
+                catLaptop.setNombreBien("Computadora Portátil (Laptop)");
+                catLaptop.setMarcaBaja(false);
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
-        when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
-        when(solicitudIncorporacionRepository.findById(3)).thenReturn(Optional.of(solicitud));
-        when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(3))
-                .thenReturn(List.of(det));
-        when(catalogoBienRepository.findById(17)).thenReturn(Optional.of(catLaptop));
-        when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> i.getArgument(0));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+                when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
+                when(solicitudIncorporacionRepository.findById(3)).thenReturn(Optional.of(solicitud));
+                when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(3))
+                                .thenReturn(List.of(det));
+                when(catalogoBienRepository.findById(17)).thenReturn(Optional.of(catLaptop));
+                when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class)))
+                                .thenAnswer(i -> i.getArgument(0));
 
-        CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
-                .idDetalleInc(90)
-                .idCatalogo(17)
-                .codigoPatrimonial("100000000000099")
-                .build();
+                CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
+                                .idDetalleInc(90)
+                                .idCatalogo(17)
+                                .codigoPatrimonial("100000000000099")
+                                .build();
 
-        EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
-                .usuarioEvaluadorUbm(1)
-                .aprobado(true)
-                .observacion("Laptop homologada y aprobada")
-                .catalogaciones(List.of(catDto))
-                .build();
+                EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
+                                .usuarioEvaluadorUbm(1)
+                                .aprobado(true)
+                                .observacion("Laptop homologada y aprobada")
+                                .catalogaciones(List.of(catDto))
+                                .build();
 
-        SolicitudIncorporacionDTO res = incorporacionService.evaluarSolicitudUbm(3, evaluacion);
+                SolicitudIncorporacionDTO res = incorporacionService.evaluarSolicitudUbm(3, evaluacion);
 
-        assertNotNull(res);
-        verify(activoFijoRepository).save(argThat(a ->
-                a.getCatalogoBien() != null &&
-                Integer.valueOf(17).equals(a.getCatalogoBien().getIdCatalogo()) &&
-                "100000000000099".equals(a.getCodigoPatrimonial())
-        ));
-    }
+                assertNotNull(res);
+                verify(activoFijoRepository).save(argThat(a -> a.getCatalogoBien() != null &&
+                                Integer.valueOf(17).equals(a.getCatalogoBien().getIdCatalogo()) &&
+                                "100000000000099".equals(a.getCodigoPatrimonial())));
+        }
 
-    @Test
-    void testEvaluarSolicitudUbmAprobada_RegistraAsignacionInicialEnHistorialMovimientos() {
-        UnidadEducativa ue = crearUe(1, 10);
-        Usuario ubm = crearUsuario(1, 1, null);
-        Usuario dir = crearUsuario(10, 4, ue);
-        Ambiente amb = crearAmbiente(7, ue, 1);
-        amb.setNombreAmbiente("Laboratorio de Computación");
+        @Test
+        void testEvaluarSolicitudUbmAprobada_RegistraAsignacionInicialEnHistorialMovimientos() {
+                UnidadEducativa ue = crearUe(1, 10);
+                Usuario ubm = crearUsuario(1, 1, null);
+                Usuario dir = crearUsuario(10, 4, ue);
+                Ambiente amb = crearAmbiente(7, ue, 1);
+                amb.setNombreAmbiente("Laboratorio de Computación");
 
-        SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
-        solicitud.setIdSolicitudInc(44);
-        solicitud.setUnidadEducativa(ue);
-        solicitud.setUsuarioDirector(10);
-        solicitud.setOrigenIncorporacion(2);
-        solicitud.setDocumentoActa(PDF_VALIDO);
-        solicitud.setEstadoTramite(1);
+                SolicitudIncorporacion solicitud = new SolicitudIncorporacion();
+                solicitud.setIdSolicitudInc(44);
+                solicitud.setUnidadEducativa(ue);
+                solicitud.setUsuarioDirector(10);
+                solicitud.setOrigenIncorporacion(2);
+                solicitud.setDocumentoActa(PDF_VALIDO);
+                solicitud.setEstadoTramite(1);
 
-        DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
-        det.setIdDetalleInc(91);
-        det.setAmbiente(amb);
-        det.setNombreBien("Proyector Multimedia");
-        det.setEstadoFisico(1);
+                DetalleActivoIncorporacion det = new DetalleActivoIncorporacion();
+                det.setIdDetalleInc(91);
+                det.setAmbiente(amb);
+                det.setNombreBien("Proyector Multimedia");
+                det.setEstadoFisico(1);
 
-        CatalogoBien catProyector = new CatalogoBien();
-        catProyector.setIdCatalogo(22);
-        catProyector.setCodigoClasificador("48220");
-        catProyector.setNombreBien("Proyector Multimedia");
-        catProyector.setMarcaBaja(false);
+                CatalogoBien catProyector = new CatalogoBien();
+                catProyector.setIdCatalogo(22);
+                catProyector.setCodigoClasificador("48220");
+                catProyector.setNombreBien("Proyector Multimedia");
+                catProyector.setMarcaBaja(false);
 
         when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
         when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir));
@@ -600,28 +608,27 @@ class IncorporacionServiceTest {
         when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(44))
                 .thenReturn(List.of(det));
         when(catalogoBienRepository.findById(22)).thenReturn(Optional.of(catProyector));
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 10)).thenReturn(10);
         when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
         when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> i.getArgument(0));
 
-        CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
-                .idDetalleInc(91)
-                .idCatalogo(22)
-                .codigoPatrimonial("100000000000441")
-                .build();
+                CatalogacionDetalleDTO catDto = CatalogacionDetalleDTO.builder()
+                                .idDetalleInc(91)
+                                .idCatalogo(22)
+                                .codigoPatrimonial("100000000000441")
+                                .build();
 
-        EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
-                .usuarioEvaluadorUbm(1)
-                .aprobado(true)
-                .observacion("Donación aprobada e incorporada")
-                .catalogaciones(List.of(catDto))
-                .build();
+                EvaluacionIncorporacionDTO evaluacion = EvaluacionIncorporacionDTO.builder()
+                                .usuarioEvaluadorUbm(1)
+                                .aprobado(true)
+                                .observacion("Donación aprobada e incorporada")
+                                .catalogaciones(List.of(catDto))
+                                .build();
 
-        incorporacionService.evaluarSolicitudUbm(44, evaluacion);
+                incorporacionService.evaluarSolicitudUbm(44, evaluacion);
 
-        org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento> captor =
-                org.mockito.ArgumentCaptor.forClass(bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento.class);
-        verify(historialMovimientoRepository).save(captor.capture());
+                org.mockito.ArgumentCaptor<bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento> captor = org.mockito.ArgumentCaptor
+                                .forClass(bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento.class);
+                verify(historialMovimientoRepository).save(captor.capture());
 
         bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento mov = captor.getValue();
         assertEquals(1, mov.getTipoMovimiento());
@@ -690,7 +697,6 @@ class IncorporacionServiceTest {
         when(solicitudIncorporacionRepository.findById(55)).thenReturn(Optional.of(sol));
         when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(55)).thenReturn(List.of(det));
         when(catalogoBienRepository.findById(30)).thenReturn(Optional.of(cat));
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 40)).thenReturn(40);
         when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
         when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -704,7 +710,6 @@ class IncorporacionServiceTest {
         incorporacionService.evaluarSolicitudUbm(55, eval);
 
         // Custodio asignado es Director Titular (40), NUNCA Secretaría (55)
-        verify(resolutorCustodioService).resolverCustodioPorAmbiente(amb, 40);
         verify(activoFijoRepository).save(argThat(a -> Integer.valueOf(40).equals(a.getUsuarioCustodio())));
 
         // Notifica tanto a Secretaría (55) como al Director Titular (40)
@@ -810,7 +815,6 @@ class IncorporacionServiceTest {
         when(activoFijoRepository.count()).thenReturn(1L);
         when(activoFijoRepository.existsByCodigoPatrimonial(colisionado)).thenReturn(true);
         when(activoFijoRepository.existsByCodigoPatrimonial(libreEsperado)).thenReturn(false);
-        when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 10)).thenReturn(10);
         when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
         when(solicitudIncorporacionRepository.save(any(SolicitudIncorporacion.class))).thenAnswer(i -> i.getArgument(0));
 

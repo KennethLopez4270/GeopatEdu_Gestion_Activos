@@ -294,9 +294,6 @@ class SolicitudDotacionServiceTest {
                 when(ambienteRepository.findById(10)).thenReturn(Optional.of(ambCompartido));
                 when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
                 when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirTitular));
-                when(usuarioRepository.findById(8)).thenReturn(Optional.of(dirResponsable));
-                when(resolutorCustodioService.resolverCustodioPorAmbiente(ambCompartido, 4)).thenReturn(8); // Director
-                                                                                                            // responsable
                 when(activoFijoRepository.count()).thenReturn(100L);
                 when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
@@ -304,8 +301,9 @@ class SolicitudDotacionServiceTest {
                 SolicitudDotacionDTO res = solicitudDotacionService.aprobarYRegistrarDotacion(5, dto);
 
                 assertNotNull(res);
+                // Custodio fiel al Director Titular de la U.E. solicitante (4), incluso en ambiente compartido
                 verify(activoFijoRepository, org.mockito.Mockito.times(2)).save(org.mockito.ArgumentMatchers
-                                .argThat(a -> Integer.valueOf(8).equals(a.getUsuarioCustodio())));
+                                .argThat(a -> Integer.valueOf(4).equals(a.getUsuarioCustodio())));
         }
 
         @Test
@@ -500,7 +498,6 @@ class SolicitudDotacionServiceTest {
                 when(ambienteRepository.findById(15)).thenReturn(Optional.of(amb));
                 when(catalogoBienRepository.findById(7)).thenReturn(Optional.of(cat));
                 when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir10));
-                when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 10)).thenReturn(10);
                 when(activoFijoRepository.count()).thenReturn(500L);
                 when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
@@ -666,7 +663,6 @@ class SolicitudDotacionServiceTest {
                 when(ambienteRepository.findById(12)).thenReturn(Optional.of(amb));
                 when(catalogoBienRepository.findById(3)).thenReturn(Optional.of(cat));
                 when(usuarioRepository.findById(18)).thenReturn(Optional.of(dir18));
-                when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 18)).thenReturn(18);
                 when(activoFijoRepository.count()).thenReturn(200L);
                 when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
@@ -746,7 +742,6 @@ class SolicitudDotacionServiceTest {
                 when(ambienteRepository.findById(10)).thenReturn(Optional.of(amb));
                 when(usuarioRepository.findById(4)).thenReturn(Optional.of(dir4));
                 when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(100)).thenReturn(activos);
-                when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 4)).thenReturn(4);
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
 
                 SolicitudDotacionDTO res = solicitudDotacionService.validarActaUbm(100, dto);
@@ -1054,7 +1049,6 @@ class SolicitudDotacionServiceTest {
                 when(ambienteRepository.findById(40)).thenReturn(Optional.of(amb));
                 when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
                 when(usuarioRepository.findById(33)).thenReturn(Optional.of(dirTitular));
-                when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 33)).thenReturn(33);
                 when(activoFijoRepository.count()).thenReturn(600L);
                 when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
@@ -1238,7 +1232,6 @@ class SolicitudDotacionServiceTest {
                 when(ambienteRepository.findById(9)).thenReturn(Optional.of(ambExclusivo));
                 when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
                 when(usuarioRepository.findById(10)).thenReturn(Optional.of(dir10));
-                when(resolutorCustodioService.resolverCustodioPorAmbiente(ambExclusivo, 10)).thenReturn(10);
                 when(activoFijoRepository.count()).thenReturn(700L);
                 when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
@@ -1295,8 +1288,6 @@ class SolicitudDotacionServiceTest {
                 when(ambienteRepository.findById(2)).thenReturn(Optional.of(ambCompartido));
                 when(catalogoBienRepository.findById(1)).thenReturn(Optional.of(cat));
                 when(usuarioRepository.findById(5)).thenReturn(Optional.of(dir5));
-                when(usuarioRepository.findById(8)).thenReturn(Optional.of(dir8Resp));
-                when(resolutorCustodioService.resolverCustodioPorAmbiente(ambCompartido, 5)).thenReturn(8);
                 when(activoFijoRepository.count()).thenReturn(702L);
                 when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));
@@ -1356,7 +1347,6 @@ class SolicitudDotacionServiceTest {
                 when(unidadEducativaRepository.findById(15)).thenReturn(Optional.of(ue));
                 when(ambienteRepository.findById(40)).thenReturn(Optional.of(amb));
                 when(usuarioRepository.findById(33)).thenReturn(Optional.of(dirTitular));
-                when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 33)).thenReturn(33);
                 when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(74))
                                 .thenReturn(List.of(af1, af2));
                 when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
@@ -1850,7 +1840,8 @@ class SolicitudDotacionServiceTest {
                 when(solicitudDotacionRepository.findById(502)).thenReturn(Optional.of(sol));
 
                 String falsoPdf = "data:application/pdf;base64,"
-                                + java.util.Base64.getEncoder().encodeToString("MZ_NOT_A_PDF_EXECUTABLE".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                                + java.util.Base64.getEncoder().encodeToString("MZ_NOT_A_PDF_EXECUTABLE"
+                                                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
                 DotacionValidarActaDTO dtoFalso = DotacionValidarActaDTO.builder()
                                 .usuarioUbm(1)
@@ -1913,8 +1904,10 @@ class SolicitudDotacionServiceTest {
                 amb.setNombreAmbiente("Aula 201");
 
                 String actaSoloDirector = "data:application/pdf;base64,"
-                                + java.util.Base64.getEncoder().encodeToString("%PDF-1.4\n%SOLO_DIRECTOR".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                byte[] bytesContrafirmado = "%PDF-1.4\n%AMBAS_FIRMAS_DIRECTOR_Y_UBM\n%%EOF".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                                + java.util.Base64.getEncoder().encodeToString("%PDF-1.4\n%SOLO_DIRECTOR"
+                                                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                byte[] bytesContrafirmado = "%PDF-1.4\n%AMBAS_FIRMAS_DIRECTOR_Y_UBM\n%%EOF"
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 String actaContrafirmada = "data:application/pdf;base64,"
                                 + java.util.Base64.getEncoder().encodeToString(bytesContrafirmado);
 
@@ -1936,7 +1929,6 @@ class SolicitudDotacionServiceTest {
                 when(solicitudDotacionRepository.findById(504)).thenReturn(Optional.of(sol));
                 when(ambienteRepository.findById(40)).thenReturn(Optional.of(amb));
                 when(usuarioRepository.findById(33)).thenReturn(Optional.of(dirTitular));
-                when(resolutorCustodioService.resolverCustodioPorAmbiente(amb, 33)).thenReturn(33);
                 when(activoFijoRepository.findBySolicitudDotacion_IdSolicitudDotacion(504)).thenReturn(List.of(af));
                 when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(i -> i.getArgument(0));
                 when(solicitudDotacionRepository.save(any(SolicitudDotacion.class))).thenAnswer(i -> i.getArgument(0));

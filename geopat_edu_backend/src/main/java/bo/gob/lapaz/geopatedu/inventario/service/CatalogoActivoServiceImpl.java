@@ -693,27 +693,94 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         Integer nuevoCustodio = activo.getUsuarioCustodio();
         if (dto.getIdAmbiente() != null
                 && (ambienteAnterior == null || !dto.getIdAmbiente().equals(ambienteAnterior.getIdAmbiente()))) {
-            if (usuarioEjecutor != null && usuarioEjecutor.getRol() != null && usuarioEjecutor.getRol() == 5) {
-                throw new IllegalArgumentException(
-                        "La Secretaría debe solicitar el traslado de aula desde Movimiento interno; el Director lo aprueba.");
-            }
-            if (usuarioEjecutor != null && usuarioEjecutor.getRol() != null && usuarioEjecutor.getRol() == 4) {
-                if (!Objects.equals(activo.getUsuarioCustodio(), usuarioEjecutor.getIdUsuario())) {
+            if (usuarioEjecutor != null) {
+                if (Boolean.TRUE.equals(usuarioEjecutor.getMarcaBaja())) {
+                    throw new SecurityException("Acceso denegado: Su cuenta se encuentra inactiva.");
+                }
+                Integer rolEjecutor = usuarioEjecutor.getRol();
+                if (rolEjecutor != null && rolEjecutor == 5) {
                     throw new SecurityException(
-                            "Acceso denegado: Solo el custodio actual del activo puede trasladarlo o transferir su custodia.");
+                            "Acceso denegado: La Secretaría no está autorizada para reubicar activos entre aulas; debe ejecutarlo un Director Titular de esta infraestructura o el Administrador UBM.");
+                }
+                if (rolEjecutor == null || (rolEjecutor != 1 && rolEjecutor != 4)) {
+                    throw new SecurityException(
+                            "Acceso denegado: Su rol no está autorizado para reubicar activos entre aulas.");
                 }
             }
+
+            Integer idSieOrigen = (ambienteAnterior != null && ambienteAnterior.getSieInfraestructura() != null)
+                    ? ambienteAnterior.getSieInfraestructura().getIdSieInfraestructura()
+                    : null;
+
+            if (usuarioEjecutor != null && usuarioEjecutor.getRol() != null && usuarioEjecutor.getRol() == 4) {
+                boolean autorizadoDirector = false;
+                if (idSieOrigen != null) {
+                    if (unidadEducativaRepository != null) {
+                        Optional<UnidadEducativa> ueTitOpt = unidadEducativaRepository
+                                .findByUsuarioDirectorTitularActualAndMarcaBajaFalse(usuarioEjecutor.getIdUsuario());
+                        if (ueTitOpt != null && ueTitOpt.isPresent()) {
+                            UnidadEducativa ueTit = ueTitOpt.get();
+                            if (ueTit.getSieInfraestructura() != null
+                                    && Objects.equals(ueTit.getSieInfraestructura().getIdSieInfraestructura(), idSieOrigen)) {
+                                autorizadoDirector = true;
+                            }
+                        }
+                    }
+                    if (!autorizadoDirector
+                            && usuarioEjecutor.getUnidadEducativa() != null
+                            && !Boolean.TRUE.equals(usuarioEjecutor.getUnidadEducativa().getMarcaBaja())
+                            && usuarioEjecutor.getUnidadEducativa().getSieInfraestructura() != null
+                            && Objects.equals(
+                                    usuarioEjecutor.getUnidadEducativa().getSieInfraestructura().getIdSieInfraestructura(),
+                                    idSieOrigen)) {
+                        Integer titularUe = usuarioEjecutor.getUnidadEducativa().getUsuarioDirectorTitularActual();
+                        boolean enRelevoSalienteUe = relevoCustodiaRepository != null
+                                && usuarioEjecutor.getUnidadEducativa().getIdUe() != null
+                                && relevoCustodiaRepository
+                                        .existsByUnidadEducativa_IdUeAndDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
+                                                usuarioEjecutor.getUnidadEducativa().getIdUe(),
+                                                usuarioEjecutor.getIdUsuario(),
+                                                List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM"));
+                        if (!enRelevoSalienteUe
+                                && (titularUe == null || Objects.equals(titularUe, usuarioEjecutor.getIdUsuario()))) {
+                            autorizadoDirector = true;
+                        }
+                    }
+                } else if (Objects.equals(activo.getUsuarioCustodio(), usuarioEjecutor.getIdUsuario())) {
+                    autorizadoDirector = true;
+                }
+                if (!autorizadoDirector) {
+                    throw new SecurityException(
+                            "Acceso denegado: Solo el Administrador UBM o un Director Titular activo de esta infraestructura puede reubicar activos entre aulas.");
+                }
+            }
+
             ambienteNuevo = ambienteRepository.findById(dto.getIdAmbiente())
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Ambiente destino no encontrado con ID: " + dto.getIdAmbiente()));
+            if (Boolean.TRUE.equals(ambienteNuevo.getMarcaBaja())) {
+                throw new IllegalArgumentException("El ambiente destino se encuentra dado de baja o inactivo.");
+            }
+
+            Integer idSieDestino = ambienteNuevo.getSieInfraestructura() != null
+                    ? ambienteNuevo.getSieInfraestructura().getIdSieInfraestructura()
+                    : null;
+            if (idSieOrigen != null && idSieDestino != null && !Objects.equals(idSieOrigen, idSieDestino)) {
+                throw new IllegalArgumentException(
+                        "No se puede reubicar el activo a un ambiente de otra infraestructura educativa (SIE). Use Transferencia entre U.E.");
+            }
+
             TrasladoActivoValidator.validarTrasladoActivo(activo, ambienteNuevo);
             activo.setAmbiente(ambienteNuevo);
             huboCambioAmbiente = true;
 
-            if (resolutorCustodioService != null) {
-                nuevoCustodio = resolutorCustodioService.resolverCustodioPorAmbiente(ambienteNuevo,
-                        activo.getUsuarioCustodio());
+            // Conservar fielmente el custodio patrimonial del activo al reubicarlo dentro del mismo edificio;
+            // solo resolver por ambiente cuando el activo no tiene custodio asignado.
+            if (activo.getUsuarioCustodio() == null && resolutorCustodioService != null) {
+                nuevoCustodio = resolutorCustodioService.resolverCustodioPorAmbiente(ambienteNuevo, null);
                 activo.setUsuarioCustodio(nuevoCustodio);
+            } else {
+                nuevoCustodio = activo.getUsuarioCustodio();
             }
         }
 
@@ -775,19 +842,108 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             mov.setCodigoVerificacionUuid(UUID.randomUUID().toString());
             mov.setEstaSellado(false);
 
-            String obs = dto.getObservacion() != null && !dto.getObservacion().isBlank()
-                    ? dto.getObservacion().trim()
-                    : (huboCambioAmbiente
-                            ? "Traslado interno a "
-                                    + (ambienteNuevo != null ? ambienteNuevo.getNombreAmbiente() : "nuevo ambiente")
-                            : "Ajuste de estado físico a " + formatearNombreEstadoFisico(guardado.getEstadoFisico()));
+            String nombreOrigen = ambienteAnterior != null && ambienteAnterior.getNombreAmbiente() != null
+                    ? ambienteAnterior.getNombreAmbiente()
+                    : "Ambiente anterior";
+            String nombreDestino = ambienteNuevo != null && ambienteNuevo.getNombreAmbiente() != null
+                    ? ambienteNuevo.getNombreAmbiente()
+                    : "nuevo ambiente";
+            String obsUsuario = dto.getObservacion() != null ? dto.getObservacion().trim() : "";
+            String obs;
+            if (huboCambioAmbiente) {
+                String baseTraslado = "Traslado interno: [" + nombreOrigen + "] -> [" + nombreDestino + "]";
+                obs = obsUsuario.isEmpty() ? baseTraslado : baseTraslado + " | " + obsUsuario;
+            } else {
+                obs = !obsUsuario.isEmpty()
+                        ? obsUsuario
+                        : "Ajuste de estado físico a " + formatearNombreEstadoFisico(guardado.getEstadoFisico());
+            }
             mov.setObservaciones(obs);
 
             historialMovimientoRepository.save(mov);
 
-            // Si el aula nueva o anterior es compartida, alertar nominalmente a los
-            // directores de los turnos cohabitantes
-            if (ambienteNuevo != null && ambienteNuevo.getTipoUso() != null && ambienteNuevo.getTipoUso() == 2) {
+            if (huboCambioAmbiente && bitacoraAuditoriaService != null) {
+                try {
+                    bitacoraAuditoriaService.registrarEvento(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.builder()
+                            .idUsuario(usuarioMod)
+                            .accion("TRASLADO_AMBIENTE")
+                            .accionRealizada("TRASLADO_AMBIENTE_" + guardado.getCodigoPatrimonial())
+                            .tablaAfectada("activo_fijo")
+                            .idRegistroAfectado(guardado.getIdActivo())
+                            .codigoUuidRespaldo(mov.getCodigoVerificacionUuid())
+                            .detalleCambio(obs)
+                            .build());
+                } catch (Exception e) {
+                    log.warn("Aviso al registrar bitácora de traslado interno: {}", e.getMessage());
+                }
+            }
+
+            // Notificar a los demás Directores Titulares activos de la misma infraestructura educativa
+            if (huboCambioAmbiente && notificacionService != null && unidadEducativaRepository != null) {
+                try {
+                    Integer idSie = (ambienteNuevo != null && ambienteNuevo.getSieInfraestructura() != null)
+                            ? ambienteNuevo.getSieInfraestructura().getIdSieInfraestructura()
+                            : (ambienteAnterior != null && ambienteAnterior.getSieInfraestructura() != null
+                                    ? ambienteAnterior.getSieInfraestructura().getIdSieInfraestructura()
+                                    : null);
+                    if (idSie != null) {
+                        String nombreEjecutor = usuarioEjecutor != null
+                                ? (((usuarioEjecutor.getNombres() != null ? usuarioEjecutor.getNombres() : "") + " "
+                                        + (usuarioEjecutor.getApellidos() != null ? usuarioEjecutor.getApellidos() : "")).trim())
+                                : "Operador";
+                        if (nombreEjecutor.isEmpty()) {
+                            nombreEjecutor = "Operador";
+                        }
+                        List<UnidadEducativa> ues = unidadEducativaRepository
+                                .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(idSie);
+                        java.util.Set<Integer> notificados = new java.util.HashSet<>();
+                        if (ues != null) {
+                            for (UnidadEducativa ueItem : ues) {
+                                if (ueItem == null || Boolean.TRUE.equals(ueItem.getMarcaBaja())) {
+                                    continue;
+                                }
+                                Integer idTitular = ueItem.getUsuarioDirectorTitularActual();
+                                if (idTitular != null && !Objects.equals(idTitular, usuarioMod)
+                                        && notificados.add(idTitular)) {
+                                    notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                                            .usuarioDestino(idTitular)
+                                            .rolDestino(4)
+                                            .tipoNotificacion(2)
+                                            .tituloAlerta("Movimiento interno entre aulas")
+                                            .mensajeAlerta("El bien " + guardado.getCodigoPatrimonial()
+                                                    + " fue trasladado de '" + nombreOrigen + "' a '" + nombreDestino
+                                                    + "' por " + nombreEjecutor + ". " + obs)
+                                            .build());
+                                }
+                                if (usuarioRepository != null && ueItem.getIdUe() != null) {
+                                    List<Usuario> directores = usuarioRepository
+                                            .findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, ueItem.getIdUe());
+                                    if (directores != null) {
+                                        for (Usuario dir : directores) {
+                                            if (dir != null && dir.getIdUsuario() != null
+                                                    && !Objects.equals(dir.getIdUsuario(), usuarioMod)
+                                                    && notificados.add(dir.getIdUsuario())) {
+                                                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                                                        .usuarioDestino(dir.getIdUsuario())
+                                                        .rolDestino(4)
+                                                        .tipoNotificacion(2)
+                                                        .tituloAlerta("Movimiento interno entre aulas")
+                                                        .mensajeAlerta("El bien " + guardado.getCodigoPatrimonial()
+                                                                + " fue trasladado de '" + nombreOrigen + "' a '"
+                                                                + nombreDestino + "' por " + nombreEjecutor + ". " + obs)
+                                                        .build());
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    log.warn("Aviso al notificar directores de la infraestructura por traslado interno: {}", e.getMessage());
+                }
+            } else if (!huboCambioAmbiente && ambienteNuevo != null && ambienteNuevo.getTipoUso() != null
+                    && ambienteNuevo.getTipoUso() == 2 && notificacionService != null) {
                 try {
                     Integer idSie = ambienteNuevo.getSieInfraestructura() != null
                             ? ambienteNuevo.getSieInfraestructura().getIdSieInfraestructura()

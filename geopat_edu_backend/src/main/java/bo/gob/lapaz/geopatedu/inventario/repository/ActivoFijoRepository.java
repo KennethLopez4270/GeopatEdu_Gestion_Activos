@@ -99,7 +99,7 @@ public interface ActivoFijoRepository extends JpaRepository<ActivoFijo, Integer>
             OR (
               a.ambiente.sieInfraestructura.idSieInfraestructura = (
                 SELECT u.sieInfraestructura.idSieInfraestructura FROM UnidadEducativa u
-                WHERE u.idUe = :idUe AND u.sieInfraestructura.ueResponsable.idUe = :idUe
+                WHERE u.idUe = :idUe
               )
               AND (a.ambiente.tipoUso = 2 OR a.ambiente.unidadEducativa IS NULL)
             )

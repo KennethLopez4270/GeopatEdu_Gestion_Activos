@@ -357,10 +357,12 @@ public class IncorporacionServiceImpl implements IncorporacionService {
             Integer estFisico = det.getEstadoFisico() != null ? det.getEstadoFisico() : (solicitud.getEstadoFisico() != null ? solicitud.getEstadoFisico() : 1);
             nuevoActivo.setEstadoFisico(estFisico);
             nuevoActivo.setEsOperativo(estFisico == null || estFisico != 4);
-            // Custodio siempre pasa al Director Titular como fallback (nunca a Secretaría Rol 5)
-            Integer custodioAsignado = resolutorCustodioService != null
-                    ? resolutorCustodioService.resolverCustodioPorAmbiente(det.getAmbiente(), directorTitular.getIdUsuario())
-                    : directorTitular.getIdUsuario();
+            // Custodio fiel al Director Titular de la U.E. que solicita/recibe la incorporación
+            // (solo usa resolverCustodioPorAmbiente como fallback si no existe titular explícito)
+            Integer custodioAsignado = directorTitular != null ? directorTitular.getIdUsuario() : null;
+            if (custodioAsignado == null && resolutorCustodioService != null) {
+                custodioAsignado = resolutorCustodioService.resolverCustodioPorAmbiente(det.getAmbiente(), null);
+            }
             nuevoActivo.setUsuarioCustodio(custodioAsignado);
             nuevoActivo.setEstadoLegal(1); // 1 = Consolidado GAMLP
             nuevoActivo.setAmbiente(det.getAmbiente());
