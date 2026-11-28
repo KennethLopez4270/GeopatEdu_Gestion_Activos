@@ -392,5 +392,79 @@ describe('Selector de Contexto Directivo y Utilidades de Formato Educativo', () 
       expect(root.classes()).toContain('z-[9999]')
       expect(root.classes()).toContain('overflow-y-auto')
     })
+
+    it('debe renderizar únicamente la tarjeta de Director Saliente cuando no cuenta con titularidad (unidadTitular = null)', async () => {
+      const wrapper = mount(SelectorContextoDirectivo, {
+        props: {
+          mostrar: true,
+          contextoDirectivo: {
+            idUsuario: 4,
+            tieneDobleJurisdiccion: false,
+            unidadTitular: null,
+            unidadesCustodiaPendiente: [
+              {
+                idUe: 1,
+                nombreColegio: 'U.E. Copacabana Secundaria',
+                turno: 1,
+                modoAcceso: 'SALIENTE',
+                nivelAlerta: 'NORMAL',
+                diasTranscurridos: 3,
+                diasRestantes: 87,
+                activosPendientesEntrega: 5
+              }
+            ]
+          }
+        }
+      })
+      await flushPromises()
+
+      expect(wrapper.text()).not.toContain('Director Titular • Activo')
+      expect(wrapper.text()).not.toContain('Competencias Plenas')
+      expect(wrapper.text()).toContain('Director Saliente • Entrega de Custodia')
+      expect(wrapper.text()).toContain('U.E. Copacabana Secundaria')
+      expect(wrapper.text()).toContain('87')
+    })
+
+    it('debe mostrar la Unidad Educativa en el navbar para Director (4), Secretaria (5) y Conserje (6), y ocultarla para UBM (1) y DME (3)', async () => {
+      sessionStorage.setItem('contextoSeleccionado', 'true')
+      const authStore = useAuthStore()
+
+      for (const rol of [4, 5, 6]) {
+        authStore.ueActiva = null
+        authStore.usuario = {
+          idUsuario: 10 + rol,
+          rol,
+          nombres: 'Usuario',
+          apellidos: `Rol ${rol}`,
+          idUe: 2,
+          nombreColegio: 'U.E. Copacabana "C" Secundaria'
+        }
+        const wrapper = mount(MainLayout, {
+          global: { stubs: { 'router-view': true, 'router-link': true } }
+        })
+        await flushPromises()
+        const badge = wrapper.find('[data-testid="navbar-ue-badge"]')
+        expect(badge.exists()).toBe(true)
+        expect(badge.text().trim().length).toBeGreaterThan(0)
+        if (rol !== 4) {
+          expect(badge.text()).toContain('U.E. Copacabana "C" Secundaria')
+        }
+      }
+
+      for (const rol of [1, 3]) {
+        authStore.usuario = {
+          idUsuario: 20 + rol,
+          rol,
+          nombres: 'Central',
+          apellidos: `Rol ${rol}`,
+          nombreColegio: 'Nivel Central'
+        }
+        const wrapper = mount(MainLayout, {
+          global: { stubs: { 'router-view': true, 'router-link': true } }
+        })
+        await flushPromises()
+        expect(wrapper.find('[data-testid="navbar-ue-badge"]').exists()).toBe(false)
+      }
+    })
   })
 })

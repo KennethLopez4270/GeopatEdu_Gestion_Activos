@@ -290,6 +290,41 @@ describe('Módulos 3 y 4 — InfraestructuraView y GestionAmbientesView', () => 
       expect(wrapper.text()).toContain('Todo el Predio (Compartido)')
       expect(wrapper.text()).toContain('7 activos')
     })
+
+    it('muestra el aviso normativo de relevo de 90 dias en el modal de asignacion de director titular cuando la UE ya cuenta con titular', async () => {
+      authStore.usuario = { idUsuario: 1, rol: 1 }
+      const wrapper = mount(InfraestructuraView, {
+        global: { plugins: [pinia, router] }
+      })
+      await flushPromises()
+
+      // Abrir modal con UE que ya tiene titular asignado
+      const ueConTitular = {
+        idUe: 10,
+        nombreColegio: 'U.E. Con Titular',
+        codigoSieAcademico: '80730010',
+        usuarioDirectorTitularActual: 4
+      }
+      await wrapper.vm.abrirModalDirectorTitular(ueConTitular)
+      await flushPromises()
+
+      expect(wrapper.vm.mostrarModalDirectorTitular).toBe(true)
+      const aviso = wrapper.find('[data-testid="aviso-relevo-titular-asignado"]')
+      expect(aviso.exists()).toBe(true)
+      expect(aviso.text()).toContain('90 días')
+      expect(aviso.text()).toContain('Relevo de Custodia')
+
+      // Abrir modal con UE sin titular asignado
+      const ueSinTitular = {
+        idUe: 20,
+        nombreColegio: 'U.E. Sin Titular',
+        codigoSieAcademico: '80730020',
+        usuarioDirectorTitularActual: null
+      }
+      await wrapper.vm.abrirModalDirectorTitular(ueSinTitular)
+      await flushPromises()
+      expect(wrapper.find('[data-testid="aviso-relevo-titular-asignado"]').exists()).toBe(false)
+    })
   })
 
   describe('GestionAmbientesView', () => {
