@@ -169,4 +169,140 @@ class CatalogoSeederIdempotenciaTest {
         List<String> codigos = jdbcTemplate.queryForList("SELECT codigo_clasificador FROM catalogo_bienes", String.class);
         assertEquals(37, codigos.stream().distinct().count(), "Todos los 37 códigos clasificadores deben ser únicos");
     }
+
+    @Test
+    @DisplayName("Sincronización MEFP 2026 actualiza ítems existentes preservando IDs e inserta nuevos alcanzando 48 ítems únicos de forma idempotente")
+    void testSincronizacionCatalogoMefp2026_Idempotente() {
+        // Cargar los 37 bienes previos
+        DatabaseSeeder.asegurarCatalogoBienesAmpliado(jdbcTemplate);
+        assertEquals(37, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes", Integer.class));
+
+        // Primera ejecución de sincronización MEFP 2026
+        DatabaseSeeder.sincronizarCatalogoMefp2026(jdbcTemplate);
+
+        // 37 preexistentes actualizados + 11 nuevos ítems MEFP = 48 ítems
+        assertEquals(48, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes", Integer.class),
+                "El catálogo oficial MEFP 2026 debe totalizar exactamente 48 ítems");
+
+        // Segunda ejecución (idempotencia estricta)
+        DatabaseSeeder.sincronizarCatalogoMefp2026(jdbcTemplate);
+        assertEquals(48, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes", Integer.class),
+                "Re-ejecutar sincronizarCatalogoMefp2026 no debe duplicar registros");
+
+        // Verificación de actualización en 43110 (Equipo de Oficina y Muebles - Cat 1)
+        assertEquals("43110-01", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 1", String.class));
+        assertEquals("Pupitre Unipersonal Metálico", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 1", String.class));
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT categoria FROM catalogo_bienes WHERE id_catalogo = 1", Integer.class));
+
+        assertEquals("43110-03", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 2", String.class));
+        assertEquals("Escritorio de Docente", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 2", String.class));
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT categoria FROM catalogo_bienes WHERE id_catalogo = 2", Integer.class));
+
+        assertEquals("43110-02", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 3", String.class));
+        assertEquals("Silla Escolar Ergonómica", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 3", String.class));
+
+        assertEquals("43110-04", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 4", String.class));
+        assertEquals("Mesa Bipersonal Escolar", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 4", String.class));
+
+        assertEquals("43110-05", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 5", String.class));
+        assertEquals("Pizarra Acrílica Mural", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 5", String.class));
+
+        assertEquals("43110-06", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 10", String.class));
+        assertEquals("Estante Metálico de Biblioteca", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 10", String.class));
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT categoria FROM catalogo_bienes WHERE id_catalogo = 10", Integer.class), "Estante reclasificado a Cat 1");
+
+        assertEquals("43110-07", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 15", String.class));
+        assertEquals("Armario Metálico de Seguridad", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 15", String.class));
+
+        // Nuevos ítems en 43110
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = '43110-08'", Integer.class));
+        assertEquals("Archivador Metálico de 4 Gavetas", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE codigo_clasificador = '43110-08'", String.class));
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = '43110-09'", Integer.class));
+        assertEquals("Silla Giratoria de Oficina", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE codigo_clasificador = '43110-09'", String.class));
+
+        // Verificación de actualización en 43120 (Equipo de Computación - Cat 2)
+        assertEquals("43120-01", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 6", String.class));
+        assertEquals("Computadora de Escritorio Completa", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 6", String.class));
+
+        assertEquals("43120-02", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 17", String.class));
+        assertEquals("Computadora Portátil (Laptop)", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 17", String.class));
+
+        assertEquals("43120-03", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 7", String.class));
+        assertEquals("Proyector Multimedia (Data Show)", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 7", String.class));
+
+        assertEquals("43120-04", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 8", String.class));
+        assertEquals("Impresora Multifuncional", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 8", String.class));
+
+        assertEquals("43120-05", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 21", String.class));
+        assertEquals("Switch / Router de Red Institucional", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 21", String.class));
+
+        // Nuevo ítem en 43120
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = '43120-06'", Integer.class));
+        assertEquals("Estabilizador / UPS de Respaldo", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE codigo_clasificador = '43120-06'", String.class));
+
+        // Verificación de actualización en 43400 (Equipo Médico y de Laboratorio - Cat 4)
+        assertEquals("43400-01", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 9", String.class));
+        assertEquals("Microscopio Binocular Óptico", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 9", String.class));
+        assertEquals(4, jdbcTemplate.queryForObject("SELECT categoria FROM catalogo_bienes WHERE id_catalogo = 9", Integer.class), "Microscopio reclasificado a Cat 4");
+
+        assertEquals("43400-02", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 12", String.class));
+        assertEquals("Balanza Analítica de Laboratorio", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 12", String.class));
+        assertEquals(4, jdbcTemplate.queryForObject("SELECT categoria FROM catalogo_bienes WHERE id_catalogo = 12", Integer.class), "Balanza reclasificada a Cat 4");
+
+        // Nuevos ítems en 43400
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = '43400-03'", Integer.class));
+        assertEquals("Kit de Laboratorio de Física y Química", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE codigo_clasificador = '43400-03'", String.class));
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = '43400-04'", Integer.class));
+        assertEquals("Botiquín Metálico de Primeros Auxilios", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE codigo_clasificador = '43400-04'", String.class));
+
+        // Verificación de actualización en 43500 (Equipo de Comunicación - Cat 2)
+        assertEquals("43500-01", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 20", String.class));
+        assertEquals("Equipo de Sonido y Amplificación", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 20", String.class));
+
+        assertEquals("43500-02", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 18", String.class));
+        assertEquals("Televisor Institucional LED", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 18", String.class));
+
+        // Nuevos ítems en 43500
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = '43500-03'", Integer.class));
+        assertEquals("Sistema de Micrófonos Inalámbricos", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE codigo_clasificador = '43500-03'", String.class));
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = '43500-04'", Integer.class));
+        assertEquals("Megáfono Portátil Institucional", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE codigo_clasificador = '43500-04'", String.class));
+
+        // Verificación de actualización en 43600 (Equipo Educacional y Recreativo - Cat 5, 6, 7)
+        assertEquals("43600-01", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 23", String.class));
+        assertEquals("Instrumento Musical de Banda Escolar", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 23", String.class));
+        assertEquals(6, jdbcTemplate.queryForObject("SELECT categoria FROM catalogo_bienes WHERE id_catalogo = 23", Integer.class));
+
+        assertEquals("43600-02", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 28", String.class));
+        assertEquals("Tablero y Aro de Baloncesto", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 28", String.class));
+        assertEquals(5, jdbcTemplate.queryForObject("SELECT categoria FROM catalogo_bienes WHERE id_catalogo = 28", Integer.class));
+
+        assertEquals("43600-03", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 30", String.class));
+        assertEquals("Arco Metálico de Futsal / Deporte", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 30", String.class));
+        assertEquals(5, jdbcTemplate.queryForObject("SELECT categoria FROM catalogo_bienes WHERE id_catalogo = 30", Integer.class));
+
+        // Nuevo ítem en 43600
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = '43600-04'", Integer.class));
+        assertEquals("Globo Terráqueo y Material Didáctico Permanente", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE codigo_clasificador = '43600-04'", String.class));
+        assertEquals(7, jdbcTemplate.queryForObject("SELECT categoria FROM catalogo_bienes WHERE codigo_clasificador = '43600-04'", Integer.class));
+
+        // Verificación en 43700 (Otra Maquinaria y Equipo - Cat 3)
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = '43700-01'", Integer.class));
+        assertEquals("Bomba de Agua Eléctrica", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE codigo_clasificador = '43700-01'", String.class));
+        assertEquals(3, jdbcTemplate.queryForObject("SELECT categoria FROM catalogo_bienes WHERE codigo_clasificador = '43700-01'", Integer.class));
+
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = '43700-02'", Integer.class));
+        assertEquals("Equipo de Limpieza / Aspiradora Industrial", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE codigo_clasificador = '43700-02'", String.class));
+
+        assertEquals(1, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM catalogo_bienes WHERE codigo_clasificador = '43700-03'", Integer.class));
+        assertEquals("Escalera Metálica de Mantenimiento", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE codigo_clasificador = '43700-03'", String.class));
+
+        assertEquals("43700-04", jdbcTemplate.queryForObject("SELECT codigo_clasificador FROM catalogo_bienes WHERE id_catalogo = 13", String.class));
+        assertEquals("Torno y Cortadora de Banco", jdbcTemplate.queryForObject("SELECT nombre_bien FROM catalogo_bienes WHERE id_catalogo = 13", String.class));
+        assertEquals(3, jdbcTemplate.queryForObject("SELECT categoria FROM catalogo_bienes WHERE id_catalogo = 13", Integer.class));
+
+        // Unicidad absoluta de los 48 códigos MEFP 2026
+        List<String> codigosMefp = jdbcTemplate.queryForList("SELECT codigo_clasificador FROM catalogo_bienes", String.class);
+        assertEquals(48, codigosMefp.stream().distinct().count(), "Todos los 48 códigos clasificadores MEFP 2026 deben ser únicos");
+    }
 }
