@@ -164,17 +164,16 @@
               Compatible con lector láser USB (captura con Enter), digitación manual de 15 dígitos o cámara móvil. Solo registro informativo; no altera el inventario.
             </p>
           </div>
-          <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
-            <input
-              v-model="registrarAutoLibre"
-              type="checkbox"
-              class="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
-            />
-            <span>Registrar verificación automáticamente al escanear</span>
-          </label>
+          <span
+            data-testid="badge-registro-automatico"
+            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0"
+          >
+            <CheckCircle2 class="w-3.5 h-3.5 text-emerald-600" />
+            <span>Registro automático inmediato en historial</span>
+          </span>
         </div>
 
-        <form @submit.prevent="ejecutarEscaneoLibre(registrarAutoLibre)" class="flex flex-col sm:flex-row gap-2.5">
+        <form @submit.prevent="ejecutarEscaneoLibre()" class="flex flex-col sm:flex-row gap-2.5">
           <div class="relative flex-1">
             <input
               ref="inputLibreRef"
@@ -276,32 +275,137 @@
           </div>
         </div>
 
+        <!-- Aviso de doble lectura reciente (ventana anti-duplicado 30 s) -->
         <div
-          v-if="resultadoLibre.perteneceUe === false || resultadoLibre.alertaUbicacionEnviada || resultadoLibre.alertaUbmEnviada"
+          v-if="resultadoLibre.duplicadoReciente"
+          data-testid="aviso-duplicado-reciente"
+          class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 flex items-start gap-2"
+        >
+          <CheckCircle2 class="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+          <span>
+            <strong>Lectura reciente detectada:</strong> este activo ya fue registrado hace unos segundos (constancia #{{ resultadoLibre.idVerificacionRegistrada }}). Se conserva el registro previo sin duplicarlo.
+          </span>
+        </div>
+
+        <!-- Alerta prominente: Activo perteneciente a otra Unidad Educativa -->
+        <div
+          v-if="resultadoLibre.esActivoOtraUe || resultadoLibre.tipoHallazgo === 'ACTIVO_OTRA_UE' || resultadoLibre.perteneceUe === false || resultadoLibre.alertaUbicacionEnviada || resultadoLibre.alertaUbmEnviada"
           data-testid="alerta-ubicacion-libre"
+          class="p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-xs text-rose-950 flex items-start gap-2.5"
+        >
+          <AlertTriangle class="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <div class="space-y-1" data-testid="alerta-activo-otra-ue">
+            <p>
+              <strong>Activo fuera de su U.E. — Alerta enviada al Director Custodio ({{ resultadoLibre.destinatarioAlerta || 'Custodio' }}) y registrada en el control global UBM:</strong>
+              {{ resultadoLibre.lugarHallazgo || resultadoLibre.lugarHallazgoResumen }}.
+            </p>
+            <p v-if="resultadoLibre.nombreUePropietaria || resultadoLibre.nombreUe" class="font-semibold text-rose-900">
+              U.E. Propietaria oficial: {{ resultadoLibre.nombreUePropietaria || resultadoLibre.nombreUe }}.
+            </p>
+            <p class="text-[11px] font-semibold text-rose-800">
+              {{ resultadoLibre.alertaMensaje || 'Este hallazgo ya fue registrado automáticamente en el historial y notificado a la UBM.' }}
+            </p>
+          </div>
+        </div>
+
+        <!-- Alerta prominente: Activo Dado de Baja detectado físicamente -->
+        <div
+          v-else-if="resultadoLibre.tipoHallazgo === 'ACTIVO_DADO_DE_BAJA' || resultadoLibre.marcaBaja"
+          data-testid="alerta-activo-baja"
+          class="p-3.5 rounded-xl bg-rose-50 border border-rose-300 text-xs text-rose-900 flex items-start gap-2"
+        >
+          <AlertTriangle class="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <span>
+            <strong>Activo con estado DADO DE BAJA detectado físicamente.</strong>
+            {{ resultadoLibre.alertaMensaje || 'Este hallazgo ya fue registrado automáticamente en el historial y notificado a la UBM.' }}
+          </span>
+        </div>
+
+        <!-- Alerta: Activo en otro ambiente de la misma U.E. -->
+        <div
+          v-else-if="resultadoLibre.tipoHallazgo === 'OTRO_AMBIENTE_MISMA_UE'"
+          data-testid="alerta-otro-ambiente"
           class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-start gap-2"
         >
           <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
           <span>
-            <strong>Activo fuera de su U.E. — Alerta enviada al Director Custodio ({{ resultadoLibre.destinatarioAlerta || 'Custodio' }}) y registrada en el control global UBM:</strong>
-            {{ resultadoLibre.lugarHallazgo || resultadoLibre.lugarHallazgoResumen }}.
+            <strong>Activo ubicado en otro ambiente de esta U.E.</strong>
+            (Registrado oficialmente en: {{ resultadoLibre.nombreAmbiente || '-' }}).
+            {{ resultadoLibre.alertaMensaje || 'Hallazgo registrado automáticamente en el historial.' }}
+          </span>
+        </div>
+
+        <!-- Confirmación de activo conforme -->
+        <div
+          v-else-if="resultadoLibre.verificacionRegistrada"
+          data-testid="banner-escaneo-conforme"
+          class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-start gap-2"
+        >
+          <CheckCircle2 class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+          <span>
+            <strong>Activo verificado y registrado automáticamente en el historial</strong> (constancia #{{ resultadoLibre.idVerificacionRegistrada }}).
           </span>
         </div>
 
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
           <span class="text-[11px] text-slate-500">
-            Nota: Solo registro informativo de presencia física; no modifica ubicación ni custodia en el padrón oficial.
+            Nota: Constancia inmutable registrada automáticamente en el historial de inspección; no modifica ubicación ni custodia en el padrón oficial.
           </span>
-          <button
-            v-if="!resultadoLibre.verificacionRegistrada && !resultadoLibre.marcaBaja"
-            type="button"
-            @click="ejecutarEscaneoLibre(true)"
-            :disabled="consultandoLibre"
-            class="gp-btn gp-btn-primary text-xs shrink-0"
-          >
-            <CheckCircle2 class="w-4 h-4" />
-            <span>Registrar verificación GPS de este bien</span>
-          </button>
+        </div>
+      </div>
+
+      <!-- Constancias registradas automáticamente en esta sesión -->
+      <div v-if="historialSesionLibre.length > 0" data-testid="historial-sesion-libre" class="gp-table-container">
+        <div class="p-3.5 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+          <h4 class="text-xs font-bold text-slate-800">
+            Constancias Registradas en esta Sesión ({{ historialSesionLibre.length }})
+          </h4>
+          <span class="text-[11px] text-slate-500">Registro automático inmutable</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="gp-table text-xs">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Código / Bien</th>
+                <th>Resultado / Hallazgo</th>
+                <th>Estado GPS</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in historialSesionLibre" :key="item.idVerificacion">
+                <td class="whitespace-nowrap text-slate-600">{{ formatearFechaHora(item.fechaVerificacion) }}</td>
+                <td>
+                  <div class="font-mono font-bold text-slate-800">{{ item.codigoPatrimonial }}</div>
+                  <div class="text-[11px] text-slate-500">{{ item.nombreBien }}</div>
+                </td>
+                <td>
+                  <span
+                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                    :class="claseBadgeHallazgo(item)"
+                  >
+                    {{ etiquetaHallazgo(item) }}
+                  </span>
+                  <div v-if="esHallazgoOtraUe(item) && item.nombreUePropietaria" class="text-[10px] text-rose-700 mt-0.5 font-medium">
+                    Propietario: {{ item.nombreUePropietaria }}
+                  </div>
+                </td>
+                <td>
+                  <span
+                    class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                    :class="item.dentroPerimetro
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                      : 'bg-rose-50 text-rose-800 border border-rose-200'"
+                  >
+                    {{ item.dentroPerimetro ? 'Dentro' : 'Fuera' }}
+                    <template v-if="item.distanciaPerimetroM !== null && item.distanciaPerimetroM !== undefined">
+                      ({{ Number(item.distanciaPerimetroM).toFixed(0) }} m)
+                    </template>
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -887,24 +991,44 @@
 
       <!-- Historial Cronológico Reciente -->
       <div v-if="resumenUe" class="gp-table-container">
-        <div class="p-3.5 border-b border-slate-100">
+        <div class="p-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h4 class="text-xs font-bold text-slate-800">Historial Reciente de Verificaciones</h4>
+          <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50 self-start sm:self-auto" data-testid="filtro-historial-hallazgos">
+            <button
+              type="button"
+              @click="filtroHistorialHallazgos = 'TODOS'"
+              class="px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors"
+              :class="filtroHistorialHallazgos === 'TODOS' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+            >
+              Todos
+            </button>
+            <button
+              type="button"
+              @click="filtroHistorialHallazgos = 'HALLAZGOS'"
+              class="px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors"
+              :class="filtroHistorialHallazgos === 'HALLAZGOS' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+            >
+              Solo hallazgos y alertas
+            </button>
+          </div>
         </div>
         <div class="overflow-x-auto">
-          <table class="gp-table text-xs">
+          <table class="gp-table text-xs" data-testid="tabla-historial-verificaciones">
             <thead>
               <tr>
                 <th>Fecha</th>
                 <th>Modo</th>
                 <th>Código / Bien</th>
-                <th>Ambiente Escaneado</th>
+                <th>Ambiente / Hallazgo</th>
                 <th>Estado GPS</th>
                 <th>Verificador</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!resumenUe.historialReciente || resumenUe.historialReciente.length === 0">
-                <td colspan="6" class="text-center py-6 text-slate-400">No existen verificaciones registradas todavía.</td>
+              <tr v-if="!historialGpsFiltrado || historialGpsFiltrado.length === 0">
+                <td colspan="6" class="text-center py-6 text-slate-400">
+                  {{ filtroHistorialHallazgos === 'HALLAZGOS' ? 'No existen hallazgos o alertas registrados en el historial.' : 'No existen verificaciones registradas todavía.' }}
+                </td>
               </tr>
               <tr v-for="h in historialGpsPaginado" :key="h.idVerificacion">
                 <td class="whitespace-nowrap text-slate-600">{{ formatearFechaHora(h.fechaVerificacion) }}</td>
@@ -917,14 +1041,26 @@
                 </td>
                 <td>
                   <span>{{ h.nombreAmbienteEscaneado }}</span>
+                  <div class="mt-1 flex flex-wrap items-center gap-1">
+                    <span
+                      :data-testid="esHallazgoOtraUe(h) ? 'badge-otra-ue' : 'badge-hallazgo'"
+                      class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                      :class="claseBadgeHallazgo(h)"
+                    >
+                      {{ etiquetaHallazgo(h) }}
+                    </span>
+                  </div>
+                  <span v-if="esHallazgoOtraUe(h) && h.nombreUePropietaria" class="block text-[10px] font-semibold text-rose-700 mt-0.5">
+                    U.E. Propietaria: {{ h.nombreUePropietaria }}
+                  </span>
                   <span v-if="h.coincideAmbiente === false" class="block text-[10px] font-semibold text-amber-700">
                     Registrado en: {{ h.nombreAmbienteRegistrado }}
                   </span>
                   <span
-                    v-if="h.perteneceUe === false"
-                    class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200"
+                    v-if="h.perteneceUe === false && h.lugarHallazgo"
+                    class="block text-[10px] text-rose-800 mt-0.5"
                   >
-                    Fuera de su U.E.: {{ h.lugarHallazgo || etiquetaDiscrepancia(h.tipoDiscrepancia) }}
+                    {{ h.lugarHallazgo }}
                   </span>
                 </td>
                 <td>
@@ -1083,13 +1219,14 @@ const opcionesUeFiltroDiscrepancias = computed(() => [
 ])
 const idUeResumenSeleccionada = ref(null)
 
-// Pestaña 1: Escaneo Libre
+// Pestaña 1: Escaneo Libre (registro automático inmediato y obligatorio)
 const inputLibreRef = ref(null)
 const codigoLibre = ref('')
-const registrarAutoLibre = ref(true)
 const consultandoLibre = ref(false)
 const errorLibre = ref(null)
 const resultadoLibre = ref(null)
+const historialSesionLibre = ref([])
+const filtroHistorialHallazgos = ref('TODOS')
 
 // Pestaña 2: Escaneo por Ambiente (100% escaneo óptico por cámara, sin ingreso manual)
 const padronAmbiente = ref(null)
@@ -1191,6 +1328,40 @@ const {
   setPageSize: cambiarTamanoPendientesAula
 } = usePagination(() => clasificacionSesion.value?.pendientes || [], { initialPageSize: 20 })
 
+function esHallazgoOtraUe(item) {
+  return Boolean(item?.esActivoOtraUe || item?.tipoHallazgo === 'ACTIVO_OTRA_UE' || item?.perteneceUe === false)
+}
+
+function esHallazgoOAlerta(item) {
+  return esHallazgoOtraUe(item)
+    || item?.tipoHallazgo === 'ACTIVO_DADO_DE_BAJA'
+    || item?.tipoHallazgo === 'OTRO_AMBIENTE_MISMA_UE'
+    || item?.coincideAmbiente === false
+    || item?.dentroPerimetro === false
+}
+
+function etiquetaHallazgo(item) {
+  if (esHallazgoOtraUe(item)) return 'Activo de otra U.E.'
+  if (item?.tipoHallazgo === 'ACTIVO_DADO_DE_BAJA') return 'Dado de Baja'
+  if (item?.tipoHallazgo === 'OTRO_AMBIENTE_MISMA_UE' || item?.coincideAmbiente === false) return 'Otro Ambiente'
+  return 'Conforme'
+}
+
+function claseBadgeHallazgo(item) {
+  if (esHallazgoOtraUe(item)) return 'bg-rose-50 text-rose-800 border-rose-200'
+  if (item?.tipoHallazgo === 'ACTIVO_DADO_DE_BAJA') return 'bg-red-100 text-red-900 border-red-300'
+  if (item?.tipoHallazgo === 'OTRO_AMBIENTE_MISMA_UE' || item?.coincideAmbiente === false) return 'bg-amber-50 text-amber-800 border-amber-200'
+  return 'bg-emerald-50 text-emerald-800 border-emerald-200'
+}
+
+const historialGpsFiltrado = computed(() => {
+  const lista = resumenUe.value?.historialReciente || []
+  if (filtroHistorialHallazgos.value === 'HALLAZGOS') {
+    return lista.filter((h) => esHallazgoOAlerta(h))
+  }
+  return lista
+})
+
 const {
   currentPage: paginaHistorialGps,
   pageSize: tamanoPaginaHistorialGps,
@@ -1199,7 +1370,7 @@ const {
   paginatedItems: historialGpsPaginado,
   goToPage: irAPaginaHistorialGps,
   setPageSize: cambiarTamanoHistorialGps
-} = usePagination(() => resumenUe.value?.historialReciente || [], { initialPageSize: 20 })
+} = usePagination(historialGpsFiltrado, { initialPageSize: 20 })
 
 function cambiarPestana(tab) {
   pestanaActiva.value = tab
@@ -1386,33 +1557,94 @@ function onCodigoEscaneadoCamara(codigo) {
   mostrarCamara.value = false
   if (destinoCamara.value === 'libre') {
     codigoLibre.value = codigo
-    ejecutarEscaneoLibre(registrarAutoLibre.value)
+    ejecutarEscaneoLibre()
   } else {
     procesarCodigoCamaraAmbiente(codigo)
   }
 }
 
-async function ejecutarEscaneoLibre(registrar) {
+function incorporarVerificacionAlHistorial(resp) {
+  if (!resp) return
+  const idVerif = resp.idVerificacionRegistrada || Date.now()
+  const tipoHallazgo = resp.tipoHallazgo
+    || (resp.esActivoOtraUe || resp.perteneceUe === false
+      ? 'ACTIVO_OTRA_UE'
+      : (resp.marcaBaja ? 'ACTIVO_DADO_DE_BAJA' : 'CONFORME'))
+
+  const nuevoRegistro = {
+    idVerificacion: idVerif,
+    codigoPatrimonial: resp.codigoPatrimonial,
+    nombreBien: resp.nombreBien,
+    modoEscaneo: 'LIBRE',
+    nombreAmbienteEscaneado: resp.nombreAmbiente || 'Escaneo Libre',
+    nombreAmbienteRegistrado: resp.nombreAmbiente || '-',
+    coincideAmbiente: tipoHallazgo !== 'OTRO_AMBIENTE_MISMA_UE',
+    dentroPerimetro: resp.resultadoGps?.dentroPerimetro ?? false,
+    distanciaPerimetroM: resp.resultadoGps?.distanciaMetros ?? null,
+    nombreVerificador: authStore.usuario?.nombreCompleto || authStore.usuario?.username || 'Verificador',
+    fechaVerificacion: resp.ultimaFechaVerificacion || new Date().toISOString(),
+    perteneceUe: resp.perteneceUe,
+    tipoDiscrepancia: resp.tipoDiscrepancia,
+    lugarHallazgo: resp.lugarHallazgo || resp.lugarHallazgoResumen,
+    tipoHallazgo,
+    esActivoOtraUe: Boolean(resp.esActivoOtraUe || tipoHallazgo === 'ACTIVO_OTRA_UE' || resp.perteneceUe === false),
+    nombreUePropietaria: resp.nombreUePropietaria || resp.nombreUe || null,
+    latitud: gpsActual.value.latitud,
+    longitud: gpsActual.value.longitud
+  }
+
+  if (!historialSesionLibre.value.some((r) => r.idVerificacion === idVerif)) {
+    historialSesionLibre.value = [nuevoRegistro, ...historialSesionLibre.value]
+  }
+  if (resumenUe.value) {
+    const actuales = resumenUe.value.historialReciente || []
+    if (!actuales.some((r) => r.idVerificacion === idVerif)) {
+      resumenUe.value = {
+        ...resumenUe.value,
+        historialReciente: [nuevoRegistro, ...actuales]
+      }
+    }
+  }
+}
+
+async function ejecutarEscaneoLibre() {
   const cod = (codigoLibre.value || '').trim()
   if (!cod) return
   errorLibre.value = null
   consultandoLibre.value = true
   try {
-    resultadoLibre.value = await inspeccionPerimetralService.escaneoLibre({
+    const resp = await inspeccionPerimetralService.escaneoLibre({
       codigoPatrimonial: cod,
       latitud: gpsActual.value.latitud,
       longitud: gpsActual.value.longitud,
       precisionGpsM: gpsActual.value.precisionGpsM,
-      registrarVerificacion: Boolean(registrar),
-      idSieInfraestructuraInspeccion: idEdificioSeleccionado.value || null
+      registrarVerificacion: true,
+      idSieInfraestructuraInspeccion: idEdificioSeleccionado.value || null,
+      idUeInspeccion: idUeResumenSeleccionada.value || idUeActual.value || null,
+      idAmbienteInspeccion: idAmbienteSeleccionado.value || null
     })
-    if (resultadoLibre.value?.alertaUbicacionEnviada) {
+    resultadoLibre.value = resp
+    incorporarVerificacionAlHistorial(resp)
+
+    if (resp?.duplicadoReciente) {
+      toast(`Activo ${cod} ya registrado hace unos segundos; constancia previa conservada.`, 'info')
+    } else if (resp?.esActivoOtraUe || resp?.tipoHallazgo === 'ACTIVO_OTRA_UE') {
       toast(
-        `Alerta enviada al Director Custodio (${resultadoLibre.value.destinatarioAlerta || 'Custodio'}): ${resultadoLibre.value.lugarHallazgoResumen}.`,
+        resp.alertaMensaje || `Hallazgo foráneo registrado automáticamente en historial y notificado a UBM (${resp.nombreUePropietaria || resp.nombreUe || 'Otra U.E.'}).`,
         'warning'
       )
-    } else if (resultadoLibre.value?.verificacionRegistrada) {
-      toast(`Verificación GPS registrada para ${cod}`, 'success')
+    } else if (resp?.tipoHallazgo === 'ACTIVO_DADO_DE_BAJA') {
+      toast(
+        resp.alertaMensaje || `Activo dado de baja detectado físicamente. Constancia registrada y notificada a la UBM.`,
+        'warning'
+      )
+    } else if (resp?.alertaUbicacionEnviada) {
+      toast(
+        `Alerta enviada al Director Custodio (${resp.destinatarioAlerta || 'Custodio'}): ${resp.lugarHallazgoResumen}.`,
+        'warning'
+      )
+    } else if (resp?.verificacionRegistrada) {
+      toast(`Activo verificado y registrado automáticamente en el historial (${cod})`, 'success')
     }
     codigoLibre.value = ''
     nextTick(() => inputLibreRef.value?.focus())
