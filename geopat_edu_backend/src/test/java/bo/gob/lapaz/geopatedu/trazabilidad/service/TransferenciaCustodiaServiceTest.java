@@ -16,6 +16,7 @@ import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TransferenciaCustodiaCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TransferenciaCustodiaDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ValidarRespaldoTransferenciaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.TransferenciaCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
@@ -197,25 +198,26 @@ class TransferenciaCustodiaServiceTest {
                 activo2.setMarcaBaja(false);
         }
 
-    @Test
-    void testCrearTransferenciaLote2Activos_ActualizaCustodiaHistorialNotificaYGeneraPdfValido() {
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorOrigen));
-        when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorDestino));
-        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ueA));
-        when(unidadEducativaRepository.findById(20)).thenReturn(Optional.of(ueB));
-        when(ambienteRepository.findById(201)).thenReturn(Optional.of(aulaDestino));
-        when(activoFijoRepository.findById(1001)).thenReturn(Optional.of(activo1));
-        when(activoFijoRepository.findById(1002)).thenReturn(Optional.of(activo2));
-        when(transferenciaRepository.countByCodigoActaStartingWith(any())).thenReturn(0L);
-        when(transferenciaRepository.existsByCodigoActa(any())).thenReturn(false);
-        when(transferenciaRepository.save(any(TransferenciaCustodia.class))).thenAnswer(inv -> {
-            TransferenciaCustodia t = inv.getArgument(0);
-            t.setIdTransferencia(50);
-            return t;
-        });
-        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(inv -> inv.getArgument(0));
+        @Test
+        void testCrearTransferenciaLote2Activos_ActualizaCustodiaHistorialNotificaYGeneraPdfValido() {
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorOrigen));
+                when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorDestino));
+                when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ueA));
+                when(unidadEducativaRepository.findById(20)).thenReturn(Optional.of(ueB));
+                when(ambienteRepository.findById(201)).thenReturn(Optional.of(aulaDestino));
+                when(activoFijoRepository.findById(1001)).thenReturn(Optional.of(activo1));
+                when(activoFijoRepository.findById(1002)).thenReturn(Optional.of(activo2));
+                when(transferenciaRepository.countByCodigoActaStartingWith(any())).thenReturn(0L);
+                when(transferenciaRepository.existsByCodigoActa(any())).thenReturn(false);
+                when(transferenciaRepository.save(any(TransferenciaCustodia.class))).thenAnswer(inv -> {
+                        TransferenciaCustodia t = inv.getArgument(0);
+                        t.setIdTransferencia(50);
+                        return t;
+                });
+                when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(inv -> inv.getArgument(0));
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class)))
+                                .thenAnswer(inv -> inv.getArgument(0));
 
                 TransferenciaCustodiaCreateDTO req = TransferenciaCustodiaCreateDTO.builder()
                                 .idUeOrigen(10)
@@ -231,7 +233,7 @@ class TransferenciaCustodiaServiceTest {
                 assertEquals(50, res.getIdTransferencia());
                 assertTrue(res.getCodigoActa().startsWith("TRF-"));
                 assertEquals(2, res.getTotalActivos());
-                assertEquals("PENDIENTE_FIRMA", res.getEstadoActa());
+                assertEquals("PENDIENTE_ACTA", res.getEstadoActa());
 
                 // Ambos activos actualizados con nuevo ambiente y nuevo custodio
                 assertEquals(201, activo1.getAmbiente().getIdAmbiente());
@@ -398,26 +400,25 @@ class TransferenciaCustodiaServiceTest {
                 when(usuarioRepository.findById(9)).thenReturn(Optional.of(directorTercerColegio));
                 assertThrows(SecurityException.class, () -> service.subirActaFirmada(60, pdfValido, "acta.pdf", 9));
 
-                // 2. Director Destino sube PDF válido -> pasa a RESPALDADA y registra
-                // usuarioSubioActa
+                // 2. Director Destino sube PDF válido -> pasa a PENDIENTE_REVISION_UBM (no auto-aprueba)
                 when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorDestino));
                 TransferenciaCustodiaDTO resDir = service.subirActaFirmada(60, pdfValido, "acta_firmada.pdf", 7);
-                assertEquals("RESPALDADA", resDir.getEstadoActa());
+                assertEquals("PENDIENTE_REVISION_UBM", resDir.getEstadoActa());
                 assertEquals(7, resDir.getIdUsuarioSubioActa());
                 assertTrue(Boolean.TRUE.equals(resDir.getTieneActaFirmada()));
 
-                // 3. Director Origen intenta sobrescribir acta ya RESPALDADA -> HTTP 400
-                when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorOrigen));
-                IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                                () -> service.subirActaFirmada(60, pdfValido, "otra.pdf", 4));
-                assertTrue(ex.getMessage().contains("Solo la UBM puede reemplazar"));
-
-                // 4. Rol 1 (UBM) SÍ puede reemplazar el PDF respaldado
+                // 3. UBM sube reemplazo directo -> pasa a RESPALDADA
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
                 TransferenciaCustodiaDTO resUbm = service.subirActaFirmada(60, pdfValido, "acta_reemplazo_ubm.pdf", 1);
                 assertEquals("RESPALDADA", resUbm.getEstadoActa());
                 assertEquals(1, resUbm.getIdUsuarioSubioActa());
                 assertEquals("acta_reemplazo_ubm.pdf", resUbm.getNombreArchivoPdf());
+
+                // 4. Director Origen intenta sobrescribir acta ya RESPALDADA -> HTTP 400
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorOrigen));
+                IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                                () -> service.subirActaFirmada(60, pdfValido, "otra.pdf", 4));
+                assertTrue(ex.getMessage().contains("Solo la UBM puede reemplazar"));
         }
 
         @Test
@@ -519,22 +520,23 @@ class TransferenciaCustodiaServiceTest {
                 aulaCompartida.setTipoUso(2);
                 aulaCompartida.setMarcaBaja(false);
 
-        when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorOrigen));
-        when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorDestino));
-        when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ueA));
-        when(unidadEducativaRepository.findById(20)).thenReturn(Optional.of(ueB));
-        when(ambienteRepository.findById(205)).thenReturn(Optional.of(aulaCompartida));
-        when(activoFijoRepository.findById(1001)).thenReturn(Optional.of(activo1));
-        when(transferenciaRepository.countByCodigoActaStartingWith(any())).thenReturn(0L);
-        when(transferenciaRepository.existsByCodigoActa(any())).thenReturn(false);
-        when(transferenciaRepository.save(any(TransferenciaCustodia.class))).thenAnswer(inv -> {
-            TransferenciaCustodia t = inv.getArgument(0);
-            t.setIdTransferencia(88);
-            return t;
-        });
-        when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(historialMovimientoRepository.save(any(HistorialMovimiento.class))).thenAnswer(inv -> inv.getArgument(0));
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorOrigen));
+                when(usuarioRepository.findById(7)).thenReturn(Optional.of(directorDestino));
+                when(unidadEducativaRepository.findById(10)).thenReturn(Optional.of(ueA));
+                when(unidadEducativaRepository.findById(20)).thenReturn(Optional.of(ueB));
+                when(ambienteRepository.findById(205)).thenReturn(Optional.of(aulaCompartida));
+                when(activoFijoRepository.findById(1001)).thenReturn(Optional.of(activo1));
+                when(transferenciaRepository.countByCodigoActaStartingWith(any())).thenReturn(0L);
+                when(transferenciaRepository.existsByCodigoActa(any())).thenReturn(false);
+                when(transferenciaRepository.save(any(TransferenciaCustodia.class))).thenAnswer(inv -> {
+                        TransferenciaCustodia t = inv.getArgument(0);
+                        t.setIdTransferencia(88);
+                        return t;
+                });
+                when(activoFijoRepository.save(any(ActivoFijo.class))).thenAnswer(inv -> inv.getArgument(0));
+                when(historialMovimientoRepository.save(any(HistorialMovimiento.class)))
+                                .thenAnswer(inv -> inv.getArgument(0));
 
                 TransferenciaCustodiaCreateDTO req = TransferenciaCustodiaCreateDTO.builder()
                                 .idUeOrigen(10).idUeDestino(20).idAmbienteDestino(205)
@@ -542,13 +544,14 @@ class TransferenciaCustodiaServiceTest {
 
                 service.crearTransferencia(req, 1);
 
-        // Custodio fiel al Director Titular de la U.E. destino (7), incluso en laboratorio compartido
-        assertEquals(7, activo1.getUsuarioCustodio());
-        verify(bitacoraAuditoriaService).registrarEvento(argThat(b ->
-                "CREACION_TRANSFERENCIA_UE".equals(b.getAccionRealizada())
-                        && "transferencias_custodia".equals(b.getTablaAfectada())
-                        && Integer.valueOf(88).equals(b.getIdRegistroAfectado())));
-    }
+                // Custodio fiel al Director Titular de la U.E. destino (7), incluso en
+                // laboratorio compartido
+                assertEquals(7, activo1.getUsuarioCustodio());
+                verify(bitacoraAuditoriaService)
+                                .registrarEvento(argThat(b -> "CREACION_TRANSFERENCIA_UE".equals(b.getAccionRealizada())
+                                                && "transferencias_custodia".equals(b.getTablaAfectada())
+                                                && Integer.valueOf(88).equals(b.getIdRegistroAfectado())));
+        }
 
         @Test
         void testSubirActaFirmada_SincronizaHistorialMovimientosYRegistraBitacora_YBloqueaSaliente() {
@@ -591,7 +594,8 @@ class TransferenciaCustodiaServiceTest {
                 assertArrayEquals(pdfValido, movLote.getDocumentoRespaldoSellado());
                 verify(historialMovimientoRepository).save(movLote);
                 verify(bitacoraAuditoriaService).registrarEvento(
-                                argThat(b -> "CARGA_ACTA_TRANSFERENCIA_UE".equals(b.getAccionRealizada())
+                                argThat(b -> ("CARGA_ACTA_TRANSFERENCIA_UE".equals(b.getAccionRealizada())
+                                                || "TRANSFERENCIA_ACTA_SUBIDA_UBM".equals(b.getAccionRealizada()))
                                                 && "transferencias_custodia".equals(b.getTablaAfectada())));
         }
 
@@ -626,5 +630,101 @@ class TransferenciaCustodiaServiceTest {
                 assertEquals("TRF-2026-0090", listaDme.get(0).getCodigoActa());
 
                 assertThrows(SecurityException.class, () -> service.listarTransferencias(null, null, null, 2));
+        }
+
+        @Test
+        void testValidarRespaldoUbm_Aprobacion_Observacion_Y_FlujoReintentoDirector() {
+                byte[] pdfValido = "%PDF-1.4 mock firmado".getBytes();
+
+                TransferenciaCustodia t = new TransferenciaCustodia();
+                t.setIdTransferencia(95);
+                t.setCodigoActa("TRF-2026-0095");
+                t.setUeOrigen(ueA);
+                t.setUeDestino(ueB);
+                t.setDirectorOrigen(directorOrigen);
+                t.setDirectorDestino(directorDestino);
+                t.setUsuarioUbm(adminUbm);
+                t.setMotivo("Transferencia para laboratorio");
+                t.setTotalActivos(1);
+                t.setEstadoActa("PENDIENTE_REVISION_UBM");
+                t.setActaFirmadaPdf(pdfValido);
+                t.setNombreArchivoPdf("acta_director.pdf");
+                t.setUsuarioSubioActa(directorOrigen);
+                t.setFechaSubidaActa(LocalDateTime.now());
+                t.setMarcaBaja(false);
+
+                HistorialMovimiento mov = new HistorialMovimiento();
+                mov.setIdMovimiento(950);
+                mov.setIdTransferencia(95);
+                mov.setActivoFijo(activo1);
+                mov.setEstaSellado(false);
+
+                when(transferenciaRepository.findById(95)).thenReturn(Optional.of(t));
+                when(transferenciaRepository.save(any(TransferenciaCustodia.class))).thenAnswer(inv -> inv.getArgument(0));
+                when(historialMovimientoRepository.findByIdTransferenciaOrderByIdMovimientoAsc(95))
+                                .thenReturn(List.of(mov));
+
+                // 1. Rol distinto de UBM (Director Rol 4) -> HTTP 403
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(directorOrigen));
+                assertThrows(SecurityException.class, () -> service.validarRespaldoUbm(
+                                95, ValidarRespaldoTransferenciaDTO.builder().decision("APROBAR").build(), 4));
+
+                // 2. Operador UBM (Rol 1)
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
+
+                // Transferencia no está en PENDIENTE_REVISION_UBM -> HTTP 400
+                t.setEstadoActa("PENDIENTE_ACTA");
+                assertThrows(IllegalArgumentException.class, () -> service.validarRespaldoUbm(
+                                95, ValidarRespaldoTransferenciaDTO.builder().decision("APROBAR").build(), 1));
+                t.setEstadoActa("PENDIENTE_REVISION_UBM");
+
+                // Sin PDF adjunto -> HTTP 400
+                t.setActaFirmadaPdf(null);
+                assertThrows(IllegalArgumentException.class, () -> service.validarRespaldoUbm(
+                                95, ValidarRespaldoTransferenciaDTO.builder().decision("APROBAR").build(), 1));
+                t.setActaFirmadaPdf(pdfValido);
+
+                // Decisión inválida -> HTTP 400
+                assertThrows(IllegalArgumentException.class, () -> service.validarRespaldoUbm(
+                                95, ValidarRespaldoTransferenciaDTO.builder().decision("INVALIDA").build(), 1));
+
+                // Decisión OBSERVAR sin motivo -> HTTP 400
+                assertThrows(IllegalArgumentException.class, () -> service.validarRespaldoUbm(
+                                95, ValidarRespaldoTransferenciaDTO.builder().decision("OBSERVAR").observacion("").build(), 1));
+
+                // 3. Decisión OBSERVAR con motivo -> pasa a OBSERVADA_UBM
+                TransferenciaCustodiaDTO resObs = service.validarRespaldoUbm(
+                                95,
+                                ValidarRespaldoTransferenciaDTO.builder()
+                                                .decision("OBSERVAR")
+                                                .observacion("Falta sello de recepción del Director Destino.")
+                                                .build(),
+                                1);
+                assertEquals("OBSERVADA_UBM", resObs.getEstadoActa());
+                assertEquals("OBSERVADA_UBM", resObs.getEstadoDocumentalCodigo());
+                assertEquals("Falta sello de recepción del Director Destino.", mov.getDictamenUbm());
+                assertFalse(Boolean.TRUE.equals(mov.getEstaSellado()));
+                verify(bitacoraAuditoriaService).registrarEvento(
+                                argThat(b -> "TRANSFERENCIA_RESPALDO_OBSERVADO_UBM".equals(b.getAccionRealizada())
+                                                && "transferencias_custodia".equals(b.getTablaAfectada())));
+
+                // 4. Tras ser observada, el Director (Rol 4) vuelve a subir PDF subsanado
+                // -> pasa nuevamente a PENDIENTE_REVISION_UBM y limpia observación
+                byte[] pdfSubsanado = "%PDF-1.4 mock subsanado".getBytes();
+                TransferenciaCustodiaDTO resReintento = service.subirActaFirmada(95, pdfSubsanado, "acta_subsanada.pdf", 4);
+                assertEquals("PENDIENTE_REVISION_UBM", resReintento.getEstadoActa());
+                assertNull(mov.getDictamenUbm());
+
+                // 5. UBM valida con APROBAR sin subir PDF adicional -> pasa a RESPALDADA
+                TransferenciaCustodiaDTO resApr = service.validarRespaldoUbm(
+                                95, ValidarRespaldoTransferenciaDTO.builder().decision("APROBAR").build(), 1);
+                assertEquals("RESPALDADA", resApr.getEstadoActa());
+                assertEquals("RESPALDADA", resApr.getEstadoDocumentalCodigo());
+                assertEquals("Respaldada", resApr.getEstadoDocumentalEtiqueta());
+                assertTrue(Boolean.TRUE.equals(mov.getEstaSellado()));
+                assertArrayEquals(pdfSubsanado, mov.getDocumentoRespaldoSellado());
+                verify(bitacoraAuditoriaService).registrarEvento(
+                                argThat(b -> "TRANSFERENCIA_RESPALDO_APROBADO_UBM".equals(b.getAccionRealizada())
+                                                && "transferencias_custodia".equals(b.getTablaAfectada())));
         }
 }

@@ -8,6 +8,7 @@ const mockCrearTransferencia = vi.fn()
 const mockDescargarActaPdf = vi.fn()
 const mockSubirActaFirmada = vi.fn()
 const mockDescargarActaFirmada = vi.fn()
+const mockValidarRespaldoUbm = vi.fn()
 const mockListarTodasUnidades = vi.fn()
 const mockListarAmbientesPorUnidad = vi.fn()
 const mockListarActivosPorUe = vi.fn()
@@ -24,6 +25,7 @@ vi.mock('@/services/transferenciaCustodiaService', () => ({
     descargarActaPdf: (...args) => mockDescargarActaPdf(...args),
     subirActaFirmada: (...args) => mockSubirActaFirmada(...args),
     descargarActaFirmada: (...args) => mockDescargarActaFirmada(...args),
+    validarRespaldoUbm: (...args) => mockValidarRespaldoUbm(...args),
     obtenerDetalle: vi.fn()
   }
 }))
@@ -295,5 +297,100 @@ describe('transferenciaCustodia.spec.js - Pestaña Transferencias entre U.E. en 
     const wrapperRol2 = mount(RelevoCustodiaView)
     await flushPromises()
     expect(wrapperRol2.find('[data-testid="tab-transferencias-ue"]').exists()).toBe(false)
+  })
+
+  it('UBM (Rol 1) en transferencia con PENDIENTE_REVISION_UBM ve botón Revisar y Aprobar, modal en 2 pasos sin file input, y puede Aprobar u Observar con motivo', async () => {
+    authStore.token = 'mock-token'
+    authStore.usuario = { idUsuario: 1, rol: 1, nombres: 'Admin', apellidos: 'UBM' }
+
+    mockListarTransferencias.mockResolvedValue([
+      {
+        idTransferencia: 60,
+        codigoActa: 'TRF-2026-0060',
+        fechaCreacion: '2026-11-28T10:00:00',
+        nombreUeOrigen: 'U.E. Copacabana',
+        nombreUeDestino: 'U.E. Bolívar Tarde',
+        nombreAmbienteDestino: 'Laboratorio de Física',
+        motivo: 'Equipamiento de laboratorio',
+        totalActivos: 3,
+        estadoActa: 'PENDIENTE_REVISION_UBM',
+        estadoDocumentalCodigo: 'PENDIENTE_REVISION_UBM',
+        estadoDocumentalEtiqueta: 'Pendiente Revisión UBM',
+        tieneActaFirmada: true,
+        nombreArchivoPdf: 'acta_firmada_dir.pdf',
+        idUsuarioSubioActa: 4,
+        nombreUsuarioSubioActa: 'Víctor Morales (Director)',
+        fechaSubidaActa: '2026-11-28T11:30:00',
+        activos: []
+      }
+    ])
+    mockValidarRespaldoUbm.mockResolvedValue({
+      idTransferencia: 60,
+      codigoActa: 'TRF-2026-0060',
+      estadoActa: 'RESPALDADA'
+    })
+
+    const wrapper = mount(RelevoCustodiaView)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="tab-transferencias-ue"]').trigger('click')
+    await flushPromises()
+
+    // 1. Verificación de KPI de pendientes de revisión
+    expect(wrapper.get('[data-testid="kpi-pendientes-revision"]').text()).toBe('1')
+
+    // 2. Columna Estado Documental con badge azul y detalle
+    const fila = wrapper.get('[data-testid="tabla-transferencias-ue"]')
+    expect(fila.text()).toContain('Pendiente Revisión UBM')
+    expect(fila.text()).toContain('Subido por Víctor Morales (Director)')
+    expect(fila.text()).toContain('Esperando visto bueno UBM')
+
+    // 3. Botón "Revisar y Aprobar" visible para UBM
+    const btnRevisar = wrapper.get('[data-testid="btn-revisar-transferencia"]')
+    expect(btnRevisar.exists()).toBe(true)
+
+    // 4. Abrir modal de revisión
+    await btnRevisar.trigger('click')
+    await flushPromises()
+
+    const modal = wrapper.get('[data-testid="modal-revision-ubm"]')
+    expect(modal.exists()).toBe(true)
+
+    // Confirmar que el modal NO tiene inputs de tipo file (sin cargador)
+    expect(modal.find('input[type="file"]').exists()).toBe(false)
+
+    // Paso 1: Botón para inspeccionar el documento
+    const btnVerDoc = modal.get('[data-testid="btn-modal-ver-acta-firmada"]')
+    expect(btnVerDoc.exists()).toBe(true)
+    await btnVerDoc.trigger('click')
+    expect(mockDescargarActaFirmada).toHaveBeenCalledWith(60, 'acta_firmada_dir.pdf')
+
+    // Paso 2: Flujo de observación con motivo obligatorio
+    await modal.get('[data-testid="btn-modal-desplegar-observar"]').trigger('click')
+    await flushPromises()
+
+    const textarea = modal.get('[data-testid="textarea-motivo-observacion"]')
+    const btnConfirmarObs = modal.get('[data-testid="btn-modal-confirmar-observacion"]')
+    expect(btnConfirmarObs.attributes('disabled')).toBeDefined()
+
+    await textarea.setValue('Falta firma del Director Destino')
+    await flushPromises()
+    expect(btnConfirmarObs.attributes('disabled')).toBeUndefined()
+
+    await btnConfirmarObs.trigger('click')
+    await flushPromises()
+    expect(mockValidarRespaldoUbm).toHaveBeenCalledWith(60, {
+      decision: 'OBSERVAR',
+      observacion: 'Falta firma del Director Destino'
+    })
+
+    // 5. Flujo de aprobación directa sin subir PDF
+    await btnRevisar.trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="btn-modal-aprobar-respaldo"]').trigger('click')
+    await flushPromises()
+    expect(mockValidarRespaldoUbm).toHaveBeenCalledWith(60, {
+      decision: 'APROBAR'
+    })
   })
 })
