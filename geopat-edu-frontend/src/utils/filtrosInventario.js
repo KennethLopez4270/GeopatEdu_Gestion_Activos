@@ -57,6 +57,7 @@ export function filtrarActivos(activos = [], filtros = {}, todasUnidades = []) {
   const filtroUe = filtros.filtroUe ?? filtros.idUe ?? null
   const filtroAmbiente = filtros.filtroAmbiente ?? filtros.idAmbiente ?? null
   const filtroCategoria = filtros.filtroCategoria ?? filtros.categoria ?? null
+  const filtroBien = filtros.filtroBien ?? filtros.idCatalogo ?? filtros.idCatalogoBien ?? null
   const filtroRegimen = filtros.filtroRegimen ?? filtros.regimen ?? null
   const filtroEstadoFisico = filtros.filtroEstadoFisico ?? filtros.estadoFisico ?? null
   const filtroOperatividad = filtros.filtroOperatividad ?? filtros.operatividad ?? filtros.esOperativo ?? null
@@ -173,6 +174,30 @@ export function filtrarActivos(activos = [], filtros = {}, todasUnidades = []) {
     // 5. Filtro por categoría (1..7 homologado con clasificadores 501..507 y texto)
     if (filtroCategoria !== null && filtroCategoria !== undefined && filtroCategoria !== '' && filtroCategoria !== 0) {
       if (!coincideCategoriaBien(item, filtroCategoria)) {
+        return false
+      }
+    }
+
+    // 5b. Filtro por Bien / Tipo de Bien (idCatalogo o fallback seguro por clasificador / nombreBien)
+    if (filtroBien !== null && filtroBien !== undefined && filtroBien !== '') {
+      const idCatalogoSel = !isNaN(Number(filtroBien)) ? Number(filtroBien) : null
+      const strBienSel = String(filtroBien).trim().toLowerCase()
+
+      const rawIdCat = item.idCatalogo ?? item.id_catalogo ?? item.idCatalogoBien ?? item.catalogoBien?.idCatalogo ?? item.catalogo?.idCatalogo
+      const aIdCat = rawIdCat !== null && rawIdCat !== undefined && rawIdCat !== '' && !isNaN(Number(rawIdCat)) ? Number(rawIdCat) : null
+
+      const aCodClas = String(item.codigoClasificador ?? item.codigo_clasificador ?? item.catalogoBien?.codigoClasificador ?? '').trim().toLowerCase()
+      const aNomBien = String(item.nombreBien ?? item.nombre_bien ?? item.catalogoBien?.nombreBien ?? '').trim().toLowerCase()
+
+      let coincideBien = false
+      if (idCatalogoSel !== null && aIdCat !== null) {
+        coincideBien = aIdCat === idCatalogoSel
+      }
+      if (!coincideBien && strBienSel) {
+        coincideBien = (aCodClas && aCodClas === strBienSel) || (aNomBien && aNomBien === strBienSel)
+      }
+
+      if (!coincideBien) {
         return false
       }
     }

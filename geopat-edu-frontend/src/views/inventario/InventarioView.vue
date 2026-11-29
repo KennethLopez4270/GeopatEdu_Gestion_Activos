@@ -355,7 +355,7 @@
             />
           </div>
 
-          <!-- Filtro de Categoría de Bienes (1..4) -->
+          <!-- Filtro de Categoría de Bienes (1..7) -->
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1">Categoría</label>
             <SearchableSelect
@@ -363,6 +363,18 @@
               :options="opcionesCategorias"
               placeholder="Todas las categorías"
               search-placeholder="Buscar categoría..."
+              :allow-clear="true"
+            />
+          </div>
+
+          <!-- Filtro de Bien / Tipo de Bien (Sincronizado con Categoría) -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Bien / Tipo de Bien</label>
+            <SearchableSelect
+              v-model="filtroBien"
+              :options="opcionesBienes"
+              placeholder="Todos los bienes"
+              search-placeholder="Buscar bien (ej. silla, pupitre)..."
               :allow-clear="true"
             />
           </div>
@@ -2651,6 +2663,7 @@ const filtroEdificio = ref(null)
 const filtroUe = ref(null)
 const filtroAmbiente = ref(null)
 const filtroCategoria = ref(null)
+const filtroBien = ref(null)
 const filtroRegimen = ref(null)
 const filtroEstadoFisico = ref(null)
 const filtroOperatividad = ref(null)
@@ -3092,6 +3105,100 @@ const opcionesCategoriasCatalogo = computed(() =>
   }))
 )
 
+// Opciones de Bien / Tipo de Bien (fusionando catálogo municipal y activos registrados)
+const opcionesBienes = computed(() => {
+  const map = new Map()
+
+  // 1. Fuentes del catálogo municipal oficial cargado
+  for (const item of (catalogoBienes.value || [])) {
+    if (item.marcaBaja === true) continue
+    const id = item.idCatalogo ?? item.id_catalogo ?? item.idCatalogoBien
+    const nombre = (item.nombreBien || item.nombre_bien || '').trim()
+    const codigo = (item.codigoClasificador || item.codigo_clasificador || '').trim()
+    const categoria = item.categoria ?? item.idCategoria ?? item.categoriaBien
+
+    if (id != null) {
+      const idNum = Number(id)
+      if (!map.has(idNum)) {
+        map.set(idNum, {
+          value: idNum,
+          label: nombre || `Bien #${idNum}`,
+          badge: codigo || undefined,
+          idCatalogo: idNum,
+          nombreBien: nombre,
+          codigoClasificador: codigo,
+          categoria: categoria,
+          nombreCategoria: item.nombreCategoria
+        })
+      }
+    }
+  }
+
+  // 2. Fusionar infaliblemente con los bienes presentes en activos.value sin duplicados
+  for (const act of (activos.value || [])) {
+    const id = act.idCatalogo ?? act.id_catalogo ?? act.idCatalogoBien
+    const nombre = (act.nombreBien || act.nombre_bien || '').trim()
+    const codigo = (act.codigoClasificador || act.codigo_clasificador || '').trim()
+    const categoria = act.categoria ?? act.idCategoria ?? act.categoriaBien
+
+    if (id != null) {
+      const idNum = Number(id)
+      if (!map.has(idNum)) {
+        map.set(idNum, {
+          value: idNum,
+          label: nombre || `Bien #${idNum}`,
+          badge: codigo || undefined,
+          idCatalogo: idNum,
+          nombreBien: nombre,
+          codigoClasificador: codigo,
+          categoria: categoria,
+          nombreCategoria: act.nombreCategoria
+        })
+      }
+    } else if (nombre) {
+      const yaExistePorNombre = Array.from(map.values()).some(
+        o => o.nombreBien.toLowerCase() === nombre.toLowerCase()
+      )
+      if (!yaExistePorNombre) {
+        map.set(`nom_${nombre.toLowerCase()}`, {
+          value: nombre,
+          label: nombre,
+          badge: codigo || undefined,
+          idCatalogo: null,
+          nombreBien: nombre,
+          codigoClasificador: codigo,
+          categoria: categoria,
+          nombreCategoria: act.nombreCategoria
+        })
+      }
+    }
+  }
+
+  let lista = Array.from(map.values())
+
+  // 3. Sincronización con filtroCategoria:
+  if (filtroCategoria.value !== null && filtroCategoria.value !== undefined && filtroCategoria.value !== '' && filtroCategoria.value !== 0) {
+    lista = lista.filter(item => coincideCategoriaBien(item, filtroCategoria.value))
+  }
+
+  // 4. Ordenar alfabéticamente por nombre del bien
+  lista.sort((a, b) => a.label.localeCompare(b.label, 'es', { sensitivity: 'base' }))
+
+  return lista
+})
+
+// Sincronización reactiva: al cambiar de categoría, si el filtroBien actual no existe en las nuevas opciones, resetear a null
+watch(filtroCategoria, () => {
+  if (filtroBien.value !== null && filtroBien.value !== undefined && filtroBien.value !== '') {
+    const existeEnOpciones = opcionesBienes.value.some(
+      opt => opt.value === filtroBien.value || String(opt.value) === String(filtroBien.value)
+    )
+    if (!existeEnOpciones) {
+      filtroBien.value = null
+    }
+  }
+})
+
 const opcionesNivelRecomendado = [
   { value: null, label: 'General / Todos' },
   { value: 1, label: 'Inicial' },
@@ -3349,6 +3456,7 @@ const tieneFiltrosActivos = computed(() => {
     filtroUe.value !== null ||
     filtroAmbiente.value !== null ||
     filtroCategoria.value !== null ||
+    filtroBien.value !== null ||
     filtroRegimen.value !== null ||
     filtroEstadoFisico.value !== null ||
     filtroOperatividad.value !== null ||
@@ -3389,6 +3497,7 @@ const activosFiltrados = computed(() => {
       filtroUe: filtroUe.value,
       filtroAmbiente: filtroAmbiente.value,
       filtroCategoria: filtroCategoria.value,
+      filtroBien: filtroBien.value,
       filtroRegimen: filtroRegimen.value,
       filtroEstadoFisico: filtroEstadoFisico.value,
       filtroOperatividad: filtroOperatividad.value,
@@ -4133,11 +4242,14 @@ function limpiarFiltros() {
   }
   filtroAmbiente.value = null
   filtroCategoria.value = null
+  filtroBien.value = null
   filtroRegimen.value = null
   filtroEstadoFisico.value = null
   filtroOperatividad.value = null
   filtroEstadoPatrimonial.value = null
 }
+
+const restablecerFiltros = limpiarFiltros
 
 // Funciones y validaciones para actualización de estado físico y operatividad
 function onCambioEstadoFisico(nuevoEstado) {
