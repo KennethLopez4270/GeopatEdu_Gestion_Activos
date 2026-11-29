@@ -153,7 +153,7 @@
         </div>
       </header>
 
-      <!-- Banner Discreto de Recomendación de Cambio de Contraseña por Defecto (123456) -->
+      <!-- Banner Discreto de Recomendación de Cambio de Contraseña por Defecto (Password123!) -->
       <div
         v-if="mostrarBannerCambioPassword"
         data-testid="banner-cambio-password-defecto"
@@ -162,7 +162,7 @@
         <div class="flex items-center gap-2">
           <ShieldAlert :size="16" class="text-amber-600 shrink-0" />
           <span>
-            Está utilizando la contraseña inicial por defecto (<strong>123456</strong>). Por seguridad institucional, le recomendamos actualizarla.
+            Está utilizando la contraseña inicial por defecto (<strong>Password123!</strong>). Por seguridad institucional, le recomendamos actualizarla.
           </span>
         </div>
         <div class="flex items-center gap-2 shrink-0">
