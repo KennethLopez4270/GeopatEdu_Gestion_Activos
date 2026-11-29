@@ -1,18 +1,36 @@
 package bo.gob.lapaz.geopatedu.migracion.service;
 
+import bo.gob.lapaz.geopatedu.infraestructura.dto.AmbienteDTO;
+import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
+import bo.gob.lapaz.geopatedu.infraestructura.service.AmbienteService;
+import bo.gob.lapaz.geopatedu.inventario.entity.CatalogoBien;
+import bo.gob.lapaz.geopatedu.inventario.repository.CatalogoBienRepository;
 import bo.gob.lapaz.geopatedu.migracion.dto.CodigoAntiguoDTO;
 import bo.gob.lapaz.geopatedu.migracion.dto.ItemHistoricoCreateDTO;
 import bo.gob.lapaz.geopatedu.migracion.dto.LoteHistoricoCreateDTO;
+import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
+import org.apache.poi.ss.usermodel.DataValidation;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class LectorExcelServiceTest {
 
@@ -146,6 +164,171 @@ class LectorExcelServiceTest {
         assertThrows(IllegalArgumentException.class, () -> lectorExcelService.procesarPlanillaExcel(
                 fileSoloHeader, 1, "Centro", "80730001", "Colegio", "Mañana", "Dir", "123", LocalDateTime.now()
         ));
+    }
+
+    @Test
+    void testGenerarPlantillaDinamica2Hojas_EstructuraYValidaciones() throws Exception {
+        CatalogoBienRepository catalogoBienRepo = mock(CatalogoBienRepository.class);
+        AmbienteService ambienteServ = mock(AmbienteService.class);
+        UnidadEducativaRepository ueRepo = mock(UnidadEducativaRepository.class);
+        UsuarioRepository usuarioRepo = mock(UsuarioRepository.class);
+
+        CatalogoBien bien1 = new CatalogoBien();
+        bien1.setCodigoClasificador("43110-01");
+        bien1.setNombreBien("Pupitre Unipersonal Metálico");
+        bien1.setCategoria(1);
+
+        CatalogoBien bien2 = new CatalogoBien();
+        bien2.setCodigoClasificador("43210-01");
+        bien2.setNombreBien("Computadora Portátil / Laptop");
+        bien2.setCategoria(2);
+
+        when(catalogoBienRepo.findCatalogoActivo()).thenReturn(List.of(bien1, bien2));
+
+        AmbienteDTO amb1 = AmbienteDTO.builder()
+                .idAmbiente(101)
+                .nombreAmbiente("Aula 1A - Primaria")
+                .tipoUso(1)
+                .nombreUnidadEducativa("U.E. Simón Bolívar")
+                .build();
+        AmbienteDTO amb2 = AmbienteDTO.builder()
+                .idAmbiente(102)
+                .nombreAmbiente("Cancha Polifuncional")
+                .tipoUso(2)
+                .nombreUnidadEducativa("COMPARTIDO")
+                .build();
+
+        when(ambienteServ.listarAmbientesVisiblesPorUnidad(eq(14))).thenReturn(List.of(amb1, amb2));
+
+        LectorExcelService serviceDinamico = new LectorExcelServiceImpl(
+                catalogoBienRepo, ambienteServ, ueRepo, usuarioRepo
+        );
+
+        byte[] bytes = serviceDinamico.generarPlantillaExcel(14);
+        assertNotNull(bytes);
+        assertTrue(bytes.length > 2000, "La plantilla generada debe ser un .xlsx válido con tamaño mayor a 2KB");
+
+        try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+            assertEquals(2, wb.getNumberOfSheets(), "Debe contener exactamente 2 hojas de cálculo");
+            assertEquals("Plantilla_Migracion", wb.getSheetName(0), "Hoja 0 debe ser Plantilla_Migracion");
+            assertEquals("Datos_Validos", wb.getSheetName(1), "Hoja 1 debe ser Datos_Validos");
+
+            Sheet hoja0 = wb.getSheetAt(0);
+            Sheet hoja1 = wb.getSheetAt(1);
+
+            // Hoja 0: Cabeceras y validaciones de datos
+            Row headerHoja0 = hoja0.getRow(0);
+            assertNotNull(headerHoja0);
+            assertEquals("CODIGO_SISPAM", headerHoja0.getCell(0).getStringCellValue());
+            assertEquals("DESCRIPCION_ORIGINAL", headerHoja0.getCell(3).getStringCellValue());
+            assertEquals("ESTADO_ORIGINAL", headerHoja0.getCell(4).getStringCellValue());
+            assertEquals("UBICACION_ORIGINAL", headerHoja0.getCell(6).getStringCellValue());
+
+            List<? extends DataValidation> validations = hoja0.getDataValidations();
+            assertNotNull(validations);
+            assertFalse(validations.isEmpty(), "Hoja 0 debe tener validaciones de datos (listas desplegables)");
+
+            // Hoja 1: Banner informativo y bloques de datos válidos
+            Row bannerRow = hoja1.getRow(0);
+            assertNotNull(bannerRow);
+            assertTrue(bannerRow.getCell(0).getStringCellValue().contains("HOJA DE REFERENCIA"),
+                    "Fila 0 de Datos_Validos debe contener el banner informativo");
+
+            Row headersHoja1 = hoja1.getRow(2);
+            assertNotNull(headersHoja1);
+            assertEquals("CODIGO_CLASIFICADOR", headersHoja1.getCell(0).getStringCellValue());
+            assertEquals("NOMBRE_BIEN", headersHoja1.getCell(1).getStringCellValue());
+            assertEquals("NOMBRE_AMBIENTE", headersHoja1.getCell(4).getStringCellValue());
+            assertEquals("REGIMEN", headersHoja1.getCell(5).getStringCellValue());
+            assertEquals("ESTADO_FISICO", headersHoja1.getCell(8).getStringCellValue());
+            assertEquals("OPERATIVIDAD", headersHoja1.getCell(11).getStringCellValue());
+
+            // Fila 3 (datos): verificar que pobló catálogo y ambientes
+            Row dataRow1 = hoja1.getRow(3);
+            assertNotNull(dataRow1);
+            assertEquals("43110-01", dataRow1.getCell(0).getStringCellValue());
+            assertEquals("Pupitre Unipersonal Metálico", dataRow1.getCell(1).getStringCellValue());
+            assertEquals("Aula 1A - Primaria", dataRow1.getCell(4).getStringCellValue());
+            assertEquals("EXCLUSIVO", dataRow1.getCell(5).getStringCellValue());
+            assertEquals("BUENO", dataRow1.getCell(8).getStringCellValue());
+            assertEquals("OPERATIVO", dataRow1.getCell(11).getStringCellValue());
+        }
+    }
+
+    @Test
+    void testImportarExcelCon2Hojas_LeeEstrictamenteHoja1EIgnoraHoja2() throws Exception {
+        byte[] excel2Hojas;
+        try (Workbook wb = new XSSFWorkbook();
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+
+            // Hoja 0: Datos reales a importar
+            Sheet hoja0 = wb.createSheet("Plantilla_Migracion");
+            Row h0 = hoja0.createRow(0);
+            h0.createCell(0).setCellValue("CODIGO_SISPAM");
+            h0.createCell(1).setCellValue("CODIGO_BERTHIN");
+            h0.createCell(2).setCellValue("OTRO_CODIGO");
+            h0.createCell(3).setCellValue("DESCRIPCION_ORIGINAL");
+            h0.createCell(4).setCellValue("ESTADO_ORIGINAL");
+            h0.createCell(5).setCellValue("DOTACION_ORIGINAL");
+            h0.createCell(6).setCellValue("UBICACION_ORIGINAL");
+            h0.createCell(7).setCellValue("OBSERVACIONES_EXCEL");
+
+            Row r1 = hoja0.createRow(1);
+            r1.createCell(0).setCellValue("SIS-101");
+            r1.createCell(1).setCellValue("BER-201");
+            r1.createCell(2).setCellValue("");
+            r1.createCell(3).setCellValue("SILLA ESCOLAR METALICA");
+            r1.createCell(4).setCellValue("BUENO");
+            r1.createCell(5).setCellValue("GAMLP");
+            r1.createCell(6).setCellValue("AULA 1");
+            r1.createCell(7).setCellValue("EN BUEN ESTADO");
+
+            Row r2 = hoja0.createRow(2);
+            r2.createCell(0).setCellValue("SIS-102");
+            r2.createCell(1).setCellValue("BER-202");
+            r2.createCell(2).setCellValue("");
+            r2.createCell(3).setCellValue("MESA DE COMPUTACION");
+            r2.createCell(4).setCellValue("REGULAR");
+            r2.createCell(5).setCellValue("GAMLP");
+            r2.createCell(6).setCellValue("SALA COMPUTO");
+            r2.createCell(7).setCellValue("DETALLE MENOR");
+
+            // Hoja 1: Datos de referencia (debe ser completamente ignorada)
+            Sheet hoja1 = wb.createSheet("Datos_Validos");
+            Row banner = hoja1.createRow(0);
+            banner.createCell(0).setCellValue("HOJA DE REFERENCIA");
+            for (int i = 1; i <= 20; i++) {
+                Row refRow = hoja1.createRow(i);
+                refRow.createCell(0).setCellValue("43110-" + i);
+                refRow.createCell(1).setCellValue("BIEN_REFERENCIA_IGNORADO_" + i);
+            }
+
+            // Hoja 2: Hoja extra (también ignorada)
+            Sheet hoja2 = wb.createSheet("Notas_Borrador");
+            hoja2.createRow(0).createCell(0).setCellValue("TEXTO_FANTASMA");
+            hoja2.createRow(1).createCell(0).setCellValue("NO_DEBE_IMPORTARSE");
+
+            wb.write(out);
+            excel2Hojas = out.toByteArray();
+        }
+
+        MockMultipartFile file = new MockMultipartFile(
+                "archivoExcel",
+                "migracion_2_hojas.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                excel2Hojas
+        );
+
+        LoteHistoricoCreateDTO lote = lectorExcelService.procesarPlanillaExcel(
+                file, 1, "Centro", "80730001", "Colegio Bolivar", "Mañana", "Dir", "123", LocalDateTime.now()
+        );
+
+        assertNotNull(lote);
+        assertEquals(2, lote.getActivos().size(), "El parser debe procesar estricta y únicamente las 2 filas de la Hoja 1");
+        assertEquals("SILLA ESCOLAR METALICA", lote.getActivos().get(0).getDescripcionOriginal());
+        assertEquals("MESA DE COMPUTACION", lote.getActivos().get(1).getDescripcionOriginal());
+        assertEquals("SIS-101", lote.getActivos().get(0).getCodigosAntiguos().get(0).getValorCodigo());
+        assertEquals("SIS-102", lote.getActivos().get(1).getCodigosAntiguos().get(0).getValorCodigo());
     }
 }
 

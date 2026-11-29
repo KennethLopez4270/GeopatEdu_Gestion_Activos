@@ -160,6 +160,19 @@ class MigracionHistoricaControllerTest {
     }
 
     @Test
+    void testDescargarPlantillaExcel_ConIdUe_RutaPlantilla() throws Exception {
+        byte[] plantillaBytes = new byte[]{5, 6, 7, 8};
+        when(lectorExcelService.generarPlantillaExcel(eq(14))).thenReturn(plantillaBytes);
+
+        mockMvc.perform(get("/api/migracion/plantilla").param("idUe", "14"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().bytes(plantillaBytes));
+
+        verify(lectorExcelService).generarPlantillaExcel(eq(14));
+    }
+
+    @Test
     void testProcesarLoteExcel() throws Exception {
         org.springframework.mock.web.MockMultipartFile file = new org.springframework.mock.web.MockMultipartFile(
                 "archivoExcel",
