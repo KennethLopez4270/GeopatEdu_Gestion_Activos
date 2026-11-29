@@ -781,4 +781,64 @@ class RelevoCustodiaModulo12ServiceTest {
                 assertArrayEquals(pdf3Firmas, movCaptor.getValue().getDocumentoRespaldoSellado());
                 assertTrue(Boolean.TRUE.equals(movCaptor.getValue().getEstaSellado()));
         }
+
+        @Test
+        void testResolverRelevoUbm_ExcluyeActivosDadosDeBajaYNoReasignaDirectorCustodio() {
+                byte[] pdf2Firmas = "%PDF-1.4 acta inicial con 2 firmas".getBytes();
+                byte[] pdf3Firmas = "%PDF-1.4 acta final con 3 firmas".getBytes();
+
+                ActivoFijo bienVigente = new ActivoFijo();
+                bienVigente.setIdActivo(701);
+                bienVigente.setCodigoPatrimonial("100000000000701");
+                bienVigente.setUsuarioCustodio(4);
+                bienVigente.setEstadoLegal(2);
+                bienVigente.setMarcaBaja(false);
+
+                ActivoFijo bienDadoDeBaja = new ActivoFijo();
+                bienDadoDeBaja.setIdActivo(702);
+                bienDadoDeBaja.setCodigoPatrimonial("100000000000702");
+                bienDadoDeBaja.setUsuarioCustodio(1); // Desvinculado del Director -> UBM
+                bienDadoDeBaja.setEstadoLegal(4);
+                bienDadoDeBaja.setMarcaBaja(true);
+
+                RelevoCustodia rel = RelevoCustodia.builder()
+                                .idRelevo(57)
+                                .unidadEducativa(ue1)
+                                .directorSaliente(dirSaliente)
+                                .directorEntrante(dirEntrante)
+                                .tipoAlcance(1)
+                                .estadoRelevo("EN_VALIDACION_UBM")
+                                .documentoActa(pdf2Firmas)
+                                .build();
+
+                when(usuarioRepository.findById(1)).thenReturn(Optional.of(ubm));
+                when(usuarioRepository.findById(4)).thenReturn(Optional.of(dirSaliente));
+                when(usuarioRepository.findById(7)).thenReturn(Optional.of(dirEntrante));
+                when(historialMovimientoRepository.findById(57)).thenReturn(Optional.empty());
+                when(relevoCustodiaRepository.findById(57)).thenReturn(Optional.of(rel));
+                when(activoFijoRepository.findActivosExclusivosPorUe(1)).thenReturn(List.of(bienVigente, bienDadoDeBaja));
+                when(relevoCustodiaRepository.findAllByOrderByFechaInicioProcesoDesc()).thenReturn(List.of());
+                when(historialMovimientoRepository.findByTipoMovimientoOrderByFechaHoraMovimientoDesc(3))
+                                .thenReturn(List.of());
+
+                ResolucionRelevoDTO aprobar = ResolucionRelevoDTO.builder()
+                                .idUsuarioUbm(1)
+                                .aprobado(true)
+                                .nroResolucion("RES-UBM-2026-REL-057")
+                                .observaciones("Aprobación relevo excluyendo bajas")
+                                .actaContrafirmadaBase64("data:application/pdf;base64,"
+                                                + java.util.Base64.getEncoder().encodeToString(pdf3Firmas))
+                                .build();
+
+                service.resolverRelevoUbm(57, aprobar);
+
+                // El bien vigente pasa al Director entrante (ID 7)
+                assertEquals(7, bienVigente.getUsuarioCustodio());
+                assertEquals(1, bienVigente.getEstadoLegal());
+                // El bien dado de baja NO se reasigna al Director entrante ni cambia estadoLegal
+                assertEquals(1, bienDadoDeBaja.getUsuarioCustodio());
+                assertEquals(4, bienDadoDeBaja.getEstadoLegal());
+                assertTrue(Boolean.TRUE.equals(bienDadoDeBaja.getMarcaBaja()));
+                verify(historialMovimientoRepository, times(1)).save(any(HistorialMovimiento.class));
+        }
 }

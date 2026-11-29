@@ -524,4 +524,78 @@ describe('modulo11Bajas.spec.js - Módulo 11 (Cargador PDF, Estado 7, Bandeja UB
 
     expect(btnEjecutar.attributes('disabled')).toBeUndefined()
   })
+
+  it('VistoBuenoBajasView: al elegir Reparar en Colegio muestra selector de estado físico (REGULAR por defecto, MALO y BUENO, sin IRREPARABLE), leyenda OPERATIVO (EN USO) y envía nuevoEstadoFisico', async () => {
+    const authStore = useAuthStore()
+    authStore.token = 'jwt-dir'
+    authStore.usuario = { idUsuario: 4, rol: 4, idUe: 10, nombres: 'Carlos', apellidos: 'Mendoza' }
+
+    mockListarBajas.mockResolvedValue([
+      {
+        idMovimiento: 703,
+        idActivo: 97,
+        idUe: 10,
+        usuarioCustodio: 4,
+        nombreUsuarioCustodio: 'Carlos Mendoza',
+        codigoPatrimonial: '100000000000097',
+        nombreBien: 'Silla Escolar Metálica',
+        nombreColegio: 'U.E. Copacabana',
+        estadoFisico: 4,
+        esOperativo: false,
+        estadoMovimiento: 1,
+        estadoTramite: 1,
+        observaciones: 'Pata metálica desoldada reportada por conserjería'
+      }
+    ])
+    mockVistoBuenoDirector.mockResolvedValue({
+      idMovimiento: 703,
+      estadoMovimiento: 7,
+      estadoFisico: 3,
+      esOperativo: true
+    })
+
+    const wrapper = mount(VistoBuenoBajasView, {
+      global: { stubs: { SearchableSelect: true } }
+    })
+    await flushPromises()
+
+    // Abrir modal de Reparar en Colegio
+    await wrapper.get('[data-testid="btn-abrir-reparacion"]').trigger('click')
+    await flushPromises()
+
+    const modal = wrapper.get('[data-testid="modal-reparacion-colegio"]')
+    const selectEstado = modal.get('[data-testid="select-estado-fisico-reparacion"]')
+
+    // Valor preseleccionado por defecto: REGULAR (2)
+    expect(selectEstado.element.value).toBe('2')
+
+    // Opciones permitidas: REGULAR (2), MALO (3), BUENO (1) — SIN IRREPARABLE (4)
+    const optionValues = selectEstado.findAll('option').map(o => o.element.value)
+    expect(optionValues).toEqual(['2', '3', '1'])
+    expect(optionValues).not.toContain('4')
+    expect(selectEstado.text()).not.toMatch(/irreparable/i)
+
+    // Leyenda clara de retorno automático a OPERATIVO (EN USO)
+    const leyenda = modal.get('[data-testid="leyenda-rehabilitacion-operativo"]')
+    expect(leyenda.text()).toContain('OPERATIVO (EN USO)')
+
+    // Seleccionar MALO (3) y completar instrucción >= 10 caracteres
+    await selectEstado.setValue('3')
+    await modal.get('[data-testid="textarea-instruccion-reparacion"]').setValue('Soldar refuerzo metálico en taller del colegio y reintegrar al aula.')
+    await flushPromises()
+
+    const btnConfirmar = modal.get('[data-testid="btn-confirmar-reparacion"]')
+    expect(btnConfirmar.attributes('disabled')).toBeUndefined()
+    await btnConfirmar.trigger('click')
+    await flushPromises()
+
+    expect(mockVistoBuenoDirector).toHaveBeenCalledWith(
+      703,
+      expect.objectContaining({
+        idUsuarioDirector: 4,
+        accion: 'REPARAR_EN_COLEGIO',
+        nuevoEstadoFisico: 3
+      })
+    )
+  })
 })

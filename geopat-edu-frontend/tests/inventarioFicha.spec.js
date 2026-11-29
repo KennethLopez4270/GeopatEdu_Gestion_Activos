@@ -10,6 +10,7 @@ import trazabilidadService from '@/services/trazabilidadService'
 vi.mock('@/services/inventarioService', () => ({
   default: {
     listarActivos: vi.fn().mockResolvedValue([]),
+    listarTodosActivos: vi.fn().mockResolvedValue([]),
     listarActivosPorUnidadEducativa: vi.fn().mockResolvedValue([]),
     listarCatalogoActivo: vi.fn().mockResolvedValue([]),
     listarCatalogo: vi.fn().mockResolvedValue([]),
@@ -554,5 +555,80 @@ describe('InventarioView - Ficha Tecnica y Custodio Titular', () => {
     await wrapper.vm.$nextTick()
     expect(wrapper.vm.filtroBien).toBeNull()
     expect(wrapper.vm.filtroCategoria).toBeNull()
+  })
+
+  it('renderiza activo dado de baja con custodio nulo como "Sin custodio (Dado de Baja)" para UBM sin null/undefined y oculta opción BAJA en Estado Patrimonial para Director', async () => {
+    const activoBajaSinCustodio = {
+      idActivo: 901,
+      codigoPatrimonial: '100000000000901',
+      nombreBien: 'Mesa Escolar Dada de Baja',
+      idCatalogo: 1,
+      categoria: 1,
+      idAmbiente: 1,
+      nombreAmbiente: 'Aula 101',
+      idUe: 1,
+      nombreUnidadEducativa: 'Copacabana Mañana',
+      idSieInfraestructura: 1,
+      nombreEdificio: 'Edificio Copacabana',
+      tipoUsoAmbiente: 1,
+      esAmbienteCompartido: false,
+      estadoFisico: 4,
+      esOperativo: false,
+      estadoLegal: 4,
+      marcaBaja: true,
+      usuarioCustodio: null,
+      nombreCustodio: null,
+      ciCustodio: null,
+      cargoCustodio: null
+    }
+
+    inventarioService.listarTodosActivos.mockResolvedValue([activoBajaSinCustodio])
+    inventarioService.listarActivosPorUnidadEducativa.mockResolvedValue([])
+
+    const authStore = useAuthStore()
+    authStore.usuario = {
+      idUsuario: 1,
+      nombres: 'Admin',
+      apellidos: 'UBM',
+      rol: 1,
+      rolNombre: 'ADMIN_UBM'
+    }
+    authStore.token = 'fake-jwt-ubm'
+
+    const wrapperUbm = mount(InventarioView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          SearchableSelect: true,
+          Code128Barcode: true,
+          BarcodeCameraScannerModal: true
+        }
+      }
+    })
+    await flushPromises()
+
+    const etiquetaCustodio = wrapperUbm.get('[data-testid="etiqueta-custodio-activo"]')
+    expect(etiquetaCustodio.text()).toContain('Sin custodio (Dado de Baja)')
+    expect(etiquetaCustodio.text()).not.toContain('null')
+    expect(etiquetaCustodio.text()).not.toContain('undefined')
+
+    // UBM tiene la opción BAJA disponible y filtrable
+    expect(wrapperUbm.vm.opcionesEstadoPatrimonial.some(o => o.value === 'BAJA')).toBe(true)
+    wrapperUbm.vm.filtroEstadoPatrimonial = 'BAJA'
+    await wrapperUbm.vm.$nextTick()
+    expect(wrapperUbm.vm.activosFiltrados).toHaveLength(1)
+    expect(wrapperUbm.vm.activosFiltrados[0].idActivo).toBe(901)
+
+    // Para Director (Rol 4), la opción BAJA no aparece en Estado Patrimonial
+    authStore.usuario = {
+      idUsuario: 4,
+      nombres: 'Victor',
+      apellidos: 'Morales',
+      rol: 4,
+      rolNombre: 'DIRECTOR',
+      idUe: 1
+    }
+    await wrapperUbm.vm.$nextTick()
+    expect(wrapperUbm.vm.opcionesEstadoPatrimonial.some(o => o.value === 'BAJA')).toBe(false)
   })
 })

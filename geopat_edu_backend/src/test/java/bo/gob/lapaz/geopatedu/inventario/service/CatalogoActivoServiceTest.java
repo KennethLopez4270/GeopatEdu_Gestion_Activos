@@ -1653,4 +1653,98 @@ class CatalogoActivoServiceTest {
                 assertTrue(!dto.getDetalleCustodiaCompartida().contains("Directores Co-responsables"),
                                 "No debe mostrar 'Directores Co-responsables' cuando el bien tiene custodio individual");
         }
+
+        @Test
+        void testListarPorUnidadEducativa_VisibilidadDiscriminadaPorRol_ExcluyeBajasADirectorYSecretaria_IncluyeParaUbmYDmeSinNpe() {
+                SieInfraestructura sie = new SieInfraestructura();
+                sie.setIdSieInfraestructura(60);
+                sie.setNombreEdificio("Edificio Control Bajas");
+
+                UnidadEducativa ue = new UnidadEducativa();
+                ue.setIdUe(301);
+                ue.setNombreColegio("U.E. Control Bajas");
+                ue.setTurno(1);
+                ue.setSieInfraestructura(sie);
+                ue.setUsuarioDirectorTitularActual(401);
+
+                Ambiente aula = new Ambiente();
+                aula.setIdAmbiente(401);
+                aula.setNombreAmbiente("Aula 201");
+                aula.setTipoUso(1);
+                aula.setSieInfraestructura(sie);
+                aula.setUnidadEducativa(ue);
+
+                CatalogoBien cat = new CatalogoBien();
+                cat.setIdCatalogo(1);
+                cat.setNombreBien("Mesa Escolar");
+                cat.setCategoria(1);
+
+                ActivoFijo activoVigente = new ActivoFijo();
+                activoVigente.setIdActivo(801);
+                activoVigente.setCodigoPatrimonial("100000000000801");
+                activoVigente.setAmbiente(aula);
+                activoVigente.setCatalogoBien(cat);
+                activoVigente.setUsuarioCustodio(401);
+                activoVigente.setEstadoFisico(1);
+                activoVigente.setEsOperativo(true);
+                activoVigente.setEstadoLegal(1);
+                activoVigente.setMarcaBaja(false);
+
+                ActivoFijo activoDadoDeBaja = new ActivoFijo();
+                activoDadoDeBaja.setIdActivo(802);
+                activoDadoDeBaja.setCodigoPatrimonial("100000000000802");
+                activoDadoDeBaja.setAmbiente(aula);
+                activoDadoDeBaja.setCatalogoBien(cat);
+                activoDadoDeBaja.setUsuarioCustodio(null); // Prueba tolerancia nula sin NPE
+                activoDadoDeBaja.setEstadoFisico(4);
+                activoDadoDeBaja.setEsOperativo(false);
+                activoDadoDeBaja.setEstadoLegal(4);
+                activoDadoDeBaja.setMarcaBaja(true);
+
+                when(unidadEducativaRepository.findById(301)).thenReturn(Optional.of(ue));
+                when(activoFijoRepository.findActivosPorInfraestructuraConAmbiente(60))
+                                .thenReturn(List.of(activoVigente, activoDadoDeBaja));
+
+                try {
+                        // 1. Director (Rol 4) -> excluye activo dado de baja
+                        org.springframework.mock.web.MockHttpServletRequest reqDir = new org.springframework.mock.web.MockHttpServletRequest();
+                        reqDir.setAttribute(bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver.ATTR_ROL, 4);
+                        org.springframework.web.context.request.RequestContextHolder
+                                        .setRequestAttributes(new org.springframework.web.context.request.ServletRequestAttributes(reqDir));
+                        List<ActivoFijoDTO> resDir = catalogoActivoService.listarPorUnidadEducativa(301);
+                        assertEquals(1, resDir.size());
+                        assertEquals(801, resDir.get(0).getIdActivo());
+
+                        // 2. Secretaría (Rol 5) -> excluye activo dado de baja
+                        org.springframework.mock.web.MockHttpServletRequest reqSec = new org.springframework.mock.web.MockHttpServletRequest();
+                        reqSec.setAttribute(bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver.ATTR_ROL, 5);
+                        org.springframework.web.context.request.RequestContextHolder
+                                        .setRequestAttributes(new org.springframework.web.context.request.ServletRequestAttributes(reqSec));
+                        List<ActivoFijoDTO> resSec = catalogoActivoService.listarPorUnidadEducativa(301);
+                        assertEquals(1, resSec.size());
+                        assertEquals(801, resSec.get(0).getIdActivo());
+
+                        // 3. UBM (Rol 1) -> SÍ incluye activo dado de baja sin NPE y con etiqueta "Sin custodio (Dado de Baja)"
+                        org.springframework.mock.web.MockHttpServletRequest reqUbm = new org.springframework.mock.web.MockHttpServletRequest();
+                        reqUbm.setAttribute(bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver.ATTR_ROL, 1);
+                        org.springframework.web.context.request.RequestContextHolder
+                                        .setRequestAttributes(new org.springframework.web.context.request.ServletRequestAttributes(reqUbm));
+                        List<ActivoFijoDTO> resUbm = catalogoActivoService.listarPorUnidadEducativa(301);
+                        assertEquals(2, resUbm.size());
+                        ActivoFijoDTO dtoBajaUbm = resUbm.stream().filter(d -> Integer.valueOf(802).equals(d.getIdActivo())).findFirst().orElseThrow();
+                        assertEquals("Sin custodio (Dado de Baja)", dtoBajaUbm.getNombreCustodio());
+                        org.junit.jupiter.api.Assertions.assertNull(dtoBajaUbm.getCiCustodio());
+                        assertEquals(301, dtoBajaUbm.getIdUe());
+
+                        // 4. DME (Rol 3) -> SÍ incluye activo dado de baja sin NPE
+                        org.springframework.mock.web.MockHttpServletRequest reqDme = new org.springframework.mock.web.MockHttpServletRequest();
+                        reqDme.setAttribute(bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver.ATTR_ROL, 3);
+                        org.springframework.web.context.request.RequestContextHolder
+                                        .setRequestAttributes(new org.springframework.web.context.request.ServletRequestAttributes(reqDme));
+                        List<ActivoFijoDTO> resDme = catalogoActivoService.listarPorUnidadEducativa(301);
+                        assertEquals(2, resDme.size());
+                } finally {
+                        org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+                }
+        }
 }
