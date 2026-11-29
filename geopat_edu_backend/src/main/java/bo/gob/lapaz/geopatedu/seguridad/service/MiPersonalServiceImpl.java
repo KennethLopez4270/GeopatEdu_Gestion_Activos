@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.seguridad.service;
 
+import bo.gob.lapaz.geopatedu.common.security.PoliticaContrasena;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
 import bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO;
@@ -81,12 +82,7 @@ public class MiPersonalServiceImpl implements MiPersonalService {
         if (ci.isBlank() || nombres.isBlank() || apellidos.isBlank()) {
             throw new IllegalArgumentException("Carnet de identidad, nombres y apellidos son obligatorios.");
         }
-        if (password.isBlank() || !password.equals(password.trim())) {
-            throw new IllegalArgumentException("La contraseña inicial no puede ser solo espacios ni contener espacios al inicio o al final.");
-        }
-        if (password.length() < 6 || password.length() > 100) {
-            throw new IllegalArgumentException("La contraseña inicial debe tener entre 6 y 100 caracteres.");
-        }
+        String passwordFinal = PoliticaContrasena.resolverOValidar(dto.getPassword());
         if (dto.getRol() == null || !ROLES_APOYO.contains(dto.getRol())) {
             throw new IllegalArgumentException("Solo se puede registrar personal de apoyo con Rol 5 (Secretaría) o Rol 6 (Conserje).");
         }
@@ -101,7 +97,7 @@ public class MiPersonalServiceImpl implements MiPersonalService {
         nuevo.setCarnetIdentidad(ci);
         nuevo.setNombres(nombres);
         nuevo.setApellidos(apellidos);
-        nuevo.setContrasenaHash(passwordEncoder.encode(password));
+        nuevo.setContrasenaHash(passwordEncoder.encode(passwordFinal));
         nuevo.setRol(dto.getRol());
         // Asignación automática y forzada a la U.E. titular del Director autenticado
         nuevo.setUnidadEducativa(ueTitular);
@@ -169,14 +165,7 @@ public class MiPersonalServiceImpl implements MiPersonalService {
 
         boolean actualizarPassword = dto.getPassword() != null && !dto.getPassword().isEmpty();
         if (actualizarPassword) {
-            String pwd = dto.getPassword();
-            if (pwd.isBlank() || !pwd.equals(pwd.trim())) {
-                throw new IllegalArgumentException("La contraseña no puede ser solo espacios ni contener espacios al inicio o al final.");
-            }
-            int len = pwd.length();
-            if (len < 6 || len > 100) {
-                throw new IllegalArgumentException("La contraseña debe tener entre 6 y 100 caracteres.");
-            }
+            PoliticaContrasena.validar(dto.getPassword());
         }
 
         // Validar cupo máximo del cargo en la U.E. titular excluyendo al propio usuario

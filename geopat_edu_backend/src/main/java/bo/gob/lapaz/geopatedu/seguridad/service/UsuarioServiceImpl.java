@@ -1,5 +1,6 @@
 package bo.gob.lapaz.geopatedu.seguridad.service;
 
+import bo.gob.lapaz.geopatedu.common.security.PoliticaContrasena;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.SieInfraestructura;
 import bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa;
 import bo.gob.lapaz.geopatedu.infraestructura.repository.UnidadEducativaRepository;
@@ -92,7 +93,8 @@ public class UsuarioServiceImpl implements UsuarioService {
         }
 
         String token = jwtService.generarToken(usuario);
-        boolean requiereCambioPassword = "123456".equals(dto.getPassword());
+        boolean requiereCambioPassword = "123456".equals(dto.getPassword())
+                || PoliticaContrasena.CONTRASENA_POR_DEFECTO.equals(dto.getPassword());
         log.info("Inicio de sesión exitoso para usuario ID: {} (rol: {}) con JWT generado", usuario.getIdUsuario(),
                 usuario.getRol());
 
@@ -133,21 +135,16 @@ public class UsuarioServiceImpl implements UsuarioService {
         if (actual == null || actual.isBlank() || !passwordEncoder.matches(actual, usuario.getContrasenaHash())) {
             throw new IllegalArgumentException("La contraseña actual es incorrecta");
         }
-        if (nueva == null || nueva.isBlank() || !nueva.equals(nueva.trim())) {
-            throw new IllegalArgumentException(
-                    "La nueva contraseña no puede ser solo espacios ni contener espacios al inicio o al final.");
-        }
-        if (nueva.length() < 6 || nueva.length() > 100) {
-            throw new IllegalArgumentException("La nueva contraseña debe tener entre 6 y 100 caracteres.");
-        }
+        PoliticaContrasena.validar(nueva);
         if (confirmacion == null || confirmacion.isBlank() || !nueva.equals(confirmacion)) {
             throw new IllegalArgumentException("La confirmación de contraseña no coincide con la nueva contraseña.");
         }
         if (nueva.equals(actual)) {
             throw new IllegalArgumentException("La nueva contraseña debe ser distinta a la contraseña actual.");
         }
-        if ("123456".equals(nueva.trim())) {
-            throw new IllegalArgumentException("La nueva contraseña no puede ser la clave por defecto (123456).");
+        if ("123456".equals(nueva) || PoliticaContrasena.CONTRASENA_POR_DEFECTO.equals(nueva)) {
+            throw new IllegalArgumentException(
+                    "La nueva contraseña no puede ser la clave por defecto (" + PoliticaContrasena.CONTRASENA_POR_DEFECTO + ").");
         }
 
         usuario.setContrasenaHash(passwordEncoder.encode(nueva));
@@ -165,6 +162,37 @@ public class UsuarioServiceImpl implements UsuarioService {
                     .build());
         }
         log.info("Cambio de contraseña propia completado para usuario ID: {}", usuario.getIdUsuario());
+    }
+
+    @Override
+    @Transactional
+    public void restablecerContrasena(Integer idUsuarioObjetivo, Integer idOperador) {
+        if (idOperador == null) {
+            throw new SecurityException("Acceso denegado: operador autenticado requerido para restablecer contraseñas.");
+        }
+        Usuario operador = usuarioRepository.findById(idOperador)
+                .orElseThrow(() -> new SecurityException("Operador autenticado no encontrado."));
+        if (Boolean.TRUE.equals(operador.getMarcaBaja()) || operador.getRol() == null || operador.getRol() != 1) {
+            throw new SecurityException(
+                    "Acceso denegado: únicamente el Administrador UBM (Rol 1) puede restablecer contraseñas.");
+        }
+        if (idUsuarioObjetivo == null) {
+            throw new IllegalArgumentException("El ID del usuario objetivo es obligatorio.");
+        }
+        Usuario objetivo = usuarioRepository.findById(idUsuarioObjetivo)
+                .orElseThrow(() -> new EntityNotFoundException("Usuario no encontrado con ID: " + idUsuarioObjetivo));
+        if (Boolean.TRUE.equals(objetivo.getMarcaBaja())) {
+            throw new IllegalStateException("No se puede restablecer la contraseña de un usuario inactivo o dado de baja.");
+        }
+
+        objetivo.setContrasenaHash(passwordEncoder.encode(PoliticaContrasena.CONTRASENA_POR_DEFECTO));
+        objetivo.setFechaModificacion(LocalDateTime.now());
+        objetivo.setUsuarioModificacion(idOperador);
+        usuarioRepository.save(objetivo);
+
+        registrarBitacoraUsuario(idOperador, "RESTABLECIMIENTO_CONTRASENA", objetivo,
+                "Restablecimiento de contraseña a clave institucional por defecto para " + formatearResumenUsuario(objetivo) + ".");
+        log.info("Administrador UBM ID {} restableció la contraseña del usuario ID {}", idOperador, idUsuarioObjetivo);
     }
 
     private void registrarIntentoLoginFallido(Usuario usuario, String ci, String ipRegistro, String motivo) {
@@ -193,9 +221,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         if (ci.isEmpty()) {
             throw new IllegalArgumentException("El carnet de identidad es obligatorio.");
         }
-        if (dto.getPassword() != null) {
-            validarPasswordSinEspaciosBordes(dto.getPassword());
-        }
+        String passwordFinal = PoliticaContrasena.resolverOValidar(dto.getPassword());
 
         log.info("Registrando nuevo usuario con CI: {}, rol: {}", ci, dto.getRol());
         if (usuarioRepository.existsByCarnetIdentidad(ci)) {
@@ -320,7 +346,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         usuario.setCarnetIdentidad(ci);
         usuario.setNombres(nombres);
         usuario.setApellidos(apellidos);
-        usuario.setContrasenaHash(passwordEncoder.encode(dto.getPassword()));
+        usuario.setContrasenaHash(passwordEncoder.encode(passwordFinal));
         usuario.setRol(dto.getRol());
         usuario.setUnidadEducativa(ue);
         usuario.setMarcaBaja(false);
@@ -1161,14 +1187,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     }
 
     private void validarPasswordSinEspaciosBordes(String password) {
-        if (password == null || password.isBlank() || !password.equals(password.trim())) {
-            throw new IllegalArgumentException(
-                    "La contraseña no puede ser solo espacios ni contener espacios al inicio o al final.");
-        }
-        int len = password.length();
-        if (len < 6 || len > 100) {
-            throw new IllegalArgumentException("La contraseña debe tener entre 6 y 100 caracteres.");
-        }
+        PoliticaContrasena.validar(password);
     }
 
     private void registrarBitacoraUsuario(Integer idOperador, String accionRealizada, Usuario objetivo,

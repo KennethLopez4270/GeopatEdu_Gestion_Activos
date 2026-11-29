@@ -51,6 +51,8 @@ public interface UsuarioService {
 
     void cambiarMiContrasena(Integer idUsuarioAutenticado, CambioContrasenaDTO dto);
 
+    void restablecerContrasena(Integer idUsuarioObjetivo, Integer idOperador);
+
     List<UsuarioDemostracionDTO> listarUsuariosDemostracion();
 }
 

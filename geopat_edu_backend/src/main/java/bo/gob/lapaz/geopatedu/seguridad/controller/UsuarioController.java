@@ -225,6 +225,20 @@ public class UsuarioController {
         return ResponseEntity.ok(Map.of("mensaje", "Contraseña actualizada exitosamente."));
     }
 
+    @Operation(summary = "Restablecer contraseña a clave por defecto (exclusivo Admin UBM)", description = "Restablece la contraseña de un usuario activo a Password123! y registra el evento en bitácora")
+    @PatchMapping("/{idUsuario}/restablecer-contrasena")
+    public ResponseEntity<Map<String, String>> restablecerContrasena(
+            @Parameter(description = "ID del usuario a restablecer", required = true, example = "2") @PathVariable Integer idUsuario,
+            @RequestParam(required = false) Integer usuarioModificacion,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuarioDesdeToken(authHeader, usuarioModificacion);
+        log.info("REST: Petición PATCH /api/seguridad/usuarios/{}/restablecer-contrasena por operador ID: {}",
+                idUsuario, idOperador);
+        usuarioService.restablecerContrasena(idUsuario, idOperador);
+        return ResponseEntity.ok(Map.of(
+                "mensaje", "Contraseña restablecida exitosamente a la clave por defecto (Password123!)."));
+    }
+
     @Operation(summary = "Generar hash BCrypt (exclusivo Admin UBM)", description = "Genera el hash BCrypt de una contraseña únicamente para Administrador UBM (Rol 1) sin devolver el texto plano")
     @GetMapping("/generar-hash")
     public ResponseEntity<Map<String, String>> generarHash(

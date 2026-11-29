@@ -208,6 +208,7 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
                     || actUpper.equals("DECLARACION_SELLADA_UBM")
                     || actUpper.equals("RECORDATORIO_DECLARACION_UBM")
                     || actUpper.equals("CAMBIO_CONTRASENA_PROPIA")
+                    || actUpper.equals("RESTABLECIMIENTO_CONTRASENA")
                     || actUpper.equals("INTENTO_LOGIN_FALLIDO")) {
                 // Conservar la acción descriptiva de usuarios, personal de apoyo, infraestructura, catálogo, migración y dotaciones
                 accionNormalizada = actUpper;

@@ -163,7 +163,7 @@ class UsuarioServiceTest {
                                 .carnetIdentidad("7654321")
                                 .nombres("Ana")
                                 .apellidos("Gómez")
-                                .password("secret123")
+                                .password("Secret123!")
                                 .rol(4)
                                 .idUe(100)
                                 .usuarioCreacion(1)
@@ -171,7 +171,7 @@ class UsuarioServiceTest {
 
                 when(usuarioRepository.existsByCarnetIdentidad("7654321")).thenReturn(false);
                 when(unidadEducativaRepository.findById(100)).thenReturn(Optional.of(unidadEducativa));
-                when(passwordEncoder.encode("secret123")).thenReturn("$2a$10$encodedPassword");
+                when(passwordEncoder.encode("Secret123!")).thenReturn("$2a$10$encodedPassword");
                 when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> {
                         Usuario u = invocation.getArgument(0);
                         u.setIdUsuario(2);
@@ -194,7 +194,7 @@ class UsuarioServiceTest {
                                 .carnetIdentidad("7654321")
                                 .nombres("Ana")
                                 .apellidos("Gómez")
-                                .password("secret123")
+                                .password("Secret123!")
                                 .rol(4)
                                 .idUe(null)
                                 .build();
@@ -221,7 +221,7 @@ class UsuarioServiceTest {
                                 .carnetIdentidad("5555555")
                                 .nombres("Sonia")
                                 .apellidos("Quispe")
-                                .password("secret123")
+                                .password("Secret123!")
                                 .rol(5)
                                 .idUe(100)
                                 .build();
@@ -428,14 +428,14 @@ class UsuarioServiceTest {
                                 .carnetIdentidad("7771111")
                                 .nombres("Carlos")
                                 .apellidos("Mendoza")
-                                .password("clave123")
+                                .password("Clave123!")
                                 .rol(4)
                                 .idUe(100)
                                 .build();
 
                 when(usuarioRepository.existsByCarnetIdentidad("7771111")).thenReturn(false);
                 when(unidadEducativaRepository.findById(100)).thenReturn(Optional.of(unidadEducativa));
-                when(passwordEncoder.encode("clave123")).thenReturn("$2a$10$encodedKey");
+                when(passwordEncoder.encode("Clave123!")).thenReturn("$2a$10$encodedKey");
                 when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
                         Usuario u = inv.getArgument(0);
                         u.setIdUsuario(50);
@@ -464,7 +464,7 @@ class UsuarioServiceTest {
                                 .carnetIdentidad("7772222")
                                 .nombres("Ramiro")
                                 .apellidos("Quispe")
-                                .password("clave123")
+                                .password("Clave123!")
                                 .rol(4)
                                 .idUe(100)
                                 .confirmarCambioDirector(false)
@@ -495,7 +495,7 @@ class UsuarioServiceTest {
                                 .carnetIdentidad("7773333")
                                 .nombres("Ramiro")
                                 .apellidos("Quispe")
-                                .password("clave123")
+                                .password("Clave123!")
                                 .rol(4)
                                 .idUe(100)
                                 .confirmarCambioDirector(true)
@@ -528,7 +528,7 @@ class UsuarioServiceTest {
                                 .carnetIdentidad("7774444")
                                 .nombres("Nuevo")
                                 .apellidos("Director")
-                                .password("clave123")
+                                .password("Clave123!")
                                 .rol(4)
                                 .idUe(100)
                                 .confirmarCambioDirector(true)
@@ -539,7 +539,7 @@ class UsuarioServiceTest {
                 when(usuarioRepository.findById(10)).thenReturn(Optional.of(directorActual));
                 when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(eq(100), any()))
                                 .thenReturn(false);
-                when(passwordEncoder.encode("clave123")).thenReturn("$2a$10$encodedKey");
+                when(passwordEncoder.encode("Clave123!")).thenReturn("$2a$10$encodedKey");
                 when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
                         Usuario u = inv.getArgument(0);
                         if (u.getIdUsuario() == null) {
@@ -573,7 +573,7 @@ class UsuarioServiceTest {
                                 .carnetIdentidad("7775555")
                                 .nombres("Entrante")
                                 .apellidos("Director")
-                                .password("clave123")
+                                .password("Clave123!")
                                 .rol(4)
                                 .idUe(100)
                                 .confirmarCambioDirector(true)
@@ -584,7 +584,7 @@ class UsuarioServiceTest {
                 when(usuarioRepository.findById(10)).thenReturn(Optional.of(directorActual));
                 when(relevoCustodiaRepository.existsByUnidadEducativa_IdUeAndEstadoRelevoIn(eq(100), any()))
                                 .thenReturn(false);
-                when(passwordEncoder.encode("clave123")).thenReturn("$2a$10$encodedKey");
+                when(passwordEncoder.encode("Clave123!")).thenReturn("$2a$10$encodedKey");
                 when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
                         Usuario u = inv.getArgument(0);
                         if (u.getIdUsuario() == null) {
@@ -619,7 +619,7 @@ class UsuarioServiceTest {
                                 .carnetIdentidad("8888888")
                                 .nombres("Sonia")
                                 .apellidos("Quispe")
-                                .password("123456")
+                                .password("Password123!")
                                 .rol(4)
                                 .idUe(null)
                                 .usuarioCreacion(1)
@@ -628,7 +628,7 @@ class UsuarioServiceTest {
 
                 when(usuarioRepository.existsByCarnetIdentidad("8888888")).thenReturn(false);
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(adminUbm));
-                when(passwordEncoder.encode("123456")).thenReturn("$2a$10$hashSeguro");
+                when(passwordEncoder.encode("Password123!")).thenReturn("$2a$10$hashSeguro");
                 when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
                         Usuario u = inv.getArgument(0);
                         u.setIdUsuario(99);
@@ -643,7 +643,7 @@ class UsuarioServiceTest {
                 assertEquals(4, result.getRol());
                 org.junit.jupiter.api.Assertions.assertNull(result.getIdUe());
                 assertFalse(result.getMarcaBaja());
-                verify(passwordEncoder).encode("123456");
+                verify(passwordEncoder).encode("Password123!");
                 verify(unidadEducativaRepository, never()).save(any());
                 verify(relevoCustodiaRepository, never()).save(any());
         }
@@ -718,7 +718,7 @@ class UsuarioServiceTest {
                                 .carnetIdentidad("5000021")
                                 .nombres("Elena")
                                 .apellidos("Vargas")
-                                .password("NuevaClave2026")
+                                .password("NuevaClave2026!")
                                 .rol(1)
                                 .usuarioModificacion(1)
                                 .build();
@@ -726,7 +726,7 @@ class UsuarioServiceTest {
                 when(usuarioRepository.findById(21)).thenReturn(Optional.of(objetivo));
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
                 when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("5000021", 21)).thenReturn(false);
-                when(passwordEncoder.encode("NuevaClave2026")).thenReturn("$2a$10$nuevoHash");
+                when(passwordEncoder.encode("NuevaClave2026!")).thenReturn("$2a$10$nuevoHash");
                 when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
 
                 UsuarioDTO res = usuarioService.actualizarUsuario(21, dto);
@@ -734,7 +734,7 @@ class UsuarioServiceTest {
                 assertEquals("$2a$10$nuevoHash", objetivo.getContrasenaHash());
                 assertFalse(res.getTieneActivosEnCustodia());
                 assertFalse(res.getEsEntranteEnRelevo());
-                verify(passwordEncoder).encode("NuevaClave2026");
+                verify(passwordEncoder).encode("NuevaClave2026!");
                 verify(activoFijoRepository, never()).existsByUsuarioCustodioAndMarcaBajaFalse(any());
         }
 
@@ -889,7 +889,8 @@ class UsuarioServiceTest {
                                 .thenReturn(false);
                 when(activoFijoRepository.existsByUsuarioCustodioAndMarcaBajaFalse(26)).thenReturn(false);
                 when(relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                                eq(26), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO")))).thenReturn(true);
+                                eq(26), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO"))))
+                                .thenReturn(true);
 
                 IllegalStateException ex = assertThrows(IllegalStateException.class,
                                 () -> usuarioService.actualizarUsuario(26, dto));
@@ -1151,7 +1152,7 @@ class UsuarioServiceTest {
                                 .carnetIdentidad("620002")
                                 .nombres("Luis Alberto")
                                 .apellidos("Quispe")
-                                .password("ClaveNueva99")
+                                .password("ClaveNueva99!")
                                 .rol(5)
                                 .idUe(null)
                                 .build();
@@ -1159,7 +1160,7 @@ class UsuarioServiceTest {
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(admin));
                 when(usuarioRepository.findById(62)).thenReturn(Optional.of(conserjeLibre));
                 when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("620002", 62)).thenReturn(false);
-                when(passwordEncoder.encode("ClaveNueva99")).thenReturn("$2a$10$nuevoBCrypt");
+                when(passwordEncoder.encode("ClaveNueva99!")).thenReturn("$2a$10$nuevoBCrypt");
                 when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
 
                 PersonalApoyoDTO res = usuarioService.actualizarPersonalApoyoParaUbm(62, dto, 1);
@@ -1296,14 +1297,17 @@ class UsuarioServiceTest {
                 // 3) En relevo abierto -> bloqueado
                 when(activoFijoRepository.existsByUsuarioCustodioAndMarcaBajaFalse(40)).thenReturn(false);
                 when(relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO")))).thenReturn(true);
+                                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO"))))
+                                .thenReturn(true);
                 assertThrows(IllegalStateException.class, () -> usuarioService.darBajaLogica(40, 1));
 
                 // 4) Director libre (sin titularidad, sin activos, sin relevo) -> permitido
                 when(relevoCustodiaRepository.existsByDirectorSaliente_IdUsuarioAndEstadoRelevoIn(
-                                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO")))).thenReturn(false);
+                                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO"))))
+                                .thenReturn(false);
                 when(relevoCustodiaRepository.existsByDirectorEntrante_IdUsuarioAndEstadoRelevoIn(
-                                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO")))).thenReturn(false);
+                                eq(40), eq(List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM", "OBSERVADO_RECHAZADO"))))
+                                .thenReturn(false);
 
                 usuarioService.darBajaLogica(40, 1);
                 assertTrue(director.getMarcaBaja());
@@ -1679,7 +1683,7 @@ class UsuarioServiceTest {
                                 .carnetIdentidad("9900011")
                                 .nombres("Intento")
                                 .apellidos("Escalada")
-                                .password("ClaveValida1")
+                                .password("ClaveValida1!")
                                 .rol(1)
                                 .usuarioCreacion(50)
                                 .build();
@@ -1726,7 +1730,7 @@ class UsuarioServiceTest {
                                 .carnetIdentidad("5500099")
                                 .nombres("Nueva")
                                 .apellidos("Secretaria")
-                                .password("ClaveValida1")
+                                .password("ClaveValida1!")
                                 .rol(5)
                                 .idUe(100)
                                 .usuarioCreacion(44)
@@ -1755,14 +1759,14 @@ class UsuarioServiceTest {
                                 .carnetIdentidad(" 4000001 ")
                                 .nombres("  Maria  ")
                                 .apellidos("  Lopez  ")
-                                .password("ClaveValida1")
+                                .password("ClaveValida1!")
                                 .rol(1)
                                 .build();
 
                 assertThrows(IllegalArgumentException.class, () -> usuarioService.registrarUsuario(dtoDuplicado));
 
                 when(usuarioRepository.existsByCarnetIdentidad("4000088")).thenReturn(false);
-                when(passwordEncoder.encode("ClaveValida1")).thenReturn("$2a$10$hash");
+                when(passwordEncoder.encode("ClaveValida1!")).thenReturn("$2a$10$hash");
                 when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
                         Usuario u = inv.getArgument(0);
                         u.setIdUsuario(88);
@@ -1773,7 +1777,7 @@ class UsuarioServiceTest {
                                 .carnetIdentidad("  4000088  ")
                                 .nombres("  Pedro  ")
                                 .apellidos("  Salazar  ")
-                                .password("ClaveValida1")
+                                .password("ClaveValida1!")
                                 .rol(1)
                                 .build();
 
@@ -1788,7 +1792,7 @@ class UsuarioServiceTest {
                 when(usuarioRepository.findById(1)).thenReturn(Optional.of(usuario));
                 when(passwordEncoder.matches("ActualValida1", "$2a$10$hashedPassword")).thenReturn(true);
 
-                // cambiarMiContrasena: " 123456 ", "      " y " ClaveValida "
+                // cambiarMiContrasena: " 123456 ", " " y " ClaveValida "
                 assertThrows(IllegalArgumentException.class, () -> usuarioService.cambiarMiContrasena(1,
                                 CambioContrasenaDTO.builder()
                                                 .passwordActual("ActualValida1")
@@ -1818,7 +1822,8 @@ class UsuarioServiceTest {
                                                 .rol(1)
                                                 .build()));
 
-                // actualizarUsuario (PUT): solo espacios ("      ") NO se ignora, lanza IllegalArgumentException
+                // actualizarUsuario (PUT): solo espacios (" ") NO se ignora, lanza
+                // IllegalArgumentException
                 when(usuarioRepository.existsByCarnetIdentidadAndIdUsuarioNot("1234567", 1)).thenReturn(false);
                 assertThrows(IllegalArgumentException.class, () -> usuarioService.actualizarUsuario(1,
                                 UsuarioUpdateDTO.builder()

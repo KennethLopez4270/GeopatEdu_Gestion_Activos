@@ -287,7 +287,7 @@ class MiPersonalServiceTest {
                     .carnetIdentidad("790000" + rolProhibido)
                     .nombres("Test")
                     .apellidos("Rol")
-                    .password("123456")
+                    .password("Password123!")
                     .rol(rolProhibido)
                     .build();
             assertThrows(IllegalArgumentException.class, () -> miPersonalService.registrarPersonal(40, dto));
@@ -299,7 +299,7 @@ class MiPersonalServiceTest {
                 .carnetIdentidad("7000001")
                 .nombres("Ana")
                 .apellidos("Duplicada")
-                .password("123456")
+                .password("Password123!")
                 .rol(5)
                 .build();
         assertThrows(IllegalArgumentException.class, () -> miPersonalService.registrarPersonal(40, dtoDup));
@@ -311,7 +311,7 @@ class MiPersonalServiceTest {
                 .carnetIdentidad("7000099")
                 .nombres("Segunda")
                 .apellidos("Secretaria")
-                .password("123456")
+                .password("Password123!")
                 .rol(5)
                 .build();
         assertThrows(IllegalArgumentException.class, () -> miPersonalService.registrarPersonal(40, dtoCupo));
@@ -323,7 +323,7 @@ class MiPersonalServiceTest {
                 .carnetIdentidad("7800001")
                 .nombres("Sonia")
                 .apellidos("Quispe")
-                .password("123456")
+                .password("Password123!")
                 .rol(5)
                 .build();
 

@@ -21,6 +21,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import bo.gob.lapaz.geopatedu.common.security.PoliticaContrasena;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -1624,7 +1625,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                 { "4000009", "Carlos", "Mendoza Aliaga", "4", "4" }
         };
 
-        String rawPass = "123456";
+        String rawPass = PoliticaContrasena.CONTRASENA_POR_DEFECTO;
 
         for (String[] seed : seeds) {
             String ci = seed[0];
@@ -1671,7 +1672,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                 }
 
                 usuarioRepository.save(nuevo);
-                log.info("Usuario CI {} ({}) creado exitosamente con rol {} y contraseña '123456'.", ci, nombres, rol);
+                log.info("Usuario CI {} ({}) creado exitosamente con rol {} y contraseña por defecto '{}'.", ci, nombres, rol, rawPass);
             }
         }
 

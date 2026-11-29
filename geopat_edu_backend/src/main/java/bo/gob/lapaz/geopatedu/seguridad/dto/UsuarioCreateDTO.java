@@ -31,9 +31,8 @@ public class UsuarioCreateDTO {
     @Schema(description = "Apellidos del usuario", example = "Gómez Flores")
     private String apellidos;
 
-    @NotBlank(message = "La contraseña es obligatoria")
-    @Size(min = 6, max = 100, message = "La contraseña debe tener entre 6 y 100 caracteres")
-    @Schema(description = "Contraseña inicial en texto plano (será cifrada con BCrypt)", example = "Clave2026*")
+    @Size(max = 100, message = "La contraseña no puede exceder 100 caracteres")
+    @Schema(description = "Contraseña inicial en texto plano (opcional; si se omite se asigna Password123!, caso contrario debe cumplir la política de seguridad)", example = "Password123!")
     private String password;
 
     @NotNull(message = "El rol es obligatorio")
