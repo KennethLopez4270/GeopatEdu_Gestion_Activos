@@ -154,4 +154,69 @@ describe('Migración Histórica — Plantilla Dinámica de 2 Hojas y Descarga co
 
     expect(spyDescarga).toHaveBeenCalledWith(14)
   })
+
+  it('MigracionView para UBM sin UE seleccionada deshabilita el boton y muestra la advertencia', async () => {
+    const authStore = useAuthStore()
+    authStore.usuario = { idUsuario: 1, rol: 1, idUe: null, nombres: 'Admin UBM' }
+
+    const wrapper = mount(MigracionView)
+    await flushPromises()
+
+    const botonDescargar = wrapper.find('[data-testid="btn-descargar-plantilla-migracion"]')
+    expect(botonDescargar.attributes('disabled')).toBeDefined()
+
+    const aviso = wrapper.find('[data-testid="aviso-requiere-ue-migracion"]')
+    expect(aviso.exists()).toBe(true)
+    expect(aviso.text()).toContain('Seleccione primero una Unidad Educativa')
+
+    // Al seleccionar una U.E., se habilita el botón
+    wrapper.vm.idUeSeleccionada = 14
+    await flushPromises()
+
+    expect(botonDescargar.attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-testid="aviso-requiere-ue-migracion"]').exists()).toBe(false)
+
+    const spyDescarga = vi.spyOn(migracionService, 'descargarPlantillaExcel').mockResolvedValue(new Blob([]))
+    await botonDescargar.trigger('click')
+    await flushPromises()
+
+    expect(spyDescarga).toHaveBeenCalledWith(14)
+  })
+
+  it('CargaPlantillasView para UBM sin UE seleccionada deshabilita la descarga y muestra leyenda explicativa', async () => {
+    api.get.mockResolvedValue({ data: [] })
+    const authStore = useAuthStore()
+    authStore.usuario = { idUsuario: 1, rol: 1, idUe: null, nombres: 'Admin UBM' }
+
+    const wrapper = mount(CargaPlantillasView, {
+      global: {
+        stubs: {
+          BasePagination: true,
+          SearchableSelect: true
+        }
+      }
+    })
+    wrapper.vm.etapaActiva = 1
+    await flushPromises()
+
+    const botonDescargar = wrapper.find('[data-testid="btn-descargar-plantilla"]')
+    expect(botonDescargar.attributes('disabled')).toBeDefined()
+
+    const aviso = wrapper.find('[data-testid="aviso-requiere-ue-plantilla"]')
+    expect(aviso.exists()).toBe(true)
+    expect(aviso.text()).toContain('Seleccione primero una Unidad Educativa')
+
+    // Al seleccionar U.E., se habilita
+    wrapper.vm.idUeSeleccionada = 14
+    await flushPromises()
+
+    expect(botonDescargar.attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-testid="aviso-requiere-ue-plantilla"]').exists()).toBe(false)
+
+    const spyDescarga = vi.spyOn(migracionService, 'descargarPlantillaExcel').mockResolvedValue(new Blob([]))
+    await wrapper.vm.descargarPlantilla()
+    await flushPromises()
+
+    expect(spyDescarga).toHaveBeenCalledWith(14)
+  })
 })

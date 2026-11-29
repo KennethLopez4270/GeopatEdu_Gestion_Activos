@@ -149,24 +149,22 @@ class MigracionHistoricaControllerTest {
     }
 
     @Test
-    void testDescargarPlantillaExcel() throws Exception {
-        byte[] plantillaBytes = new byte[]{1, 2, 3, 4};
-        when(lectorExcelService.generarPlantillaExcelVacia()).thenReturn(plantillaBytes);
-
+    void testDescargarPlantillaExcel_SinIdUe_Retorna400BadRequest() throws Exception {
         mockMvc.perform(get("/api/migracion/historico/plantilla-excel"))
-                .andExpect(status().isOk())
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().bytes(plantillaBytes));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").value("Debe seleccionar una Unidad Educativa para descargar la plantilla personalizada con sus ambientes válidos."));
     }
 
     @Test
     void testDescargarPlantillaExcel_ConIdUe_RutaPlantilla() throws Exception {
         byte[] plantillaBytes = new byte[]{5, 6, 7, 8};
         when(lectorExcelService.generarPlantillaExcel(eq(14))).thenReturn(plantillaBytes);
+        when(lectorExcelService.resolverNombreArchivoPlantilla(eq(14))).thenReturn("Plantilla_Migracion_SIE_80730091.xlsx");
 
         mockMvc.perform(get("/api/migracion/plantilla").param("idUe", "14"))
                 .andExpect(status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Content-Disposition", "attachment; filename=\"Plantilla_Migracion_SIE_80730091.xlsx\""))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().bytes(plantillaBytes));
 
         verify(lectorExcelService).generarPlantillaExcel(eq(14));

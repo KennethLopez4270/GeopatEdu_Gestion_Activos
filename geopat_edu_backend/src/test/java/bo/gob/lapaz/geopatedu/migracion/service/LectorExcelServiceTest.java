@@ -35,16 +35,35 @@ import static org.mockito.Mockito.when;
 class LectorExcelServiceTest {
 
     private LectorExcelService lectorExcelService;
+    private AmbienteService ambienteServiceMock;
+    private UnidadEducativaRepository ueRepoMock;
 
     @BeforeEach
     void setUp() {
-        lectorExcelService = new LectorExcelServiceImpl();
+        ambienteServiceMock = mock(AmbienteService.class);
+        ueRepoMock = mock(UnidadEducativaRepository.class);
+        lectorExcelService = new LectorExcelServiceImpl(null, ambienteServiceMock, ueRepoMock, null);
+    }
+
+    @Test
+    void testGenerarPlantillaExcel_SinIdUe_LanzaIllegalArgumentException() {
+        assertThrows(IllegalArgumentException.class, () -> lectorExcelService.generarPlantillaExcel(null));
+        assertThrows(IllegalArgumentException.class, () -> lectorExcelService.generarPlantillaExcelVacia());
     }
 
     @Test
     void testGenerarYProcesarPlantillaExcel() {
-        // 1. Generar la plantilla oficial en memoria
-        byte[] plantillaBytes = lectorExcelService.generarPlantillaExcelVacia();
+        // Configurar ambientes para UE 14
+        AmbienteDTO ambDireccion = AmbienteDTO.builder()
+                .idAmbiente(1)
+                .nombreAmbiente("DIRECCION")
+                .tipoUso(1)
+                .nombreUnidadEducativa("U.E. Copacabana \"C\" Secundaria")
+                .build();
+        when(ambienteServiceMock.listarAmbientesVisiblesPorUnidad(eq(14))).thenReturn(List.of(ambDireccion));
+
+        // 1. Generar la plantilla oficial en memoria para UE 14
+        byte[] plantillaBytes = lectorExcelService.generarPlantillaExcel(14);
 
         assertNotNull(plantillaBytes);
         assertTrue(plantillaBytes.length > 1000, "La plantilla .xlsx debe contener estructura y estilos válidos");
@@ -200,6 +219,12 @@ class LectorExcelServiceTest {
 
         when(ambienteServ.listarAmbientesVisiblesPorUnidad(eq(14))).thenReturn(List.of(amb1, amb2));
 
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue14 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ue14.setIdUe(14);
+        ue14.setNombreColegio("U.E. Simón Bolívar");
+        ue14.setCodigoSieAcademico("80730091");
+        when(ueRepo.findById(eq(14))).thenReturn(java.util.Optional.of(ue14));
+
         LectorExcelService serviceDinamico = new LectorExcelServiceImpl(
                 catalogoBienRepo, ambienteServ, ueRepo, usuarioRepo
         );
@@ -207,6 +232,8 @@ class LectorExcelServiceTest {
         byte[] bytes = serviceDinamico.generarPlantillaExcel(14);
         assertNotNull(bytes);
         assertTrue(bytes.length > 2000, "La plantilla generada debe ser un .xlsx válido con tamaño mayor a 2KB");
+
+        assertEquals("Plantilla_Migracion_SIE_80730091.xlsx", serviceDinamico.resolverNombreArchivoPlantilla(14));
 
         try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
             assertEquals(2, wb.getNumberOfSheets(), "Debe contener exactamente 2 hojas de cálculo");
@@ -216,13 +243,18 @@ class LectorExcelServiceTest {
             Sheet hoja0 = wb.getSheetAt(0);
             Sheet hoja1 = wb.getSheetAt(1);
 
-            // Hoja 0: Cabeceras y validaciones de datos
+            // Hoja 0: Cabeceras, fila de ejemplo con primer ambiente y validaciones de datos
             Row headerHoja0 = hoja0.getRow(0);
             assertNotNull(headerHoja0);
             assertEquals("CODIGO_SISPAM", headerHoja0.getCell(0).getStringCellValue());
             assertEquals("DESCRIPCION_ORIGINAL", headerHoja0.getCell(3).getStringCellValue());
             assertEquals("ESTADO_ORIGINAL", headerHoja0.getCell(4).getStringCellValue());
             assertEquals("UBICACION_ORIGINAL", headerHoja0.getCell(6).getStringCellValue());
+
+            Row exampleHoja0 = hoja0.getRow(1);
+            assertNotNull(exampleHoja0);
+            assertEquals("Aula 1A - Primaria", exampleHoja0.getCell(6).getStringCellValue(),
+                    "La celda de ejemplo UBICACION_ORIGINAL debe tomar el primer ambiente válido de la U.E.");
 
             List<? extends DataValidation> validations = hoja0.getDataValidations();
             assertNotNull(validations);
@@ -233,6 +265,11 @@ class LectorExcelServiceTest {
             assertNotNull(bannerRow);
             assertTrue(bannerRow.getCell(0).getStringCellValue().contains("HOJA DE REFERENCIA"),
                     "Fila 0 de Datos_Validos debe contener el banner informativo");
+
+            Row subtitleRow = hoja1.getRow(1);
+            assertNotNull(subtitleRow);
+            assertTrue(subtitleRow.getCell(0).getStringCellValue().contains("Unidad Educativa: U.E. Simón Bolívar (SIE: 80730091) — Ambientes autorizados del predio escolar."),
+                    "Fila 1 de Datos_Validos debe mostrar el nombre y SIE de la U.E. seleccionada");
 
             Row headersHoja1 = hoja1.getRow(2);
             assertNotNull(headersHoja1);
@@ -252,6 +289,49 @@ class LectorExcelServiceTest {
             assertEquals("EXCLUSIVO", dataRow1.getCell(5).getStringCellValue());
             assertEquals("BUENO", dataRow1.getCell(8).getStringCellValue());
             assertEquals("OPERATIVO", dataRow1.getCell(11).getStringCellValue());
+        }
+    }
+
+    @Test
+    void testGenerarPlantillaExcel_UeSinAmbientes_MuestraAvisoYOmitValidation() throws Exception {
+        CatalogoBienRepository catalogoBienRepo = mock(CatalogoBienRepository.class);
+        AmbienteService ambienteServ = mock(AmbienteService.class);
+        UnidadEducativaRepository ueRepo = mock(UnidadEducativaRepository.class);
+        UsuarioRepository usuarioRepo = mock(UsuarioRepository.class);
+
+        when(ambienteServ.listarAmbientesVisiblesPorUnidad(eq(20))).thenReturn(List.of());
+
+        bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa ue20 = new bo.gob.lapaz.geopatedu.infraestructura.entity.UnidadEducativa();
+        ue20.setIdUe(20);
+        ue20.setNombreColegio("U.E. Nueva Creacion");
+        ue20.setCodigoSieAcademico("80739999");
+        when(ueRepo.findById(eq(20))).thenReturn(java.util.Optional.of(ue20));
+
+        LectorExcelService service = new LectorExcelServiceImpl(
+                catalogoBienRepo, ambienteServ, ueRepo, usuarioRepo
+        );
+
+        byte[] bytes = service.generarPlantillaExcel(20);
+        assertNotNull(bytes);
+
+        try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+            Sheet hoja0 = wb.getSheetAt(0);
+            Sheet hoja1 = wb.getSheetAt(1);
+
+            // Hoja 1 fila 3 col 4 tiene el aviso
+            Row row3 = hoja1.getRow(3);
+            assertEquals("(Sin ambientes registrados para esta U.E.)", row3.getCell(4).getStringCellValue());
+
+            // En Hoja 0, las validaciones NO deben incluir la columna 6
+            List<? extends DataValidation> validations = hoja0.getDataValidations();
+            boolean hasCol6Validation = validations.stream()
+                    .anyMatch(v -> {
+                        for (var address : v.getRegions().getCellRangeAddresses()) {
+                            if (address.getFirstColumn() == 6 && address.getLastColumn() == 6) return true;
+                        }
+                        return false;
+                    });
+            assertFalse(hasCol6Validation, "No debe aplicar DataValidation en columna 6 si no hay ambientes");
         }
     }
 
