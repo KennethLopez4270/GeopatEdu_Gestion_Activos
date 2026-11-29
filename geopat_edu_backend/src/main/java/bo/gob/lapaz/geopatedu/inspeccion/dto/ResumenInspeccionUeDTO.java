@@ -61,5 +61,10 @@ public class ResumenInspeccionUeDTO {
         private Double distanciaPerimetroM;
         private String nombreVerificador;
         private String observacion;
+        private String tipoHallazgo;
+        private boolean esActivoOtraUe;
+        private String nombreUePropietaria;
+        private Double latitud;
+        private Double longitud;
     }
 }

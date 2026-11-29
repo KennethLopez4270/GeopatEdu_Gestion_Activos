@@ -197,6 +197,8 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
                     || actUpper.equals("OBSERVACION_RELEVO_UBM")
                     || actUpper.equals("REASIGNACION_MASIVA_DIRECTORES")
                     || actUpper.equals("INSPECCION_PERIMETRAL_AMBIENTE")
+                    || actUpper.equals("INSPECCION_HALLAZGO_OTRA_UE")
+                    || actUpper.equals("INSPECCION_HALLAZGO_BAJA")
                     || actUpper.equals("GENERACION_CIERRE_GESTION")
                     || actUpper.equals("GENERACION_CIERRE_GESTION_ASISTIDA_UBM")
                     || actUpper.equals("CARGA_PDF_CIERRE_GESTION")

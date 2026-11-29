@@ -17,4 +17,6 @@ public class EscaneoLibreRequestDTO {
     private Boolean registrarVerificacion;
     private String observacion;
     private Integer idSieInfraestructuraInspeccion;
+    private Integer idUeInspeccion;
+    private Integer idAmbienteInspeccion;
 }

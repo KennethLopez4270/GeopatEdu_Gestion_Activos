@@ -44,4 +44,9 @@ public class EscaneoLibreResponseDTO {
     private String tipoDiscrepancia;
     private String lugarHallazgo;
     private Boolean alertaUbmEnviada;
+    private String tipoHallazgo;
+    private boolean esActivoOtraUe;
+    private String nombreUePropietaria;
+    private String alertaMensaje;
+    private boolean duplicadoReciente;
 }

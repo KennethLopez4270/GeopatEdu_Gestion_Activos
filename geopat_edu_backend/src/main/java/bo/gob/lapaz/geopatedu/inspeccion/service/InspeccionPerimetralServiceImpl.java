@@ -175,8 +175,39 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
         UnidadEducativa ue = amb != null ? amb.getUnidadEducativa() : null;
         CatalogoBien cat = activo.getCatalogoBien();
 
-        // Validar alcance territorial solo sobre el edificio desde el que se realiza la inspección (si se informó),
-        // permitiendo detectar bienes extraviados de otra U.E./edificio como discrepancia OTRA_UE_EDIFICIO.
+        // Validar alcance territorial sobre la U.E., ambiente o edificio desde el que se realiza la inspección,
+        // permitiendo detectar bienes de otra U.E./edificio sin hacer rollback.
+        Ambiente ambienteInspeccion = null;
+        if (request.getIdAmbienteInspeccion() != null) {
+            ambienteInspeccion = ambienteRepository.findById(request.getIdAmbienteInspeccion()).orElse(null);
+            if (ambienteInspeccion != null && ambienteInspeccion.getSieInfraestructura() != null) {
+                boolean esAmbExcl = ambienteInspeccion.getUnidadEducativa() != null
+                        && !Objects.equals(ambienteInspeccion.getTipoUso(), 2);
+                validarAlcanceTerritorial(
+                        operador,
+                        ambienteInspeccion.getSieInfraestructura().getIdSieInfraestructura(),
+                        ambienteInspeccion.getUnidadEducativa() != null
+                                ? ambienteInspeccion.getUnidadEducativa().getIdUe()
+                                : null,
+                        esAmbExcl);
+            }
+        }
+
+        UnidadEducativa ueInspeccion = null;
+        if (request.getIdUeInspeccion() != null) {
+            ueInspeccion = unidadEducativaRepository.findById(request.getIdUeInspeccion())
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Unidad Educativa de inspección no encontrada con ID: " + request.getIdUeInspeccion()));
+            Integer idSieUeInsp = ueInspeccion.getSieInfraestructura() != null
+                    ? ueInspeccion.getSieInfraestructura().getIdSieInfraestructura()
+                    : null;
+            validarAlcanceTerritorial(operador, idSieUeInsp, ueInspeccion.getIdUe(), true);
+        } else if (ambienteInspeccion != null && ambienteInspeccion.getUnidadEducativa() != null) {
+            ueInspeccion = ambienteInspeccion.getUnidadEducativa();
+        } else if (operador.getUnidadEducativa() != null) {
+            ueInspeccion = operador.getUnidadEducativa();
+        }
+
         SieInfraestructura predioInspeccion = null;
         if (request.getIdSieInfraestructuraInspeccion() != null) {
             predioInspeccion = sieInfraestructuraRepository
@@ -185,6 +216,10 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
             if (predioInspeccion != null) {
                 validarAlcanceTerritorial(operador, predioInspeccion.getIdSieInfraestructura(), null, false);
             }
+        } else if (ambienteInspeccion != null && ambienteInspeccion.getSieInfraestructura() != null) {
+            predioInspeccion = ambienteInspeccion.getSieInfraestructura();
+        } else if (ueInspeccion != null && ueInspeccion.getSieInfraestructura() != null) {
+            predioInspeccion = ueInspeccion.getSieInfraestructura();
         } else if (operador.getUnidadEducativa() != null) {
             predioInspeccion = operador.getUnidadEducativa().getSieInfraestructura();
         }
@@ -203,47 +238,149 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                 .findFirstByActivo_IdActivoOrderByFechaVerificacionDesc(activo.getIdActivo())
                 .orElse(null);
 
-        boolean registrable = Boolean.TRUE.equals(request.getRegistrarVerificacion())
-                && !Boolean.TRUE.equals(activo.getMarcaBaja())
-                && predio != null;
-
-        VerificacionPerimetral registrada = null;
-        LocalDateTime ahoraLibre = LocalDateTime.now();
-
+        boolean activoDadoDeBaja = Boolean.TRUE.equals(activo.getMarcaBaja()) || Objects.equals(activo.getEstadoLegal(), 4);
         EvaluacionDiscrepancia evalLibre = evaluarDiscrepanciaUbicacion(
-                activo, predioInspeccion, null, request.getLatitud(), request.getLongitud(), gps);
+                activo, predioInspeccion, ambienteInspeccion, request.getLatitud(), request.getLongitud(), gps);
 
-        if (registrable) {
-            VerificacionPerimetral nueva = VerificacionPerimetral.builder()
-                    .activo(activo)
-                    .sieInfraestructura(predioInspeccion != null ? predioInspeccion : predio)
-                    .unidadEducativaContexto(ue != null ? ue : operador.getUnidadEducativa())
-                    .ambienteEscaneado(null)
-                    .ambienteRegistrado(amb)
-                    .usuarioVerificador(operador)
-                    .modoEscaneo("LIBRE")
-                    .latitud(request.getLatitud())
-                    .longitud(request.getLongitud())
-                    .precisionGpsM(request.getPrecisionGpsM())
-                    .distanciaPerimetroM(gps.getDistanciaMetros())
-                    .dentroPerimetro(Boolean.TRUE.equals(gps.getDentroPerimetro()))
-                    .coincideAmbiente(null)
-                    .perteneceUe(evalLibre.perteneceUe())
-                    .tipoDiscrepancia(evalLibre.tipoDiscrepancia())
-                    .lugarHallazgo(evalLibre.lugarHallazgo())
-                    .observacion(limitarObservacion(request.getObservacion()))
-                    .fechaVerificacion(ahoraLibre)
-                    .build();
-            registrada = verificacionRepository.save(nueva);
+        // Determinar U.E. propietaria real del activo y clasificación exacta del hallazgo
+        String nombreUePropietaria = ue != null ? ue.getNombreColegio()
+                : (predio != null && predio.getUeResponsable() != null
+                        ? predio.getUeResponsable().getNombreColegio()
+                        : "Ambiente Compartido");
+        String sieUePropietaria = ue != null && ue.getCodigoSieAcademico() != null
+                ? ue.getCodigoSieAcademico()
+                : (predio != null && predio.getCodigoSieInfraestructura() != null
+                        ? predio.getCodigoSieInfraestructura()
+                        : "S/SIE");
+        String nombreUeInspeccionada = ueInspeccion != null ? ueInspeccion.getNombreColegio()
+                : (predioInspeccion != null ? predioInspeccion.getNombreEdificio() : "Unidad Educativa inspeccionada");
+
+        boolean esActivoOtraUe = false;
+        if (!activoDadoDeBaja) {
+            if (ue != null && ueInspeccion != null && !Objects.equals(ue.getIdUe(), ueInspeccion.getIdUe())) {
+                esActivoOtraUe = true;
+            } else if (!evalLibre.perteneceUe()
+                    && ("OTRA_UE_EDIFICIO".equals(evalLibre.tipoDiscrepancia())
+                            || "AMBIENTE_EXCLUSIVO_OTRA_UE".equals(evalLibre.tipoDiscrepancia()))) {
+                esActivoOtraUe = true;
+            }
         }
 
-        ResultadoAlertaUbicacion alertaUbicacion = registrada != null
+        boolean esOtroAmbienteMismaUe = !activoDadoDeBaja && !esActivoOtraUe
+                && ambienteInspeccion != null && amb != null
+                && !Objects.equals(ambienteInspeccion.getIdAmbiente(), amb.getIdAmbiente());
+
+        String tipoHallazgo;
+        if (activoDadoDeBaja) {
+            tipoHallazgo = "ACTIVO_DADO_DE_BAJA";
+        } else if (esActivoOtraUe) {
+            tipoHallazgo = "ACTIVO_OTRA_UE";
+        } else if (esOtroAmbienteMismaUe) {
+            tipoHallazgo = "OTRO_AMBIENTE_MISMA_UE";
+        } else {
+            tipoHallazgo = "CONFORME";
+        }
+
+        // Persistencia automática inmediata por defecto (salvo solicitud explícita registrarVerificacion = false)
+        SieInfraestructura predioDestino = predioInspeccion != null ? predioInspeccion : predio;
+        boolean debePersistir = !Boolean.FALSE.equals(request.getRegistrarVerificacion()) && predioDestino != null;
+
+        VerificacionPerimetral registrada = null;
+        boolean duplicadoReciente = false;
+        LocalDateTime ahoraLibre = LocalDateTime.now();
+        boolean alertaUbmExtra = false;
+
+        if (debePersistir) {
+            java.util.Optional<VerificacionPerimetral> recienteOpt = verificacionRepository
+                    .findFirstByActivo_IdActivoAndUsuarioVerificador_IdUsuarioAndSieInfraestructura_IdSieInfraestructuraAndFechaVerificacionAfterOrderByFechaVerificacionDesc(
+                            activo.getIdActivo(),
+                            operador.getIdUsuario(),
+                            predioDestino.getIdSieInfraestructura(),
+                            ahoraLibre.minusSeconds(30));
+
+            if (recienteOpt != null && recienteOpt.isPresent()) {
+                registrada = recienteOpt.get();
+                duplicadoReciente = true;
+            } else {
+                String observacionAuto = construirObservacionHallazgo(
+                        tipoHallazgo, request.getObservacion(), activo.getCodigoPatrimonial(),
+                        nombreUePropietaria, sieUePropietaria, nombreUeInspeccionada, amb, ambienteInspeccion);
+                boolean perteneceUeFinal = !esActivoOtraUe && evalLibre.perteneceUe();
+                String tipoDiscrepanciaFinal = activoDadoDeBaja
+                        ? "ACTIVO_DADO_DE_BAJA"
+                        : (esActivoOtraUe
+                                ? (evalLibre.tipoDiscrepancia() != null ? evalLibre.tipoDiscrepancia() : "OTRA_UE_EDIFICIO")
+                                : evalLibre.tipoDiscrepancia());
+                Boolean coincideAmbienteFinal = ambienteInspeccion != null
+                        ? (!esOtroAmbienteMismaUe && !esActivoOtraUe && !activoDadoDeBaja)
+                        : null;
+                String lugarHallazgoFinal = (evalLibre.lugarHallazgo() != null && !evalLibre.lugarHallazgo().isBlank())
+                        ? evalLibre.lugarHallazgo()
+                        : nombreUeInspeccionada;
+
+                VerificacionPerimetral nueva = VerificacionPerimetral.builder()
+                        .activo(activo)
+                        .sieInfraestructura(predioDestino)
+                        .unidadEducativaContexto(ueInspeccion != null ? ueInspeccion : (ue != null ? ue : operador.getUnidadEducativa()))
+                        .ambienteEscaneado(ambienteInspeccion)
+                        .ambienteRegistrado(amb)
+                        .usuarioVerificador(operador)
+                        .modoEscaneo(ambienteInspeccion != null ? "AMBIENTE" : "LIBRE")
+                        .latitud(request.getLatitud())
+                        .longitud(request.getLongitud())
+                        .precisionGpsM(request.getPrecisionGpsM())
+                        .distanciaPerimetroM(gps.getDistanciaMetros())
+                        .dentroPerimetro(Boolean.TRUE.equals(gps.getDentroPerimetro()))
+                        .coincideAmbiente(coincideAmbienteFinal)
+                        .perteneceUe(perteneceUeFinal)
+                        .tipoDiscrepancia(tipoDiscrepanciaFinal)
+                        .lugarHallazgo(lugarHallazgoFinal)
+                        .observacion(limitarObservacion(observacionAuto))
+                        .fechaVerificacion(ahoraLibre)
+                        .build();
+                registrada = verificacionRepository.save(nueva);
+
+                // Bitácora para hallazgos críticos (otra U.E. o dado de baja)
+                if ("ACTIVO_OTRA_UE".equals(tipoHallazgo)) {
+                    registrarBitacoraHallazgoInspeccion(
+                            operador.getIdUsuario(),
+                            "INSPECCION_HALLAZGO_OTRA_UE",
+                            registrada != null ? registrada.getIdVerificacion() : activo.getIdActivo(),
+                            observacionAuto);
+                } else if ("ACTIVO_DADO_DE_BAJA".equals(tipoHallazgo)) {
+                    registrarBitacoraHallazgoInspeccion(
+                            operador.getIdUsuario(),
+                            "INSPECCION_HALLAZGO_BAJA",
+                            registrada != null ? registrada.getIdVerificacion() : activo.getIdActivo(),
+                            observacionAuto);
+                }
+            }
+        }
+
+        ResultadoAlertaUbicacion alertaUbicacion = (registrada != null && !duplicadoReciente && !"ACTIVO_DADO_DE_BAJA".equals(tipoHallazgo))
                 ? emitirAlertasDiscrepancia(activo, evalLibre, operador, ahoraLibre)
                 : ResultadoAlertaUbicacion.sinAlerta(evalLibre);
 
+        // Garantizar notificación a UBM sin duplicar si emitirAlertasDiscrepancia ya notificó a Rol 1
+        if (registrada != null && !duplicadoReciente && !Boolean.TRUE.equals(alertaUbicacion.alertaUbmEnviada())) {
+            String obsNotif = registrada.getObservacion() != null ? registrada.getObservacion() : nombreUeInspeccionada;
+            if ("ACTIVO_OTRA_UE".equals(tipoHallazgo)) {
+                alertaUbmExtra = notificarUbmHallazgoInspeccion(
+                        "Hallazgo de Activo de Otra U.E. — " + activo.getCodigoPatrimonial(),
+                        obsNotif + " | Operador: " + formatearNombreUsuario(operador));
+            } else if ("ACTIVO_DADO_DE_BAJA".equals(tipoHallazgo)) {
+                alertaUbmExtra = notificarUbmHallazgoInspeccion(
+                        "Hallazgo Físico de Activo Dado de Baja — " + activo.getCodigoPatrimonial(),
+                        obsNotif + " | Operador: " + formatearNombreUsuario(operador));
+            }
+        }
+
+        boolean alertaUbmFinal = Boolean.TRUE.equals(alertaUbicacion.alertaUbmEnviada()) || alertaUbmExtra;
+        String alertaMensaje = construirAlertaMensajeHallazgo(
+                tipoHallazgo, duplicadoReciente, nombreUePropietaria, sieUePropietaria, nombreUeInspeccionada, amb);
+
         VerificacionPerimetral refVerif = registrada != null ? registrada : ultimaPrev;
         Map<Integer, String> mapaCategorias = cargarMapaCategoriasConceptos();
-        boolean activoDadoDeBaja = Boolean.TRUE.equals(activo.getMarcaBaja()) || Objects.equals(activo.getEstadoLegal(), 4);
         String nombreCustodio = activoDadoDeBaja
                 ? "Sin custodio (Dado de Baja)"
                 : resolverNombreUsuario(activo.getUsuarioCustodio());
@@ -264,10 +401,7 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                 .nombreAmbiente(amb != null ? amb.getNombreAmbiente() : null)
                 .tipoUsoAmbiente(amb != null ? amb.getTipoUso() : null)
                 .idUe(ue != null ? ue.getIdUe() : null)
-                .nombreUe(ue != null ? ue.getNombreColegio()
-                        : (predio != null && predio.getUeResponsable() != null
-                                ? predio.getUeResponsable().getNombreColegio()
-                                : "Ambiente Compartido"))
+                .nombreUe(nombreUePropietaria)
                 .idSieInfraestructura(predio != null ? predio.getIdSieInfraestructura() : null)
                 .nombrePredio(predio != null ? predio.getNombreEdificio() : null)
                 .nombreCustodio(nombreCustodio)
@@ -279,14 +413,108 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                 .verificacionRegistrada(registrada != null)
                 .idVerificacionRegistrada(registrada != null ? registrada.getIdVerificacion() : null)
                 .resultadoGps(gps)
-                .perteneceUe(evalLibre.perteneceUe())
-                .tipoDiscrepancia(evalLibre.tipoDiscrepancia())
-                .lugarHallazgo(evalLibre.lugarHallazgo())
+                .perteneceUe(!esActivoOtraUe && evalLibre.perteneceUe())
+                .tipoDiscrepancia(activoDadoDeBaja ? "ACTIVO_DADO_DE_BAJA"
+                        : (esActivoOtraUe ? (evalLibre.tipoDiscrepancia() != null ? evalLibre.tipoDiscrepancia() : "OTRA_UE_EDIFICIO")
+                                : evalLibre.tipoDiscrepancia()))
+                .lugarHallazgo(evalLibre.lugarHallazgo() != null ? evalLibre.lugarHallazgo() : nombreUeInspeccionada)
                 .alertaUbicacionEnviada(alertaUbicacion.alertaDirectorEnviada())
-                .alertaUbmEnviada(alertaUbicacion.alertaUbmEnviada())
+                .alertaUbmEnviada(alertaUbmFinal)
                 .destinatarioAlerta(alertaUbicacion.destinatario())
-                .lugarHallazgoResumen(evalLibre.lugarHallazgo())
+                .lugarHallazgoResumen(evalLibre.lugarHallazgo() != null ? evalLibre.lugarHallazgo() : nombreUeInspeccionada)
+                .tipoHallazgo(tipoHallazgo)
+                .esActivoOtraUe(esActivoOtraUe)
+                .nombreUePropietaria(nombreUePropietaria)
+                .alertaMensaje(alertaMensaje)
+                .duplicadoReciente(duplicadoReciente)
                 .build();
+    }
+
+    private String construirObservacionHallazgo(
+            String tipoHallazgo,
+            String observacionUsuario,
+            String codigoPatrimonial,
+            String nombreUePropietaria,
+            String sieUePropietaria,
+            String nombreUeInspeccionada,
+            Ambiente ambRegistrado,
+            Ambiente ambEscaneado) {
+        String obsBase;
+        if ("ACTIVO_OTRA_UE".equals(tipoHallazgo)) {
+            obsBase = "HALLAZGO FORÁNEO: Activo perteneciente a " + nombreUePropietaria
+                    + " (SIE " + sieUePropietaria + "), detectado en " + nombreUeInspeccionada;
+        } else if ("ACTIVO_DADO_DE_BAJA".equals(tipoHallazgo)) {
+            obsBase = "HALLAZGO DE BIEN DADO DE BAJA: Activo " + codigoPatrimonial
+                    + " detectado físicamente en " + nombreUeInspeccionada;
+        } else if ("OTRO_AMBIENTE_MISMA_UE".equals(tipoHallazgo)) {
+            String esp = ambRegistrado != null ? ambRegistrado.getNombreAmbiente() : "Ambiente registrado";
+            String hall = ambEscaneado != null ? ambEscaneado.getNombreAmbiente() : "Ambiente escaneado";
+            obsBase = "Hallazgo en otro ambiente de la misma U.E.: esperado en " + esp + ", hallado en " + hall;
+        } else {
+            obsBase = "Verificación física conforme en " + nombreUeInspeccionada;
+        }
+        if (observacionUsuario != null && !observacionUsuario.isBlank()) {
+            return obsBase + " | " + observacionUsuario.trim();
+        }
+        return obsBase;
+    }
+
+    private String construirAlertaMensajeHallazgo(
+            String tipoHallazgo,
+            boolean duplicadoReciente,
+            String nombreUePropietaria,
+            String sieUePropietaria,
+            String nombreUeInspeccionada,
+            Ambiente ambRegistrado) {
+        if (duplicadoReciente) {
+            return "Lectura reciente detectada (últimos 30s): se conserva el registro ya asentado en el historial.";
+        }
+        return switch (tipoHallazgo) {
+            case "ACTIVO_OTRA_UE" -> "HALLAZGO FORÁNEO: Activo perteneciente a " + nombreUePropietaria
+                    + " (SIE " + sieUePropietaria + "), detectado en " + nombreUeInspeccionada
+                    + ". Este hallazgo ya fue registrado automáticamente en el historial y notificado a la UBM.";
+            case "ACTIVO_DADO_DE_BAJA" -> "ALERTA DE BIEN DADO DE BAJA: Este activo figura dado de baja definitiva, pero fue escaneado físicamente. El hallazgo ya quedó registrado automáticamente en el historial y notificado a la UBM.";
+            case "OTRO_AMBIENTE_MISMA_UE" -> "Activo de la misma U.E. hallado fuera de su ambiente oficial ("
+                    + (ambRegistrado != null ? ambRegistrado.getNombreAmbiente() : "Sin ambiente")
+                    + "). Constancia registrada automáticamente en el historial.";
+            default -> "Activo verificado y registrado automáticamente en el historial de inspecciones.";
+        };
+    }
+
+    private void registrarBitacoraHallazgoInspeccion(Integer idUsuario, String accion, Integer idRegistro, String detalle) {
+        if (bitacoraAuditoriaService == null) {
+            return;
+        }
+        try {
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(idUsuario)
+                    .accionRealizada(accion)
+                    .tablaAfectada("verificaciones_perimetrales")
+                    .idRegistroAfectado(idRegistro)
+                    .detalleCambio(detalle)
+                    .codigoUuidRespaldo(java.util.UUID.randomUUID().toString())
+                    .build());
+        } catch (Exception e) {
+            log.warn("No se pudo registrar evento {} en bitácora: {}", accion, e.getMessage());
+        }
+    }
+
+    private boolean notificarUbmHallazgoInspeccion(String titulo, String mensaje) {
+        if (notificacionService == null) {
+            return false;
+        }
+        try {
+            notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                    .rolDestino(1)
+                    .tipoNotificacion(1)
+                    .tituloAlerta(titulo)
+                    .mensajeAlerta(mensaje)
+                    .build());
+            return true;
+        } catch (Exception e) {
+            log.warn("No se pudo notificar a UBM sobre hallazgo en inspección: {}", e.getMessage());
+            return false;
+        }
     }
 
     @Override
@@ -674,31 +902,56 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
         VerificacionPerimetral ultimaGlobal = !historial.isEmpty() ? historial.get(0) : null;
 
         List<ResumenInspeccionUeDTO.HistorialVerificacionDTO> historialDto = historial.stream()
-                .map(v -> ResumenInspeccionUeDTO.HistorialVerificacionDTO.builder()
-                        .idVerificacion(v.getIdVerificacion())
-                        .fechaVerificacion(v.getFechaVerificacion())
-                        .modoEscaneo(v.getModoEscaneo())
-                        .codigoPatrimonial(v.getActivo() != null ? v.getActivo().getCodigoPatrimonial() : null)
-                        .nombreBien(v.getActivo() != null && v.getActivo().getCatalogoBien() != null
-                                ? v.getActivo().getCatalogoBien().getNombreBien()
-                                : "Bien Mueble")
-                        .nombreAmbienteEscaneado(v.getAmbienteEscaneado() != null
-                                ? v.getAmbienteEscaneado().getNombreAmbiente()
-                                : "Escaneo Libre")
-                        .nombreAmbienteRegistrado(v.getAmbienteRegistrado() != null
-                                ? v.getAmbienteRegistrado().getNombreAmbiente()
-                                : null)
-                        .coincideAmbiente(v.getCoincideAmbiente())
-                        .perteneceUe(v.getPerteneceUe() != null ? v.getPerteneceUe() : true)
-                        .tipoDiscrepancia(v.getTipoDiscrepancia())
-                        .lugarHallazgo(v.getLugarHallazgo())
-                        .dentroPerimetro(v.getDentroPerimetro())
-                        .distanciaPerimetroM(v.getDistanciaPerimetroM())
-                        .nombreVerificador(v.getUsuarioVerificador() != null
-                                ? formatearNombreUsuario(v.getUsuarioVerificador())
-                                : null)
-                        .observacion(v.getObservacion())
-                        .build())
+                .map(v -> {
+                    boolean esBaja = "ACTIVO_DADO_DE_BAJA".equals(v.getTipoDiscrepancia())
+                            || (v.getActivo() != null && (Boolean.TRUE.equals(v.getActivo().getMarcaBaja())
+                                    || Objects.equals(v.getActivo().getEstadoLegal(), 4)));
+                    boolean esOtraUe = !esBaja && (Boolean.FALSE.equals(v.getPerteneceUe())
+                            || "OTRA_UE_EDIFICIO".equals(v.getTipoDiscrepancia())
+                            || "AMBIENTE_EXCLUSIVO_OTRA_UE".equals(v.getTipoDiscrepancia()));
+                    String tipoH = esBaja ? "ACTIVO_DADO_DE_BAJA"
+                            : (esOtraUe ? "ACTIVO_OTRA_UE"
+                                    : (Boolean.FALSE.equals(v.getCoincideAmbiente())
+                                            ? "OTRO_AMBIENTE_MISMA_UE"
+                                            : "CONFORME"));
+                    String nomUeProp = (v.getAmbienteRegistrado() != null
+                            && v.getAmbienteRegistrado().getUnidadEducativa() != null)
+                                    ? v.getAmbienteRegistrado().getUnidadEducativa().getNombreColegio()
+                                    : (v.getActivo() != null && v.getActivo().getAmbiente() != null
+                                            && v.getActivo().getAmbiente().getUnidadEducativa() != null
+                                                    ? v.getActivo().getAmbiente().getUnidadEducativa().getNombreColegio()
+                                                    : null);
+                    return ResumenInspeccionUeDTO.HistorialVerificacionDTO.builder()
+                            .idVerificacion(v.getIdVerificacion())
+                            .fechaVerificacion(v.getFechaVerificacion())
+                            .modoEscaneo(v.getModoEscaneo())
+                            .codigoPatrimonial(v.getActivo() != null ? v.getActivo().getCodigoPatrimonial() : null)
+                            .nombreBien(v.getActivo() != null && v.getActivo().getCatalogoBien() != null
+                                    ? v.getActivo().getCatalogoBien().getNombreBien()
+                                    : "Bien Mueble")
+                            .nombreAmbienteEscaneado(v.getAmbienteEscaneado() != null
+                                    ? v.getAmbienteEscaneado().getNombreAmbiente()
+                                    : "Escaneo Libre")
+                            .nombreAmbienteRegistrado(v.getAmbienteRegistrado() != null
+                                    ? v.getAmbienteRegistrado().getNombreAmbiente()
+                                    : null)
+                            .coincideAmbiente(v.getCoincideAmbiente())
+                            .perteneceUe(v.getPerteneceUe() != null ? v.getPerteneceUe() : true)
+                            .tipoDiscrepancia(v.getTipoDiscrepancia())
+                            .lugarHallazgo(v.getLugarHallazgo())
+                            .dentroPerimetro(v.getDentroPerimetro())
+                            .distanciaPerimetroM(v.getDistanciaPerimetroM())
+                            .nombreVerificador(v.getUsuarioVerificador() != null
+                                    ? formatearNombreUsuario(v.getUsuarioVerificador())
+                                    : null)
+                            .observacion(v.getObservacion())
+                            .tipoHallazgo(tipoH)
+                            .esActivoOtraUe(esOtraUe)
+                            .nombreUePropietaria(nomUeProp)
+                            .latitud(v.getLatitud())
+                            .longitud(v.getLongitud())
+                            .build();
+                })
                 .toList();
 
         int totalVigentes = activosVisibles.size();

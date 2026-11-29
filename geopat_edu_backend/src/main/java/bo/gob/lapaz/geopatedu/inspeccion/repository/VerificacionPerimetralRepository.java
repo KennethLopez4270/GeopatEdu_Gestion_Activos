@@ -15,6 +15,12 @@ public interface VerificacionPerimetralRepository extends JpaRepository<Verifica
 
     Optional<VerificacionPerimetral> findFirstByActivo_IdActivoOrderByFechaVerificacionDesc(Integer idActivo);
 
+    Optional<VerificacionPerimetral> findFirstByActivo_IdActivoAndUsuarioVerificador_IdUsuarioAndSieInfraestructura_IdSieInfraestructuraAndFechaVerificacionAfterOrderByFechaVerificacionDesc(
+            Integer idActivo,
+            Integer idUsuarioVerificador,
+            Integer idSieInfraestructura,
+            java.time.LocalDateTime fechaDesde);
+
     List<VerificacionPerimetral> findByActivo_IdActivoInOrderByFechaVerificacionDesc(Collection<Integer> idsActivos);
 
     List<VerificacionPerimetral> findTop50BySieInfraestructura_IdSieInfraestructuraOrderByFechaVerificacionDesc(
