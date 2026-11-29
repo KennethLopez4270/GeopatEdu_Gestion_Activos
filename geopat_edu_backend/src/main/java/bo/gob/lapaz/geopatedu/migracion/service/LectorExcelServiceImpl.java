@@ -93,12 +93,35 @@ public class LectorExcelServiceImpl implements LectorExcelService {
     public byte[] generarPlantillaExcel(Integer idUe) {
         log.info("Generando plantilla Excel oficial dinámica de 2 hojas para inventario histórico GAMLP (idUe: {})", idUe);
 
+        if (idUe == null) {
+            throw new IllegalArgumentException("Debe seleccionar una Unidad Educativa para descargar la plantilla personalizada con sus ambientes válidos.");
+        }
+
         try (Workbook workbook = new XSSFWorkbook();
              ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
 
             // =========================================================================
             // 1. OBTENCIÓN DE DATOS DINÁMICOS DE REFERENCIA DESDE LA BD
             // =========================================================================
+            String nombreColegio = "UNIDAD EDUCATIVA";
+            String codigoSieColegio = "";
+            if (unidadEducativaRepository != null) {
+                try {
+                    var optUe = unidadEducativaRepository.findById(idUe);
+                    if (optUe.isPresent()) {
+                        var ue = optUe.get();
+                        if (ue.getNombreColegio() != null && !ue.getNombreColegio().isBlank()) {
+                            nombreColegio = ue.getNombreColegio().trim();
+                        }
+                        if (ue.getCodigoSieAcademico() != null && !ue.getCodigoSieAcademico().isBlank()) {
+                            codigoSieColegio = ue.getCodigoSieAcademico().trim();
+                        }
+                    }
+                } catch (Exception e) {
+                    log.warn("No se pudo obtener datos de la U.E. con id {}: {}", idUe, e.getMessage());
+                }
+            }
+
             List<CatalogoBien> bienes = obtenerCatalogoVigente();
             List<AmbienteDTO> ambientes = obtenerAmbientesValidos(idUe);
             List<EstadoFisicoRef> estadosFisicos = obtenerEstadosFisicosOficiales();
@@ -139,9 +162,13 @@ public class LectorExcelServiceImpl implements LectorExcelService {
 
             // Fila 1: Fila de ejemplo / guía visual
             Row exampleRow = sheetMigracion.createRow(1);
-            for (int i = 0; i < FILA_EJEMPLO.length; i++) {
+            for (int i = 0; i < CABECERAS.length; i++) {
                 Cell cell = exampleRow.createCell(i);
-                cell.setCellValue(FILA_EJEMPLO[i]);
+                String valor = (i < FILA_EJEMPLO.length) ? FILA_EJEMPLO[i] : "";
+                if (i == 6 && !ambientes.isEmpty()) {
+                    valor = ambientes.get(0).getNombreAmbiente();
+                }
+                cell.setCellValue(valor);
                 cell.setCellStyle(dataStyle1);
             }
 
@@ -205,13 +232,16 @@ public class LectorExcelServiceImpl implements LectorExcelService {
             }
             sheetDatos.addMergedRegion(new CellRangeAddress(0, 0, 0, 12));
 
-            // Fila 1: Subtítulo de advertencia
+            // Fila 1: Subtítulo con contexto explícito de la Unidad Educativa
             Row subtitleRow = sheetDatos.createRow(1);
+            String textoSubtitulo = "Unidad Educativa: " + nombreColegio
+                    + (!codigoSieColegio.isEmpty() ? " (SIE: " + codigoSieColegio + ")" : "")
+                    + " — Ambientes autorizados del predio escolar.";
             for (int c = 0; c <= 12; c++) {
                 Cell cell = subtitleRow.createCell(c);
                 cell.setCellStyle(subtitleStyle);
                 if (c == 0) {
-                    cell.setCellValue("Los valores aquí listados representan los registros activos en base de datos. Seleccione o copie estos valores exactos en la Hoja 1.");
+                    cell.setCellValue(textoSubtitulo);
                 }
             }
             sheetDatos.addMergedRegion(new CellRangeAddress(1, 1, 0, 12));
@@ -248,7 +278,7 @@ public class LectorExcelServiceImpl implements LectorExcelService {
 
             // Poblar filas de datos a partir de fila 3 (Excel fila 4)
             int totalFilasDatos = Math.max(
-                    Math.max(bienes.size(), ambientes.size()),
+                    Math.max(bienes.size(), Math.max(ambientes.size(), 1)),
                     Math.max(estadosFisicos.size(), operatividadLista.size())
             );
 
@@ -267,19 +297,32 @@ public class LectorExcelServiceImpl implements LectorExcelService {
                     crearCeldaVacia(row, 2, dataStyle2);
                 }
 
-                // Bloque 2: Ambientes
-                if (i < ambientes.size()) {
-                    AmbienteDTO amb = ambientes.get(i);
-                    String regimen = (amb.getTipoUso() != null && amb.getTipoUso() == 2) ? "COMPARTIDO" : "EXCLUSIVO";
-                    String ueNombre = amb.getNombreUnidadEducativa() != null ? amb.getNombreUnidadEducativa()
-                            : (amb.getNombreEdificio() != null ? amb.getNombreEdificio() : "GENERAL");
-                    crearCeldaDato(row, 4, amb.getNombreAmbiente(), dataStyle2);
-                    crearCeldaDato(row, 5, regimen, dataStyle2);
-                    crearCeldaDato(row, 6, ueNombre, dataStyle2);
+                // Bloque 2: Ambientes válidos
+                if (!ambientes.isEmpty()) {
+                    if (i < ambientes.size()) {
+                        AmbienteDTO amb = ambientes.get(i);
+                        String regimen = (amb.getTipoUso() != null && amb.getTipoUso() == 2) ? "COMPARTIDO" : "EXCLUSIVO";
+                        String ueNombre = amb.getNombreUnidadEducativa() != null ? amb.getNombreUnidadEducativa()
+                                : (amb.getNombreEdificio() != null ? amb.getNombreEdificio() : nombreColegio);
+                        crearCeldaDato(row, 4, amb.getNombreAmbiente(), dataStyle2);
+                        crearCeldaDato(row, 5, regimen, dataStyle2);
+                        crearCeldaDato(row, 6, ueNombre, dataStyle2);
+                    } else {
+                        crearCeldaVacia(row, 4, dataStyle2);
+                        crearCeldaVacia(row, 5, dataStyle2);
+                        crearCeldaVacia(row, 6, dataStyle2);
+                    }
                 } else {
-                    crearCeldaVacia(row, 4, dataStyle2);
-                    crearCeldaVacia(row, 5, dataStyle2);
-                    crearCeldaVacia(row, 6, dataStyle2);
+                    // Aviso explícito cuando la U.E. no tiene ambientes registrados
+                    if (i == 0) {
+                        crearCeldaDato(row, 4, "(Sin ambientes registrados para esta U.E.)", dataStyle2);
+                        crearCeldaDato(row, 5, "-", dataStyle2);
+                        crearCeldaDato(row, 6, "-", dataStyle2);
+                    } else {
+                        crearCeldaVacia(row, 4, dataStyle2);
+                        crearCeldaVacia(row, 5, dataStyle2);
+                        crearCeldaVacia(row, 6, dataStyle2);
+                    }
                 }
 
                 // Bloque 3: Estados Físicos
@@ -360,6 +403,8 @@ public class LectorExcelServiceImpl implements LectorExcelService {
             log.info("Plantilla Excel oficial dinámica generada exitosamente (2 hojas: {}, {} | tamaño: {} bytes)",
                     workbook.getSheetAt(0).getSheetName(), workbook.getSheetAt(1).getSheetName(), baos.size());
             return baos.toByteArray();
+        } catch (IllegalArgumentException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error al generar plantilla Excel dinámica: {}", e.getMessage(), e);
             throw new RuntimeException("Error al generar plantilla Excel dinámica: " + e.getMessage(), e);
@@ -606,31 +651,46 @@ public class LectorExcelServiceImpl implements LectorExcelService {
         return cb;
     }
 
-    private List<AmbienteDTO> obtenerAmbientesValidos(Integer idUe) {
-        if (ambienteService != null) {
+    @Override
+    public String resolverNombreArchivoPlantilla(Integer idUe) {
+        if (idUe == null) {
+            return "plantilla_inventario_historico_gamlp.xlsx";
+        }
+        if (unidadEducativaRepository != null) {
             try {
-                List<AmbienteDTO> lista;
-                if (idUe != null) {
-                    lista = ambienteService.listarAmbientesVisiblesPorUnidad(idUe);
-                } else {
-                    lista = ambienteService.listarTodos();
-                }
-                if (lista != null && !lista.isEmpty()) {
+                return unidadEducativaRepository.findById(idUe)
+                        .map(ue -> {
+                            String sie = ue.getCodigoSieAcademico();
+                            if (sie != null && !sie.isBlank()) {
+                                return "Plantilla_Migracion_SIE_" + sie.trim() + ".xlsx";
+                            }
+                            String nombre = ue.getNombreColegio();
+                            if (nombre != null && !nombre.isBlank()) {
+                                String clean = nombre.trim().replaceAll("[^a-zA-Z0-9_-]", "_");
+                                return "Plantilla_Migracion_" + clean + ".xlsx";
+                            }
+                            return "Plantilla_Migracion_UE_" + idUe + ".xlsx";
+                        })
+                        .orElse("Plantilla_Migracion_UE_" + idUe + ".xlsx");
+            } catch (Exception e) {
+                log.warn("Error resolviendo nombre de archivo de plantilla para U.E. {}: {}", idUe, e.getMessage());
+            }
+        }
+        return "Plantilla_Migracion_UE_" + idUe + ".xlsx";
+    }
+
+    private List<AmbienteDTO> obtenerAmbientesValidos(Integer idUe) {
+        if (ambienteService != null && idUe != null) {
+            try {
+                List<AmbienteDTO> lista = ambienteService.listarAmbientesVisiblesPorUnidad(idUe);
+                if (lista != null) {
                     return lista;
                 }
             } catch (Exception e) {
-                log.warn("No se pudo obtener la lista de ambientes desde el servicio: {}", e.getMessage());
+                log.warn("No se pudo obtener la lista de ambientes visibles para U.E. {}: {}", idUe, e.getMessage());
             }
         }
-        // Fallback orientativo
-        return List.of(
-                AmbienteDTO.builder().nombreAmbiente("DIRECCION").tipoUso(1).nombreUnidadEducativa("UNIDAD EDUCATIVA").build(),
-                AmbienteDTO.builder().nombreAmbiente("SECRETARIA").tipoUso(1).nombreUnidadEducativa("UNIDAD EDUCATIVA").build(),
-                AmbienteDTO.builder().nombreAmbiente("AULA 1 - PRIMARIA").tipoUso(1).nombreUnidadEducativa("UNIDAD EDUCATIVA").build(),
-                AmbienteDTO.builder().nombreAmbiente("AULA 2 - PRIMARIA").tipoUso(1).nombreUnidadEducativa("UNIDAD EDUCATIVA").build(),
-                AmbienteDTO.builder().nombreAmbiente("SALA DE COMPUTACION").tipoUso(2).nombreUnidadEducativa("COMPARTIDO").build(),
-                AmbienteDTO.builder().nombreAmbiente("CANCHA POLIFUNCIONAL").tipoUso(2).nombreUnidadEducativa("COMPARTIDO").build()
-        );
+        return List.of();
     }
 
     private List<EstadoFisicoRef> obtenerEstadosFisicosOficiales() {

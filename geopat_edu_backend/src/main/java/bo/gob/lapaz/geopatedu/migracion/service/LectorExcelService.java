@@ -26,6 +26,16 @@ public interface LectorExcelService {
     byte[] generarPlantillaExcel(Integer idUe);
 
     /**
+     * Resuelve el nombre oficial del archivo Excel descargable incluyendo el código SIE de la U.E.
+     *
+     * @param idUe ID de la Unidad Educativa
+     * @return Nombre sanitizado del archivo .xlsx
+     */
+    default String resolverNombreArchivoPlantilla(Integer idUe) {
+        return "plantilla_inventario_historico_gamlp.xlsx";
+    }
+
+    /**
      * Lee y procesa un archivo Excel (.xlsx) cargado mediante MultipartFile,
      * transformando cada fila en un ítem histórico con sus códigos antiguos correspondientes.
      *
