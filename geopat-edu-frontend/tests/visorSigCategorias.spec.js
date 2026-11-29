@@ -51,9 +51,12 @@ vi.mock('@/services/inventarioService', () => ({
   }
 }))
 
+const mockNotifyError = vi.fn()
+const mockToast = vi.fn()
+
 vi.mock('@/utils/notify', () => ({
-  notifyError: vi.fn(),
-  toast: { success: vi.fn(), error: vi.fn() }
+  notifyError: (...args) => mockNotifyError(...args),
+  toast: (...args) => mockToast(...args)
 }))
 
 describe('VisorSigView — Conteo real por categorías MEFP 2026, selección de U.E. y semáforo operativo', () => {
@@ -245,6 +248,8 @@ describe('VisorSigView — Conteo real por categorías MEFP 2026, selección de 
       await wrapper.get('[data-testid="btn-generar-reporte-sig"]').trigger('click')
       await flushPromises()
       expect(mockDescargarReporteSigPdf).toHaveBeenCalledWith(1, 10)
+      expect(mockToast).toHaveBeenCalledWith('Reporte patrimonial SIG generado en PDF.', 'success')
+      expect(mockNotifyError).not.toHaveBeenCalled()
 
       // Volver a Todo el Predio
       await wrapper.get('[data-testid="btn-todo-el-predio"]').trigger('click')

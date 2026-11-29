@@ -970,7 +970,7 @@ async function generarReportePdf() {
       edificioSeleccionado.value.idSieInfraestructura,
       idUeSeleccionada.value
     )
-    toast.success('Reporte patrimonial SIG generado en PDF.')
+    toast('Reporte patrimonial SIG generado en PDF.', 'success')
   } catch (err) {
     notifyError(err?.response?.data?.mensaje || 'No se pudo generar el reporte PDF del Visor SIG.')
   } finally {
