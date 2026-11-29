@@ -8,11 +8,14 @@ import { triggerFileDownload } from '@/utils/downloadHelper'
  */
 export const migracionService = {
   /**
-   * Descarga la plantilla oficial en Excel (.xlsx) para el cargado de inventarios históricos
-   * y dispara automáticamente la descarga en el navegador
+   * Descarga la plantilla oficial en Excel (.xlsx) dinámica de 2 hojas para el cargado de inventarios históricos
+   * y dispara automáticamente la descarga en el navegador.
+   * @param {number|null} idUe ID de la Unidad Educativa para filtrar ambientes válidos en la Hoja 2
    */
-  async descargarPlantillaExcel() {
+  async descargarPlantillaExcel(idUe = null) {
+    const params = idUe ? { idUe } : {}
     const response = await api.get('/migracion/historico/plantilla-excel', {
+      params,
       responseType: 'blob'
     })
     triggerFileDownload(

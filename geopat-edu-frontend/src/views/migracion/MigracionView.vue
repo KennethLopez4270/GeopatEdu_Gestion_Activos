@@ -26,6 +26,17 @@
       </div>
     </div>
 
+    <!-- Nota Informativa Plantilla Dinámica de 2 Hojas -->
+    <div class="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-xs flex items-start gap-2.5 shadow-sm">
+      <FileSpreadsheet class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+      <div>
+        <p class="font-semibold text-amber-950">Estructura dinámica de 2 pestañas:</p>
+        <p class="text-amber-800 mt-0.5 leading-relaxed">
+          La plantilla incluye la pestaña <strong>'Datos_Validos'</strong> con el catálogo MEFP 2026, ambientes y estados aceptados. Complete únicamente la <strong>Hoja 1</strong>; el sistema ignora la Hoja 2 al importar.
+        </p>
+      </div>
+    </div>
+
     <!-- Formulario de Importación Masiva -->
     <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
       <h3 class="text-base font-bold text-slate-800 mb-4">Subir Planilla Histórica Diligenciada</h3>
@@ -147,7 +158,9 @@ const formMeta = reactive({
 async function descargarPlantilla() {
   descargando.value = true
   try {
-    await migracionService.descargarPlantillaExcel()
+    const idUe = authStore.usuario?.idUe || formMeta.idUe || null
+    await migracionService.descargarPlantillaExcel(idUe)
+    notifyExito('Plantilla oficial descargada exitosamente con pestañas Plantilla_Migracion y Datos_Validos.')
   } catch (err) {
     console.warn('Error al descargar plantilla:', err)
     notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'No se pudo descargar la plantilla Excel.')

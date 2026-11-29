@@ -99,7 +99,7 @@
               <span class="gp-badge gp-badge-info text-[11px]">Normativa GAMLP / UBM</span>
             </div>
             <p class="text-xs text-slate-600 leading-relaxed">
-              Columnas oficiales de la plantilla descargable (<span class="font-mono font-semibold">plantilla-excel</span>). También se mantienen compatibles columnas opcionales como <span class="font-mono">CANTIDAD</span> y <span class="font-mono">CLASIFICADOR</span>:
+              La plantilla incluye la pestaña <strong>'Datos_Validos'</strong> con el catálogo MEFP 2026, ambientes y estados aceptados. Complete únicamente la <strong>Hoja 1</strong>; el sistema ignora la Hoja 2 al importar. Columnas oficiales de la plantilla:
             </p>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1 text-xs">
               <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-sky-300 transition-colors">
@@ -1520,7 +1520,8 @@ async function cargarDatos() {
 async function descargarPlantilla() {
   descargandoPlantilla.value = true
   try {
-    await migracionService.descargarPlantillaExcel()
+    const idUe = authStore.usuario?.idUe || (formCabecera.value?.idUe ? Number(formCabecera.value.idUe) : null)
+    await migracionService.descargarPlantillaExcel(idUe)
   } catch (err) {
     console.error('Error al descargar plantilla Excel:', err)
   } finally {
