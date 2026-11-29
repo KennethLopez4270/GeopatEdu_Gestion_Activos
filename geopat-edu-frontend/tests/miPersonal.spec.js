@@ -180,7 +180,7 @@ describe('MiPersonalView.vue - Gestión de Personal de Apoyo (Exclusivo Director
     await flushPromises()
 
     expect(personalService.registrarPersonal).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-testid="modal-registrar-error"]').text()).toContain('al menos 6 caracteres')
+    expect(wrapper.find('[data-testid="modal-registrar-error"]').text()).toContain('mínimo 8 caracteres')
 
     // Contraseña válida -> envía al servicio, cierra modal, muestra toast con CI y recarga
     await wrapper.find('[data-testid="input-reg-password"]').setValue('Clave2026*')

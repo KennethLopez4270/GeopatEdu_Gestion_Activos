@@ -67,10 +67,10 @@
               data-testid="input-password-nueva"
               :type="verNueva ? 'text' : 'password'"
               required
-              minlength="6"
+              minlength="8"
               maxlength="100"
               autocomplete="new-password"
-              placeholder="Mínimo 6 caracteres (distinta de 123456)"
+              placeholder="Mínimo 8 caracteres, mayúscula, minúscula, número y signo"
               class="gp-input pr-10 text-xs"
             />
             <button
@@ -82,9 +82,7 @@
               <Eye v-else :size="15" />
             </button>
           </div>
-          <p class="text-[11px] text-slate-500 mt-1">
-            Debe tener al menos 6 caracteres, ser distinta a la actual y diferente a la clave por defecto (123456).
-          </p>
+          <PasswordStrengthMeter :password="form.passwordNueva" />
         </div>
 
         <div>
@@ -95,7 +93,7 @@
               data-testid="input-password-confirmacion"
               :type="verConfirmacion ? 'text' : 'password'"
               required
-              minlength="6"
+              minlength="8"
               maxlength="100"
               autocomplete="new-password"
               placeholder="Repita la nueva contraseña"
@@ -110,6 +108,13 @@
               <Eye v-else :size="15" />
             </button>
           </div>
+          <p
+            v-if="form.confirmacionPassword && !coincidenContrasenas"
+            data-testid="aviso-no-coincide"
+            class="text-[11px] text-rose-600 font-medium mt-1"
+          >
+            Las contraseñas no coinciden.
+          </p>
         </div>
 
         <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
@@ -124,8 +129,8 @@
           <button
             type="submit"
             data-testid="btn-guardar-contrasena"
-            :disabled="guardando"
-            class="gp-btn gp-btn-primary text-xs font-bold"
+            :disabled="!puedeGuardar"
+            class="gp-btn gp-btn-primary text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Loader2 v-if="guardando" class="w-3.5 h-3.5 animate-spin" />
             <KeyRound v-else class="w-3.5 h-3.5" />
@@ -138,11 +143,13 @@
 </template>
 
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { KeyRound, X, Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-vue-next'
 import { useAuthStore } from '@/store/authStore'
 import { seguridadService } from '@/services/seguridadService'
 import { notifyExito, notifyError } from '@/utils/notify'
+import PasswordStrengthMeter from '@/components/PasswordStrengthMeter.vue'
+import { DEFAULT_PASSWORD, evaluarContrasena, obtenerMensajeErrorContrasena } from '@/utils/passwordPolicy'
 
 const props = defineProps({
   mostrar: {
@@ -166,6 +173,19 @@ const verNueva = ref(false)
 const verConfirmacion = ref(false)
 const guardando = ref(false)
 const errorLocal = ref('')
+
+const evaluacionNueva = computed(() => evaluarContrasena(form.passwordNueva))
+const coincidenContrasenas = computed(() =>
+  Boolean(form.passwordNueva) && form.passwordNueva === form.confirmacionPassword
+)
+const puedeGuardar = computed(() =>
+  !guardando.value
+  && Boolean(form.passwordActual && form.passwordActual.trim())
+  && evaluacionNueva.value.esValida
+  && coincidenContrasenas.value
+  && form.passwordNueva !== DEFAULT_PASSWORD
+  && form.passwordNueva.trim() !== '123456'
+)
 
 function limpiarFormulario() {
   form.passwordActual = ''
@@ -203,16 +223,16 @@ async function enviarCambio() {
     errorLocal.value = 'La nueva contraseña no puede estar vacía ni contener solo espacios.'
     return
   }
-  if (form.passwordNueva.trim() === '123456') {
-    errorLocal.value = 'La nueva contraseña no puede ser la clave por defecto (123456).'
+  if (form.passwordNueva.trim() === '123456' || form.passwordNueva === DEFAULT_PASSWORD) {
+    errorLocal.value = `La nueva contraseña no puede ser la clave por defecto (123456 / ${DEFAULT_PASSWORD}).`
     return
   }
-  if (form.passwordNueva !== form.passwordNueva.trim()) {
-    errorLocal.value = 'La nueva contraseña no puede contener espacios al inicio o al final.'
+  if (form.passwordNueva !== form.passwordNueva.trim() || /\s/.test(form.passwordNueva)) {
+    errorLocal.value = 'La nueva contraseña no puede contener espacios ni espacios al inicio o al final.'
     return
   }
-  if (form.passwordNueva.length < 6 || form.passwordNueva.length > 100) {
-    errorLocal.value = 'La nueva contraseña debe tener entre 6 y 100 caracteres.'
+  if (!evaluacionNueva.value.esValida) {
+    errorLocal.value = obtenerMensajeErrorContrasena(form.passwordNueva)
     return
   }
   if (form.passwordNueva === form.passwordActual) {

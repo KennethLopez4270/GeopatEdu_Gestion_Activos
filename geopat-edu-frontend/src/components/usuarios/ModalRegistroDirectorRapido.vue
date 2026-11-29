@@ -86,15 +86,23 @@
 
           <!-- Contraseña -->
           <div>
-            <label class="gp-label">Contraseña Institucional *</label>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label class="gp-label mb-0">Contraseña Institucional</label>
+              <button
+                v-if="form.password !== DEFAULT_PASSWORD"
+                type="button"
+                @click="form.password = DEFAULT_PASSWORD"
+                class="text-[11px] font-semibold text-sky-700 hover:text-sky-900 underline"
+              >
+                Usar {{ DEFAULT_PASSWORD }}
+              </button>
+            </div>
             <div class="relative">
               <input
                 v-model="form.password"
                 :type="mostrarPassword ? 'text' : 'password'"
-                required
-                minlength="6"
                 maxlength="100"
-                placeholder="Mínimo 6 caracteres (ej. 123456)"
+                :placeholder="`Por defecto: ${DEFAULT_PASSWORD}`"
                 class="gp-input pr-10"
                 data-testid="modal-director-password"
               />
@@ -108,6 +116,10 @@
                 <Eye v-else :size="16" />
               </button>
             </div>
+            <p class="text-[11px] text-slate-500 mt-1">
+              Por defecto: <strong class="font-mono text-slate-700">{{ DEFAULT_PASSWORD }}</strong>
+            </p>
+            <PasswordStrengthMeter v-if="form.password" :password="form.password" />
           </div>
 
           <!-- Rol Institucional fijado en Rol 4 (Director de Unidad Educativa) -->
@@ -153,6 +165,8 @@ import { ref, reactive, watch } from 'vue'
 import { UserPlus, AlertCircle, Eye, EyeOff, Loader2 } from 'lucide-vue-next'
 import { useAuthStore } from '@/store/authStore'
 import { seguridadService } from '@/services/seguridadService'
+import PasswordStrengthMeter from '@/components/PasswordStrengthMeter.vue'
+import { DEFAULT_PASSWORD, evaluarContrasena, obtenerMensajeErrorContrasena } from '@/utils/passwordPolicy'
 
 const props = defineProps({
   visible: {
@@ -184,7 +198,7 @@ const form = reactive({
   carnetIdentidad: '',
   nombres: '',
   apellidos: '',
-  password: '123456'
+  password: DEFAULT_PASSWORD
 })
 
 watch(
@@ -196,7 +210,7 @@ watch(
       form.carnetIdentidad = (props.ciInicial || '').trim()
       form.nombres = (props.nombresInicial || '').trim()
       form.apellidos = ''
-      form.password = '123456'
+      form.password = DEFAULT_PASSWORD
     }
   },
   { immediate: true }
@@ -216,8 +230,9 @@ async function guardarDirector() {
     return
   }
 
-  if (!form.password || form.password.length < 6) {
-    errorModal.value = 'La contraseña debe tener al menos 6 caracteres.'
+  const passwordFinal = form.password && form.password.length > 0 ? form.password : DEFAULT_PASSWORD
+  if (!evaluarContrasena(passwordFinal).esValida) {
+    errorModal.value = obtenerMensajeErrorContrasena(passwordFinal)
     return
   }
 
@@ -227,7 +242,7 @@ async function guardarDirector() {
       carnetIdentidad: form.carnetIdentidad.trim(),
       nombres: form.nombres.trim(),
       apellidos: form.apellidos.trim(),
-      password: form.password,
+      password: passwordFinal,
       rol: 4,
       idUe: null,
       ...(authStore.usuario?.idUsuario != null ? { usuarioCreacion: authStore.usuario.idUsuario } : {}),

@@ -132,7 +132,7 @@ describe('LoginView - Panel de Acceso Rapido de Usuarios de Demostracion', () =>
       })
       await flushPromises()
 
-      expect(wrapper.text()).toContain('Acceso Rápido de Prueba (Contraseña: 123456)')
+      expect(wrapper.text()).toContain('Acceso Rápido de Prueba (Contraseña: Password123!)')
       expect(wrapper.text()).toContain('5 disponibles')
 
       // Validar nombres oficiales de grupos por rol
@@ -155,7 +155,7 @@ describe('LoginView - Panel de Acceso Rapido de Usuarios de Demostracion', () =>
 
       // Validar texto de ayuda institucional
       expect(wrapper.text()).toContain(
-        'Contraseña por defecto de los usuarios de prueba: 123456 (un usuario con otra contraseña no ingresará con el autocompletado)'
+        'Contraseña por defecto de los usuarios de prueba: Password123! (un usuario con otra contraseña no ingresará con el autocompletado)'
       )
     })
 
@@ -281,7 +281,7 @@ describe('LoginView - Panel de Acceso Rapido de Usuarios de Demostracion', () =>
       const passInput = wrapper.find('#password')
 
       expect(carnetInput.element.value).toBe('4000004')
-      expect(passInput.element.value).toBe('123456')
+      expect(passInput.element.value).toBe('Password123!')
     })
   })
 })

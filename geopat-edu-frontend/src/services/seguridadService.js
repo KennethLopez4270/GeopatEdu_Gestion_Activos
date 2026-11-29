@@ -170,6 +170,21 @@ export const seguridadService = {
   },
 
   /**
+   * Restablece la contraseña de un usuario activo a Password123! (exclusivo Admin UBM Rol 1)
+   * @param {number} idUsuario ID del usuario a restablecer
+   * @param {number} [usuarioModificacion] ID del administrador UBM (opcional; el backend prioriza el JWT)
+   */
+  async restablecerContrasena(idUsuario, usuarioModificacion) {
+    const params = usuarioModificacion != null ? { usuarioModificacion } : {}
+    const response = await api.patch(
+      `/seguridad/usuarios/${idUsuario}/restablecer-contrasena`,
+      null,
+      { params }
+    )
+    return response.data
+  },
+
+  /**
    * Valida un token JWT con el backend verificando su vigencia y claims
    * @param {string} token Cadena JWT a evaluar
    */

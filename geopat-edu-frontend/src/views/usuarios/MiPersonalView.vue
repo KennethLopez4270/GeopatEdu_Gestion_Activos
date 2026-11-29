@@ -377,16 +377,24 @@
             </div>
 
             <div>
-              <label class="gp-label">Contraseña Inicial *</label>
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <label class="gp-label mb-0">Contraseña Inicial</label>
+                <button
+                  v-if="formRegistro.password !== DEFAULT_PASSWORD"
+                  type="button"
+                  @click="formRegistro.password = DEFAULT_PASSWORD"
+                  class="text-[11px] font-semibold text-sky-700 hover:text-sky-900 underline"
+                >
+                  Usar {{ DEFAULT_PASSWORD }}
+                </button>
+              </div>
               <div class="relative">
                 <input
                   v-model="formRegistro.password"
                   data-testid="input-reg-password"
                   :type="mostrarPasswordRegistro ? 'text' : 'password'"
-                  required
-                  minlength="6"
                   maxlength="100"
-                  placeholder="Mínimo 6 caracteres"
+                  :placeholder="`Por defecto: ${DEFAULT_PASSWORD}`"
                   class="gp-input pr-10 text-xs"
                 />
                 <button
@@ -398,6 +406,10 @@
                   <Eye v-else class="w-4 h-4" />
                 </button>
               </div>
+              <p class="text-[11px] text-slate-500 mt-1">
+                Por defecto: <strong class="font-mono text-slate-700">{{ DEFAULT_PASSWORD }}</strong> (si deja el campo vacío se asignará automáticamente).
+              </p>
+              <PasswordStrengthMeter v-if="formRegistro.password" :password="formRegistro.password" />
             </div>
           </div>
 
@@ -538,8 +550,9 @@
                 </button>
               </div>
               <p class="text-[11px] text-slate-500 mt-1">
-                Deje este campo vacío para conservar la contraseña actual (mínimo 6 caracteres si desea cambiarla).
+                Deje este campo vacío para conservar la contraseña actual (si la cambia, debe cumplir la política de seguridad).
               </p>
+              <PasswordStrengthMeter v-if="formEdicion.password" :password="formEdicion.password" />
             </div>
           </div>
 
@@ -576,6 +589,8 @@ import BasePagination from '@/components/common/BasePagination.vue'
 import { usePagination } from '@/composables/usePagination'
 import { formatearTurno } from '@/utils/formatoEducativo'
 import { confirmar, toast, notifyError } from '@/utils/notify'
+import PasswordStrengthMeter from '@/components/PasswordStrengthMeter.vue'
+import { DEFAULT_PASSWORD, evaluarContrasena, obtenerMensajeErrorContrasena } from '@/utils/passwordPolicy'
 import {
   Users,
   UserCheck,
@@ -737,7 +752,7 @@ function abrirModalRegistrar(rolInicial = null) {
   formRegistro.carnetIdentidad = ''
   formRegistro.nombres = ''
   formRegistro.apellidos = ''
-  formRegistro.password = ''
+  formRegistro.password = DEFAULT_PASSWORD
   if (rolInicial === 5 || rolInicial === 6) {
     formRegistro.rol = rolInicial
   } else {
@@ -757,14 +772,16 @@ async function guardarNuevoPersonal() {
   const ci = (formRegistro.carnetIdentidad || '').trim()
   const nombres = (formRegistro.nombres || '').trim()
   const apellidos = (formRegistro.apellidos || '').trim()
-  const password = formRegistro.password || ''
+  const password = formRegistro.password && formRegistro.password.length > 0
+    ? formRegistro.password
+    : DEFAULT_PASSWORD
 
   if (!ci || !nombres || !apellidos) {
     errorModalRegistrar.value = 'Debe completar carnet de identidad, nombres y apellidos.'
     return
   }
-  if (password.length < 6) {
-    errorModalRegistrar.value = 'La contraseña inicial debe tener al menos 6 caracteres.'
+  if (!evaluarContrasena(password).esValida) {
+    errorModalRegistrar.value = obtenerMensajeErrorContrasena(password)
     return
   }
   if (![5, 6].includes(Number(formRegistro.rol))) {
@@ -824,11 +841,11 @@ async function guardarEdicionPersonal() {
     return
   }
 
-  const passwordIngresada = formEdicion.password && formEdicion.password.trim() !== ''
+  const passwordIngresada = formEdicion.password && formEdicion.password.length > 0
     ? formEdicion.password
     : null
-  if (passwordIngresada && (passwordIngresada.length < 6 || passwordIngresada.length > 100)) {
-    errorModalEditar.value = 'La nueva contraseña debe tener entre 6 y 100 caracteres.'
+  if (passwordIngresada && !evaluarContrasena(passwordIngresada).esValida) {
+    errorModalEditar.value = obtenerMensajeErrorContrasena(passwordIngresada)
     return
   }
 

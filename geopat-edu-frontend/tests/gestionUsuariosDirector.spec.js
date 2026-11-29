@@ -367,7 +367,7 @@ describe('GestionUsuariosView - Titularidad y Advertencia de Cambio de Director'
     expect(wrapper.find('[data-testid="aviso-autoedicion-rol"]').exists()).toBe(true)
 
     await wrapper.get('[data-testid="input-nombres-usuario"]').setValue('Gonzalo Actualizado')
-    await wrapper.get('[data-testid="input-password-usuario"]').setValue('ClaveSegura2026')
+    await wrapper.get('[data-testid="input-password-usuario"]').setValue('ClaveSegura2026!')
     await wrapper.find('form').trigger('submit')
     await wrapper.vm.$nextTick()
     await new Promise(resolve => setTimeout(resolve, 30))
@@ -376,7 +376,7 @@ describe('GestionUsuariosView - Titularidad y Advertencia de Cambio de Director'
       1,
       expect.objectContaining({
         nombres: 'Gonzalo Actualizado',
-        password: 'ClaveSegura2026',
+        password: 'ClaveSegura2026!',
         rol: 1,
         idUe: null,
         usuarioModificacion: 1

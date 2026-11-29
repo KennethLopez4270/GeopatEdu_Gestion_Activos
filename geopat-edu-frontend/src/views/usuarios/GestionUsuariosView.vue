@@ -222,6 +222,17 @@
                     <span>Editar</span>
                   </button>
                   <button
+                    v-if="authStore.isAdmin && !u.marcaBaja"
+                    type="button"
+                    :data-testid="`btn-restablecer-clave-${u.idUsuario}`"
+                    @click="restablecerClaveUsuario(u)"
+                    class="gp-btn gp-btn-secondary text-xs py-1 px-2.5 inline-flex items-center gap-1 text-amber-700 border-amber-200 hover:bg-amber-50"
+                    title="Restablecer contraseña a Password123!"
+                  >
+                    <KeyRound :size="13" />
+                    <span>Restablecer</span>
+                  </button>
+                  <button
                     v-if="puedeGestionarEstado(u)"
                     type="button"
                     :data-testid="`btn-estado-usuario-${u.idUsuario}`"
@@ -507,8 +518,9 @@
                 </button>
               </div>
               <p class="text-[11px] text-slate-500 mt-1">
-                Deje este campo vacío para conservar la contraseña actual (mínimo 6 caracteres si desea cambiarla).
+                Deje este campo vacío para conservar la contraseña actual (si la cambia, debe cumplir la política de seguridad).
               </p>
+              <PasswordStrengthMeter v-if="formApoyo.password" :password="formApoyo.password" />
             </div>
 
             <div>
@@ -650,18 +662,28 @@
 
             <!-- Contraseña -->
             <div>
-              <label class="gp-label">
-                {{ modoEdicion ? 'Nueva Contraseña (Opcional)' : 'Contraseña Institucional *' }}
-              </label>
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <label class="gp-label mb-0">
+                  {{ modoEdicion ? 'Nueva Contraseña (Opcional)' : 'Contraseña Institucional' }}
+                </label>
+                <button
+                  v-if="!modoEdicion && formUsuario.password !== DEFAULT_PASSWORD"
+                  type="button"
+                  data-testid="btn-usar-password-defecto"
+                  @click="formUsuario.password = DEFAULT_PASSWORD"
+                  class="text-[11px] font-semibold text-sky-700 hover:text-sky-900 underline"
+                >
+                  Usar {{ DEFAULT_PASSWORD }}
+                </button>
+              </div>
               <div class="relative">
                 <input
                   v-model="formUsuario.password"
                   data-testid="input-password-usuario"
                   :type="mostrarPasswordModal ? 'text' : 'password'"
-                  :required="!modoEdicion"
                   :placeholder="modoEdicion
                     ? 'Dejar en blanco para mantener la contraseña actual'
-                    : 'Mínimo 6 caracteres (ej. 123456)'"
+                    : `Por defecto: ${DEFAULT_PASSWORD} (o escriba una clave segura)`"
                   class="gp-input pr-10"
                 />
                 <button
@@ -673,9 +695,16 @@
                   <Eye v-else :size="16" />
                 </button>
               </div>
-              <p v-if="modoEdicion" class="text-[11px] text-slate-500 mt-1">
-                Deje este campo vacío para conservar la contraseña actual (mínimo 6 caracteres si desea cambiarla).
+              <p v-if="!modoEdicion" class="text-[11px] text-slate-500 mt-1">
+                Contraseña por defecto: <strong class="font-mono text-slate-700">{{ DEFAULT_PASSWORD }}</strong> (si deja el campo vacío se asignará automáticamente).
               </p>
+              <p v-else class="text-[11px] text-slate-500 mt-1">
+                Deje este campo vacío para conservar la contraseña actual (si la cambia, debe cumplir la política de seguridad).
+              </p>
+              <PasswordStrengthMeter
+                v-if="(!modoEdicion && formUsuario.password) || (modoEdicion && formUsuario.password)"
+                :password="formUsuario.password"
+              />
             </div>
 
             <!-- Rol Asignado -->
@@ -808,8 +837,8 @@
             <button
               type="submit"
               data-testid="btn-guardar-usuario"
-              :disabled="guardando"
-              class="gp-btn gp-btn-primary"
+              :disabled="guardando || passwordModalInvalida"
+              class="gp-btn gp-btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Loader2 v-if="guardando" :size="15" class="animate-spin" />
               <span>
@@ -894,11 +923,14 @@ import { infraestructuraService } from '@/services/infraestructuraService'
 import { notifyError, confirmar, toast } from '@/utils/notify'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
 import BasePagination from '@/components/common/BasePagination.vue'
+import PasswordStrengthMeter from '@/components/PasswordStrengthMeter.vue'
+import { DEFAULT_PASSWORD, evaluarContrasena, obtenerMensajeErrorContrasena } from '@/utils/passwordPolicy'
 import { usePagination } from '@/composables/usePagination'
 import {
   Users,
   UserPlus,
   Pencil,
+  KeyRound,
   ShieldCheck,
   School,
   ClipboardList,
@@ -1404,11 +1436,11 @@ async function guardarEdicionApoyo() {
     return
   }
 
-  const passwordIngresada = formApoyo.password && formApoyo.password.trim() !== ''
+  const passwordIngresada = formApoyo.password && formApoyo.password.length > 0
     ? formApoyo.password
     : null
-  if (passwordIngresada && (passwordIngresada.length < 6 || passwordIngresada.length > 100)) {
-    errorModalApoyo.value = 'La nueva contraseña debe tener entre 6 y 100 caracteres.'
+  if (passwordIngresada && !evaluarContrasena(passwordIngresada).esValida) {
+    errorModalApoyo.value = obtenerMensajeErrorContrasena(passwordIngresada)
     return
   }
 
@@ -1467,6 +1499,28 @@ async function toggleEstadoPersonalApoyo(persona) {
   }
 }
 
+const passwordModalInvalida = computed(() => {
+  const pwd = formUsuario.password || ''
+  if (!pwd) return false
+  return !evaluarContrasena(pwd).esValida
+})
+
+async function restablecerClaveUsuario(u) {
+  const acepto = await confirmar({
+    titulo: 'Restablecer Contraseña',
+    mensaje: `¿Desea restablecer la contraseña de ${u.nombres} ${u.apellidos} (CI: ${u.carnetIdentidad}) a la clave institucional por defecto (${DEFAULT_PASSWORD})?`,
+    textoConfirmar: `Restablecer a ${DEFAULT_PASSWORD}`,
+    textoCancelar: 'Cancelar'
+  })
+  if (!acepto) return
+  try {
+    await seguridadService.restablecerContrasena(u.idUsuario, authStore.usuario?.idUsuario || 1)
+    toast(`Contraseña de ${u.nombres} ${u.apellidos} restablecida a ${DEFAULT_PASSWORD}.`, 'success')
+  } catch (err) {
+    await notifyError(err?.response?.data?.mensaje || 'No se pudo restablecer la contraseña del usuario.')
+  }
+}
+
 function abrirModalNuevoUsuario(rolPredeterminado = null) {
   modoEdicion.value = false
   usuarioEditando.value = null
@@ -1476,7 +1530,7 @@ function abrirModalNuevoUsuario(rolPredeterminado = null) {
   formUsuario.carnetIdentidad = ''
   formUsuario.nombres = ''
   formUsuario.apellidos = ''
-  formUsuario.password = '123456'
+  formUsuario.password = DEFAULT_PASSWORD
 
   if (authStore.isDme) {
     formUsuario.rol = 3
@@ -1537,12 +1591,12 @@ async function guardarEdicionUsuario() {
     return
   }
 
-  const passwordIngresada = formUsuario.password && formUsuario.password.trim() !== ''
+  const passwordIngresada = formUsuario.password && formUsuario.password.length > 0
     ? formUsuario.password
     : null
 
-  if (passwordIngresada && (passwordIngresada.length < 6 || passwordIngresada.length > 100)) {
-    errorModal.value = 'La nueva contraseña debe tener entre 6 y 100 caracteres.'
+  if (passwordIngresada && !evaluarContrasena(passwordIngresada).esValida) {
+    errorModal.value = obtenerMensajeErrorContrasena(passwordIngresada)
     return
   }
 
@@ -1621,6 +1675,14 @@ async function guardarNuevoUsuario() {
     confirmarCambioDirector = true
   }
 
+  const passwordCreacion = formUsuario.password && formUsuario.password.length > 0
+    ? formUsuario.password
+    : DEFAULT_PASSWORD
+  if (!evaluarContrasena(passwordCreacion).esValida) {
+    errorModal.value = obtenerMensajeErrorContrasena(passwordCreacion)
+    return
+  }
+
   guardando.value = true
 
   try {
@@ -1628,7 +1690,7 @@ async function guardarNuevoUsuario() {
       carnetIdentidad: (formUsuario.carnetIdentidad || '').trim(),
       nombres: (formUsuario.nombres || '').trim(),
       apellidos: (formUsuario.apellidos || '').trim(),
-      password: formUsuario.password,
+      password: passwordCreacion,
       rol: formUsuario.rol,
       idUe: requiereUe.value ? (formUsuario.idUe || null) : null,
       usuarioCreacion: authStore.usuario?.idUsuario || 1,

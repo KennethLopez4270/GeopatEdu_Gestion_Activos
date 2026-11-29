@@ -154,7 +154,7 @@
           <div class="flex items-center justify-between mb-2">
             <span class="font-semibold text-slate-300 flex items-center gap-1.5">
               <ShieldCheck :size="13" class="text-sky-400" />
-              <span>Acceso Rápido de Prueba (Contraseña: 123456)</span>
+              <span>Acceso Rápido de Prueba (Contraseña: Password123!)</span>
             </span>
             <span class="text-[10px] text-slate-400 font-mono">
               {{ usuariosFiltrados.length }} disponibles
@@ -192,7 +192,7 @@
                   v-for="u in grupo.usuarios"
                   :key="u.idUsuario || u.carnetIdentidad"
                   type="button"
-                  @click="rellenar(u.carnetIdentidad, '123456')"
+                  @click="rellenar(u.carnetIdentidad, 'Password123!')"
                   class="w-full p-2.5 rounded-xl bg-slate-800/70 hover:bg-slate-700/80 text-left text-slate-200 transition-all border border-slate-700/60 hover:border-sky-500/50 flex items-center justify-between gap-3 group"
                 >
                   <div class="flex items-center gap-2.5 min-w-0">
@@ -217,11 +217,11 @@
 
                   <div class="flex items-center gap-1.5 shrink-0">
                     <span class="text-[10px] text-sky-400 font-mono px-2 py-0.5 rounded bg-slate-700/40 group-hover:bg-sky-500/20 transition-colors">
-                      123456
+                      Password123!
                     </span>
                     <button
                       type="button"
-                      @click.stop="iniciarSesionDirecta(u.carnetIdentidad, '123456')"
+                      @click.stop="iniciarSesionDirecta(u.carnetIdentidad, 'Password123!')"
                       class="text-[10px] font-bold px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white transition-all shadow-sm flex items-center gap-1"
                       title="Iniciar sesión inmediatamente con este usuario"
                     >
@@ -241,7 +241,7 @@
 
           <!-- Texto de Ayuda -->
           <p class="text-[10px] text-slate-400 mt-2 italic border-t border-slate-800/80 pt-2">
-            Contraseña por defecto de los usuarios de prueba: 123456 (un usuario con otra contraseña no ingresará con el autocompletado)
+            Contraseña por defecto de los usuarios de prueba: Password123! (un usuario con otra contraseña no ingresará con el autocompletado)
           </p>
         </div>
       </div>
