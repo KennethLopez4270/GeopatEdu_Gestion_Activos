@@ -333,6 +333,7 @@
       <div v-if="actasFiltradas.length > 0" class="px-4 py-3 border-t border-slate-100">
         <BasePagination
           :total-items="actasFiltradas.length"
+          :total-pages="totalPaginas"
           :current-page="paginaActual"
           :page-size="tamanoPagina"
           item-label="actas"
@@ -346,9 +347,9 @@
     <div
       v-if="modalVisorAbierto"
       data-testid="modal-visor-pdf"
-      class="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
+      class="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-6"
     >
-      <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-6xl h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-[95vw] sm:w-full max-w-6xl max-h-[92dvh] flex flex-col overflow-hidden">
         <!-- Cabecera del Modal -->
         <div class="px-5 py-3.5 bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
           <div class="min-w-0">
@@ -434,8 +435,16 @@
           </div>
         </div>
 
+        <!-- Nota orientativa para navegadores móviles (< 640px) -->
+        <div
+          data-testid="visor-nota-movil-pdf"
+          class="sm:hidden px-4 py-2 bg-sky-50 border-b border-sky-200 text-[11px] text-sky-900 flex items-center justify-between gap-2"
+        >
+          <span>Si tu navegador móvil no previsualiza el PDF, usa <strong>Abrir en nueva pestaña</strong> o <strong>Descargar PDF</strong>.</span>
+        </div>
+
         <!-- Cuerpo del Visor -->
-        <div class="flex-1 bg-slate-100 relative overflow-hidden">
+        <div class="h-[65dvh] sm:h-[75dvh] bg-slate-100 relative overflow-hidden">
           <div v-if="cargandoPdf" class="absolute inset-0 flex flex-col items-center justify-center text-slate-500 gap-2">
             <RefreshCw class="w-7 h-7 animate-spin text-sky-600" />
             <p class="text-xs font-semibold">Cargando documento PDF...</p>
@@ -581,6 +590,8 @@ const actasFiltradas = computed(() => {
     return true
   })
 })
+
+const totalPaginas = computed(() => Math.max(1, Math.ceil(actasFiltradas.value.length / tamanoPagina.value)))
 
 const actasPaginadas = computed(() => {
   const inicio = (paginaActual.value - 1) * tamanoPagina.value

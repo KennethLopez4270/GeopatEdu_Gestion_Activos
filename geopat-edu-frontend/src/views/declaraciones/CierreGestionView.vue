@@ -1054,7 +1054,7 @@
           <label class="text-xs font-bold uppercase tracking-wider text-slate-700 block">
             Sentido de la Resolución UBM
           </label>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
               data-testid="btn-sentido-aprobar"

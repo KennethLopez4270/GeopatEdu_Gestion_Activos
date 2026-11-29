@@ -149,10 +149,10 @@
       </div>
     </div>
 
-    <!-- Layout Principal en 2 Columnas -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <!-- Layout Principal en 2 Columnas (Móvil: mapa arriba + detalle abajo; Escritorio: 7/5) -->
+    <div class="flex flex-col lg:grid lg:grid-cols-12 gap-4 sm:gap-6 items-start">
       <!-- Columna Izquierda: Mapa Interactivo Leaflet (7 de 12) -->
-      <div class="lg:col-span-7 space-y-4">
+      <div class="w-full lg:col-span-7 space-y-4">
         <div class="gp-card !p-0 overflow-hidden border-slate-300 shadow-sm relative">
           <!-- Cabecera del Mapa con Leyenda Rápida -->
           <div class="p-3 bg-slate-50 border-b border-slate-200 text-slate-800 flex items-center justify-between flex-wrap gap-2 text-xs">
@@ -179,7 +179,11 @@
           </div>
 
           <!-- Contenedor del Mapa Leaflet -->
-          <div id="mapa-visor" class="w-full h-[580px] relative z-0 bg-slate-100"></div>
+          <div
+            id="mapa-visor"
+            data-testid="contenedor-mapa-sig"
+            class="w-full h-[45vh] min-h-[300px] sm:h-[50vh] lg:h-[580px] relative z-0 bg-slate-100"
+          ></div>
 
           <!-- Barra de Acciones del Mapa -->
           <div class="p-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs flex-wrap gap-2">
@@ -212,7 +216,7 @@
       </div>
 
       <!-- Columna Derecha: Detalle de Predio / Unidad Educativa (5 de 12) -->
-      <div class="lg:col-span-5 space-y-4">
+      <div class="w-full lg:col-span-5 space-y-4">
         <div v-if="edificioSeleccionado" class="gp-card border-slate-200 shadow-sm space-y-4" data-testid="panel-detalle-predio-sig">
           <!-- Cabecera del Predio -->
           <div class="pb-3 border-b border-slate-200">
@@ -978,16 +982,24 @@ async function generarReportePdf() {
   }
 }
 
+function manejarResizeMapa() {
+  if (mapa && typeof mapa.invalidateSize === 'function') {
+    mapa.invalidateSize()
+  }
+}
+
 watch(edificiosFiltrados, () => {
   renderizarCapasMapa()
 })
 
 onMounted(async () => {
   inicializarMapa()
+  window.addEventListener('resize', manejarResizeMapa)
   await recargarTodo()
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', manejarResizeMapa)
   if (mapa) {
     mapa.remove()
     mapa = null

@@ -717,7 +717,7 @@
           </button>
         </div>
 
-        <div class="p-5 overflow-y-auto flex-1">
+        <div class="p-4 sm:p-5 overflow-x-auto overflow-y-auto flex-1">
           <table class="gp-table text-xs w-full">
             <thead>
               <tr>
@@ -817,7 +817,7 @@
               <span>Resolución Administrativa UBM</span>
             </div>
 
-            <div v-if="!modoObservar" class="grid grid-cols-2 gap-3 pt-1">
+            <div v-if="!modoObservar" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <button
                 type="button"
                 data-testid="btn-modal-aprobar-respaldo"
