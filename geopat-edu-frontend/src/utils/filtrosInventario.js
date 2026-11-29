@@ -12,7 +12,7 @@ import { coincideCategoriaBien } from '@/utils/categoriasBienes'
  */
 export function esDadoDeBaja(item) {
   if (!item) return false
-  return item.marcaBaja === true
+  return item.marcaBaja === true || Number(item.estadoLegal) === 4
 }
 
 /**

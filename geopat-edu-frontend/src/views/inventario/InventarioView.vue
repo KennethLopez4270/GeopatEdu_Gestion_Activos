@@ -416,7 +416,7 @@
           </div>
 
           <!-- Filtro de Estado Patrimonial (Alta / Baja) -->
-          <div>
+          <div data-testid="filtro-estado-patrimonial">
             <label class="block text-xs font-semibold text-slate-700 mb-1">Estado Patrimonial</label>
             <SearchableSelect
               v-model="filtroEstadoPatrimonial"
@@ -589,10 +589,14 @@
                     <Building2 class="w-3 h-3 text-slate-400 flex-shrink-0" />
                     <span>{{ item.nombreEdificio || 'Edificio Central' }}</span>
                   </div>
-                  <div class="text-[11px] text-slate-700 flex items-center gap-1 mt-1 font-medium bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200/60 max-w-fit">
-                    <User class="w-3 h-3 text-sky-600 flex-shrink-0" />
-                    <span class="truncate max-w-[140px]" :title="item.nombreCustodio">{{ item.nombreCustodio || 'Custodio Asignado' }}</span>
-                    <span v-if="item.ciCustodio" class="text-[10px] text-slate-400 font-mono">({{ item.ciCustodio }})</span>
+                  <div
+                    data-testid="etiqueta-custodio-activo"
+                    class="text-[11px] flex items-center gap-1 mt-1 font-medium px-1.5 py-0.5 rounded border max-w-fit"
+                    :class="esDadoDeBaja(item) ? 'text-rose-700 bg-rose-50/70 border-rose-200/80 italic' : 'text-slate-700 bg-slate-50 border-slate-200/60'"
+                  >
+                    <User class="w-3 h-3 flex-shrink-0" :class="esDadoDeBaja(item) ? 'text-rose-500' : 'text-sky-600'" />
+                    <span class="truncate max-w-[180px]" :title="obtenerEtiquetaCustodio(item)">{{ obtenerEtiquetaCustodio(item) }}</span>
+                    <span v-if="!esDadoDeBaja(item) && item.ciCustodio" class="text-[10px] text-slate-400 font-mono">({{ item.ciCustodio }})</span>
                   </div>
                 </td>
 
@@ -605,7 +609,7 @@
                     {{ item.esAmbienteCompartido ? 'Compartido' : 'Exclusivo' }}
                   </span>
                   <div
-                    v-if="item.esAmbienteCompartido && item.detalleCustodiaCompartida"
+                    v-if="!esDadoDeBaja(item) && item.esAmbienteCompartido && item.detalleCustodiaCompartida"
                     data-testid="detalle-regimen-custodio"
                     class="text-[10px] text-amber-800 font-medium mt-1 leading-snug max-w-[230px]"
                     :title="item.detalleCustodiaCompartida"
@@ -1981,19 +1985,19 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1 text-xs">
               <div>
                 <span class="text-slate-500 font-medium block">Custodio Titular:</span>
-                <span class="font-bold text-slate-900">{{ activoSeleccionado.nombreCustodio || 'Sin custodio asignado' }}</span>
+                <span class="font-bold text-slate-900">{{ obtenerEtiquetaCustodio(activoSeleccionado) }}</span>
               </div>
               <div>
                 <span class="text-slate-500 font-medium block">Cédula de Identidad (CI):</span>
-                <span class="font-bold text-slate-800 font-mono">{{ activoSeleccionado.nombreCustodio ? (activoSeleccionado.ciCustodio || '—') : '—' }}</span>
+                <span class="font-bold text-slate-800 font-mono">{{ !esDadoDeBaja(activoSeleccionado) && activoSeleccionado.nombreCustodio ? (activoSeleccionado.ciCustodio || '—') : '—' }}</span>
               </div>
               <div>
                 <span class="text-slate-500 font-medium block">Cargo Institucional:</span>
-                <span class="font-medium text-slate-700">{{ activoSeleccionado.nombreCustodio ? (activoSeleccionado.cargoCustodio || '—') : '—' }}</span>
+                <span class="font-medium text-slate-700">{{ esDadoDeBaja(activoSeleccionado) ? 'Bien Desincorporado (UBM)' : (activoSeleccionado.nombreCustodio ? (activoSeleccionado.cargoCustodio || '—') : '—') }}</span>
               </div>
             </div>
 
-            <div v-if="activoSeleccionado.detalleCustodiaCompartida" class="pt-2 border-t border-sky-200/60 text-[11px] text-sky-900 flex items-start gap-1.5">
+            <div v-if="!esDadoDeBaja(activoSeleccionado) && activoSeleccionado.detalleCustodiaCompartida" class="pt-2 border-t border-sky-200/60 text-[11px] text-sky-900 flex items-start gap-1.5">
               <Users class="w-3.5 h-3.5 text-sky-700 shrink-0 mt-0.5" />
               <span>{{ activoSeleccionado.detalleCustodiaCompartida }}</span>
             </div>
@@ -3242,12 +3246,32 @@ const opcionesOperatividad = [
   { value: false, label: 'Fuera de Uso' }
 ]
 
-const opcionesEstadoPatrimonial = [
-  { value: 'ALTA', label: 'Dado de Alta / Vigente', badge: 'Vigente' },
-  { value: 'TRAMITE_DOTACION', label: 'En Trámite de Dotación', badge: 'Dotación' },
-  { value: 'TRAMITE_BAJA', label: 'En Trámite de Baja', badge: 'Trámite' },
-  { value: 'BAJA', label: 'Dado de Baja', badge: 'Baja' }
-]
+const opcionesEstadoPatrimonial = computed(() => {
+  const base = [
+    { value: 'ALTA', label: 'Dado de Alta / Vigente', badge: 'Vigente' },
+    { value: 'TRAMITE_DOTACION', label: 'En Trámite de Dotación', badge: 'Dotación' },
+    { value: 'TRAMITE_BAJA', label: 'En Trámite de Baja', badge: 'Trámite' }
+  ]
+  if (isNivelCentral.value) {
+    base.push({ value: 'BAJA', label: 'Dado de Baja', badge: 'Baja' })
+  }
+  return base
+})
+
+function obtenerEtiquetaCustodio(item) {
+  if (!item) return 'Sin custodio asignado'
+  if (esDadoDeBaja(item)) {
+    return 'Sin custodio (Dado de Baja)'
+  }
+  const nom = typeof item.nombreCustodio === 'string' ? item.nombreCustodio.trim() : ''
+  if (nom && nom.toLowerCase() !== 'null' && nom.toLowerCase() !== 'undefined') {
+    return nom
+  }
+  if (item.usuarioCustodio === null || item.usuarioCustodio === undefined || item.usuarioCustodio === '') {
+    return 'Sin custodio asignado'
+  }
+  return 'Custodio Asignado'
+}
 
 const opcionesOperatividadEdicion = [
   { value: true, label: 'En Uso (Operativo en aula)' },

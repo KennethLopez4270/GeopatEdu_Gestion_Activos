@@ -300,6 +300,7 @@
 
                   <button
                     type="button"
+                    data-testid="btn-abrir-reparacion"
                     @click="abrirModalReparacion(exp)"
                     :disabled="!esCustodioExpediente(exp)"
                     class="gp-btn gp-btn-secondary py-1 px-2.5 text-xs text-emerald-700 hover:text-emerald-800 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 font-bold flex items-center gap-1"
@@ -605,9 +606,9 @@
     </div>
 
     <!-- Modal 2: Desestimar Baja / Ordenar Reparación en Colegio -->
-    <div v-if="mostrarModalReparacion" class="gp-modal-backdrop" @click.self="cerrarModalReparacion">
-      <div class="gp-modal max-w-xl bg-white border border-slate-200 shadow-2xl rounded-2xl">
-        <div class="gp-modal-header border-b border-slate-100">
+    <div v-if="mostrarModalReparacion" class="gp-modal-backdrop overflow-y-auto p-4" @click.self="cerrarModalReparacion">
+      <div data-testid="modal-reparacion-colegio" class="gp-modal max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden bg-white border border-slate-200 shadow-2xl rounded-2xl">
+        <div class="gp-modal-header shrink-0 border-b border-slate-100">
           <div class="gp-modal-title text-slate-900 flex items-center gap-2">
             <Wrench class="w-5 h-5 text-emerald-600" />
             <span>Desestimar Baja &bull; Reparación Interna en Colegio</span>
@@ -617,7 +618,7 @@
           </button>
         </div>
 
-        <div class="gp-modal-body space-y-4">
+        <div class="gp-modal-body flex-1 overflow-y-auto min-h-0 space-y-4">
           <!-- Alerta de Bloqueo si el usuario autenticado no es el Custodio Nominal del activo -->
           <div
             v-if="!esCustodioExpediente(expedienteSeleccionado)"
@@ -642,11 +643,32 @@
             </p>
           </div>
 
-          <!-- Alerta de Permanencia -->
-          <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2.5">
+          <!-- Selector obligatorio de Estado Físico Resultante tras Reparación -->
+          <div>
+            <label for="select-estado-fisico-reparacion" class="gp-label text-slate-700">
+              Estado físico resultante tras reparación *
+            </label>
+            <select
+              id="select-estado-fisico-reparacion"
+              v-model.number="estadoFisicoReparacion"
+              data-testid="select-estado-fisico-reparacion"
+              class="gp-select text-xs w-full bg-white border-slate-300 text-slate-900 font-semibold"
+              required
+            >
+              <option :value="2">REGULAR (Desgaste normal — Operativo en uso)</option>
+              <option :value="3">MALO (Operativo con deterioro reparable)</option>
+              <option :value="1">BUENO (Restaurado a óptimas condiciones)</option>
+            </select>
+          </div>
+
+          <!-- Leyenda clara de retorno automático a OPERATIVO (EN USO) -->
+          <div
+            data-testid="leyenda-rehabilitacion-operativo"
+            class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2.5"
+          >
             <CheckCircle2 class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <p class="leading-relaxed text-[11px]">
-              El activo <strong>no será dado de baja</strong>. Permanecerá activo en el padrón escolar y se notificará al funcionario solicitante con las instrucciones de mantenimiento.
+              Al confirmar la reparación, el bien volverá automáticamente a estado <strong>OPERATIVO (EN USO)</strong> en el Padrón de Inventario con la condición física elegida.
             </p>
           </div>
 
@@ -658,6 +680,7 @@
             </div>
             <textarea
               v-model="instruccionReparacion"
+              data-testid="textarea-instruccion-reparacion"
               rows="3"
               maxlength="300"
               class="gp-input w-full resize-none text-xs bg-white border-slate-300 text-slate-900 placeholder:text-slate-400"
@@ -673,8 +696,9 @@
 
           <button
             type="button"
+            data-testid="btn-confirmar-reparacion"
             @click="confirmarReparacionColegio"
-            :disabled="instruccionReparacion.trim().length < 10 || procesando || !esCustodioExpediente(expedienteSeleccionado)"
+            :disabled="instruccionReparacion.trim().length < 10 || ![1, 2, 3].includes(Number(estadoFisicoReparacion)) || procesando || !esCustodioExpediente(expedienteSeleccionado)"
             class="gp-btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 px-4 py-2 rounded-xl transition-colors shadow-sm"
             :class="{ 'opacity-50 cursor-not-allowed': !esCustodioExpediente(expedienteSeleccionado) }"
             :title="!esCustodioExpediente(expedienteSeleccionado) ? getAvisoCustodiaExpediente(expedienteSeleccionado) : ''"
@@ -1036,6 +1060,7 @@ const expedienteSeleccionado = ref(null)
 const justificacionDirectiva = ref('')
 const tipoBajaVistoBueno = ref(1)
 const instruccionReparacion = ref('')
+const estadoFisicoReparacion = ref(2) // 2 = REGULAR por defecto (permitidos: 1=BUENO, 2=REGULAR, 3=MALO)
 
 const tiposBajaLista = computed(() =>
   tiposBajaCache.value.length > 0 ? tiposBajaCache.value : TIPOS_BAJA_BASE
@@ -1251,6 +1276,7 @@ async function confirmarVistoBuenoUbm() {
 function abrirModalReparacion(exp) {
   expedienteSeleccionado.value = exp
   instruccionReparacion.value = ''
+  estadoFisicoReparacion.value = 2 // REGULAR preseleccionado por defecto
   mostrarModalReparacion.value = true
 }
 
@@ -1258,10 +1284,17 @@ function cerrarModalReparacion() {
   mostrarModalReparacion.value = false
   expedienteSeleccionado.value = null
   instruccionReparacion.value = ''
+  estadoFisicoReparacion.value = 2
 }
 
 async function confirmarReparacionColegio() {
   if (!expedienteSeleccionado.value || instruccionReparacion.value.trim().length < 10) return
+
+  const nuevoEstado = Number(estadoFisicoReparacion.value)
+  if (![1, 2, 3].includes(nuevoEstado)) {
+    await notifyAdvertencia('Un activo rehabilitado por reparación debe quedar en estado físico Bueno, Regular o Malo (no Irreparable).', 'Estado Físico Inválido')
+    return
+  }
 
   if (!esCustodioExpediente(expedienteSeleccionado.value)) {
     await notifyError('Acceso denegado: Solo el custodio asignado a este activo puede ordenar su reparación interna.', 'Custodia Requerida')
@@ -1279,13 +1312,18 @@ async function confirmarReparacionColegio() {
     const dto = {
       idUsuarioDirector: idDirectorActual,
       accion: 'REPARAR_EN_COLEGIO',
-      observacionesDirectivas: instruccionReparacion.value.trim()
+      observacionesDirectivas: instruccionReparacion.value.trim(),
+      nuevoEstadoFisico: nuevoEstado
     }
 
     await trazabilidadService.vistoBuenoDirector(expedienteSeleccionado.value.idMovimiento, dto)
+    const etiquetaEstado = obtenerTextoEstadoFisico(nuevoEstado).toUpperCase()
     cerrarModalReparacion()
     await cargarDatos()
-    await notifyExito('Orden de reparación interna registrada exitosamente.', 'Reparación Registrada')
+    await notifyExito(
+      `Orden de reparación registrada. El bien retornó a OPERATIVO (EN USO) con condición física ${etiquetaEstado}.`,
+      'Activo Rehabilitado'
+    )
   } catch (error) {
     console.error('Error al ordenar reparación en colegio:', error)
     const mensajeError = error.response?.data?.mensaje || error.response?.data?.message || 'Error al registrar la instrucción de reparación.'

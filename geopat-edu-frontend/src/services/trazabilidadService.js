@@ -186,7 +186,7 @@ export const trazabilidadService = {
    * Paso 2: Visto Bueno del Director Escolar (Solicitar baja UBM o derivar a reparación interna)
    * Acepta DTO JSON o FormData (multipart/form-data) para adjuntar o reemplazar el expediente PDF.
    * @param {number} idMovimiento ID del movimiento de daño/baja
-   * @param {object|FormData} data { usuarioDirector, accion, justificacionDirectiva } o FormData
+   * @param {object|FormData} data { idUsuarioDirector, accion, observacionesDirectivas, tipoBaja, nuevoEstadoFisico } o FormData
    */
   async vistoBuenoDirector(idMovimiento, data) {
     const isFormData = typeof FormData !== 'undefined' && data instanceof FormData
