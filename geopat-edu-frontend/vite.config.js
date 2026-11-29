@@ -11,8 +11,21 @@ export default defineConfig({
     }
   },
   server: {
+    host: true,
     port: 5173,
-    open: true
+    strictPort: true,
+    open: true,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyReq) => {
+            proxyReq.removeHeader('origin')
+          })
+        }
+      }
+    }
   }
 })
 
