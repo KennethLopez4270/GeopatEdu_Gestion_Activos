@@ -590,7 +590,7 @@ class GeneradorPdfServiceTest {
 
             String texto = new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " ");
             assertTrue(texto.contains("FORMULARIO I — ACTA DE INCORPORACIÓN DE BIENES DE USO"));
-            assertTrue(texto.contains("ACTA-INC-2026-0012"));
+            assertTrue(texto.contains("ACTA-INC-2026-00012"));
             assertTrue(texto.contains("Donación Externa / ONG"));
             assertTrue(texto.contains("TOTAL BIENES INCORPORADOS: 2"));
             assertTrue(texto.contains("100000000000101") && texto.contains("100000000000102"));

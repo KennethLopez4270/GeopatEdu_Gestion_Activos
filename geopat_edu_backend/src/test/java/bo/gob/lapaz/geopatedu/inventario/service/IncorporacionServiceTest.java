@@ -642,7 +642,7 @@ class IncorporacionServiceTest {
                 assertTrue(Boolean.TRUE.equals(mov.getEstaSellado()));
                 assertNotNull(mov.getDocumentoRespaldoSellado());
                 assertTrue(mov.getNroResolucionRespaldo().startsWith("ACTA-INC-")
-                                && mov.getNroResolucionRespaldo().endsWith("-0044"));
+                                && mov.getNroResolucionRespaldo().matches("^ACTA-INC-\\d{4}-\\d{5}$"));
                 assertNotNull(mov.getFechaHoraMovimiento());
                 assertNotNull(mov.getFechaAutorizacion());
                 assertNotNull(mov.getCodigoVerificacionUuid());
@@ -873,46 +873,129 @@ class IncorporacionServiceTest {
                 assertTrue(ultimo.getDetalleCambio().contains("Factura ilegible"));
         }
 
+        @Test
+        void testListarIncorporaciones_DevuelveTotalDocumentosAdjuntosRealYFallbackLegado() {
+                bo.gob.lapaz.geopatedu.trazabilidad.repository.DocumentoAdjuntoTramiteRepository adjRepo = org.mockito.Mockito
+                                .mock(bo.gob.lapaz.geopatedu.trazabilidad.repository.DocumentoAdjuntoTramiteRepository.class);
+                org.springframework.test.util.ReflectionTestUtils.setField(
+                                incorporacionService, "documentoAdjuntoTramiteRepository", adjRepo);
+
+                UnidadEducativa ue = crearUe(1, 10);
+
+                SolicitudIncorporacion solConMultiples = new SolicitudIncorporacion();
+                solConMultiples.setIdSolicitudInc(201);
+                solConMultiples.setUnidadEducativa(ue);
+                solConMultiples.setUsuarioDirector(10);
+                solConMultiples.setOrigenIncorporacion(2);
+                solConMultiples.setEstadoTramite(1);
+                solConMultiples.setDocumentoActa("%PDF-1.4".getBytes());
+
+                SolicitudIncorporacion solSoloLegado = new SolicitudIncorporacion();
+                solSoloLegado.setIdSolicitudInc(202);
+                solSoloLegado.setUnidadEducativa(ue);
+                solSoloLegado.setUsuarioDirector(10);
+                solSoloLegado.setOrigenIncorporacion(3);
+                solSoloLegado.setEstadoTramite(2);
+                solSoloLegado.setDocumentoActa("%PDF-1.4 legado".getBytes());
+
+                when(solicitudIncorporacionRepository.findAllByOrderByFechaRegistroDesc())
+                                .thenReturn(List.of(solConMultiples, solSoloLegado));
+                when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(201))
+                                .thenReturn(List.of());
+                when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(202))
+                                .thenReturn(List.of());
+                when(adjRepo.countBySolicitudIncorporacion_IdSolicitudIncAndMarcaBajaFalse(201)).thenReturn(3L);
+                when(adjRepo.countBySolicitudIncorporacion_IdSolicitudIncAndMarcaBajaFalse(202)).thenReturn(0L);
+
+                List<SolicitudIncorporacionDTO> lista = incorporacionService.listarTodas();
+
+                assertEquals(2, lista.size());
+                assertEquals(3, lista.get(0).getTotalDocumentosAdjuntos(),
+                                "Debe reflejar el conteo real de 3 adjuntos activos");
+                assertEquals(1, lista.get(1).getTotalDocumentosAdjuntos(),
+                                "Debe retornar 1 como respaldo legado cuando hay 0 filas en adjuntos pero existe documentoActa");
+        }
+
     @Test
-    void testListarIncorporaciones_DevuelveTotalDocumentosAdjuntosRealYFallbackLegado() {
-        bo.gob.lapaz.geopatedu.trazabilidad.repository.DocumentoAdjuntoTramiteRepository adjRepo =
-                org.mockito.Mockito.mock(bo.gob.lapaz.geopatedu.trazabilidad.repository.DocumentoAdjuntoTramiteRepository.class);
-        org.springframework.test.util.ReflectionTestUtils.setField(
-                incorporacionService, "documentoAdjuntoTramiteRepository", adjRepo);
-
-        UnidadEducativa ue = crearUe(1, 10);
-
-        SolicitudIncorporacion solConMultiples = new SolicitudIncorporacion();
-        solConMultiples.setIdSolicitudInc(201);
-        solConMultiples.setUnidadEducativa(ue);
-        solConMultiples.setUsuarioDirector(10);
-        solConMultiples.setOrigenIncorporacion(2);
-        solConMultiples.setEstadoTramite(1);
-        solConMultiples.setDocumentoActa("%PDF-1.4".getBytes());
-
-        SolicitudIncorporacion solSoloLegado = new SolicitudIncorporacion();
-        solSoloLegado.setIdSolicitudInc(202);
-        solSoloLegado.setUnidadEducativa(ue);
-        solSoloLegado.setUsuarioDirector(10);
-        solSoloLegado.setOrigenIncorporacion(3);
-        solSoloLegado.setEstadoTramite(2);
-        solSoloLegado.setDocumentoActa("%PDF-1.4 legado".getBytes());
-
-        when(solicitudIncorporacionRepository.findAllByOrderByFechaRegistroDesc())
-                .thenReturn(List.of(solConMultiples, solSoloLegado));
-        when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(201))
+    void testGenerarCorrelativoActaIncorporacionAnual_SinRegistrosPrevios_Genera00001() {
+        int anio = 2026;
+        when(historialMovimientoRepository.findNrosResolucionConPrefijo("ACTA-INC-" + anio + "-"))
                 .thenReturn(List.of());
-        when(detalleActivoIncorporacionRepository.findBySolicitudIncorporacion_IdSolicitudInc(202))
+
+        String correlativo = incorporacionService.generarCorrelativoActaIncorporacionAnual(anio);
+
+        assertEquals("ACTA-INC-2026-00001", correlativo,
+                "En una gestión sin registros previos debe iniciar con el correlativo 00001 de 5 dígitos");
+    }
+
+    @Test
+    void testGenerarCorrelativoActaIncorporacionAnual_ContinuidadDesdeRegistro4Digitos() {
+        int anio = 2026;
+        // Registro histórico previo con formato de 4 dígitos
+        when(historialMovimientoRepository.findNrosResolucionConPrefijo("ACTA-INC-" + anio + "-"))
+                .thenReturn(List.of("ACTA-INC-2026-0012"));
+
+        String correlativo = incorporacionService.generarCorrelativoActaIncorporacionAnual(anio);
+
+        assertEquals("ACTA-INC-2026-00013", correlativo,
+                "Debe continuar secuencialmente desde un registro previo de 4 dígitos (0012 -> 00013)");
+    }
+
+    @Test
+    void testGenerarCorrelativoActaIncorporacionAnual_ContinuidadConFormatoCombinado() {
+        int anio = 2026;
+        // Registros que incluyen texto complementario de resolución
+        when(historialMovimientoRepository.findNrosResolucionConPrefijo("ACTA-INC-" + anio + "-"))
+                .thenReturn(List.of("ACTA-INC-2026-0012 | RES-UBM-001", "ACTA-INC-2026-00025"));
+
+        String correlativo = incorporacionService.generarCorrelativoActaIncorporacionAnual(anio);
+
+        assertEquals("ACTA-INC-2026-00026", correlativo,
+                "Debe extraer correctamente el máximo incluso si el registro contiene separadores o sufijos");
+    }
+
+    @Test
+    void testGenerarCorrelativoActaIncorporacionAnual_SoportaMasDe9999() {
+        int anio = 2026;
+        // Supera el umbral de 4 dígitos hacia los 5 dígitos
+        when(historialMovimientoRepository.findNrosResolucionConPrefijo("ACTA-INC-" + anio + "-"))
+                .thenReturn(List.of("ACTA-INC-2026-09999"));
+
+        String correlativo10000 = incorporacionService.generarCorrelativoActaIncorporacionAnual(anio);
+        assertEquals("ACTA-INC-2026-10000", correlativo10000,
+                "Al superar 9999 debe generar correlativo 10000 sin desbordar");
+
+        // Caso en límite superior
+        when(historialMovimientoRepository.findNrosResolucionConPrefijo("ACTA-INC-" + anio + "-"))
+                .thenReturn(List.of("ACTA-INC-2026-99998"));
+
+        String correlativo99999 = incorporacionService.generarCorrelativoActaIncorporacionAnual(anio);
+        assertEquals("ACTA-INC-2026-99999", correlativo99999,
+                "Debe soportar correlativos hasta el límite máximo 99999");
+    }
+
+    @Test
+    void testGenerarCorrelativoActaIncorporacionAnual_ExcederLimite99999_LanzaIllegalStateException() {
+        int anio = 2026;
+        when(historialMovimientoRepository.findNrosResolucionConPrefijo("ACTA-INC-" + anio + "-"))
+                .thenReturn(List.of("ACTA-INC-2026-99999"));
+
+        IllegalStateException ex = org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalStateException.class,
+                () -> incorporacionService.generarCorrelativoActaIncorporacionAnual(anio)
+        );
+
+        assertTrue(ex.getMessage().contains("límite máximo anual de 99999"));
+    }
+
+    @Test
+    void testGenerarCorrelativoActaIncorporacionAnual_CambioGestion_ReiniciaCorrelativo() {
+        when(historialMovimientoRepository.findNrosResolucionConPrefijo("ACTA-INC-2027-"))
                 .thenReturn(List.of());
-        when(adjRepo.countBySolicitudIncorporacion_IdSolicitudIncAndMarcaBajaFalse(201)).thenReturn(3L);
-        when(adjRepo.countBySolicitudIncorporacion_IdSolicitudIncAndMarcaBajaFalse(202)).thenReturn(0L);
 
-        List<SolicitudIncorporacionDTO> lista = incorporacionService.listarTodas();
+        String correlativo2027 = incorporacionService.generarCorrelativoActaIncorporacionAnual(2027);
 
-        assertEquals(2, lista.size());
-        assertEquals(3, lista.get(0).getTotalDocumentosAdjuntos(),
-                "Debe reflejar el conteo real de 3 adjuntos activos");
-        assertEquals(1, lista.get(1).getTotalDocumentosAdjuntos(),
-                "Debe retornar 1 como respaldo legado cuando hay 0 filas en adjuntos pero existe documentoActa");
+        assertEquals("ACTA-INC-2027-00001", correlativo2027,
+                "Al cambiar de gestión anual, el correlativo debe reiniciar en 00001");
     }
 }
