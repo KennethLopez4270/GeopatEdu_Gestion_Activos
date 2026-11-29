@@ -378,6 +378,13 @@ async function iniciarScanner() {
     scannerContainerRef.value.innerHTML = ''
   }
 
+  if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    estadoCamara.value = 'error'
+    mensajeErrorCamara.value = 'El acceso a la cámara desde celular requiere conexión segura HTTPS (inicie con "npm run dev:wifi" y abra https://<IP>:5173).'
+    emit('camera-error', mensajeErrorCamara.value)
+    return
+  }
+
   await listarCamaras()
   await inicializarNativeDetector()
 
