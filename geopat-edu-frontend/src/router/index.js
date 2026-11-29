@@ -38,6 +38,7 @@ import InspeccionPerimetralView from '@/views/trazabilidad/InspeccionPerimetralV
 
 // Vistas de Declaraciones Juradas y Seguridad
 import CierreGestionView from '@/views/declaraciones/CierreGestionView.vue'
+import ArchivoActasView from '@/views/trazabilidad/ArchivoActasView.vue'
 import BitacoraLogsView from '@/views/seguridad/BitacoraLogsView.vue'
 import ReasignacionDirectoresView from '@/views/ubm/ReasignacionDirectoresView.vue'
 import MiPersonalView from '@/views/usuarios/MiPersonalView.vue'
@@ -206,6 +207,12 @@ const routes = [
       {
         path: 'declaraciones',
         redirect: '/cierre-gestion'
+      },
+      {
+        path: 'archivo-actas',
+        name: 'archivo-actas',
+        component: ArchivoActasView,
+        meta: { requiresAuth: true, title: 'Archivo Central de Actas', rolesPermitidos: [1, 3] }
       },
 
       // 8. Administración y Usuarios

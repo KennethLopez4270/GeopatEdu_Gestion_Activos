@@ -282,7 +282,8 @@ const navModules = [
     roles: [1, 3, 4, 5, 6],
     subItems: [
       { title: 'Inspección Perimetral GPS', path: '/inspeccion-perimetral', roles: [1, 3, 4, 5, 6] },
-      { title: 'Declaración Jurada Anual', path: '/cierre-gestion', roles: [1, 3, 4] }
+      { title: 'Declaración Jurada Anual', path: '/cierre-gestion', roles: [1, 3, 4] },
+      { title: 'Archivo de Actas', path: '/archivo-actas', roles: [1, 3] }
     ]
   },
   {
