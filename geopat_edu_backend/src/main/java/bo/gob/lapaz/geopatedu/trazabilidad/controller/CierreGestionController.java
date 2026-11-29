@@ -170,6 +170,30 @@ public class CierreGestionController {
         return ResponseEntity.ok(declaracionJuradaService.obtenerCuadreInventarioEdificio(idSie, gestion));
     }
 
+    @GetMapping("/cumplimiento-gestion")
+    @Operation(summary = "Control de cumplimiento de Declaraciones Juradas por Unidad Educativa (UBM / DME)", description = "Cruza todas las Unidades Educativas activas contra las declaraciones juradas de la gestión indicada")
+    public ResponseEntity<bo.gob.lapaz.geopatedu.trazabilidad.dto.ResumenCumplimientoGestionDTO> obtenerCumplimientoPorGestion(
+            @Parameter(description = "Gestión fiscal (año). Si se omite, usa el año actual", example = "2026")
+            @RequestParam(required = false) Integer gestion,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuario(authHeader, idUsuario);
+        log.info("REST: Control de cumplimiento de Declaraciones Juradas gestión {} solicitado por usuario ID: {}", gestion, idOperador);
+        return ResponseEntity.ok(declaracionJuradaService.obtenerCumplimientoPorGestion(gestion, idOperador));
+    }
+
+    @PostMapping("/cumplimiento-gestion/{idUe}/recordatorio")
+    @Operation(summary = "Enviar recordatorio UBM a Director Titular de U.E. con declaración pendiente", description = "Exclusivo para Administrador UBM (Rol 1): emite notificación institucional y registra evento en bitácora")
+    public ResponseEntity<bo.gob.lapaz.geopatedu.trazabilidad.dto.CumplimientoDeclaracionUeDTO> enviarRecordatorioDeclaracion(
+            @PathVariable Integer idUe,
+            @RequestParam(required = false) Integer gestion,
+            @RequestParam(required = false) Integer idUsuarioUbm,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuario(authHeader, idUsuarioUbm);
+        log.info("REST: Enviando recordatorio de Declaración Jurada a UE ID: {} gestión {} por UBM ID: {}", idUe, gestion, idOperador);
+        return ResponseEntity.ok(declaracionJuradaService.enviarRecordatorioDeclaracion(idUe, gestion, idOperador));
+    }
+
     private Integer resolverIdUsuario(String authHeader, Integer idUsuarioParam) {
         return OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, authHeader, idUsuarioParam);
     }

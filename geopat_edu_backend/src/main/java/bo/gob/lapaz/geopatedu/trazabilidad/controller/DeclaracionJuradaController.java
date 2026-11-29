@@ -182,4 +182,25 @@ public class DeclaracionJuradaController {
         log.info("REST: Solicitud de cuadre de inventario para edificio ID: {}, gestión: {}", idSie, gestion);
         return ResponseEntity.ok(declaracionJuradaService.obtenerCuadreInventarioEdificio(idSie, gestion));
     }
+
+    @GetMapping("/cumplimiento-gestion")
+    @Operation(summary = "Control de cumplimiento de Declaraciones Juradas por Unidad Educativa (UBM / DME)")
+    public ResponseEntity<bo.gob.lapaz.geopatedu.trazabilidad.dto.ResumenCumplimientoGestionDTO> obtenerCumplimientoPorGestion(
+            @RequestParam(required = false) Integer gestion,
+            @RequestParam(required = false) Integer idUsuario,
+            @org.springframework.web.bind.annotation.RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, authHeader, idUsuario);
+        return ResponseEntity.ok(declaracionJuradaService.obtenerCumplimientoPorGestion(gestion, idOperador));
+    }
+
+    @PostMapping("/cumplimiento-gestion/{idUe}/recordatorio")
+    @Operation(summary = "Enviar recordatorio UBM a Director Titular de U.E. con declaración pendiente")
+    public ResponseEntity<bo.gob.lapaz.geopatedu.trazabilidad.dto.CumplimientoDeclaracionUeDTO> enviarRecordatorioDeclaracion(
+            @PathVariable Integer idUe,
+            @RequestParam(required = false) Integer gestion,
+            @RequestParam(required = false) Integer idUsuarioUbm,
+            @org.springframework.web.bind.annotation.RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(null, authHeader, idUsuarioUbm);
+        return ResponseEntity.ok(declaracionJuradaService.enviarRecordatorioDeclaracion(idUe, gestion, idOperador));
+    }
 }

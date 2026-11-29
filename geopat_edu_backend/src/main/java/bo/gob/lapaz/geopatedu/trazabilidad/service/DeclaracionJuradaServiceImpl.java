@@ -1239,4 +1239,342 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                 .cantidadActas(actas.size())
                 .build();
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public bo.gob.lapaz.geopatedu.trazabilidad.dto.ResumenCumplimientoGestionDTO obtenerCumplimientoPorGestion(
+            Integer gestion, Integer idUsuarioOperador) {
+        if (idUsuarioOperador == null) {
+            throw new SecurityException(
+                    "Acceso denegado: debe autenticarse como UBM (Rol 1) o DME (Rol 3) para consultar el control de cumplimiento.");
+        }
+        Usuario operador = usuarioRepository.findById(idUsuarioOperador).orElse(null);
+        if (operador == null || Boolean.TRUE.equals(operador.getMarcaBaja())
+                || (!Objects.equals(operador.getRol(), 1) && !Objects.equals(operador.getRol(), 3))) {
+            throw new SecurityException(
+                    "Acceso denegado: solo la UBM (Rol 1) y la DME (Rol 3) pueden consultar el cumplimiento de Declaraciones Juradas por Unidad Educativa.");
+        }
+
+        int gestionEfectiva = (gestion != null && gestion > 0) ? gestion : Year.now().getValue();
+        log.info("Consultando control de cumplimiento de Declaraciones Juradas para gestión {} por usuario ID {} (Rol {})",
+                gestionEfectiva, idUsuarioOperador, operador.getRol());
+
+        List<UnidadEducativa> uesActivasRaw = unidadEducativaRepository.findByMarcaBajaFalseOrderByNombreColegioAsc();
+        List<UnidadEducativa> uesActivas = uesActivasRaw == null ? List.of()
+                : uesActivasRaw.stream()
+                        .filter(u -> u != null && !Boolean.TRUE.equals(u.getMarcaBaja()))
+                        .toList();
+
+        List<DeclaracionJurada> declaracionesGestion = declaracionJuradaRepository
+                .findByGestionOrderByFechaFirmaDigitalDesc(gestionEfectiva);
+
+        // Cargar todos los directores activos (Rol 4) en una sola consulta para evitar N+1
+        List<Usuario> directoresActivos = usuarioRepository.findByRolAndMarcaBajaFalseOrderByApellidosAsc(4);
+        Map<Integer, Usuario> directorPorId = new HashMap<>();
+        Map<Integer, Usuario> directorPorUe = new HashMap<>();
+        if (directoresActivos != null) {
+            for (Usuario dir : directoresActivos) {
+                if (dir == null || Boolean.TRUE.equals(dir.getMarcaBaja())) {
+                    continue;
+                }
+                if (dir.getIdUsuario() != null) {
+                    directorPorId.put(dir.getIdUsuario(), dir);
+                }
+                if (dir.getUnidadEducativa() != null && dir.getUnidadEducativa().getIdUe() != null) {
+                    directorPorUe.putIfAbsent(dir.getUnidadEducativa().getIdUe(), dir);
+                }
+            }
+        }
+
+        // Agrupar declaraciones de la gestión por idUe
+        Map<Integer, List<DeclaracionJurada>> declaracionesPorUe = new HashMap<>();
+        if (declaracionesGestion != null) {
+            for (DeclaracionJurada d : declaracionesGestion) {
+                if (d == null) continue;
+                Integer idUeDecl = d.getUnidadEducativa() != null ? d.getUnidadEducativa().getIdUe() : null;
+                if (idUeDecl == null && d.getUsuarioDirector() != null) {
+                    Usuario uDir = directorPorId.get(d.getUsuarioDirector());
+                    if (uDir != null && uDir.getUnidadEducativa() != null) {
+                        idUeDecl = uDir.getUnidadEducativa().getIdUe();
+                    }
+                }
+                if (idUeDecl != null) {
+                    declaracionesPorUe.computeIfAbsent(idUeDecl, k -> new ArrayList<>()).add(d);
+                }
+            }
+        }
+
+        int totalSelladas = 0;
+        int totalPendienteContrafirma = 0;
+        int totalPendienteFirmaDirector = 0;
+        int totalObservadas = 0;
+        int totalNoPresentaron = 0;
+
+        List<bo.gob.lapaz.geopatedu.trazabilidad.dto.CumplimientoDeclaracionUeDTO> items = new ArrayList<>();
+        for (UnidadEducativa ue : uesActivas) {
+            Usuario directorTitular = resolverDirectorTitularActivo(ue, directorPorId, directorPorUe);
+            List<DeclaracionJurada> declsUe = declaracionesPorUe.getOrDefault(ue.getIdUe(), List.of());
+            bo.gob.lapaz.geopatedu.trazabilidad.dto.CumplimientoDeclaracionUeDTO dtoItem =
+                    construirItemCumplimientoUe(ue, directorTitular, declsUe, gestionEfectiva);
+            items.add(dtoItem);
+
+            switch (dtoItem.getEstadoCumplimiento()) {
+                case "SELLADA_UBM" -> totalSelladas++;
+                case "ENVIADA_PENDIENTE_UBM" -> totalPendienteContrafirma++;
+                case "OBSERVADA_UBM" -> totalObservadas++;
+                case "PENDIENTE_FIRMA_DIRECTOR" -> totalPendienteFirmaDirector++;
+                default -> totalNoPresentaron++;
+            }
+        }
+
+        // Ordenar priorizando trazabilidad operativa:
+        // 1. ENVIADA_PENDIENTE_UBM -> 2. NO_PRESENTO -> 3. OBSERVADA_UBM -> 4. PENDIENTE_FIRMA_DIRECTOR -> 5. SELLADA_UBM
+        items.sort((a, b) -> {
+            int pA = prioridadEstadoCumplimiento(a.getEstadoCumplimiento());
+            int pB = prioridadEstadoCumplimiento(b.getEstadoCumplimiento());
+            if (pA != pB) return Integer.compare(pA, pB);
+            String nomA = a.getNombreColegio() != null ? a.getNombreColegio() : "";
+            String nomB = b.getNombreColegio() != null ? b.getNombreColegio() : "";
+            return nomA.compareToIgnoreCase(nomB);
+        });
+
+        int totalUes = items.size();
+        double porcentaje = totalUes > 0 ? Math.round((totalSelladas * 1000.0) / totalUes) / 10.0 : 0.0;
+
+        return bo.gob.lapaz.geopatedu.trazabilidad.dto.ResumenCumplimientoGestionDTO.builder()
+                .gestion(gestionEfectiva)
+                .totalUnidadesEducativas(totalUes)
+                .totalSelladasUbm(totalSelladas)
+                .totalPendienteContrafirma(totalPendienteContrafirma)
+                .totalPendienteFirmaDirector(totalPendienteFirmaDirector)
+                .totalObservadas(totalObservadas)
+                .totalNoPresentaron(totalNoPresentaron)
+                .porcentajeCumplimiento(porcentaje)
+                .unidades(items)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public bo.gob.lapaz.geopatedu.trazabilidad.dto.CumplimientoDeclaracionUeDTO enviarRecordatorioDeclaracion(
+            Integer idUe, Integer gestion, Integer idUsuarioUbm) {
+        if (idUsuarioUbm == null) {
+            throw new SecurityException(
+                    "Acceso denegado: debe autenticarse como Administrador UBM (Rol 1) para enviar recordatorios.");
+        }
+        Usuario operador = usuarioRepository.findById(idUsuarioUbm).orElse(null);
+        if (operador == null || Boolean.TRUE.equals(operador.getMarcaBaja()) || !Objects.equals(operador.getRol(), 1)) {
+            throw new SecurityException(
+                    "Acceso denegado: únicamente un Administrador UBM activo (Rol 1) puede enviar recordatorios de Declaración Jurada.");
+        }
+        if (idUe == null) {
+            throw new IllegalArgumentException("El ID de la Unidad Educativa es obligatorio.");
+        }
+
+        int gestionEfectiva = (gestion != null && gestion > 0) ? gestion : Year.now().getValue();
+
+        UnidadEducativa ue = unidadEducativaRepository.findById(idUe)
+                .filter(u -> !Boolean.TRUE.equals(u.getMarcaBaja()))
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Unidad Educativa no encontrada o inactiva con ID: " + idUe));
+
+        // Resolver Director Titular activo
+        Usuario directorTitular = null;
+        if (ue.getUsuarioDirectorTitularActual() != null) {
+            directorTitular = usuarioRepository.findById(ue.getUsuarioDirectorTitularActual())
+                    .filter(u -> !Boolean.TRUE.equals(u.getMarcaBaja()) && Objects.equals(u.getRol(), 4))
+                    .orElse(null);
+        }
+        if (directorTitular == null) {
+            List<Usuario> dirsUe = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4, idUe);
+            if (dirsUe != null && !dirsUe.isEmpty()) {
+                directorTitular = dirsUe.get(0);
+            }
+        }
+        if (directorTitular == null) {
+            throw new IllegalArgumentException(
+                    "La Unidad Educativa " + ue.getNombreColegio()
+                            + " no cuenta con un Director Titular activo asignado para recibir recordatorios.");
+        }
+
+        List<DeclaracionJurada> declsUe = declaracionJuradaRepository
+                .findByUnidadEducativa_IdUeAndGestion(idUe, gestionEfectiva);
+        boolean yaSelladaUbm = declsUe != null && declsUe.stream()
+                .anyMatch(d -> d != null && (Integer.valueOf(4).equals(d.getEstadoDeclaracion())
+                        || Boolean.TRUE.equals(d.getEstaSellado())));
+        if (yaSelladaUbm) {
+            throw new IllegalArgumentException(
+                    "La Unidad Educativa " + ue.getNombreColegio()
+                            + " ya cuenta con una Declaración Jurada sellada por UBM para la gestión "
+                            + gestionEfectiva + ".");
+        }
+
+        String mensaje = "Recordatorio UBM: Tiene pendiente la presentación de la Declaración Jurada Anual de la gestión "
+                + gestionEfectiva + " para " + ue.getNombreColegio() + ".";
+
+        if (notificacionService != null) {
+            notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                    .usuarioDestino(directorTitular.getIdUsuario())
+                    .rolDestino(4)
+                    .tipoNotificacion(1)
+                    .tituloAlerta("Recordatorio UBM: Declaración Jurada Anual " + gestionEfectiva)
+                    .mensajeAlerta(mensaje)
+                    .build());
+        }
+
+        String nombreDir = ((directorTitular.getNombres() != null ? directorTitular.getNombres() : "") + " "
+                + (directorTitular.getApellidos() != null ? directorTitular.getApellidos() : "")).trim();
+        if (bitacoraAuditoriaService != null) {
+            bitacoraAuditoriaService.registrarEvento(BitacoraCreateDTO.builder()
+                    .idUsuario(idUsuarioUbm)
+                    .accionRealizada("RECORDATORIO_DECLARACION_UBM")
+                    .tablaAfectada("declaraciones_juradas")
+                    .idRegistroAfectado(ue.getIdUe())
+                    .detalleCambio("Recordatorio UBM enviado al Director Titular " + nombreDir
+                            + " (ID " + directorTitular.getIdUsuario() + ") de la U.E. " + ue.getNombreColegio()
+                            + " (SIE: " + ue.getCodigoSieAcademico() + ") para la gestión " + gestionEfectiva + ".")
+                    .codigoUuidRespaldo(UUID.randomUUID().toString())
+                    .build());
+        }
+
+        return construirItemCumplimientoUe(ue, directorTitular, declsUe != null ? declsUe : List.of(), gestionEfectiva);
+    }
+
+    private Usuario resolverDirectorTitularActivo(
+            UnidadEducativa ue,
+            Map<Integer, Usuario> directorPorId,
+            Map<Integer, Usuario> directorPorUe) {
+        if (ue == null) return null;
+        if (ue.getUsuarioDirectorTitularActual() != null) {
+            Usuario titular = directorPorId.get(ue.getUsuarioDirectorTitularActual());
+            if (titular != null) {
+                return titular;
+            }
+        }
+        return directorPorUe.get(ue.getIdUe());
+    }
+
+    private bo.gob.lapaz.geopatedu.trazabilidad.dto.CumplimientoDeclaracionUeDTO construirItemCumplimientoUe(
+            UnidadEducativa ue,
+            Usuario directorTitular,
+            List<DeclaracionJurada> declsUe,
+            int gestion) {
+        SieInfraestructura infra = ue.getSieInfraestructura();
+        String macrodistrito = "Sin macrodistrito";
+        String nombreEdificio = null;
+        if (infra != null) {
+            nombreEdificio = infra.getNombreEdificio();
+            if (infra.getDistritoMunicipal() != null) {
+                if (infra.getDistritoMunicipal().getSubalcaldia() != null
+                        && infra.getDistritoMunicipal().getSubalcaldia().getNombreSubalcaldia() != null
+                        && !infra.getDistritoMunicipal().getSubalcaldia().getNombreSubalcaldia().isBlank()) {
+                    macrodistrito = infra.getDistritoMunicipal().getSubalcaldia().getNombreSubalcaldia().trim();
+                } else if (infra.getDistritoMunicipal().getNumeroDistrito() != null) {
+                    macrodistrito = "Distrito " + infra.getDistritoMunicipal().getNumeroDistrito();
+                }
+            } else if (nombreEdificio != null && !nombreEdificio.isBlank()) {
+                macrodistrito = nombreEdificio;
+            }
+        }
+
+        String nombreTurno = switch (ue.getTurno() != null ? ue.getTurno() : 0) {
+            case 1 -> "Mañana";
+            case 2 -> "Tarde";
+            case 3 -> "Noche";
+            case 4 -> "Continuo";
+            default -> "Sin turno";
+        };
+
+        Integer idDir = directorTitular != null ? directorTitular.getIdUsuario() : null;
+        String nomDir = directorTitular != null
+                ? (((directorTitular.getNombres() != null ? directorTitular.getNombres() : "") + " "
+                        + (directorTitular.getApellidos() != null ? directorTitular.getApellidos() : "")).trim())
+                : "Sin director titular asignado";
+        if (nomDir.isBlank()) {
+            nomDir = "Sin director titular asignado";
+        }
+        String ciDir = directorTitular != null ? directorTitular.getCarnetIdentidad() : null;
+
+        int cantidad = declsUe != null ? declsUe.size() : 0;
+        String estadoCumplimiento = "NO_PRESENTO";
+        boolean presento = false;
+        DeclaracionJurada relevante = null;
+
+        if (cantidad > 0) {
+            DeclaracionJurada sellada = declsUe.stream()
+                    .filter(d -> d != null && (Integer.valueOf(4).equals(d.getEstadoDeclaracion())
+                            || Boolean.TRUE.equals(d.getEstaSellado())))
+                    .findFirst()
+                    .orElse(null);
+
+            if (sellada != null) {
+                estadoCumplimiento = "SELLADA_UBM";
+                presento = true;
+                relevante = sellada;
+            } else {
+                DeclaracionJurada enviada = declsUe.stream()
+                        .filter(d -> d != null && Integer.valueOf(3).equals(d.getEstadoDeclaracion()))
+                        .findFirst()
+                        .orElse(null);
+                if (enviada != null) {
+                    estadoCumplimiento = "ENVIADA_PENDIENTE_UBM";
+                    presento = true;
+                    relevante = enviada;
+                } else {
+                    relevante = declsUe.get(0);
+                    Integer est = relevante != null ? relevante.getEstadoDeclaracion() : null;
+                    if (Integer.valueOf(5).equals(est)) {
+                        estadoCumplimiento = "OBSERVADA_UBM";
+                    } else {
+                        estadoCumplimiento = "PENDIENTE_FIRMA_DIRECTOR";
+                    }
+                    presento = false;
+                }
+            }
+        }
+
+        Integer alcance = relevante != null ? relevante.getTipoAlcance() : null;
+        String nombreAlcance = alcance == null ? null : switch (alcance) {
+            case 2 -> "Solo Bienes Compartidos";
+            case 3 -> "Completa (Exclusivos y Compartidos)";
+            default -> "Solo Bienes Exclusivos";
+        };
+
+        return bo.gob.lapaz.geopatedu.trazabilidad.dto.CumplimientoDeclaracionUeDTO.builder()
+                .idUe(ue.getIdUe())
+                .codigoSie(ue.getCodigoSieAcademico())
+                .nombreColegio(ue.getNombreColegio())
+                .turno(ue.getTurno())
+                .nombreTurno(nombreTurno)
+                .macrodistrito(macrodistrito)
+                .nombreEdificio(nombreEdificio)
+                .idDirectorTitular(idDir)
+                .nombreDirectorTitular(nomDir)
+                .ciDirectorTitular(ciDir)
+                .gestion(gestion)
+                .estadoCumplimiento(estadoCumplimiento)
+                .presentoDeclaracion(presento)
+                .idDeclaracion(relevante != null ? relevante.getIdDeclaracion() : null)
+                .estadoNumerico(relevante != null ? relevante.getEstadoDeclaracion() : null)
+                .alcance(alcance)
+                .nombreAlcance(nombreAlcance)
+                .fechaGeneracion(relevante != null ? relevante.getFechaFirmaDigital() : null)
+                .fechaSellado(relevante != null ? relevante.getFechaSellado() : null)
+                .totalActivosDeclarados(relevante != null ? relevante.getTotalActivosValidados() : null)
+                .dictamenUbm(relevante != null ? relevante.getDictamenUbm() : null)
+                .cantidadDeclaracionesGestion(cantidad)
+                .build();
+    }
+
+    private int prioridadEstadoCumplimiento(String estado) {
+        if (estado == null) return 99;
+        return switch (estado) {
+            case "ENVIADA_PENDIENTE_UBM" -> 1;
+            case "NO_PRESENTO" -> 2;
+            case "OBSERVADA_UBM" -> 3;
+            case "PENDIENTE_FIRMA_DIRECTOR" -> 4;
+            case "SELLADA_UBM" -> 5;
+            default -> 99;
+        };
+    }
 }

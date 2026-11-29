@@ -37,5 +37,9 @@ public interface DeclaracionJuradaService {
     DeclaracionJuradaDTO contrafirmarDeclaracionUbm(Integer idDeclaracion, bo.gob.lapaz.geopatedu.trazabilidad.dto.ValidacionUbmDeclaracionDTO dto, byte[] archivoContrafirmaPdf);
 
     bo.gob.lapaz.geopatedu.trazabilidad.dto.CuadreInventarioEdificioDTO obtenerCuadreInventarioEdificio(Integer idSieInfraestructura, Integer gestion);
+
+    bo.gob.lapaz.geopatedu.trazabilidad.dto.ResumenCumplimientoGestionDTO obtenerCumplimientoPorGestion(Integer gestion, Integer idUsuarioOperador);
+
+    bo.gob.lapaz.geopatedu.trazabilidad.dto.CumplimientoDeclaracionUeDTO enviarRecordatorioDeclaracion(Integer idUe, Integer gestion, Integer idUsuarioUbm);
 }
 

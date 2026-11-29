@@ -27,4 +27,6 @@ public interface DeclaracionJuradaRepository extends JpaRepository<DeclaracionJu
     List<DeclaracionJurada> findByUnidadEducativa_IdUeAndGestion(Integer idUe, Integer gestion);
 
     List<DeclaracionJurada> findBySieInfraestructura_IdSieInfraestructuraAndGestion(Integer idSieInfraestructura, Integer gestion);
+
+    List<DeclaracionJurada> findByGestionOrderByFechaFirmaDigitalDesc(Integer gestion);
 }
