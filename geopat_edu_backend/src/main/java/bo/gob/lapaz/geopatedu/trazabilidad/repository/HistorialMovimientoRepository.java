@@ -6,11 +6,56 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface HistorialMovimientoRepository extends JpaRepository<HistorialMovimiento, Integer> {
+
+    interface ActaBajaResumen {
+        Integer getIdMovimiento();
+        String getNroResolucionRespaldo();
+        String getCodigoVerificacionUuid();
+        Integer getEstadoMovimiento();
+        Boolean getEstaSellado();
+        LocalDateTime getFechaHoraMovimiento();
+        LocalDateTime getFechaAutorizacion();
+        Integer getUsuarioEmisor();
+        Integer getUsuarioAutorizador();
+        Integer getIdUeActivo();
+        String getNombreUeActivo();
+        Integer getIdUeOrigen();
+        String getNombreUeOrigen();
+        boolean getTienePdfFirmado();
+    }
+
+    @Query("""
+        SELECT m.idMovimiento AS idMovimiento,
+               m.nroResolucionRespaldo AS nroResolucionRespaldo,
+               m.codigoVerificacionUuid AS codigoVerificacionUuid,
+               m.estadoMovimiento AS estadoMovimiento,
+               m.estaSellado AS estaSellado,
+               m.fechaHoraMovimiento AS fechaHoraMovimiento,
+               m.fechaAutorizacion AS fechaAutorizacion,
+               m.usuarioEmisor AS usuarioEmisor,
+               m.usuarioAutorizador AS usuarioAutorizador,
+               ueAmb.idUe AS idUeActivo,
+               ueAmb.nombreColegio AS nombreUeActivo,
+               ueOrig.idUe AS idUeOrigen,
+               ueOrig.nombreColegio AS nombreUeOrigen,
+               CASE WHEN m.documentoRespaldoSellado IS NOT NULL THEN true ELSE false END AS tienePdfFirmado
+        FROM HistorialMovimiento m
+        LEFT JOIN m.activoFijo a
+        LEFT JOIN a.ambiente amb
+        LEFT JOIN amb.unidadEducativa ueAmb
+        LEFT JOIN m.ambienteOrigen orig
+        LEFT JOIN orig.unidadEducativa ueOrig
+        WHERE (m.tipoMovimiento = 6 OR (m.tipoMovimiento = 3 AND m.usuarioReceptor IS NULL))
+          AND (m.estadoMovimiento IN (4, 5, 8, 9) OR m.estaSellado = true OR m.documentoRespaldoSellado IS NOT NULL)
+        ORDER BY COALESCE(m.fechaAutorizacion, m.fechaHoraMovimiento) DESC
+    """)
+    List<ActaBajaResumen> findResumenesActasBaja();
 
     List<HistorialMovimiento> findByActivoFijo_IdActivoOrderByFechaHoraMovimientoDesc(Integer idActivo);
 
