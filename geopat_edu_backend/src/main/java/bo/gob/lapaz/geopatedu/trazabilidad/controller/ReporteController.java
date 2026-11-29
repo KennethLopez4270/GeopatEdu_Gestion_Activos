@@ -41,7 +41,10 @@ public class ReporteController {
             @RequestParam(required = false) Integer idUe) {
         log.info("REST: Descargando Padrón Oficial de Activos Fijos en PDF para UE: {}", idUe);
         UnidadEducativa ue = (idUe != null && idUe > 0) ? unidadEducativaRepository.findById(idUe).orElse(null) : null;
-        List<ActivoFijo> activos = activoFijoRepository.findActivosParaReporte((idUe != null && idUe > 0) ? idUe : null);
+        List<ActivoFijo> activos = activoFijoRepository.findActivosParaReporte((idUe != null && idUe > 0) ? idUe : null)
+                .stream()
+                .filter(a -> a != null && !Boolean.TRUE.equals(a.getMarcaBaja()) && !Integer.valueOf(4).equals(a.getEstadoLegal()))
+                .toList();
         byte[] pdf = generadorPdfService.generarPdfPadronActivos(ue, activos);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
@@ -63,7 +66,10 @@ public class ReporteController {
                 director = directores.get(0);
             }
         }
-        List<ActivoFijo> activos = activoFijoRepository.findActivosParaReporte((idUe != null && idUe > 0) ? idUe : null);
+        List<ActivoFijo> activos = activoFijoRepository.findActivosParaReporte((idUe != null && idUe > 0) ? idUe : null)
+                .stream()
+                .filter(a -> a != null && !Boolean.TRUE.equals(a.getMarcaBaja()) && !Integer.valueOf(4).equals(a.getEstadoLegal()))
+                .toList();
         byte[] pdf = generadorPdfService.generarPdfActaCustodia(ue, director, activos);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)

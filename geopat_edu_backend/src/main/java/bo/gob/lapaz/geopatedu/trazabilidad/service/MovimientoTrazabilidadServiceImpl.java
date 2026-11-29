@@ -243,16 +243,20 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
 
         if (destino.getTipoUso() != null && destino.getTipoUso() == 1) {
             if (destino.getUnidadEducativa() == null || destino.getUnidadEducativa().getIdUe() == null) {
-                throw new IllegalArgumentException("El ambiente exclusivo destino no tiene una Unidad Educativa asignada.");
+                throw new IllegalArgumentException(
+                        "El ambiente exclusivo destino no tiene una Unidad Educativa asignada.");
             }
             if (operador != null && operador.getRol() != null && (operador.getRol() == 4 || operador.getRol() == 5)) {
-                Integer idUeOperador = operador.getUnidadEducativa() != null ? operador.getUnidadEducativa().getIdUe() : null;
+                Integer idUeOperador = operador.getUnidadEducativa() != null ? operador.getUnidadEducativa().getIdUe()
+                        : null;
                 if (idUeOperador == null && unidadEducativaRepository != null) {
-                    idUeOperador = unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(operador.getIdUsuario())
+                    idUeOperador = unidadEducativaRepository
+                            .findByUsuarioDirectorTitularActualAndMarcaBajaFalse(operador.getIdUsuario())
                             .map(UnidadEducativa::getIdUe).orElse(null);
                 }
                 if (idUeOperador != null && !Objects.equals(destino.getUnidadEducativa().getIdUe(), idUeOperador)) {
-                    throw new SecurityException("Operación no autorizada: No puede trasladar activos a un ambiente exclusivo de otra Unidad Educativa.");
+                    throw new SecurityException(
+                            "Operación no autorizada: No puede trasladar activos a un ambiente exclusivo de otra Unidad Educativa.");
                 }
             }
         }
@@ -513,7 +517,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             ActivoFijo activo = activoFijoRepository.findById(idAct)
                     .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + idAct));
 
-            if (Boolean.TRUE.equals(activo.getMarcaBaja())) {
+            if (Boolean.TRUE.equals(activo.getMarcaBaja()) || Objects.equals(activo.getEstadoLegal(), 4)) {
                 throw new IllegalArgumentException("No se puede mover un activo dado de baja (ID: " + idAct + ").");
             }
 
@@ -618,6 +622,12 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             ActivoFijo activo = activoFijoRepository.findById(idActivo)
                     .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + idActivo));
 
+            if (Boolean.TRUE.equals(activo.getMarcaBaja()) || Objects.equals(activo.getEstadoLegal(), 4)) {
+                throw new IllegalArgumentException(
+                        "El activo " + activo.getCodigoPatrimonial()
+                                + " ya fue dado de baja definitiva y no puede incluirse en un traspaso de custodia.");
+            }
+
             // Si el emisor es Rol 4 (Director), exigir estrictamente que sea el custodio
             // actual del bien
             if (emisor != null && emisor.getRol() != null && emisor.getRol() == 4) {
@@ -678,6 +688,9 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
 
         int reasignados = 0;
         for (ActivoFijo activo : activosEdificio) {
+            if (Boolean.TRUE.equals(activo.getMarcaBaja()) || Objects.equals(activo.getEstadoLegal(), 4)) {
+                continue;
+            }
             if (Objects.equals(activo.getUsuarioCustodio(), dto.getUsuarioAnterior())) {
                 activo.setUsuarioCustodio(dto.getNuevoUsuarioCustodio());
                 activo.setEstadoLegal(1); // 1 = Activo
@@ -902,7 +915,13 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                     }
                     if (activo != null) {
                         activo.setEstadoLegal(4); // 4 = Baja Definitiva
+                        activo.setEstadoFisico(4); // 4 = Irreparable
+                        activo.setEsOperativo(false);
                         activo.setMarcaBaja(true);
+                        if (dto.getUsuarioAutorizador() != null) {
+                            // Desvincular Director custodio respetando restricción NOT NULL en usuario_custodio
+                            activo.setUsuarioCustodio(dto.getUsuarioAutorizador());
+                        }
                         if (mov.getTipoBaja() != null) {
                             activo.setTipoBaja(mov.getTipoBaja());
                         }
@@ -1202,7 +1221,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         Set<Integer> idsVistos = new HashSet<>();
         List<ActivoFijo> activosVigentesAlcance = new ArrayList<>();
         for (ActivoFijo a : candidatos) {
-            if (a == null || Boolean.TRUE.equals(a.getMarcaBaja())) {
+            if (a == null || Boolean.TRUE.equals(a.getMarcaBaja()) || Objects.equals(a.getEstadoLegal(), 4)) {
                 continue;
             }
             if (a.getIdActivo() == null || idsVistos.add(a.getIdActivo())) {
@@ -1856,7 +1875,10 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         List<ActivoFijo> activos = new ArrayList<>();
         if (excl != null) {
             for (ActivoFijo a : excl) {
-                if (a != null && (a.getIdActivo() == null || ids.add(a.getIdActivo()))) {
+                if (a != null
+                        && !Boolean.TRUE.equals(a.getMarcaBaja())
+                        && !Objects.equals(a.getEstadoLegal(), 4)
+                        && (a.getIdActivo() == null || ids.add(a.getIdActivo()))) {
                     activos.add(a);
                 }
             }
@@ -1864,7 +1886,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         if (comp != null) {
             Integer salienteIdInit = saliente.getIdUsuario();
             for (ActivoFijo a : comp) {
-                if (a == null)
+                if (a == null || Boolean.TRUE.equals(a.getMarcaBaja()) || Objects.equals(a.getEstadoLegal(), 4))
                     continue;
                 boolean perteneceAlSaliente = tipoAlcance == 3
                         ? (a.getUsuarioCustodio() == null || Objects.equals(a.getUsuarioCustodio(), salienteIdInit))
@@ -2344,7 +2366,9 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 historialMovimientoRepository.save(m);
 
                 ActivoFijo activo = m.getActivoFijo();
-                if (activo != null) {
+                if (activo != null
+                        && !Boolean.TRUE.equals(activo.getMarcaBaja())
+                        && !Objects.equals(activo.getEstadoLegal(), 4)) {
                     boolean enBaja = tieneTramiteBajaAbierto(activo.getIdActivo())
                             || Objects.equals(activo.getEstadoLegal(), 3);
                     if (dto.isAprobado()) {
@@ -2395,6 +2419,9 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 if (dto.isAprobado() && entranteId != null) {
                     uuidRelevo = UUID.randomUUID().toString();
                     for (ActivoFijo a : activos) {
+                        if (a == null || Boolean.TRUE.equals(a.getMarcaBaja()) || Objects.equals(a.getEstadoLegal(), 4)) {
+                            continue;
+                        }
                         boolean enBaja = tieneTramiteBajaAbierto(a.getIdActivo())
                                 || Objects.equals(a.getEstadoLegal(), 3);
                         a.setUsuarioCustodio(entranteId);
@@ -2425,6 +2452,9 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                     }
                 } else {
                     for (ActivoFijo a : activos) {
+                        if (a == null || Boolean.TRUE.equals(a.getMarcaBaja()) || Objects.equals(a.getEstadoLegal(), 4)) {
+                            continue;
+                        }
                         boolean enBaja = tieneTramiteBajaAbierto(a.getIdActivo())
                                 || Objects.equals(a.getEstadoLegal(), 3);
                         if (!enBaja) {
@@ -2797,7 +2827,11 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
 
         Integer idCustodio = act != null ? act.getUsuarioCustodio() : null;
         String nombreCustodio = null;
-        if (idCustodio != null) {
+        boolean esActivoBajaDefinitiva = act != null
+                && (Boolean.TRUE.equals(act.getMarcaBaja()) || Objects.equals(act.getEstadoLegal(), 4));
+        if (esActivoBajaDefinitiva) {
+            nombreCustodio = "Sin custodio (Dado de Baja)";
+        } else if (idCustodio != null) {
             Usuario uCustodio = usuarioRepository.findById(idCustodio).orElse(null);
             if (uCustodio != null) {
                 nombreCustodio = ((uCustodio.getNombres() != null ? uCustodio.getNombres() : "") + " "
@@ -3408,27 +3442,55 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
         String codPatrimonial = (activo != null) ? activo.getCodigoPatrimonial() : "";
         DocumentoAdjuntoTramite adjuntoSubidoEnVoBo = null;
 
+        String estadoFisicoReparacionTexto = null;
         if ("REPARAR_EN_COLEGIO".equalsIgnoreCase(dto.getAccion())) {
+            Integer estadoFisicoResultante = dto.getNuevoEstadoFisico() != null ? dto.getNuevoEstadoFisico() : 2; // 2 = REGULAR por defecto
+            if (!Objects.equals(estadoFisicoResultante, 1)
+                    && !Objects.equals(estadoFisicoResultante, 2)
+                    && !Objects.equals(estadoFisicoResultante, 3)) {
+                throw new IllegalArgumentException(
+                        "Un activo rehabilitado por reparación debe quedar en estado físico Bueno, Regular o Malo (no Irreparable).");
+            }
+            estadoFisicoReparacionTexto = bo.gob.lapaz.geopatedu.inventario.service.CatalogoActivoServiceImpl
+                    .formatearNombreEstadoFisico(estadoFisicoResultante);
+
             mov.setEstadoMovimiento(7); // 7 = CERRADO_REPARACION_INTERNA (separado de 5 = OBSERVADO_UBM)
             if (activo != null) {
-                activo.setEstadoLegal(1); // Restaura a activo para reparación interna
+                activo.setEstadoLegal(1); // Restaura a estado patrimonial de alta / vigente
+                activo.setMarcaBaja(false); // Mantiene el bien vigente
+                activo.setEsOperativo(true); // Rehabilita a OPERATIVO (EN USO)
+                activo.setEstadoFisico(estadoFisicoResultante); // 1=BUENO, 2=REGULAR, 3=MALO
+                activo.setTipoBaja(null); // Limpia causal de baja al ser rehabilitado
                 activo.setFechaModificacion(LocalDateTime.now());
                 activo.setUsuarioModificacion(dto.getIdUsuarioDirector());
                 activoFijoRepository.save(activo);
             }
 
+            String mensajeReparacion = "[DISPOSICIÓN DIRECTIVA - REHABILITADO EN USO] El activo "
+                    + codPatrimonial + " (" + nombreBien
+                    + ") fue derivado a reparación interna y rehabilitado a OPERATIVO (EN USO) con estado físico "
+                    + estadoFisicoReparacionTexto + ". Instrucción: "
+                    + (dto.getObservacionesDirectivas() != null && !dto.getObservacionesDirectivas().isBlank()
+                            ? dto.getObservacionesDirectivas().trim()
+                            : "Coordinar arreglo interno.");
+
             // Notifica al usuario que reportó el daño (Conserje o Secretaría)
-            if (mov.getUsuarioEmisor() != null) {
+            if (notificacionService != null && mov.getUsuarioEmisor() != null) {
                 notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
                         .usuarioDestino(mov.getUsuarioEmisor())
                         .tipoNotificacion(3)
-                        .tituloAlerta("Disposición Directiva: Reparación en Colegio")
-                        .mensajeAlerta(
-                                "[DISPOSICIÓN DIRECTIVA] El Director determinó reparación interna en colegio para el activo "
-                                        +
-                                        codPatrimonial + ". Instrucción: "
-                                        + (dto.getObservacionesDirectivas() != null ? dto.getObservacionesDirectivas()
-                                                : "Coordinar arreglo interno."))
+                        .tituloAlerta("Disposición Directiva: Reparación en Colegio (" + estadoFisicoReparacionTexto + ")")
+                        .mensajeAlerta(mensajeReparacion)
+                        .build());
+            }
+            // Notifica también al Director indicando estado físico resultante y retorno a En Uso
+            if (notificacionService != null && dto.getIdUsuarioDirector() != null
+                    && !Objects.equals(dto.getIdUsuarioDirector(), mov.getUsuarioEmisor())) {
+                notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
+                        .usuarioDestino(dto.getIdUsuarioDirector())
+                        .tipoNotificacion(3)
+                        .tituloAlerta("Activo Rehabilitado a En Uso (" + estadoFisicoReparacionTexto + ")")
+                        .mensajeAlerta(mensajeReparacion)
                         .build());
             }
         } else if ("SOLICITAR_BAJA_UBM".equalsIgnoreCase(dto.getAccion())) {
@@ -3547,10 +3609,13 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .accionRealizada(esReparacion ? "REPARACION_INTERNA_ACTIVO" : "VOBO_DIRECTOR_BAJA")
                 .tablaAfectada("historial_movimientos")
                 .idRegistroAfectado(guardado.getIdMovimiento())
-                .detalleCambio(String.format("%s para activo %s (%s) en %s. %s",
+                .detalleCambio(String.format("%s para activo %s (%s) en %s.%s %s",
                         esReparacion ? "Disposición de reparación interna en colegio"
                                 : "Visto Bueno directivo y remisión de baja a UBM",
                         codPatrimonial, nombreBien, nombreColegioVoBo,
+                        esReparacion && estadoFisicoReparacionTexto != null
+                                ? " Rehabilitado a OPERATIVO (EN USO) con estado físico " + estadoFisicoReparacionTexto + "."
+                                : "",
                         dto.getObservacionesDirectivas() != null && !dto.getObservacionesDirectivas().isBlank()
                                 ? "Obs: " + dto.getObservacionesDirectivas().trim()
                                 : ""))
@@ -3757,10 +3822,19 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
 
         ActivoFijo activo = mov.getActivoFijo();
         Usuario directorCustodio = null;
-        Integer idCustodio = (activo != null && activo.getUsuarioCustodio() != null)
-                ? activo.getUsuarioCustodio()
-                : mov.getUsuarioEmisor();
-        if (idCustodio != null) {
+        Integer idCustodio = null;
+        if (activo != null && !Boolean.TRUE.equals(activo.getMarcaBaja()) && !Objects.equals(activo.getEstadoLegal(), 4)
+                && activo.getUsuarioCustodio() != null) {
+            idCustodio = activo.getUsuarioCustodio();
+        } else {
+            UnidadEducativa ueBajaPdf = resolverUeDelMovimientoBaja(mov);
+            if (ueBajaPdf != null && ueBajaPdf.getUsuarioDirectorTitularActual() != null) {
+                idCustodio = ueBajaPdf.getUsuarioDirectorTitularActual();
+            } else {
+                idCustodio = mov.getUsuarioEmisor();
+            }
+        }
+        if (idCustodio != null && usuarioRepository != null) {
             directorCustodio = usuarioRepository.findById(idCustodio).orElse(null);
         }
         Usuario evaluadorUbm = mov.getUsuarioAutorizador() != null
@@ -4272,6 +4346,10 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
             activo.setEstadoLegal(4); // 4 = Baja Definitiva (Desincorporado)
             activo.setEstadoFisico(4); // 4 = Irreparable
             activo.setEsOperativo(false);
+            // Desvincular al Director custodio: activos_fijos.usuario_custodio es NOT NULL en schema.sql,
+            // por lo que se reasigna al Administrador UBM que ejecuta la baja definitiva,
+            // preservando ambiente/unidadEducativa para trazabilidad histórica de UBM y DME.
+            activo.setUsuarioCustodio(usuarioUbm.getIdUsuario());
             if (mov.getTipoBaja() != null) {
                 activo.setTipoBaja(mov.getTipoBaja());
             }
@@ -4289,7 +4367,7 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                     .tituloAlerta("Baja Definitiva Consolidada y Sellada — " + nroActa)
                     .mensajeAlerta("La UBM contrafirmó y selló el Acta Oficial de Baja (" + nroActa
                             + ") para el activo " + codPat
-                            + ". El bien ha sido desincorporado definitivamente del padrón.")
+                            + ". El bien ha sido desincorporado definitivamente del padrón y desvinculado de su custodia.")
                     .build());
         }
 
@@ -4300,7 +4378,8 @@ public class MovimientoTrazabilidadServiceImpl implements MovimientoTrazabilidad
                 .idRegistroAfectado(guardado.getIdMovimiento())
                 .detalleCambio("Baja definitiva consolidada tras contrafirma obligatoria UBM (" + nroActa
                         + ", " + archivoPdfContrafirmado.length + " bytes) para activo " + codPat
-                        + ". Activo marcado con marca_baja=true y estado_legal=4.")
+                        + ". Activo marcado con marca_baja=true, estado_legal=4 y desvinculado del Director custodio (reasignado a resguardo histórico UBM ID "
+                        + usuarioUbm.getIdUsuario() + ").")
                 .codigoUuidRespaldo(guardado.getCodigoVerificacionUuid())
                 .build());
 

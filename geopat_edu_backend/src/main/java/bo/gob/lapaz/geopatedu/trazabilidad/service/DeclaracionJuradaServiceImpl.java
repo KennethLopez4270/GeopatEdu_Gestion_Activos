@@ -105,6 +105,7 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                 .findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(dto.getIdSieInfraestructura());
 
         List<ActivoFijo> activosCustodio = activosEdificio.stream()
+                .filter(a -> !esActivoDadoDeBaja(a))
                 .filter(a -> Objects.equals(a.getUsuarioCustodio(), dto.getUsuarioDirector()))
                 .toList();
 
@@ -735,7 +736,8 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         List<DetalleDeclaracionActivo> detallesCongelados = detalleDeclaracionActivoRepository
                 .findByDeclaracionJurada_IdDeclaracion(idDeclaracion);
         List<ActivoFijo> activos = detallesCongelados != null && !detallesCongelados.isEmpty()
-                ? detallesCongelados.stream().map(DetalleDeclaracionActivo::getActivoFijo).filter(Objects::nonNull)
+                ? detallesCongelados.stream().map(DetalleDeclaracionActivo::getActivoFijo)
+                        .filter(a -> !esActivoDadoDeBaja(a))
                         .toList()
                 : resolverActivosSegunAlcance(decl);
 
@@ -758,6 +760,10 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                 ? decl.getUsuarioDirector()
                 : (ue != null ? ue.getUsuarioDirectorTitularActual() : null);
         return resolverActivosPorAlcanceYCustodio(ue, infra, alcance, idDirectorTitular, esResponsable);
+    }
+
+    private boolean esActivoDadoDeBaja(ActivoFijo a) {
+        return a == null || Boolean.TRUE.equals(a.getMarcaBaja()) || Objects.equals(a.getEstadoLegal(), 4);
     }
 
     /**
@@ -802,6 +808,7 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
             List<ActivoFijo> rawExcl = activoFijoRepository.findActivosExclusivosPorUe(idUe);
             if (rawExcl != null) {
                 exclusivosPropios = rawExcl.stream()
+                        .filter(a -> !esActivoDadoDeBaja(a))
                         .filter(a -> a.getUsuarioCustodio() == null
                                 || !idsOtrosDirectores.contains(a.getUsuarioCustodio()))
                         .toList();
@@ -821,6 +828,7 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                     // jamás absorbe bienes cuyo usuarioCustodio sea el director de otro turno
                     // (Tarde/Noche).
                     compartidosPropios = rawComp.stream()
+                            .filter(a -> !esActivoDadoDeBaja(a))
                             .filter(a -> {
                                 Integer cust = a.getUsuarioCustodio();
                                 if (cust == null) {
@@ -837,6 +845,7 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                     // compartidas
                     // que tienen explícitamente como usuarioCustodio a su propio director titular.
                     compartidosPropios = rawComp.stream()
+                            .filter(a -> !esActivoDadoDeBaja(a))
                             .filter(a -> idDirectorTitular != null
                                     && Objects.equals(a.getUsuarioCustodio(), idDirectorTitular))
                             .toList();
@@ -1164,7 +1173,10 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         int gestionEval = (gestion != null && gestion > 0) ? gestion : Year.now().getValue();
 
         List<ActivoFijo> activosFisicos = activoFijoRepository
-                .findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(idSieInfraestructura);
+                .findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(idSieInfraestructura)
+                .stream()
+                .filter(a -> !esActivoDadoDeBaja(a))
+                .toList();
 
         Set<Integer> idsFisicos = new HashSet<>();
         Map<Integer, String> codigoPorId = new HashMap<>();

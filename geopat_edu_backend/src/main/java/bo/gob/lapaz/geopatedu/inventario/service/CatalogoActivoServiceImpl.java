@@ -88,6 +88,30 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     @Autowired(required = false)
     private SolicitudDotacionRepository solicitudDotacionRepository;
 
+    @Autowired(required = false)
+    private bo.gob.lapaz.geopatedu.seguridad.service.JwtService jwtService;
+
+    private boolean esActivoDadoDeBaja(ActivoFijo activo) {
+        return activo != null
+                && (Boolean.TRUE.equals(activo.getMarcaBaja()) || Objects.equals(activo.getEstadoLegal(), 4));
+    }
+
+    private boolean debeOcultarDadosDeBajaParaOperadorActual() {
+        Integer rol = OperadorAutenticadoResolver.resolverRolEstatico(jwtService, null, null);
+        if (rol == null && usuarioRepository != null) {
+            Integer idOperador = OperadorAutenticadoResolver.resolverIdUsuarioEstatico(jwtService, null, null);
+            if (idOperador != null) {
+                Usuario u = usuarioRepository.findById(idOperador).orElse(null);
+                if (u != null) {
+                    rol = u.getRol();
+                }
+            }
+        }
+        // Rol 4 (Director), Rol 5 (Secretaría/Apoyo) y Rol 6 (Conserje/Apoyo): NO ven activos dados de baja.
+        // Rol 1 (UBM), Rol 3 (DME) o sin contexto HTTP (consultas internas/tests sin request): SÍ los ven.
+        return rol != null && (rol == 4 || rol == 5 || rol == 6);
+    }
+
     private void validarOperadorUbmCatalogo(Integer idOperador) {
         if (usuarioRepository == null) {
             return;
@@ -429,6 +453,9 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     public List<ActivoFijoDTO> listarTodosActivos() {
         log.info("Listando todos los activos fijos (activos y dados de baja)");
         List<ActivoFijo> lista = activoFijoRepository.findAllByOrderByFechaCreacionDesc();
+        if (debeOcultarDadosDeBajaParaOperadorActual()) {
+            lista = lista.stream().filter(a -> !esActivoDadoDeBaja(a)).toList();
+        }
         return mapearListaActivosConVerificacion(lista);
     }
 
@@ -436,7 +463,9 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     @Transactional(readOnly = true)
     public List<ActivoFijoDTO> listarPorAmbiente(Integer idAmbiente) {
         log.info("Listando activos fijos para ambiente ID: {}", idAmbiente);
-        List<ActivoFijo> lista = activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente);
+        List<ActivoFijo> lista = activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente).stream()
+                .filter(a -> !esActivoDadoDeBaja(a))
+                .toList();
         return mapearListaActivosConVerificacion(lista);
     }
 
@@ -446,6 +475,9 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         log.info("Listando activos fijos para edificio de infraestructura ID: {}", idSieInfraestructura);
         List<ActivoFijo> lista = activoFijoRepository
                 .findByAmbiente_SieInfraestructura_IdSieInfraestructura(idSieInfraestructura);
+        if (debeOcultarDadosDeBajaParaOperadorActual()) {
+            lista = lista.stream().filter(a -> !esActivoDadoDeBaja(a)).toList();
+        }
         return mapearListaActivosConVerificacion(lista);
     }
 
@@ -472,14 +504,21 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                     .orElse(null);
         }
 
+        boolean ocultarDadosDeBaja = debeOcultarDadosDeBajaParaOperadorActual();
         List<ActivoFijo> activos = activoFijoRepository.findActivosPorInfraestructuraConAmbiente(idSie);
 
-        // En predios compartidos, incluir activos en ambientes compartidos (tipoUso == 2)
-        // y en ambientes exclusivos asignados directamente a esta Unidad Educativa (ambiente.unidadEducativa.idUe == idUe).
-        // Si un ambiente exclusivo quedó huérfano (unidadEducativa null) pero el activo está en custodia del director titular de la UE,
+        // En predios compartidos, incluir activos en ambientes compartidos (tipoUso ==
+        // 2)
+        // y en ambientes exclusivos asignados directamente a esta Unidad Educativa
+        // (ambiente.unidadEducativa.idUe == idUe).
+        // Si un ambiente exclusivo quedó huérfano (unidadEducativa null) pero el activo
+        // está en custodia del director titular de la UE,
         // no excluirlo defensivamente para evitar su desaparición patrimonial.
+        // Para Directores (Rol 4) y Secretaría/Apoyo (Rol 5/6), excluir completamente activos dados de baja definitiva;
+        // para UBM (Rol 1) y DME (Rol 3), conservarlos para auditoría e historial.
         final Integer dirTitularRef = idDirectorTitularUe;
         List<ActivoFijo> filtrados = activos.stream()
+                .filter(a -> !ocultarDadosDeBaja || !esActivoDadoDeBaja(a))
                 .filter(a -> {
                     Ambiente amb = a.getAmbiente();
                     if (amb == null)
@@ -522,7 +561,10 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
 
         List<ActivoFijoDTO> resultado = new ArrayList<>();
         if (idUeTitular != null) {
-            resultado.addAll(listarPorUnidadEducativa(idUeTitular));
+            // Para el Director, excluir siempre activos dados de baja definitiva
+            listarPorUnidadEducativa(idUeTitular).stream()
+                    .filter(dto -> !Boolean.TRUE.equals(dto.getMarcaBaja()) && !Objects.equals(dto.getEstadoLegal(), 4))
+                    .forEach(resultado::add);
         }
 
         List<ActivoFijo> activosCustodio = activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(idDirector);
@@ -531,6 +573,9 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 .collect(Collectors.toSet());
 
         for (ActivoFijo a : activosCustodio) {
+            if (esActivoDadoDeBaja(a)) {
+                continue;
+            }
             if (a.getIdActivo() != null && !idsExistentes.contains(a.getIdActivo())) {
                 resultado.add(mapToActivoDTO(a));
                 idsExistentes.add(a.getIdActivo());
@@ -683,7 +728,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         ActivoFijo activo = activoFijoRepository.findById(idActivo)
                 .orElseThrow(() -> new IllegalArgumentException("Activo fijo no encontrado con ID: " + idActivo));
 
-        if (Boolean.TRUE.equals(activo.getMarcaBaja())) {
+        if (esActivoDadoDeBaja(activo)) {
             throw new IllegalArgumentException(
                     "No se puede modificar ni trasladar el activo porque ya cuenta con baja definitiva aprobada (congelado por trámite de baja).");
         }
@@ -799,17 +844,24 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             }
 
             if (ambienteNuevo.getTipoUso() != null && ambienteNuevo.getTipoUso() == 1) {
-                if (ambienteNuevo.getUnidadEducativa() == null || ambienteNuevo.getUnidadEducativa().getIdUe() == null) {
-                    throw new IllegalArgumentException("El ambiente exclusivo destino no tiene una Unidad Educativa asignada.");
+                if (ambienteNuevo.getUnidadEducativa() == null
+                        || ambienteNuevo.getUnidadEducativa().getIdUe() == null) {
+                    throw new IllegalArgumentException(
+                            "El ambiente exclusivo destino no tiene una Unidad Educativa asignada.");
                 }
                 if (usuarioEjecutor != null && usuarioEjecutor.getRol() != null && usuarioEjecutor.getRol() == 4) {
-                    Integer idUeDirector = usuarioEjecutor.getUnidadEducativa() != null ? usuarioEjecutor.getUnidadEducativa().getIdUe() : null;
+                    Integer idUeDirector = usuarioEjecutor.getUnidadEducativa() != null
+                            ? usuarioEjecutor.getUnidadEducativa().getIdUe()
+                            : null;
                     if (idUeDirector == null && unidadEducativaRepository != null) {
-                        idUeDirector = unidadEducativaRepository.findByUsuarioDirectorTitularActualAndMarcaBajaFalse(usuarioEjecutor.getIdUsuario())
+                        idUeDirector = unidadEducativaRepository
+                                .findByUsuarioDirectorTitularActualAndMarcaBajaFalse(usuarioEjecutor.getIdUsuario())
                                 .map(UnidadEducativa::getIdUe).orElse(null);
                     }
-                    if (idUeDirector != null && !Objects.equals(ambienteNuevo.getUnidadEducativa().getIdUe(), idUeDirector)) {
-                        throw new SecurityException("Operación no autorizada: No puede reubicar activos a un ambiente exclusivo de otra Unidad Educativa.");
+                    if (idUeDirector != null
+                            && !Objects.equals(ambienteNuevo.getUnidadEducativa().getIdUe(), idUeDirector)) {
+                        throw new SecurityException(
+                                "Operación no autorizada: No puede reubicar activos a un ambiente exclusivo de otra Unidad Educativa.");
                     }
                 }
             }
@@ -1389,7 +1441,28 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         String nombreUeCustodio = null;
         String detalleCustodiaCompartida = null;
         String nombreUeCalculado = ue != null ? ue.getNombreColegio() : null;
+        boolean dadoDeBaja = esActivoDadoDeBaja(activo);
 
+        if (dadoDeBaja) {
+            // Activo desincorporado definitivamente: desvincular visual y nominalmente de cualquier Director custodio
+            // conservando únicamente la trazabilidad histórica del ambiente y unidad educativa / edificio.
+            nombreCustodio = "Sin custodio (Dado de Baja)";
+            ciCustodio = null;
+            cargoCustodio = "Bien Desincorporado (UBM)";
+            detalleCustodiaCompartida = null;
+            if (esCompartido && infra != null && unidadEducativaRepository != null) {
+                List<UnidadEducativa> uesCompartidas = unidadEducativaRepository
+                        .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(
+                                infra.getIdSieInfraestructura());
+                if (uesCompartidas != null && !uesCompartidas.isEmpty()) {
+                    List<String> nombresTurnos = uesCompartidas.stream()
+                            .map(u -> u.getNombreColegio()
+                                    + (u.getTurno() != null ? " (" + formatearTurno(u.getTurno()) + ")" : ""))
+                            .toList();
+                    nombreUeCalculado = "Co-habitación: " + String.join(" / ", nombresTurnos);
+                }
+            }
+        } else {
         // 1. Resolver custodio legal desde el usuario registrado en activo
         if (usuarioRepository != null && activo.getUsuarioCustodio() != null) {
             Usuario uCust = usuarioRepository.findById(activo.getUsuarioCustodio()).orElse(null);
@@ -1405,7 +1478,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                             .map(UnidadEducativa::getNombreColegio)
                             .orElse(null);
                 }
-                cargoCustodio = switch (uCust.getRol()) {
+                int rolCust = uCust.getRol() != null ? uCust.getRol() : 0;
+                cargoCustodio = switch (rolCust) {
                     case 1 -> "Administrador UBM";
                     case 2 -> "Técnico de Inventarios UBM";
                     case 3 -> "Director Municipal de Educación";
@@ -1509,6 +1583,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                     }
                 }
             }
+        }
         }
 
         return ActivoFijoDTO.builder()
@@ -1686,6 +1761,7 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             List<ActivoFijo> fallback = activoFijoRepository.findByUsuarioCustodioAndMarcaBajaFalse(idUsuarioCustodio);
             activos = fallback != null ? fallback : Collections.emptyList();
         }
+        activos = activos.stream().filter(a -> !esActivoDadoDeBaja(a)).toList();
 
         // Resolver subalcaldía / macrodistrito desde la UE del funcionario o del primer
         // activo

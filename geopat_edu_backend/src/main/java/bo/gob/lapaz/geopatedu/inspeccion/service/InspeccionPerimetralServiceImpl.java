@@ -243,7 +243,10 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
 
         VerificacionPerimetral refVerif = registrada != null ? registrada : ultimaPrev;
         Map<Integer, String> mapaCategorias = cargarMapaCategoriasConceptos();
-        String nombreCustodio = resolverNombreUsuario(activo.getUsuarioCustodio());
+        boolean activoDadoDeBaja = Boolean.TRUE.equals(activo.getMarcaBaja()) || Objects.equals(activo.getEstadoLegal(), 4);
+        String nombreCustodio = activoDadoDeBaja
+                ? "Sin custodio (Dado de Baja)"
+                : resolverNombreUsuario(activo.getUsuarioCustodio());
 
         return EscaneoLibreResponseDTO.builder()
                 .idActivo(activo.getIdActivo())
@@ -300,7 +303,9 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
             validarAlcanceTerritorial(operador, predio.getIdSieInfraestructura(), ue != null ? ue.getIdUe() : null, esExclusivo);
         }
 
-        List<ActivoFijo> activos = activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente);
+        List<ActivoFijo> activos = activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente).stream()
+                .filter(a -> a != null && !Boolean.TRUE.equals(a.getMarcaBaja()) && !Objects.equals(a.getEstadoLegal(), 4))
+                .toList();
         Map<Integer, VerificacionPerimetral> ultimasPorActivo = cargarUltimasVerificaciones(activos);
         Map<Integer, String> mapaCategorias = cargarMapaCategoriasConceptos();
 
@@ -362,7 +367,9 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
         ValidarUbicacionResponseDTO gps = evaluarUbicacionContraPredio(predio, lat, lon, prec);
         LocalDateTime ahora = LocalDateTime.now();
 
-        List<ActivoFijo> esperados = activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente);
+        List<ActivoFijo> esperados = activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente).stream()
+                .filter(a -> a != null && !Boolean.TRUE.equals(a.getMarcaBaja()) && !Objects.equals(a.getEstadoLegal(), 4))
+                .toList();
         Map<String, ActivoFijo> mapaEsperados = new LinkedHashMap<>();
         for (ActivoFijo a : esperados) {
             if (a.getCodigoPatrimonial() != null) {
@@ -605,6 +612,7 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
                 .collect(Collectors.toSet());
 
         List<ActivoFijo> activosVisibles = activosPredio.stream()
+                .filter(a -> a != null && !Boolean.TRUE.equals(a.getMarcaBaja()) && !Objects.equals(a.getEstadoLegal(), 4))
                 .filter(a -> a.getAmbiente() != null && idsAmbientesVisibles.contains(a.getAmbiente().getIdAmbiente()))
                 .toList();
 
@@ -730,7 +738,9 @@ public class InspeccionPerimetralServiceImpl implements InspeccionPerimetralServ
             validarAlcanceTerritorial(operador, predio.getIdSieInfraestructura(), ue != null ? ue.getIdUe() : null, esExclusivo);
         }
 
-        List<ActivoFijo> activosEsperados = activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente);
+        List<ActivoFijo> activosEsperados = activoFijoRepository.findByAmbiente_IdAmbienteAndMarcaBajaFalse(idAmbiente).stream()
+                .filter(a -> a != null && !Boolean.TRUE.equals(a.getMarcaBaja()) && !Objects.equals(a.getEstadoLegal(), 4))
+                .toList();
         List<VerificacionPerimetral> historialAmbiente = verificacionRepository
                 .findTop50ByAmbienteEscaneado_IdAmbienteOrderByFechaVerificacionDesc(idAmbiente);
 

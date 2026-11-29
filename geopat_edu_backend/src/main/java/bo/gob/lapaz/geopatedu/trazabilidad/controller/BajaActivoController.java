@@ -152,6 +152,8 @@ public class BajaActivoController {
             @RequestParam(value = "observacionesDirectivas", required = false) String observacionesDirectivas,
             @Parameter(description = "Código del tipo o motivo de baja patrimonial (conceptos grupo_id = 17)", example = "1")
             @RequestParam(value = "tipoBaja", required = false) Integer tipoBaja,
+            @Parameter(description = "Nuevo estado físico tras reparación (1=Bueno, 2=Regular, 3=Malo)", example = "2")
+            @RequestParam(value = "nuevoEstadoFisico", required = false) Integer nuevoEstadoFisico,
             @Parameter(description = "Archivo PDF escaneado del expediente (máx 15MB, obligatorio si no fue subido antes)")
             @RequestPart(value = "archivoExpedientePdf", required = false) MultipartFile archivoExpedientePdf,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) throws IOException {
@@ -172,6 +174,7 @@ public class BajaActivoController {
                 .accion(accion)
                 .observacionesDirectivas(observacionesDirectivas)
                 .tipoBaja(tipoBaja)
+                .nuevoEstadoFisico(nuevoEstadoFisico)
                 .archivoExpedientePdf(bytesPdf)
                 .nombreArchivoExpedientePdf(nombrePdf)
                 .build();

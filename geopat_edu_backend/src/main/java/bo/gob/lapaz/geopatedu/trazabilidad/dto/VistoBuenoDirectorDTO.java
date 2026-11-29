@@ -30,5 +30,8 @@ public class VistoBuenoDirectorDTO {
 
     @Schema(description = "Código del tipo o motivo de baja patrimonial (conceptos grupo_id = 17)", example = "1")
     private Integer tipoBaja;
+
+    @Schema(description = "Nuevo estado físico resultante tras reparación en colegio (1=Bueno, 2=Regular por defecto, 3=Malo; 4=Irreparable no permitido)", example = "2")
+    private Integer nuevoEstadoFisico;
 }
 
