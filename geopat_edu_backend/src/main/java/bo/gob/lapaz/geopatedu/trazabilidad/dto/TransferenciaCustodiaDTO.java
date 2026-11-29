@@ -37,12 +37,20 @@ public class TransferenciaCustodiaDTO {
     private String motivo;
     private Integer totalActivos;
     private String estadoActa;
+    private String estadoDocumentalCodigo;
+    private String estadoDocumentalEtiqueta;
 
     private Boolean tieneActaFirmada;
     private String nombreArchivoPdf;
     private Integer idUsuarioSubioActa;
     private String nombreUsuarioSubioActa;
     private LocalDateTime fechaSubidaActa;
+
+    private String observacionUbm;
+    private LocalDateTime fechaObservacionUbm;
+    private Integer idUsuarioValidoUbm;
+    private String nombreUsuarioValidoUbm;
+    private LocalDateTime fechaValidacionUbm;
 
     /**
      * Para Rol 4 (Director): "ORIGEN" si su U.E. entregó los bienes, "DESTINO" si los recibió.

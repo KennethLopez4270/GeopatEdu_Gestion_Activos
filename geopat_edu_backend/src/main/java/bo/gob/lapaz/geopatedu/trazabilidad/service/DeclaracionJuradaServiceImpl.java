@@ -289,13 +289,16 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
     @Override
     @Transactional(readOnly = true)
     public byte[] obtenerPdfSellado(Integer idDeclaracion, Integer idOperador) {
-        log.info("Descargando PDF firmado/sellado de declaración jurada ID: {} por operador ID: {}", idDeclaracion, idOperador);
+        log.info("Descargando PDF firmado/sellado de declaración jurada ID: {} por operador ID: {}", idDeclaracion,
+                idOperador);
         DeclaracionJurada declaracion = declaracionJuradaRepository.findById(idDeclaracion)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Declaración jurada no encontrada con ID: " + idDeclaracion));
 
         if (declaracion.getDocumentoSellado() == null || declaracion.getDocumentoSellado().length == 0) {
-            throw new IllegalArgumentException("No existe documento PDF firmado o sellado registrado para la declaración jurada ID: " + idDeclaracion);
+            throw new IllegalArgumentException(
+                    "No existe documento PDF firmado o sellado registrado para la declaración jurada ID: "
+                            + idDeclaracion);
         }
 
         if (idOperador != null) {
@@ -306,11 +309,14 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                 if (!esNivelCentral) {
                     UnidadEducativa ueDecl = declaracion.getUnidadEducativa();
                     Integer idUeDecl = ueDecl != null ? ueDecl.getIdUe() : null;
-                    Integer idUeOperador = operador.getUnidadEducativa() != null ? operador.getUnidadEducativa().getIdUe() : null;
+                    Integer idUeOperador = operador.getUnidadEducativa() != null
+                            ? operador.getUnidadEducativa().getIdUe()
+                            : null;
                     boolean esMismaUe = (idUeDecl != null && Objects.equals(idUeDecl, idUeOperador));
                     boolean esDirectorDecl = Objects.equals(idOperador, declaracion.getUsuarioDirector());
                     if (!esMismaUe && !esDirectorDecl) {
-                        throw new SecurityException("Acceso denegado: no tiene autorización para descargar la declaración jurada de otra Unidad Educativa");
+                        throw new SecurityException(
+                                "Acceso denegado: no tiene autorización para descargar la declaración jurada de otra Unidad Educativa");
                     }
                 }
             }
@@ -410,7 +416,7 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                             idUe);
             List<String> pendientes = transferenciasUe == null ? List.of()
                     : transferenciasUe.stream()
-                            .filter(t -> t != null && "PENDIENTE_FIRMA".equalsIgnoreCase(t.getEstadoActa()))
+                            .filter(t -> t != null && !"RESPALDADA".equalsIgnoreCase(t.getEstadoActa()))
                             .map(t -> t.getCodigoActa() != null ? t.getCodigoActa() : ("#" + t.getIdTransferencia()))
                             .toList();
             if (!pendientes.isEmpty()) {
@@ -906,15 +912,17 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         boolean esUbm = Objects.equals(rolOperador, 1);
         boolean esDirectorTitular = Objects.equals(rolOperador, 4)
                 && (Objects.equals(idUsuario, declaracion.getUsuarioDirector())
-                || (titularUe != null && Objects.equals(idUsuario, titularUe)));
+                        || (titularUe != null && Objects.equals(idUsuario, titularUe)));
 
         // Protección Anti-IDOR y bloqueo de Modo Saliente
-        if (Objects.equals(rolOperador, 4) && (operador.getUnidadEducativa() == null || (ue != null && !Objects.equals(operador.getUnidadEducativa().getIdUe(), ue.getIdUe())))) {
+        if (Objects.equals(rolOperador, 4) && (operador.getUnidadEducativa() == null
+                || (ue != null && !Objects.equals(operador.getUnidadEducativa().getIdUe(), ue.getIdUe())))) {
             esDirectorTitular = false;
         }
 
         if (!esUbm && !esDirectorTitular) {
-            throw new SecurityException("Operación no autorizada: solo el Director Titular activo de la U.E. o el Administrador UBM puede remitir la declaración jurada firmada");
+            throw new SecurityException(
+                    "Operación no autorizada: solo el Director Titular activo de la U.E. o el Administrador UBM puede remitir la declaración jurada firmada");
         }
 
         declaracion.setDocumentoSellado(archivoPdf);
@@ -963,7 +971,8 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
 
     @Override
     @Transactional
-    public DeclaracionJuradaDTO contrafirmarDeclaracionUbm(Integer idDeclaracion, ValidacionUbmDeclaracionDTO dto, byte[] archivoContrafirmaPdf) {
+    public DeclaracionJuradaDTO contrafirmarDeclaracionUbm(Integer idDeclaracion, ValidacionUbmDeclaracionDTO dto,
+            byte[] archivoContrafirmaPdf) {
         log.info("Procesando Contrafirma UBM para Cierre Anual ID: {}, aprobado/accion: {}",
                 idDeclaracion, dto != null ? (dto.getAccion() != null ? dto.getAccion() : dto.isAprobado()) : null);
 
@@ -973,7 +982,8 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         }
         Usuario operador = usuarioRepository.findById(dto.getIdUsuarioUbm()).orElse(null);
         if (operador == null || Boolean.TRUE.equals(operador.getMarcaBaja()) || !Objects.equals(operador.getRol(), 1)) {
-            throw new SecurityException("Operación no autorizada: solo un Administrador UBM activo (Rol 1) puede contrafirmar o dictaminar el Cierre de Gestión");
+            throw new SecurityException(
+                    "Operación no autorizada: solo un Administrador UBM activo (Rol 1) puede contrafirmar o dictaminar el Cierre de Gestión");
         }
 
         DeclaracionJurada declaracion = declaracionJuradaRepository.findById(idDeclaracion)
@@ -981,11 +991,14 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                         "Declaración jurada no encontrada con ID: " + idDeclaracion));
 
         if (!Objects.equals(declaracion.getEstadoDeclaracion(), 3)) {
-            throw new IllegalStateException("Solo se pueden dictaminar declaraciones en estado PENDIENTE_CONTRAFIRMA_UBM (3); estado actual: " + declaracion.getEstadoDeclaracion());
+            throw new IllegalStateException(
+                    "Solo se pueden dictaminar declaraciones en estado PENDIENTE_CONTRAFIRMA_UBM (3); estado actual: "
+                            + declaracion.getEstadoDeclaracion());
         }
 
         if (declaracion.getDocumentoSellado() == null || declaracion.getDocumentoSellado().length == 0) {
-            throw new IllegalStateException("No se puede contrafirmar el cierre sin el documento PDF firmado previamente por el Director");
+            throw new IllegalStateException(
+                    "No se puede contrafirmar el cierre sin el documento PDF firmado previamente por el Director");
         }
 
         boolean esAprobar = dto.esAprobado();
@@ -996,7 +1009,8 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
                     ? archivoContrafirmaPdf
                     : dto.obtenerBytesPdf();
             if (pdfFinal == null || pdfFinal.length == 0) {
-                throw new IllegalArgumentException("Debe adjuntar el PDF de la Declaración Jurada Anual con ambas firmas (Director y firma/sello oficial UBM) para completar el sellado definitivo.");
+                throw new IllegalArgumentException(
+                        "Debe adjuntar el PDF de la Declaración Jurada Anual con ambas firmas (Director y firma/sello oficial UBM) para completar el sellado definitivo.");
             }
             validarPdfDeclaracion(pdfFinal);
             declaracion.setDocumentoSellado(pdfFinal);
@@ -1009,7 +1023,8 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         } else {
             // OBSERVAR_ACTA / OBSERVAR
             if (dictamenLimpio.isEmpty()) {
-                throw new IllegalArgumentException("El dictamen u observación técnica es obligatorio para observar y devolver la Declaración Jurada");
+                throw new IllegalArgumentException(
+                        "El dictamen u observación técnica es obligatorio para observar y devolver la Declaración Jurada");
             }
             declaracion.setEstaSellado(false);
             declaracion.setEstadoDeclaracion(5); // PENDIENTE_FIRMA_DIRECTOR (Devuelta/Observada)
@@ -1037,7 +1052,8 @@ public class DeclaracionJuradaServiceImpl implements DeclaracionJuradaService {
         try {
             String estadoTexto = esAprobar ? "SELLADO Y CONSOLIDADO DEFINITIVO" : "OBSERVADO Y DEVUELTO";
             notificacionService.crearNotificacion(NotificacionCreateDTO.builder()
-                    .tituloAlerta("Dictamen UBM sobre Declaración Jurada Anual " + declaracion.getGestion() + " - " + estadoTexto)
+                    .tituloAlerta("Dictamen UBM sobre Declaración Jurada Anual " + declaracion.getGestion() + " - "
+                            + estadoTexto)
                     .mensajeAlerta("La Unidad de Bienes Muebles (UBM) ha dictaminado: " + dictamenLimpio)
                     .tipoNotificacion(1)
                     .usuarioDestino(declaracion.getUsuarioDirector())

@@ -180,6 +180,7 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
                     || actUpper.equals("TRASLADO_INTERNO_EJECUTADO")
                     || actUpper.endsWith("_TRASLADO_INTERNO")
                     || actUpper.endsWith("_TRANSFERENCIA_UE")
+                    || actUpper.startsWith("TRANSFERENCIA_")
                     || actUpper.equals("REPORTE_DANO_ACTIVO")
                     || actUpper.equals("VOBO_DIRECTOR_BAJA")
                     || actUpper.equals("REPARACION_INTERNA_ACTIVO")

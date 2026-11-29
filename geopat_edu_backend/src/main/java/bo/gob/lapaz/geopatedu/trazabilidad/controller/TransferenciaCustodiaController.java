@@ -4,6 +4,7 @@ import bo.gob.lapaz.geopatedu.common.security.OperadorAutenticadoResolver;
 import bo.gob.lapaz.geopatedu.seguridad.service.JwtService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TransferenciaCustodiaCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TransferenciaCustodiaDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ValidarRespaldoTransferenciaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.TransferenciaCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.TransferenciaCustodiaRepository;
 import bo.gob.lapaz.geopatedu.trazabilidad.service.TransferenciaCustodiaService;
@@ -123,6 +124,18 @@ public class TransferenciaCustodiaController {
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
                 .body(pdf);
+    }
+
+    @PostMapping("/{id}/validar-respaldo-ubm")
+    @Operation(summary = "Revisión y validación UBM del acta firmada de transferencia entre U.E. (Exclusivo Rol 1 UBM)")
+    public ResponseEntity<TransferenciaCustodiaDTO> validarRespaldoUbm(
+            @PathVariable Integer id,
+            @RequestBody ValidarRespaldoTransferenciaDTO dto,
+            @RequestParam(required = false) Integer idUsuario,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader) {
+        Integer idOperador = resolverIdUsuario(idUsuario, authHeader);
+        TransferenciaCustodiaDTO resultado = transferenciaCustodiaService.validarRespaldoUbm(id, dto, idOperador);
+        return ResponseEntity.ok(resultado);
     }
 
     private Integer resolverIdUsuario(Integer idUsuario, String authHeader) {

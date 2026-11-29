@@ -19,6 +19,7 @@ import bo.gob.lapaz.geopatedu.seguridad.repository.UsuarioRepository;
 import bo.gob.lapaz.geopatedu.seguridad.service.BitacoraAuditoriaService;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TransferenciaCustodiaCreateDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.dto.TransferenciaCustodiaDTO;
+import bo.gob.lapaz.geopatedu.trazabilidad.dto.ValidarRespaldoTransferenciaDTO;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.HistorialMovimiento;
 import bo.gob.lapaz.geopatedu.trazabilidad.entity.TransferenciaCustodia;
 import bo.gob.lapaz.geopatedu.trazabilidad.repository.HistorialMovimientoRepository;
@@ -48,8 +49,11 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
 
     public static final int TIPO_MOVIMIENTO_TRANSFERENCIA_UE = 9;
     public static final int ESTADO_MOVIMIENTO_APROBADO_UBM = 4;
+    public static final String ESTADO_PENDIENTE_ACTA = "PENDIENTE_ACTA";
     public static final String ESTADO_PENDIENTE_FIRMA = "PENDIENTE_FIRMA";
+    public static final String ESTADO_PENDIENTE_REVISION_UBM = "PENDIENTE_REVISION_UBM";
     public static final String ESTADO_RESPALDADA = "RESPALDADA";
+    public static final String ESTADO_OBSERVADA_UBM = "OBSERVADA_UBM";
     public static final long MAX_PDF_BYTES = 15L * 1024L * 1024L;
 
     private static final Set<Integer> ROLES_CONSULTA = Set.of(1, 3, 4);
@@ -194,7 +198,7 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
         transferencia.setUsuarioUbm(operador);
         transferencia.setMotivo(dto.getMotivo().trim());
         transferencia.setTotalActivos(activos.size());
-        transferencia.setEstadoActa(ESTADO_PENDIENTE_FIRMA);
+        transferencia.setEstadoActa(ESTADO_PENDIENTE_ACTA);
         transferencia.setMarcaBaja(false);
         transferencia.setFechaCreacion(ahora);
         transferencia.setUsuarioCreacion(operador.getIdUsuario());
@@ -316,8 +320,15 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
 
         List<TransferenciaCustodiaDTO> resultado = new ArrayList<>();
         for (TransferenciaCustodia t : base) {
-            if (!estFiltro.isEmpty() && !estFiltro.equals("TODAS") && !estFiltro.equals(t.getEstadoActa())) {
-                continue;
+            String estNorm = normalizarEstadoDocumental(t.getEstadoActa(), t.getActaFirmadaPdf());
+            if (!estFiltro.isEmpty() && !estFiltro.equals("TODAS")) {
+                boolean coincideEstado = estFiltro.equals(estNorm) || estFiltro.equals(t.getEstadoActa());
+                if (estFiltro.equals("PENDIENTE_FIRMA") || estFiltro.equals("PENDIENTE_ACTA")) {
+                    coincideEstado = ESTADO_PENDIENTE_ACTA.equals(estNorm) || ESTADO_PENDIENTE_FIRMA.equalsIgnoreCase(t.getEstadoActa());
+                }
+                if (!coincideEstado) {
+                    continue;
+                }
             }
             Integer idOrig = t.getUeOrigen() != null ? t.getUeOrigen().getIdUe() : null;
             Integer idDest = t.getUeDestino() != null ? t.getUeDestino().getIdUe() : null;
@@ -425,7 +436,7 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
 
         if (ESTADO_RESPALDADA.equals(t.getEstadoActa()) && !esUbm) {
             throw new IllegalArgumentException(
-                    "El acta firmada ya fue cargada. Solo la UBM puede reemplazar el documento.");
+                    "El acta firmada ya fue aprobada por la UBM. Solo la UBM puede reemplazar el documento respaldado.");
         }
 
         validarArchivoPdf(bytesPdf, nombreArchivo);
@@ -436,81 +447,218 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
                 ? nombreArchivo.trim() : t.getCodigoActa() + "_firmada.pdf");
         t.setUsuarioSubioActa(operador);
         t.setFechaSubidaActa(ahora);
-        t.setEstadoActa(ESTADO_RESPALDADA);
         t.setUsuarioModificacion(operador.getIdUsuario());
         t.setFechaModificacion(ahora);
 
-        TransferenciaCustodia actualizada = transferenciaRepository.save(t);
-
-        // Sincronizar respaldo PDF sellado en todos los movimientos del lote en historial_movimientos
         List<HistorialMovimiento> movs = historialMovimientoRepository
-                .findByIdTransferenciaOrderByIdMovimientoAsc(actualizada.getIdTransferencia());
-        if (movs != null) {
-            for (HistorialMovimiento m : movs) {
-                m.setEstaSellado(true);
-                m.setDocumentoRespaldoSellado(bytesPdf);
-                historialMovimientoRepository.save(m);
-            }
-        }
+                .findByIdTransferenciaOrderByIdMovimientoAsc(t.getIdTransferencia());
 
-        registrarBitacoraSeguro(
-                operador.getIdUsuario(),
-                "CARGA_ACTA_TRANSFERENCIA_UE",
-                actualizada.getIdTransferencia(),
-                String.format("Carga de acta firmada (%s) para transferencia %s: %s -> %s (%d bien(es))",
-                        actualizada.getNombreArchivoPdf(),
-                        actualizada.getCodigoActa(),
-                        actualizada.getUeOrigen() != null ? actualizada.getUeOrigen().getNombreColegio() : "-",
-                        actualizada.getUeDestino() != null ? actualizada.getUeDestino().getNombreColegio() : "-",
-                        actualizada.getTotalActivos() != null ? actualizada.getTotalActivos() : 0));
-
-        // Notificar a la otra parte (al otro Director y a la UBM si subió un Director)
         String nombreSubidor = formatearNombreUsuario(operador);
-        if (!esUbm) {
+        String colegioOrigen = t.getUeOrigen() != null ? t.getUeOrigen().getNombreColegio() : "-";
+        String colegioDestino = t.getUeDestino() != null ? t.getUeDestino().getNombreColegio() : "-";
+
+        if (esUbm) {
+            // Subida directa por UBM: pasa inmediatamente a RESPALDADA y sella movimientos
+            t.setEstadoActa(ESTADO_RESPALDADA);
+            TransferenciaCustodia actualizada = transferenciaRepository.save(t);
+
+            if (movs != null) {
+                for (HistorialMovimiento m : movs) {
+                    m.setEstaSellado(true);
+                    m.setDocumentoRespaldoSellado(bytesPdf);
+                    m.setDictamenUbm(null);
+                    m.setFechaObservacionUbm(null);
+                    m.setUsuarioAutorizador(operador.getIdUsuario());
+                    m.setFechaAutorizacion(ahora);
+                    historialMovimientoRepository.save(m);
+                }
+            }
+
+            registrarBitacoraSeguro(
+                    operador.getIdUsuario(),
+                    "TRANSFERENCIA_ACTA_SUBIDA_UBM",
+                    actualizada.getIdTransferencia(),
+                    String.format("UBM cargó y respaldó directamente el acta firmada (%s) para transferencia %s: %s -> %s (%d bien(es))",
+                            actualizada.getNombreArchivoPdf(),
+                            actualizada.getCodigoActa(),
+                            colegioOrigen, colegioDestino,
+                            actualizada.getTotalActivos() != null ? actualizada.getTotalActivos() : 0));
+
+            // Notificar a ambos directores
+            notificarDirectores(actualizada, "Acta Firmada Respaldada por UBM — Transferencia " + t.getCodigoActa(),
+                    String.format("La UBM cargó y respaldó el Acta Firmada oficial de la transferencia %s (%s -> %s). Estado: RESPALDADA.",
+                            t.getCodigoActa(), colegioOrigen, colegioDestino));
+
+            String rolMiUe = null;
+            return mapearADto(actualizada, movs, rolMiUe, true);
+        } else {
+            // Subida por Director (Rol 4): pasa a PENDIENTE_REVISION_UBM (NUNCA RESPALDADA)
+            t.setEstadoActa(ESTADO_PENDIENTE_REVISION_UBM);
+            TransferenciaCustodia actualizada = transferenciaRepository.save(t);
+
+            // Limpiar cualquier observación previa en historial_movimientos si venía de OBSERVADA_UBM
+            if (movs != null) {
+                for (HistorialMovimiento m : movs) {
+                    m.setEstaSellado(false);
+                    m.setDocumentoRespaldoSellado(null);
+                    m.setDictamenUbm(null);
+                    m.setFechaObservacionUbm(null);
+                    historialMovimientoRepository.save(m);
+                }
+            }
+
+            registrarBitacoraSeguro(
+                    operador.getIdUsuario(),
+                    "TRANSFERENCIA_ACTA_SUBIDA_DIRECTOR",
+                    actualizada.getIdTransferencia(),
+                    String.format("Director %s cargó el acta firmada (%s) para transferencia %s: %s -> %s (%d bien(es)). Pendiente de revisión UBM.",
+                            nombreSubidor,
+                            actualizada.getNombreArchivoPdf(),
+                            actualizada.getCodigoActa(),
+                            colegioOrigen, colegioDestino,
+                            actualizada.getTotalActivos() != null ? actualizada.getTotalActivos() : 0));
+
+            // Notificar a la UBM para su revisión documental
             notificarSeguro(
                     null,
                     1,
-                    "Acta Firmada Cargada — Transferencia " + t.getCodigoActa(),
-                    String.format(
-                            "El Director %s cargó el Acta Firmada PDF de la transferencia %s (%s -> %s). Estado: RESPALDADA.",
-                            nombreSubidor, t.getCodigoActa(),
-                            t.getUeOrigen() != null ? t.getUeOrigen().getNombreColegio() : "-",
-                            t.getUeDestino() != null ? t.getUeDestino().getNombreColegio() : "-"));
+                    "Acta Firmada Remitida para Revisión — Transferencia " + t.getCodigoActa(),
+                    String.format("El Director %s cargó el Acta Firmada PDF de la transferencia %s (%s -> %s). Requiere revisión y visto bueno de la UBM.",
+                            nombreSubidor, t.getCodigoActa(), colegioOrigen, colegioDestino));
+
+            // Notificar a la otra parte (Director origen o destino si es diferente del operador)
+            if (t.getDirectorOrigen() != null && !Objects.equals(t.getDirectorOrigen().getIdUsuario(), operador.getIdUsuario())) {
+                notificarSeguro(
+                        t.getDirectorOrigen().getIdUsuario(),
+                        4,
+                        "Acta Firmada Cargada — Transferencia " + t.getCodigoActa(),
+                        String.format("%s cargó el Acta Firmada de la transferencia %s (%s -> %s). El trámite pasa a PENDIENTE DE REVISIÓN UBM.",
+                                nombreSubidor, t.getCodigoActa(), colegioOrigen, colegioDestino));
+            }
+            if (t.getDirectorDestino() != null && !Objects.equals(t.getDirectorDestino().getIdUsuario(), operador.getIdUsuario())) {
+                notificarSeguro(
+                        t.getDirectorDestino().getIdUsuario(),
+                        4,
+                        "Acta Firmada Cargada — Transferencia " + t.getCodigoActa(),
+                        String.format("%s cargó el Acta Firmada de la transferencia %s (%s -> %s). El trámite pasa a PENDIENTE DE REVISIÓN UBM.",
+                                nombreSubidor, t.getCodigoActa(), colegioOrigen, colegioDestino));
+            }
+
+            String rolMiUe = null;
+            if (operador.getUnidadEducativa() != null) {
+                rolMiUe = Objects.equals(
+                        t.getUeOrigen() != null ? t.getUeOrigen().getIdUe() : null,
+                        operador.getUnidadEducativa().getIdUe()) ? "ORIGEN" : "DESTINO";
+            }
+            return mapearADto(actualizada, movs, rolMiUe, true);
+        }
+    }
+
+    @Override
+    @Transactional
+    public TransferenciaCustodiaDTO validarRespaldoUbm(
+            Integer idTransferencia, ValidarRespaldoTransferenciaDTO dto, Integer idUsuarioOperador) {
+        Usuario operador = resolverOperador(idUsuarioOperador);
+        if (!Objects.equals(operador.getRol(), 1)) {
+            throw new SecurityException(
+                    "Acceso denegado: solo el Administrador UBM (Rol 1) puede revisar y validar respaldos documentales de transferencias entre U.E.");
         }
 
-        if (t.getDirectorOrigen() != null
-                && !Objects.equals(t.getDirectorOrigen().getIdUsuario(), operador.getIdUsuario())) {
-            notificarSeguro(
-                    t.getDirectorOrigen().getIdUsuario(),
-                    4,
-                    "Acta Firmada Respaldada — Transferencia " + t.getCodigoActa(),
-                    String.format(
-                            "%s cargó el Acta Firmada PDF de la transferencia %s (%s -> %s). Ya puede consultar el respaldo en Relevo de Custodia.",
-                            nombreSubidor, t.getCodigoActa(),
-                            t.getUeOrigen() != null ? t.getUeOrigen().getNombreColegio() : "-",
-                            t.getUeDestino() != null ? t.getUeDestino().getNombreColegio() : "-"));
+        TransferenciaCustodia t = buscarTransferenciaActiva(idTransferencia);
+
+        if (!ESTADO_PENDIENTE_REVISION_UBM.equalsIgnoreCase(t.getEstadoActa())) {
+            throw new IllegalArgumentException(
+                    "La transferencia debe estar en estado PENDIENTE_REVISION_UBM para ser revisada (estado actual: " + t.getEstadoActa() + ").");
         }
 
-        if (t.getDirectorDestino() != null
-                && !Objects.equals(t.getDirectorDestino().getIdUsuario(), operador.getIdUsuario())) {
-            notificarSeguro(
-                    t.getDirectorDestino().getIdUsuario(),
-                    4,
-                    "Acta Firmada Respaldada — Transferencia " + t.getCodigoActa(),
-                    String.format(
-                            "%s cargó el Acta Firmada PDF de la transferencia %s (%s -> %s). Ya puede consultar el respaldo en Relevo de Custodia.",
-                            nombreSubidor, t.getCodigoActa(),
-                            t.getUeOrigen() != null ? t.getUeOrigen().getNombreColegio() : "-",
-                            t.getUeDestino() != null ? t.getUeDestino().getNombreColegio() : "-"));
+        if (t.getActaFirmadaPdf() == null || t.getActaFirmadaPdf().length == 0) {
+            throw new IllegalArgumentException(
+                    "La transferencia no cuenta con un archivo PDF firmado adjunto para revisar.");
         }
 
-        String rolMiUe = null;
-        if (Objects.equals(operador.getRol(), 4) && operador.getUnidadEducativa() != null) {
-            rolMiUe = Objects.equals(
-                    t.getUeOrigen() != null ? t.getUeOrigen().getIdUe() : null,
-                    operador.getUnidadEducativa().getIdUe()) ? "ORIGEN" : "DESTINO";
+        if (dto == null || dto.getDecision() == null || dto.getDecision().isBlank()) {
+            throw new IllegalArgumentException(
+                    "Debe consignar la decisión de validación (APROBAR u OBSERVAR).");
         }
-        return mapearADto(actualizada, movs, rolMiUe, true);
+
+        String decision = dto.getDecision().trim().toUpperCase();
+        LocalDateTime ahora = LocalDateTime.now();
+        List<HistorialMovimiento> movs = historialMovimientoRepository
+                .findByIdTransferenciaOrderByIdMovimientoAsc(t.getIdTransferencia());
+
+        String colegioOrigen = t.getUeOrigen() != null ? t.getUeOrigen().getNombreColegio() : "-";
+        String colegioDestino = t.getUeDestino() != null ? t.getUeDestino().getNombreColegio() : "-";
+
+        if ("APROBAR".equals(decision)) {
+            t.setEstadoActa(ESTADO_RESPALDADA);
+            t.setUsuarioModificacion(operador.getIdUsuario());
+            t.setFechaModificacion(ahora);
+
+            TransferenciaCustodia guardada = transferenciaRepository.save(t);
+
+            if (movs != null) {
+                for (HistorialMovimiento m : movs) {
+                    m.setEstaSellado(true);
+                    m.setDocumentoRespaldoSellado(t.getActaFirmadaPdf());
+                    m.setDictamenUbm(null);
+                    m.setFechaObservacionUbm(null);
+                    m.setUsuarioAutorizador(operador.getIdUsuario());
+                    m.setFechaAutorizacion(ahora);
+                    historialMovimientoRepository.save(m);
+                }
+            }
+
+            registrarBitacoraSeguro(
+                    operador.getIdUsuario(),
+                    "TRANSFERENCIA_RESPALDO_APROBADO_UBM",
+                    guardada.getIdTransferencia(),
+                    String.format("La UBM aprobó el respaldo documental del acta firmada para transferencia %s (%s -> %s)",
+                            guardada.getCodigoActa(), colegioOrigen, colegioDestino));
+
+            notificarDirectores(guardada, "Respaldo Aprobado por UBM — Transferencia " + guardada.getCodigoActa(),
+                    String.format("La UBM revisó y aprobó el Acta Firmada PDF de la transferencia %s (%s -> %s). Estado: RESPALDADA.",
+                            guardada.getCodigoActa(), colegioOrigen, colegioDestino));
+
+            return mapearADto(guardada, movs, null, true);
+        } else if ("OBSERVAR".equals(decision)) {
+            if (dto.getObservacion() == null || dto.getObservacion().trim().isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Debe proporcionar un motivo obligatorio para observar el acta firmada.");
+            }
+            String motivoObs = dto.getObservacion().trim();
+            t.setEstadoActa(ESTADO_OBSERVADA_UBM);
+            t.setUsuarioModificacion(operador.getIdUsuario());
+            t.setFechaModificacion(ahora);
+
+            TransferenciaCustodia guardada = transferenciaRepository.save(t);
+
+            if (movs != null) {
+                for (HistorialMovimiento m : movs) {
+                    m.setEstaSellado(false);
+                    m.setDocumentoRespaldoSellado(null);
+                    m.setDictamenUbm(motivoObs);
+                    m.setFechaObservacionUbm(ahora);
+                    m.setUsuarioAutorizador(operador.getIdUsuario());
+                    historialMovimientoRepository.save(m);
+                }
+            }
+
+            registrarBitacoraSeguro(
+                    operador.getIdUsuario(),
+                    "TRANSFERENCIA_RESPALDO_OBSERVADO_UBM",
+                    guardada.getIdTransferencia(),
+                    String.format("La UBM observó el respaldo documental de la transferencia %s (%s -> %s). Motivo: %s",
+                            guardada.getCodigoActa(), colegioOrigen, colegioDestino, motivoObs));
+
+            notificarDirectores(guardada, "Acta Firmada Observada por UBM — Transferencia " + guardada.getCodigoActa(),
+                    String.format("La UBM observó el Acta Firmada PDF de la transferencia %s. Motivo: %s. Debe subsanar el documento y subirlo nuevamente.",
+                            guardada.getCodigoActa(), motivoObs));
+
+            return mapearADto(guardada, movs, null, true);
+        } else {
+            throw new IllegalArgumentException(
+                    "Decisión de validación inválida: '" + dto.getDecision() + "'. Valores válidos: APROBAR u OBSERVAR.");
+        }
     }
 
     @Override
@@ -522,7 +670,7 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
         TransferenciaCustodia t = buscarTransferenciaActiva(idTransferencia);
         validarAccesoTransferencia(operador, t);
 
-        if (!ESTADO_RESPALDADA.equals(t.getEstadoActa()) || t.getActaFirmadaPdf() == null || t.getActaFirmadaPdf().length == 0) {
+        if (t.getActaFirmadaPdf() == null || t.getActaFirmadaPdf().length == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "El acta firmada aún no ha sido cargada para la transferencia " + t.getCodigoActa() + ".");
         }
@@ -665,6 +813,43 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
         }
     }
 
+    private void notificarDirectores(TransferenciaCustodia t, String titulo, String mensaje) {
+        if (t.getDirectorOrigen() != null && t.getDirectorOrigen().getIdUsuario() != null) {
+            notificarSeguro(t.getDirectorOrigen().getIdUsuario(), 4, titulo, mensaje);
+        }
+        if (t.getDirectorDestino() != null && t.getDirectorDestino().getIdUsuario() != null) {
+            notificarSeguro(t.getDirectorDestino().getIdUsuario(), 4, titulo, mensaje);
+        }
+    }
+
+    public static String normalizarEstadoDocumental(String estadoActa, byte[] pdf) {
+        if (estadoActa == null || estadoActa.isBlank()) {
+            return (pdf != null && pdf.length > 0) ? ESTADO_RESPALDADA : ESTADO_PENDIENTE_ACTA;
+        }
+        String est = estadoActa.trim().toUpperCase();
+        if (ESTADO_PENDIENTE_FIRMA.equals(est)) {
+            return (pdf != null && pdf.length > 0) ? ESTADO_RESPALDADA : ESTADO_PENDIENTE_ACTA;
+        }
+        return switch (est) {
+            case ESTADO_PENDIENTE_ACTA -> ESTADO_PENDIENTE_ACTA;
+            case ESTADO_PENDIENTE_REVISION_UBM -> ESTADO_PENDIENTE_REVISION_UBM;
+            case ESTADO_OBSERVADA_UBM -> ESTADO_OBSERVADA_UBM;
+            case ESTADO_RESPALDADA -> ESTADO_RESPALDADA;
+            default -> est;
+        };
+    }
+
+    public static String obtenerEtiquetaEstadoDocumental(String codigo) {
+        if (codigo == null) return "Pendiente de Acta";
+        return switch (codigo) {
+            case ESTADO_PENDIENTE_ACTA, ESTADO_PENDIENTE_FIRMA -> "Pendiente de Acta";
+            case ESTADO_PENDIENTE_REVISION_UBM -> "Pendiente Revisión UBM";
+            case ESTADO_OBSERVADA_UBM -> "Observada por UBM";
+            case ESTADO_RESPALDADA -> "Respaldada";
+            default -> codigo;
+        };
+    }
+
     private TransferenciaCustodiaDTO mapearADto(
             TransferenciaCustodia t, List<HistorialMovimiento> movs, String rolMiUe, boolean incluirActivos) {
         List<TransferenciaCustodiaDTO.ActivoTransferidoDTO> activosDto = new ArrayList<>();
@@ -686,6 +871,41 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
             }
         }
 
+        String estadoNorm = normalizarEstadoDocumental(t.getEstadoActa(), t.getActaFirmadaPdf());
+        String etiqueta = obtenerEtiquetaEstadoDocumental(estadoNorm);
+
+        String observacionUbm = null;
+        LocalDateTime fechaObsUbm = null;
+        Integer idValidadorUbm = null;
+        String nombreValidadorUbm = null;
+        LocalDateTime fechaValidacionUbm = null;
+
+        if (movs != null && !movs.isEmpty()) {
+            HistorialMovimiento primerMov = movs.get(0);
+            observacionUbm = primerMov.getDictamenUbm();
+            fechaObsUbm = primerMov.getFechaObservacionUbm();
+            if (ESTADO_RESPALDADA.equals(estadoNorm)) {
+                idValidadorUbm = primerMov.getUsuarioAutorizador();
+                fechaValidacionUbm = primerMov.getFechaAutorizacion();
+            }
+        }
+
+        if (ESTADO_RESPALDADA.equals(estadoNorm)) {
+            if (idValidadorUbm == null) {
+                idValidadorUbm = t.getUsuarioModificacion() != null ? t.getUsuarioModificacion()
+                        : (t.getUsuarioSubioActa() != null ? t.getUsuarioSubioActa().getIdUsuario() : null);
+            }
+            if (fechaValidacionUbm == null) {
+                fechaValidacionUbm = t.getFechaModificacion() != null ? t.getFechaModificacion() : t.getFechaSubidaActa();
+            }
+            if (idValidadorUbm != null) {
+                Usuario uVal = usuarioRepository.findById(idValidadorUbm).orElse(null);
+                if (uVal != null) {
+                    nombreValidadorUbm = formatearNombreUsuario(uVal);
+                }
+            }
+        }
+
         return TransferenciaCustodiaDTO.builder()
                 .idTransferencia(t.getIdTransferencia())
                 .codigoActa(t.getCodigoActa())
@@ -704,12 +924,19 @@ public class TransferenciaCustodiaServiceImpl implements TransferenciaCustodiaSe
                 .nombreUsuarioUbm(t.getUsuarioUbm() != null ? formatearNombreUsuario(t.getUsuarioUbm()) : "-")
                 .motivo(t.getMotivo())
                 .totalActivos(t.getTotalActivos())
-                .estadoActa(t.getEstadoActa())
-                .tieneActaFirmada(ESTADO_RESPALDADA.equals(t.getEstadoActa()) && t.getActaFirmadaPdf() != null && t.getActaFirmadaPdf().length > 0)
+                .estadoActa(estadoNorm)
+                .estadoDocumentalCodigo(estadoNorm)
+                .estadoDocumentalEtiqueta(etiqueta)
+                .tieneActaFirmada(t.getActaFirmadaPdf() != null && t.getActaFirmadaPdf().length > 0)
                 .nombreArchivoPdf(t.getNombreArchivoPdf())
                 .idUsuarioSubioActa(t.getUsuarioSubioActa() != null ? t.getUsuarioSubioActa().getIdUsuario() : null)
                 .nombreUsuarioSubioActa(t.getUsuarioSubioActa() != null ? formatearNombreUsuario(t.getUsuarioSubioActa()) : null)
                 .fechaSubidaActa(t.getFechaSubidaActa())
+                .observacionUbm(observacionUbm)
+                .fechaObservacionUbm(fechaObsUbm)
+                .idUsuarioValidoUbm(idValidadorUbm)
+                .nombreUsuarioValidoUbm(nombreValidadorUbm)
+                .fechaValidacionUbm(fechaValidacionUbm)
                 .rolMiUe(rolMiUe)
                 .activos(activosDto)
                 .build();
