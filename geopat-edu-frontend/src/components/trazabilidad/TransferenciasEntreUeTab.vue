@@ -16,7 +16,7 @@
           Registro de Transferencias de Custodia entre U.E.
         </h3>
         <p class="text-xs text-slate-600 mt-0.5">
-          Ejecución directa por la UBM con acta oficial PDF para firma de ambos Directores (Origen y Destino) y respaldo documental cargado por cualquiera de las partes o por la UBM.
+          Acta oficial PDF firmada por ambos Directores (Origen y Destino), sujeta a revisión y aprobación documental por la UBM.
         </p>
       </div>
 
@@ -79,19 +79,32 @@
       </div>
     </div>
 
-    <!-- Mini-KPIs -->
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <!-- Mini-KPIs (4 tarjetas superiores) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
         <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-500">Total Transferencias</span>
-        <div class="text-2xl font-black text-slate-900 mt-1">{{ kpis.total }}</div>
+        <div class="text-2xl font-black text-slate-900 mt-1" data-testid="kpi-total">{{ kpis.total }}</div>
       </div>
       <div class="bg-white border border-amber-200 rounded-2xl p-4 shadow-sm">
         <span class="text-[11px] uppercase tracking-wider font-semibold text-amber-700">Pendientes de Acta Firmada</span>
-        <div class="text-2xl font-black text-amber-700 mt-1">{{ kpis.pendientes }}</div>
+        <div class="text-2xl font-black text-amber-700 mt-1" data-testid="kpi-pendientes">{{ kpis.pendientesActa }}</div>
+      </div>
+      <div
+        class="bg-white border rounded-2xl p-4 shadow-sm transition-colors"
+        :class="kpis.pendientesRevision > 0 ? 'border-sky-300 bg-sky-50/50' : 'border-slate-200'"
+      >
+        <span class="text-[11px] uppercase tracking-wider font-semibold text-sky-700">Pendientes Revisión UBM</span>
+        <div
+          class="text-2xl font-black mt-1"
+          :class="kpis.pendientesRevision > 0 ? 'text-sky-700' : 'text-slate-900'"
+          data-testid="kpi-pendientes-revision"
+        >
+          {{ kpis.pendientesRevision }}
+        </div>
       </div>
       <div class="bg-white border border-emerald-200 rounded-2xl p-4 shadow-sm">
-        <span class="text-[11px] uppercase tracking-wider font-semibold text-emerald-700">Respaldadas con PDF Firmado</span>
-        <div class="text-2xl font-black text-emerald-700 mt-1">{{ kpis.respaldadas }}</div>
+        <span class="text-[11px] uppercase tracking-wider font-semibold text-emerald-700">Respaldadas y Aprobadas</span>
+        <div class="text-2xl font-black text-emerald-700 mt-1" data-testid="kpi-respaldadas">{{ kpis.respaldadas }}</div>
       </div>
     </div>
 
@@ -105,8 +118,10 @@
           class="gp-select text-xs w-full"
         >
           <option value="TODAS">Todas</option>
-          <option value="PENDIENTE_FIRMA">Pendiente de Firma</option>
-          <option value="RESPALDADA">Respaldada</option>
+          <option value="PENDIENTE_ACTA">Pendiente de Acta</option>
+          <option value="PENDIENTE_REVISION_UBM">Pendiente Revisión UBM</option>
+          <option value="OBSERVADA_UBM">Observada por UBM</option>
+          <option value="RESPALDADA">Respaldada (Aprobada)</option>
         </select>
       </div>
 
@@ -200,16 +215,48 @@
               </td>
 
               <td>
-                <span
-                  class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border"
-                  :class="t.estadoActa === 'RESPALDADA'
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                    : 'bg-amber-50 text-amber-800 border-amber-200'"
-                >
-                  {{ t.estadoActa === 'RESPALDADA' ? 'Respaldada' : 'Pendiente de Firma' }}
-                </span>
-                <div v-if="t.estadoActa === 'RESPALDADA' && t.nombreUsuarioSubioActa" class="text-[10px] text-slate-500 mt-1">
-                  Subido por {{ t.nombreUsuarioSubioActa }} ({{ formatearFecha(t.fechaSubidaActa) }})
+                <!-- 1. Pendiente de Acta -->
+                <div v-if="t.estadoActa === 'PENDIENTE_ACTA' || t.estadoActa === 'PENDIENTE_FIRMA'">
+                  <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border bg-amber-50 text-amber-800 border-amber-200">
+                    Pendiente de Acta
+                  </span>
+                </div>
+
+                <!-- 2. Pendiente Revisión UBM -->
+                <div v-else-if="t.estadoActa === 'PENDIENTE_REVISION_UBM'">
+                  <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border bg-sky-50 text-sky-800 border-sky-200">
+                    Pendiente Revisión UBM
+                  </span>
+                  <div class="text-[10px] text-slate-500 mt-1">
+                    Subido por {{ t.nombreUsuarioSubioActa || 'Director' }} &bull; Esperando visto bueno UBM
+                  </div>
+                </div>
+
+                <!-- 3. Observada por UBM -->
+                <div v-else-if="t.estadoActa === 'OBSERVADA_UBM'">
+                  <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border bg-rose-50 text-rose-800 border-rose-200">
+                    Observada por UBM
+                  </span>
+                  <div v-if="t.observacionUbm" class="text-[10px] text-rose-700 bg-rose-50/80 border border-rose-200 rounded p-1 mt-1 max-w-xs break-words">
+                    <strong>Motivo:</strong> {{ t.observacionUbm }}
+                  </div>
+                </div>
+
+                <!-- 4. Respaldada (Aprobada) -->
+                <div v-else-if="t.estadoActa === 'RESPALDADA'">
+                  <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border bg-emerald-50 text-emerald-800 border-emerald-200">
+                    Respaldada
+                  </span>
+                  <div class="text-[10px] text-slate-500 mt-1">
+                    Aprobada por UBM {{ t.nombreUsuarioValidoUbm ? `(${t.nombreUsuarioValidoUbm})` : '' }}
+                  </div>
+                </div>
+
+                <!-- Fallback genérico -->
+                <div v-else>
+                  <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border bg-slate-100 text-slate-800 border-slate-300">
+                    {{ t.estadoDocumentalEtiqueta || t.estadoActa }}
+                  </span>
                 </div>
               </td>
 
@@ -226,6 +273,18 @@
                     <span>Descargar Acta PDF</span>
                   </button>
 
+                  <!-- Acción Exclusiva UBM: Revisar y Aprobar cuando está en PENDIENTE_REVISION_UBM -->
+                  <button
+                    v-if="esAdminUbm && t.estadoActa === 'PENDIENTE_REVISION_UBM'"
+                    type="button"
+                    data-testid="btn-revisar-transferencia"
+                    @click="abrirModalRevision(t)"
+                    class="gp-btn gp-btn-primary text-[11px] py-1 px-2.5 font-bold"
+                  >
+                    <ShieldCheck class="w-3.5 h-3.5" />
+                    <span>Revisar y Aprobar</span>
+                  </button>
+
                   <button
                     v-if="puedeSubirActa(t)"
                     type="button"
@@ -235,18 +294,19 @@
                     class="gp-btn gp-btn-primary text-[11px] py-1 px-2.5"
                   >
                     <Upload class="w-3.5 h-3.5" />
-                    <span>{{ t.estadoActa === 'RESPALDADA' ? 'Reemplazar Acta' : 'Subir Acta Firmada (PDF)' }}</span>
+                    <span>{{ textoBotonSubir(t) }}</span>
                   </button>
 
                   <button
-                    v-if="t.estadoActa === 'RESPALDADA'"
+                    v-if="t.tieneActaFirmada || t.estadoActa === 'RESPALDADA' || t.estadoActa === 'PENDIENTE_REVISION_UBM' || t.estadoActa === 'OBSERVADA_UBM'"
                     type="button"
                     data-testid="btn-ver-acta-firmada"
                     @click="descargarActaFirmada(t)"
-                    class="gp-btn gp-btn-success text-[11px] py-1 px-2.5"
+                    class="gp-btn text-[11px] py-1 px-2.5"
+                    :class="t.estadoActa === 'RESPALDADA' ? 'gp-btn-success' : 'gp-btn-secondary'"
                   >
                     <FileText class="w-3.5 h-3.5" />
-                    <span>Ver Acta Firmada</span>
+                    <span>{{ t.estadoActa === 'RESPALDADA' ? 'Ver Acta Firmada' : 'Ver Acta Remitida' }}</span>
                   </button>
                 </div>
               </td>
@@ -689,6 +749,149 @@
       </div>
     </div>
 
+    <!-- ================================================================ -->
+    <!-- MODAL REVISIÓN Y VALIDACIÓN DOCUMENTAL UBM (EXCLUSIVO ROL 1)    -->
+    <!-- ================================================================ -->
+    <div
+      v-if="transferenciaEnRevision"
+      data-testid="modal-revision-ubm"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+    >
+      <div class="bg-white border border-slate-200 max-w-lg w-full overflow-hidden shadow-2xl rounded-2xl text-slate-800">
+        <!-- Header -->
+        <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
+          <div>
+            <h4 class="font-black text-sm text-slate-900 flex items-center gap-2">
+              <ShieldCheck class="w-4 h-4 text-sky-600" />
+              <span>Revisión y Aprobación Documental UBM</span>
+            </h4>
+            <p class="text-[11px] text-slate-500 mt-0.5">
+              Transferencia {{ transferenciaEnRevision.codigoActa }} &bull; {{ transferenciaEnRevision.nombreUeOrigen }} → {{ transferenciaEnRevision.nombreUeDestino }}
+            </p>
+          </div>
+          <button type="button" @click="cerrarModalRevision" class="text-slate-400 hover:text-slate-700">
+            <X class="w-5 h-5" />
+          </button>
+        </div>
+
+        <!-- Cuerpo -->
+        <div class="p-6 space-y-5 text-xs">
+          <div v-if="errorRevision" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-medium">
+            {{ errorRevision }}
+          </div>
+
+          <!-- Resumen del remitente -->
+          <div class="bg-sky-50/70 border border-sky-200 rounded-xl p-3 text-sky-900">
+            <div class="font-bold">Acta Firmada remitida por el Director:</div>
+            <div class="text-[11px] text-sky-800 mt-1">
+              <strong>Subido por:</strong> {{ transferenciaEnRevision.nombreUsuarioSubioActa || 'Director' }} &bull;
+              <strong>Fecha:</strong> {{ formatearFecha(transferenciaEnRevision.fechaSubidaActa) }} &bull;
+              <strong>Archivo:</strong> {{ transferenciaEnRevision.nombreArchivoPdf || 'acta.pdf' }}
+            </div>
+          </div>
+
+          <!-- PASO 1: Inspeccionar documento -->
+          <div class="space-y-2 border-b border-slate-100 pb-4">
+            <div class="font-bold text-slate-800 flex items-center gap-1.5">
+              <span class="w-5 h-5 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px]">1</span>
+              <span>Inspeccionar Firmas en el Acta Oficial</span>
+            </div>
+            <p class="text-slate-500 text-[11px]">
+              Abra el documento para constatar la firma física de ambos Directores (Origen y Destino) antes de emitir la aprobación patrimonial definitiva.
+            </p>
+            <button
+              type="button"
+              data-testid="btn-modal-ver-acta-firmada"
+              @click="descargarActaFirmada(transferenciaEnRevision)"
+              class="gp-btn gp-btn-secondary text-xs w-full py-2 font-bold justify-center"
+            >
+              <FileText class="w-4 h-4 text-sky-600" />
+              <span>Ver / Descargar Acta Firmada (PDF)</span>
+            </button>
+          </div>
+
+          <!-- PASO 2: Decisión Administrativa -->
+          <div class="space-y-3">
+            <div class="font-bold text-slate-800 flex items-center gap-1.5">
+              <span class="w-5 h-5 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px]">2</span>
+              <span>Resolución Administrativa UBM</span>
+            </div>
+
+            <div v-if="!modoObservar" class="grid grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                data-testid="btn-modal-aprobar-respaldo"
+                @click="ejecutarAprobacionUbm"
+                :disabled="procesandoRevision"
+                class="gp-btn gp-btn-success text-xs py-2.5 font-bold justify-center"
+              >
+                <CheckCircle2 class="w-4 h-4" />
+                <span>Aprobar Respaldo</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="btn-modal-desplegar-observar"
+                @click="modoObservar = true"
+                :disabled="procesandoRevision"
+                class="gp-btn gp-btn-secondary border-rose-300 text-rose-700 hover:bg-rose-50 text-xs py-2.5 font-bold justify-center"
+              >
+                <AlertCircle class="w-4 h-4" />
+                <span>Observar y Devolver</span>
+              </button>
+            </div>
+
+            <!-- Sección desplegada de Observación -->
+            <div v-else class="space-y-3 bg-rose-50/60 border border-rose-200 rounded-xl p-3.5">
+              <div class="flex items-center justify-between">
+                <label class="block font-bold text-rose-900 text-xs">
+                  Motivo obligatorio de la Observación:
+                </label>
+                <button
+                  type="button"
+                  @click="modoObservar = false; motivoObservacion = ''"
+                  class="text-rose-600 hover:text-rose-900 text-[11px] underline"
+                >
+                  Cancelar
+                </button>
+              </div>
+              <textarea
+                v-model.trim="motivoObservacion"
+                data-testid="textarea-motivo-observacion"
+                rows="3"
+                class="gp-textarea text-xs w-full bg-white"
+                placeholder="Describa el motivo por el cual se devuelve el documento (ej. Falta sello de recepción o firma ilegible)..."
+              ></textarea>
+              <div class="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  data-testid="btn-modal-confirmar-observacion"
+                  @click="ejecutarObservacionUbm"
+                  :disabled="procesandoRevision || !motivoObservacion"
+                  class="gp-btn gp-btn-danger text-xs font-bold py-1.5 px-3"
+                >
+                  <AlertCircle class="w-3.5 h-3.5" />
+                  <span>Confirmar Observación</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="flex items-center justify-end gap-2 px-6 py-3 border-t border-slate-200 bg-white">
+          <button
+            type="button"
+            @click="cerrarModalRevision"
+            :disabled="procesandoRevision"
+            class="gp-btn gp-btn-secondary text-xs"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- MODAL REUTILIZABLE DE ESCÁNER POR CÁMARA CODE 128 -->
     <BarcodeCameraScannerModal
       v-if="mostrarCamara"
@@ -711,7 +914,10 @@ import {
   Search,
   Scan,
   Camera,
-  X
+  X,
+  ShieldCheck,
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-vue-next'
 import { useAuthStore } from '@/store/authStore'
 import BasePagination from '@/components/common/BasePagination.vue'
@@ -803,6 +1009,13 @@ const filtroCategoriaModal = ref('TODAS')
 const filtroEstadoFisicoModal = ref('TODOS')
 const soloSeleccionadosModal = ref(false)
 
+// Modal Revisión y Validación UBM (Exclusivo Rol 1)
+const transferenciaEnRevision = ref(null)
+const modoObservar = ref(false)
+const motivoObservacion = ref('')
+const procesandoRevision = ref(false)
+const errorRevision = ref('')
+
 const form = ref({
   idUeOrigen: null,
   idUeDestino: null,
@@ -815,7 +1028,12 @@ const kpis = computed(() => {
   const lista = transferencias.value || []
   return {
     total: lista.length,
-    pendientes: lista.filter(t => t.estadoActa === 'PENDIENTE_FIRMA').length,
+    pendientesActa: lista.filter(t =>
+      t.estadoActa === 'PENDIENTE_ACTA' ||
+      t.estadoActa === 'PENDIENTE_FIRMA' ||
+      t.estadoActa === 'OBSERVADA_UBM'
+    ).length,
+    pendientesRevision: lista.filter(t => t.estadoActa === 'PENDIENTE_REVISION_UBM').length,
     respaldadas: lista.filter(t => t.estadoActa === 'RESPALDADA').length
   }
 })
@@ -823,7 +1041,11 @@ const kpis = computed(() => {
 const transferenciasFiltradas = computed(() => {
   let lista = transferencias.value || []
   if (filtroEstado.value !== 'TODAS') {
-    lista = lista.filter(t => t.estadoActa === filtroEstado.value)
+    if (filtroEstado.value === 'PENDIENTE_ACTA') {
+      lista = lista.filter(t => t.estadoActa === 'PENDIENTE_ACTA' || t.estadoActa === 'PENDIENTE_FIRMA')
+    } else {
+      lista = lista.filter(t => t.estadoActa === filtroEstado.value)
+    }
   }
   if (filtroBusqueda.value) {
     const q = filtroBusqueda.value.toLowerCase()
@@ -832,6 +1054,7 @@ const transferenciasFiltradas = computed(() => {
       (t.nombreUeOrigen && t.nombreUeOrigen.toLowerCase().includes(q)) ||
       (t.nombreUeDestino && t.nombreUeDestino.toLowerCase().includes(q)) ||
       (t.motivo && t.motivo.toLowerCase().includes(q)) ||
+      (t.observacionUbm && t.observacionUbm.toLowerCase().includes(q)) ||
       (Array.isArray(t.activos) && t.activos.some(a =>
         (a.codigoPatrimonial && a.codigoPatrimonial.toLowerCase().includes(q)) ||
         (a.nombreBien && a.nombreBien.toLowerCase().includes(q))
@@ -1041,8 +1264,80 @@ function extraerMensajeError(err, fallback) {
 function puedeSubirActa(t) {
   if (authStore.isModoSaliente) return false
   if (esAdminUbm.value) return true
-  if (esDirector.value && t.estadoActa === 'PENDIENTE_FIRMA') return true
+  if (esDirector.value) {
+    if (t.estadoActa === 'RESPALDADA') return false
+    return true
+  }
   return false
+}
+
+function textoBotonSubir(t) {
+  if (esAdminUbm.value && t.estadoActa === 'RESPALDADA') {
+    return 'Reemplazar Acta (UBM)'
+  }
+  if (t.estadoActa === 'PENDIENTE_REVISION_UBM') {
+    return 'Reemplazar Acta'
+  }
+  if (t.estadoActa === 'OBSERVADA_UBM') {
+    return 'Subir Nueva Acta'
+  }
+  return 'Subir Acta Firmada (PDF)'
+}
+
+function abrirModalRevision(t) {
+  transferenciaEnRevision.value = t
+  modoObservar.value = false
+  motivoObservacion.value = ''
+  errorRevision.value = ''
+}
+
+function cerrarModalRevision() {
+  transferenciaEnRevision.value = null
+  modoObservar.value = false
+  motivoObservacion.value = ''
+  errorRevision.value = ''
+}
+
+async function ejecutarAprobacionUbm() {
+  if (!transferenciaEnRevision.value) return
+  procesandoRevision.value = true
+  errorRevision.value = ''
+  try {
+    await transferenciaCustodiaService.validarRespaldoUbm(
+      transferenciaEnRevision.value.idTransferencia,
+      { decision: 'APROBAR' }
+    )
+    toast(`Respaldo de la transferencia ${transferenciaEnRevision.value.codigoActa} aprobado exitosamente.`, 'success')
+    cerrarModalRevision()
+    await cargarTransferencias()
+  } catch (err) {
+    errorRevision.value = extraerMensajeError(err, 'No se pudo aprobar el respaldo de la transferencia.')
+  } finally {
+    procesandoRevision.value = false
+  }
+}
+
+async function ejecutarObservacionUbm() {
+  if (!transferenciaEnRevision.value) return
+  if (!motivoObservacion.value.trim()) {
+    errorRevision.value = 'Debe consignar el motivo obligatorio de la observación.'
+    return
+  }
+  procesandoRevision.value = true
+  errorRevision.value = ''
+  try {
+    await transferenciaCustodiaService.validarRespaldoUbm(
+      transferenciaEnRevision.value.idTransferencia,
+      { decision: 'OBSERVAR', observacion: motivoObservacion.value.trim() }
+    )
+    toast(`Transferencia ${transferenciaEnRevision.value.codigoActa} observada y devuelta a los Directores.`, 'info')
+    cerrarModalRevision()
+    await cargarTransferencias()
+  } catch (err) {
+    errorRevision.value = extraerMensajeError(err, 'No se pudo registrar la observación de la transferencia.')
+  } finally {
+    procesandoRevision.value = false
+  }
 }
 
 async function cargarTransferencias() {

@@ -42,6 +42,14 @@ const transferenciaCustodiaService = {
     })
     const filename = nombreArchivo || `Acta_Firmada_${idTransferencia}.pdf`
     triggerFileDownload(response.data, filename)
+  },
+
+  async validarRespaldoUbm(idTransferencia, { decision, observacion } = {}) {
+    const response = await api.post(`/transferencias-custodia/${idTransferencia}/validar-respaldo-ubm`, {
+      decision,
+      observacion
+    })
+    return response.data
   }
 }
 
