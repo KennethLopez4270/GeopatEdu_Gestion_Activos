@@ -108,6 +108,9 @@ describe('Puntos 16.3 y 16.4 — CierreGestionView: Emisión Asistida UBM, Solo 
     })
     await flushPromises()
 
+    await wrapper.get('[data-testid="tab-historial-declaraciones"]').trigger('click')
+    await flushPromises()
+
     // Pulsar generar abre el modal de emisión asistida (no llama directo al backend)
     await wrapper.find('[data-testid="btn-generar-cierre-anual"]').trigger('click')
     expect(declaracionService.generarCierreGestion).not.toHaveBeenCalled()
@@ -152,6 +155,9 @@ describe('Puntos 16.3 y 16.4 — CierreGestionView: Emisión Asistida UBM, Solo 
         stubs: { SearchableSelect: true, BasePagination: true }
       }
     })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="tab-historial-declaraciones"]').trigger('click')
     await flushPromises()
 
     expect(wrapper.find('[data-testid="btn-generar-cierre-anual"]').exists()).toBe(false)

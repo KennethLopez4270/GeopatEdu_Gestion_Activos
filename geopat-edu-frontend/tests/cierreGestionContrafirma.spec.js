@@ -105,7 +105,9 @@ describe('Formalización de Declaración Jurada Anual — Doble Firma y Contrafi
     })
     await flushPromises()
 
-    // Ir a Etapa 3 (Bandeja UBM)
+    // Cambiar a pestaña Historial y Gestión de Declaraciones e ir a Etapa 3 (Bandeja UBM)
+    await wrapper.get('[data-testid="tab-historial-declaraciones"]').trigger('click')
+    await flushPromises()
     const btnEtapa3 = wrapper.findAll('button').find(b => b.text().includes('Etapa 3'))
     await btnEtapa3.trigger('click')
     await flushPromises()
@@ -187,7 +189,9 @@ describe('Formalización de Declaración Jurada Anual — Doble Firma y Contrafi
     })
     await flushPromises()
 
-    // Ir a Etapa 3 y abrir modal
+    // Cambiar a pestaña Historial y Gestión de Declaraciones, ir a Etapa 3 y abrir modal
+    await wrapper.get('[data-testid="tab-historial-declaraciones"]').trigger('click')
+    await flushPromises()
     const btnEtapa3 = wrapper.findAll('button').find(b => b.text().includes('Etapa 3'))
     await btnEtapa3.trigger('click')
     await flushPromises()

@@ -124,6 +124,27 @@ export const declaracionService = {
       params: { gestion }
     })
     return response.data
+  },
+
+  /**
+   * Control de cumplimiento de Declaraciones Juradas por Unidad Educativa para una gestión (UBM / DME)
+   * @param {number} [gestion] Año fiscal a consultar (por defecto año actual)
+   */
+  async obtenerCumplimientoPorGestion(gestion) {
+    const params = gestion ? { gestion } : {}
+    const response = await api.get('/declaraciones/cumplimiento-gestion', { params })
+    return response.data
+  },
+
+  /**
+   * Envía un recordatorio oficial UBM al Director Titular de una U.E. con declaración pendiente (Exclusivo UBM Rol 1)
+   * @param {number} idUe ID de la Unidad Educativa
+   * @param {number} [gestion] Año fiscal
+   */
+  async enviarRecordatorioDeclaracion(idUe, gestion) {
+    const params = gestion ? { gestion } : {}
+    const response = await api.post(`/declaraciones/cumplimiento-gestion/${idUe}/recordatorio`, null, { params })
+    return response.data
   }
 }
 

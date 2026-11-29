@@ -51,6 +51,43 @@
       </div>
     </div>
 
+    <!-- Pestañas Principales (Solo para Rol 1 UBM y Rol 3 DME) -->
+    <div v-if="esNivelCentral" class="gp-tabs mb-6">
+      <button
+        type="button"
+        data-testid="tab-control-cumplimiento"
+        class="gp-tab-btn"
+        :class="{ 'is-active': pestanaPrincipal === 'cumplimiento' }"
+        @click="pestanaPrincipal = 'cumplimiento'"
+      >
+        <ClipboardCheck class="w-4 h-4" />
+        <span>Control por Unidad Educativa (Sí / No)</span>
+      </button>
+
+      <button
+        type="button"
+        data-testid="tab-historial-declaraciones"
+        class="gp-tab-btn"
+        :class="{ 'is-active': pestanaPrincipal === 'historial' }"
+        @click="pestanaPrincipal = 'historial'"
+      >
+        <ScrollText class="w-4 h-4" />
+        <span>Historial y Gestión de Declaraciones</span>
+      </button>
+    </div>
+
+    <!-- PESTAÑA 1 (UBM / DME): Control de Cumplimiento por Unidad Educativa -->
+    <ControlCumplimientoDeclaracionesTab
+      v-if="esNivelCentral && pestanaPrincipal === 'cumplimiento'"
+      ref="controlCumplimientoRef"
+      :es-admin-ubm="esAdminUbm"
+      :es-dme="authStore.usuario?.rol === 3"
+      :gestion-inicial="gestionSeleccionada"
+      @abrir-contrafirma="abrirModalEvaluacionUbm"
+    />
+
+    <!-- PESTAÑA 2 (o vista directa para Directores Rol 4): Historial y Gestión en 3 Etapas -->
+    <div v-if="!esNivelCentral || pestanaPrincipal === 'historial'">
     <!-- Stepper Visual Horizontal en 3 Etapas en Blanco Limpio -->
     <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm mb-6">
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 relative">
@@ -968,6 +1005,7 @@
         />
       </div>
     </div>
+    </div>
 
     <!-- ===================================================================== -->
     <!-- MODAL DE DICTAMEN, CONTRAFIRMA Y SELLADO DEFINITIVO UBM               -->
@@ -1356,6 +1394,7 @@ import {
   Copy
 } from 'lucide-vue-next'
 import SearchableSelect from '@/components/common/SearchableSelect.vue'
+import ControlCumplimientoDeclaracionesTab from '@/views/declaraciones/tabs/ControlCumplimientoDeclaracionesTab.vue'
 import { useAuthStore } from '@/store/authStore'
 import BasePagination from '@/components/common/BasePagination.vue'
 import { usePagination } from '@/composables/usePagination'
@@ -1373,7 +1412,9 @@ import {
 
 const authStore = useAuthStore()
 
-// Control de Etapa Activa
+// Control de Etapa Activa y Pestaña Principal (UBM/DME inician en Control de Cumplimiento)
+const pestanaPrincipal = ref('cumplimiento')
+const controlCumplimientoRef = ref(null)
 const etapaActiva = ref(1)
 const cargando = ref(false)
 
@@ -2133,6 +2174,9 @@ async function ejecutarResolucionUbm() {
 
     modalEvaluacionVisible.value = false
     archivoContrafirmaPdfSeleccionado.value = null
+    if (controlCumplimientoRef.value?.cargarCumplimiento) {
+      await controlCumplimientoRef.value.cargarCumplimiento()
+    }
   } catch (err) {
     console.error('Error al emitir resolución UBM:', err)
     await notifyError(err.response?.data?.mensaje || 'Error al emitir resolución UBM.')
@@ -2161,6 +2205,9 @@ async function descargarPdfBorrador(idDeclaracion) {
 
 function recargarTodo() {
   cargarDatosIniciales()
+  if (controlCumplimientoRef.value?.cargarCumplimiento) {
+    controlCumplimientoRef.value.cargarCumplimiento()
+  }
 }
 
 onMounted(() => {

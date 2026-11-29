@@ -124,6 +124,9 @@ describe('Módulos 13 y 14 — CierreGestionView y VisorSigView', () => {
     const wrapper = mount(CierreGestionView)
     await flushPromises()
 
+    await wrapper.get('[data-testid="tab-historial-declaraciones"]').trigger('click')
+    await flushPromises()
+
     const btnCuadre = wrapper.findAll('button').find(b => b.text().includes('Cuadre Edificio'))
     expect(btnCuadre).toBeTruthy()
     await btnCuadre.trigger('click')
