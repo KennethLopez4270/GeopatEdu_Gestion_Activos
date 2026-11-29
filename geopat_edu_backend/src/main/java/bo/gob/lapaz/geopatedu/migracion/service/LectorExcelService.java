@@ -16,6 +16,16 @@ public interface LectorExcelService {
     byte[] generarPlantillaExcelVacia();
 
     /**
+     * Genera en memoria la plantilla oficial Excel (.xlsx) dinámica de 2 hojas:
+     * - Hoja 1 ('Plantilla_Migracion'): Formato de captura con desplegables referenciando la Hoja 2.
+     * - Hoja 2 ('Datos_Validos'): Catálogo MEFP 2026, ambientes válidos para la U.E. y estados físicos.
+     *
+     * @param idUe ID de la Unidad Educativa para filtrar ambientes (opcional)
+     * @return Arreglo de bytes del archivo Excel generado
+     */
+    byte[] generarPlantillaExcel(Integer idUe);
+
+    /**
      * Lee y procesa un archivo Excel (.xlsx) cargado mediante MultipartFile,
      * transformando cada fila en un ítem histórico con sus códigos antiguos correspondientes.
      *

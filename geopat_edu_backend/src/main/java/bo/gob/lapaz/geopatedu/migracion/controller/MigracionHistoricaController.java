@@ -37,7 +37,7 @@ import java.util.List;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/migracion/historico")
+@RequestMapping({"/api/migracion/historico", "/api/migracion"})
 @Tag(name = "Migración - Inventarios Históricos y Códigos Heredados", description = "Carga masiva depurada de inventarios heredados en Excel y trazabilidad/vinculación con el padrón moderno (HU-04)")
 @RequiredArgsConstructor
 public class MigracionHistoricaController {
@@ -45,11 +45,25 @@ public class MigracionHistoricaController {
     private final MigracionHistoricaService migracionHistoricaService;
     private final LectorExcelService lectorExcelService;
 
-    @GetMapping("/plantilla-excel")
-    @Operation(summary = "Descargar plantilla Excel oficial para inventario histórico", description = "Descarga el formato .xlsx estándar pre-configurado con cabeceras y fila de ejemplo para la carga masiva")
-    public ResponseEntity<byte[]> descargarPlantillaExcel() {
-        log.info("REST: Solicitud de descarga de plantilla Excel de inventario histórico");
-        byte[] excelBytes = lectorExcelService.generarPlantillaExcelVacia();
+    @GetMapping({"/plantilla-excel", "/plantilla"})
+    @Operation(summary = "Descargar plantilla Excel oficial para inventario histórico", description = "Descarga el formato .xlsx dinámico de 2 hojas pre-configurado con cabeceras, listas desplegables y catálogo oficial para la carga masiva")
+    public ResponseEntity<byte[]> descargarPlantillaExcel(
+            @Parameter(description = "ID de la Unidad Educativa para filtrar ambientes válidos (opcional)")
+            @RequestParam(required = false) Integer idUe) {
+        log.info("REST: Solicitud de descarga de plantilla Excel de inventario histórico (idUe param: {})", idUe);
+
+        Integer rol = OperadorAutenticadoResolver.resolverRolEstatico(null, null, null);
+        Integer idUeDirector = OperadorAutenticadoResolver.resolverIdUeEstatico(null, null, null);
+        if (Integer.valueOf(4).equals(rol)) {
+            // Anti-IDOR y salvaguarda para Director: restringir a su propia U.E.
+            if (idUeDirector != null) {
+                idUe = idUeDirector;
+            }
+        }
+
+        byte[] excelBytes = (idUe != null)
+                ? lectorExcelService.generarPlantillaExcel(idUe)
+                : lectorExcelService.generarPlantillaExcelVacia();
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"plantilla_inventario_historico_gamlp.xlsx\"")
