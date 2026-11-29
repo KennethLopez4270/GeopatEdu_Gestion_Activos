@@ -53,8 +53,8 @@
         data-testid="searchable-select-dropdown"
         :style="panelStyle"
         :class="teleportToBody
-          ? 'fixed z-[9999] bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden text-slate-800'
-          : 'absolute z-50 mt-1.5 bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden text-slate-800 animate-in fade-in zoom-in-95 duration-100'"
+          ? 'fixed z-[9999] max-w-[calc(100vw-1.5rem)] bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden text-slate-800'
+          : 'absolute z-50 mt-1.5 w-full max-w-full bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden text-slate-800 animate-in fade-in zoom-in-95 duration-100'"
       >
         <!-- Input de Búsqueda Rápida en Tiempo Real -->
         <div class="p-2 border-b border-slate-100 bg-slate-50/70">

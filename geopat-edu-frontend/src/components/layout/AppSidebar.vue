@@ -1,7 +1,16 @@
 <template>
+  <!-- Backdrop oscuro para Drawer Móvil (< 1024px) -->
+  <div
+    v-if="mobileOpen"
+    data-testid="sidebar-mobile-backdrop"
+    class="sidebar-mobile-backdrop lg:hidden"
+    @click="emit('close-mobile')"
+  ></div>
+
   <aside
+    data-testid="app-sidebar"
     class="app-sidebar"
-    :class="{ 'is-expanded': isExpanded }"
+    :class="{ 'is-expanded': isExpanded, 'is-mobile-open': mobileOpen }"
     @mouseenter="handleMouseEnter"
     @mouseleave="handleMouseLeave"
   >
@@ -20,12 +29,25 @@
         <span class="brand-subtitle">GESTIÓN PATRIMONIAL GAMLP</span>
       </div>
 
-      <!-- Botón de Fijar/Anclar Sidebar -->
+      <!-- Botón Cerrar Drawer en Móvil/Tablet (< 1024px) -->
       <button
-        v-if="isExpanded"
+        v-if="mobileOpen"
+        type="button"
+        data-testid="btn-cerrar-sidebar-movil"
+        aria-label="Cerrar menú"
+        @click="emit('close-mobile')"
+        class="btn-pin lg:hidden"
+        title="Cerrar menú"
+      >
+        <X :size="18" />
+      </button>
+
+      <!-- Botón de Fijar/Anclar Sidebar (Solo Escritorio) -->
+      <button
+        v-if="isExpanded && !mobileOpen"
         type="button"
         @click="togglePin"
-        class="btn-pin"
+        class="btn-pin hidden lg:inline-flex"
         :class="{ 'is-pinned': isPinned }"
         :title="isPinned ? 'Desanclar barra lateral' : 'Fijar barra lateral abierta'"
       >
@@ -82,6 +104,7 @@
               :to="sub.path"
               class="submenu-link"
               :class="{ 'is-link-active': isSubActive(sub.path) }"
+              @click="emit('close-mobile')"
             >
               <span class="sub-bullet"></span>
               <span>{{ sub.title }}</span>
@@ -179,17 +202,27 @@ import {
   Users,
   ScrollText,
   ChevronDown,
-  LogOut
+  LogOut,
+  X
 } from 'lucide-vue-next'
+
+const props = defineProps({
+  mobileOpen: {
+    type: Boolean,
+    default: false
+  }
+})
+
+const emit = defineEmits(['close-mobile'])
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
-// 1. Estado reactivo del Sidebar (Hover y Pin)
+// 1. Estado reactivo del Sidebar (Hover, Pin y Drawer Móvil)
 const isHovered = ref(false)
 const isPinned = ref(false)
-const isExpanded = computed(() => isHovered.value || isPinned.value)
+const isExpanded = computed(() => props.mobileOpen || isHovered.value || isPinned.value)
 
 function handleMouseEnter() {
   isHovered.value = true

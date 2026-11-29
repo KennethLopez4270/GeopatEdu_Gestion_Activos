@@ -404,3 +404,36 @@
   white-space: nowrap;
 }
 
+/* ==========================================================================
+   Modo Responsive Móvil / Tablet (< 1024px): Drawer Off-Canvas Deslizable
+   ========================================================================== */
+.sidebar-mobile-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1040;
+  background: rgba(9, 13, 22, 0.6);
+  backdrop-filter: blur(2px);
+}
+
+@media (max-width: 1023px) {
+  .main-wrapper {
+    padding-left: 0;
+    min-width: 0;
+  }
+
+  .app-sidebar {
+    width: min(280px, 85vw);
+    transform: translateX(-100%);
+    z-index: 1050;
+  }
+
+  .app-sidebar.is-expanded {
+    width: min(280px, 85vw);
+  }
+
+  .app-sidebar.is-mobile-open {
+    transform: translateX(0);
+    box-shadow: 12px 0 36px rgba(0, 0, 0, 0.45);
+  }
+}
+

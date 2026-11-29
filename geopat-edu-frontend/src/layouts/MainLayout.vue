@@ -1,27 +1,40 @@
 <template>
   <div class="min-h-screen bg-slate-100 flex font-sans antialiased">
-    <!-- 1. Barra Lateral Inteligente Colapsable (Tema Dark Obsidian) -->
-    <AppSidebar v-if="!mostrarSelectorContexto" />
+    <!-- 1. Barra Lateral Inteligente Colapsable (Tema Dark Obsidian / Drawer en móvil) -->
+    <AppSidebar
+      v-if="!mostrarSelectorContexto"
+      :mobile-open="sidebarMovilAbierto"
+      @close-mobile="sidebarMovilAbierto = false"
+    />
 
     <!-- 2. Shell Principal de Contenido (Oculto mientras el selector de contexto directivo este activo) -->
-    <div v-if="!mostrarSelectorContexto" class="main-wrapper">
+    <div v-if="!mostrarSelectorContexto" class="main-wrapper min-w-0">
       <!-- Barra Superior / Topbar del Shell -->
       <header class="bg-white border-b border-slate-200/80 sticky top-0 z-30 shadow-xs">
-        <div class="px-6 h-16 flex items-center justify-between">
-          <!-- Título Dinámico del Módulo Actual -->
-          <div class="flex items-center gap-3">
-            <div>
-              <h1 class="text-base font-bold text-slate-800 tracking-tight leading-tight">
+        <div class="px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
+          <!-- Botón Hamburguesa (< lg) + Título Dinámico del Módulo Actual -->
+          <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <button
+              type="button"
+              data-testid="btn-abrir-menu-movil"
+              aria-label="Abrir menú"
+              @click="sidebarMovilAbierto = true"
+              class="lg:hidden p-2 -ml-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center"
+            >
+              <Menu :size="20" stroke-width="2.2" />
+            </button>
+            <div class="min-w-0">
+              <h1 class="text-sm sm:text-base font-bold text-slate-800 tracking-tight leading-tight truncate">
                 {{ route.meta.title || 'Panel de Control' }}
               </h1>
-              <p class="text-[11px] text-slate-400 font-medium">
+              <p class="hidden sm:block text-[11px] text-slate-400 font-medium truncate">
                 Gobierno Autónomo Municipal de La Paz &bull; Sistema GEOPAT-EDU
               </p>
             </div>
           </div>
 
           <!-- Controles de Estado, Permisos y Alertas -->
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <!-- Selector / Conmutador Rápido de Contexto Directivo -->
             <div v-if="authStore.isDirector && (tieneMultiplesContextos || authStore.isModoSaliente)" class="flex items-center">
               <button
@@ -110,7 +123,7 @@
               <div
                 v-if="menuPerfilAbierto"
                 data-testid="navbar-perfil-menu"
-                class="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-40"
+                class="absolute right-0 mt-2 w-56 max-w-[calc(100vw-1.5rem)] bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-40"
               >
                 <div class="px-3.5 py-2 border-b border-slate-100">
                   <p class="text-xs font-bold text-slate-800 truncate">{{ authStore.nombreCompleto || 'Usuario' }}</p>
@@ -221,12 +234,12 @@
       </div>
 
       <!-- 3. Contenedor de la Vista Activa -->
-      <main class="flex-1 p-6 md:p-8 max-w-7xl mx-auto w-full">
+      <main class="flex-1 p-3 sm:p-6 md:p-8 max-w-7xl mx-auto w-full min-w-0">
         <router-view />
       </main>
 
       <!-- 4. Pie de Página del Sistema -->
-      <footer class="bg-white border-t border-slate-200/80 py-3.5 px-6 text-xs text-slate-400 text-center flex flex-col sm:flex-row items-center justify-between gap-2">
+      <footer class="bg-white border-t border-slate-200/80 py-3.5 px-4 sm:px-6 text-xs text-slate-400 text-center flex flex-col sm:flex-row items-center justify-between gap-2">
         <p>Gobierno Autónomo Municipal de La Paz &bull; Secretaría Municipal de Educación</p>
         <p class="font-mono text-[11px]">GEOPAT-EDU v1.0 &bull; Dark Obsidian UI</p>
       </footer>
@@ -261,7 +274,7 @@ import { useNotificacionStore } from '@/stores/notificacionStore'
 import AppSidebar from '@/components/layout/AppSidebar.vue'
 import SelectorContextoDirectivo from '@/components/SelectorContextoDirectivo.vue'
 import ModalCambiarContrasena from '@/components/ModalCambiarContrasena.vue'
-import { Bell, ArrowLeftRight, Clock, School, ChevronDown, KeyRound, LogOut, ShieldAlert, X } from 'lucide-vue-next'
+import { Bell, ArrowLeftRight, Clock, School, ChevronDown, KeyRound, LogOut, ShieldAlert, X, Menu } from 'lucide-vue-next'
 import trazabilidadService from '@/services/trazabilidadService'
 import { toast } from '@/utils/notify'
 
@@ -270,7 +283,20 @@ const router = useRouter()
 const authStore = useAuthStore()
 const notificacionStore = useNotificacionStore()
 
+const sidebarMovilAbierto = ref(false)
 const menuPerfilAbierto = ref(false)
+
+watch(() => route.fullPath, () => {
+  sidebarMovilAbierto.value = false
+  menuPerfilAbierto.value = false
+})
+
+function manejarEscapeGlobal(e) {
+  if (e.key === 'Escape') {
+    sidebarMovilAbierto.value = false
+    menuPerfilAbierto.value = false
+  }
+}
 const mostrarModalContrasena = ref(false)
 const bannerPasswordOculto = ref(false)
 
@@ -547,5 +573,13 @@ const clasePuntoAlerta = computed(() => {
     case 'NORMAL':
     default: return 'bg-sky-500'
   }
+})
+
+onMounted(() => {
+  window.addEventListener('keydown', manejarEscapeGlobal)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', manejarEscapeGlobal)
 })
 </script>
