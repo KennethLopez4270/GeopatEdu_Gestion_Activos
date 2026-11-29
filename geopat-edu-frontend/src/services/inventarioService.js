@@ -111,6 +111,36 @@ export const inventarioService = {
   },
 
   /**
+   * Obtiene el resumen patrimonial SIG de un predio con desglose por categorías MEFP 2026 y por Unidad Educativa
+   */
+  async obtenerResumenInventarioSigPredio(idSieInfraestructura) {
+    const response = await api.get(`/inventario/activos/edificio/${idSieInfraestructura}/resumen-sig`)
+    return response.data
+  },
+
+  /**
+   * Obtiene el resumen patrimonial SIG consolidado de todos los predios escolares activos
+   */
+  async listarResumenInventarioSigTodosPredios() {
+    const response = await api.get('/inventario/activos/edificios/resumen-sig')
+    return response.data
+  },
+
+  /**
+   * Descarga el Reporte Técnico SIG en PDF (por predio completo o enfocado en una U.E. específica)
+   */
+  async descargarReporteInfraestructuraSigPdf(idSieInfraestructura, idUe = null) {
+    const params = idUe ? { idUe } : {}
+    const response = await api.get(`/reportes/infraestructura-sig-pdf/${idSieInfraestructura}`, {
+      params,
+      responseType: 'blob'
+    })
+    const sufijo = idUe ? `ue_${idUe}` : `predio_${idSieInfraestructura}`
+    triggerFileDownload(response.data, `reporte_sig_${sufijo}.pdf`, 'application/pdf')
+    return response.data
+  },
+
+  /**
    * Registra un activo fijo individual en el padrón oficial
    * @param {object} dto { codigoPatrimonial, idCatalogo, idAmbiente, usuarioCustodio, origenAdquisicion, estadoFisico, esOperativo, usuarioCreacion }
    */
