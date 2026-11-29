@@ -984,7 +984,7 @@
             </div>
 
             <!-- Previsualización de ítems parseados de Excel -->
-            <div v-if="itemsExcelCargados.length > 0" class="max-h-36 overflow-y-auto rounded-lg border border-slate-200 bg-white">
+            <div v-if="itemsExcelCargados.length > 0" class="max-h-36 overflow-x-auto overflow-y-auto rounded-lg border border-slate-200 bg-white">
               <table class="w-full text-[11px] text-left">
                 <thead class="bg-slate-100 text-slate-700 font-bold uppercase text-[9px] sticky top-0 border-b border-slate-200">
                   <tr>
@@ -1196,7 +1196,7 @@
 
         <div class="p-5 space-y-5 max-h-[75vh] overflow-y-auto">
           <!-- Resumen de Datos Clave -->
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs">
             <div>
               <span class="text-[10px] uppercase font-bold text-slate-500 block">Unidad Educativa</span>
               <span class="font-bold text-slate-800">{{ dotacionSeleccionada.nombreColegio || 'U.E.' }}</span>
@@ -1371,7 +1371,7 @@
           <!-- Dictamen / Decisión UBM -->
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-2">Decisión de Validación UBM <span class="text-rose-500">*</span></label>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
                 @click="dotacionSeleccionada.tieneDirectorTitularActivo === false ? null : (decisionValidacion = 'APROBAR')"

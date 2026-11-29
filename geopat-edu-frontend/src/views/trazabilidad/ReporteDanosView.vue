@@ -707,7 +707,7 @@
             />
           </div>
 
-          <div class="grid grid-cols-2 gap-3 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>
               <span class="text-slate-500 block">Bien Escolar:</span>
               <strong class="text-slate-900">{{ reporteSeleccionado?.nombreBien }}</strong>

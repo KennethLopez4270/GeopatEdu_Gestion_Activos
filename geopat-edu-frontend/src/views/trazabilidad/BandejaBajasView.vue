@@ -739,7 +739,7 @@
               </span>
             </div>
 
-            <div class="grid grid-cols-2 gap-3 pt-2 text-xs border-t border-slate-200">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs border-t border-slate-200">
               <div>
                 <span class="text-slate-500 block">Colegio Solicitante:</span>
                 <span class="text-slate-800 font-medium">{{ expedienteSeleccionado?.nombreColegio || 'U.E. Local' }}</span>

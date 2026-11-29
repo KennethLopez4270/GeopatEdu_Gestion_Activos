@@ -1193,7 +1193,7 @@
         </div>
 
         <!-- 4 Tarjetas de Métricas Globales -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
           <div class="p-3.5 rounded-xl bg-sky-50/60 border border-sky-100">
             <span class="text-[11px] text-slate-500 font-bold uppercase tracking-wider block">Macrodistritos</span>
             <span class="text-2xl font-black text-sky-700 mt-1 block">{{ granTotalMetricas.totalMacrodistritos }}</span>
@@ -1257,7 +1257,7 @@
         <!-- Desglose por las 7 Categorías Municipales -->
         <div class="pt-2 border-t border-slate-100">
           <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">Desglose por Clasificación Municipal GAMLP (Categorías 1 a 7)</span>
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
             <div
               v-for="cat in granTotalMetricas.desgloseCategorias"
               :key="cat.value"
@@ -1866,7 +1866,7 @@
             </div>
 
             <!-- Columna Datos Técnicos -->
-            <div class="md:col-span-2 grid grid-cols-2 gap-3 text-xs">
+            <div class="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
                 <span class="text-slate-400 font-medium block">Código Patrimonial:</span>
                 <span class="font-bold text-sky-700 font-mono text-sm">{{ activoSeleccionado.codigoPatrimonial }}</span>
@@ -2352,7 +2352,7 @@
             />
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Categoría <span class="text-rose-500">*</span></label>
               <SearchableSelect

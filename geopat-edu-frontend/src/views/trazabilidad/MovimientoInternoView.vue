@@ -573,7 +573,7 @@
         </div>
 
         <div v-if="movimientoSeleccionado" class="space-y-3 text-xs">
-          <div class="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
             <div>
               <span class="text-slate-500 block text-[11px]">Código Patrimonial:</span>
               <strong class="text-slate-900 font-mono">{{ movimientoSeleccionado.codigoPatrimonial }}</strong>

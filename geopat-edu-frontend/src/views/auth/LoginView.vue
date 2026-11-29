@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen w-full flex flex-col justify-between items-center p-4 sm:p-6 bg-[#070e1b] relative overflow-hidden select-none">
+  <div class="min-h-[100dvh] w-full flex flex-col justify-between items-center px-4 py-4 sm:p-6 bg-[#070e1b] relative overflow-x-hidden overflow-y-auto select-none">
     <!-- Fondo Institucional GAMLP: Trama topografica municipal y resplandores Dark Obsidian -->
     <div
       class="absolute inset-0 opacity-[0.035] pointer-events-none"
