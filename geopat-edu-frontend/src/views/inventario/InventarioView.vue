@@ -450,18 +450,51 @@
           </button>
         </div>
 
-        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+        <div class="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <Package class="w-4 h-4 text-sky-600" />
             <h3 class="font-bold text-slate-800 text-sm">Padrón de Bienes Muebles Registrados</h3>
           </div>
-          <span class="text-xs text-slate-500">{{ activosFiltrados.length }} de {{ activos.length }} activos</span>
+          <div class="flex items-center flex-wrap gap-2">
+            <template v-if="puedeImprimirEtiquetasA4">
+              <button
+                type="button"
+                data-testid="btn-seleccionar-todos-filtrados"
+                :disabled="activosVigentesFiltrados.length === 0"
+                @click="seleccionarTodosFiltrados"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Seleccionar todos los filtrados ({{ activosVigentesFiltrados.length }})
+              </button>
+              <button
+                v-if="activosSeleccionadosIds.size > 0"
+                type="button"
+                data-testid="btn-limpiar-seleccion-header"
+                @click="limpiarSeleccionEtiquetas"
+                class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors"
+              >
+                Limpiar selección
+              </button>
+            </template>
+            <span class="text-xs text-slate-500">{{ activosFiltrados.length }} de {{ activos.length }} activos</span>
+          </div>
         </div>
 
         <div class="overflow-x-auto">
           <table class="gp-table">
             <thead>
               <tr>
+                <th v-if="puedeImprimirEtiquetasA4" class="w-10 text-center">
+                  <input
+                    type="checkbox"
+                    data-testid="checkbox-seleccionar-pagina"
+                    :checked="todosPaginaActualSeleccionados"
+                    :disabled="activosVigentesPaginaActual.length === 0"
+                    @change="toggleSeleccionPaginaActual"
+                    aria-label="Seleccionar todos los activos vigentes de la página actual"
+                    class="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer disabled:cursor-not-allowed"
+                  />
+                </th>
                 <th>Código Patrimonial</th>
                 <th>Clasificador / Bien</th>
                 <th>Estado Patrimonial</th>
@@ -474,7 +507,7 @@
             </thead>
             <tbody>
               <tr v-if="cargando">
-                <td colspan="8" class="text-center py-10 text-slate-400">
+                <td :colspan="puedeImprimirEtiquetasA4 ? 9 : 8" class="text-center py-10 text-slate-400">
                   <div class="flex flex-col items-center justify-center gap-2">
                     <Loader2 class="w-6 h-6 animate-spin text-sky-600" />
                     <span>Cargando padrón oficial de activos fijos...</span>
@@ -482,7 +515,7 @@
                 </td>
               </tr>
               <tr v-else-if="errorCargaActivos">
-                <td colspan="8" class="text-center py-10 text-rose-600 bg-rose-50/20">
+                <td :colspan="puedeImprimirEtiquetasA4 ? 9 : 8" class="text-center py-10 text-rose-600 bg-rose-50/20">
                   <div class="flex flex-col items-center justify-center gap-2 max-w-lg mx-auto">
                     <AlertTriangle class="w-8 h-8 text-rose-500" />
                     <span class="font-bold text-sm">Fallo de comunicación con el servidor al cargar activos</span>
@@ -495,7 +528,7 @@
                 </td>
               </tr>
               <tr v-else-if="activosFiltrados.length === 0">
-                <td colspan="8" class="text-center py-10 text-slate-400">
+                <td :colspan="puedeImprimirEtiquetasA4 ? 9 : 8" class="text-center py-10 text-slate-400">
                   <Package class="w-8 h-8 text-slate-300 mx-auto mb-2" />
                   <span>No se encontraron activos que coincidan con los criterios de búsqueda.</span>
                 </td>
@@ -514,6 +547,19 @@
                         : 'border-l-4 border-l-emerald-500 hover:bg-slate-50/70'
                 ]"
               >
+                <!-- Checkbox Selección Etiquetas A4 (Director y UBM, solo activos vigentes) -->
+                <td v-if="puedeImprimirEtiquetasA4" class="text-center">
+                  <input
+                    type="checkbox"
+                    data-testid="checkbox-activo"
+                    :checked="estaActivoSeleccionado(item.idActivo)"
+                    :disabled="esDadoDeBaja(item)"
+                    @change="toggleSeleccionActivo(item.idActivo)"
+                    :aria-label="`Seleccionar activo ${item.codigoPatrimonial || item.idActivo} para imprimir etiqueta`"
+                    :title="esDadoDeBaja(item) ? 'No se pueden imprimir etiquetas de activos dados de baja' : 'Seleccionar para impresión de etiquetas A4'"
+                    class="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  />
+                </td>
                 <!-- Código Patrimonial -->
                 <td>
                   <div class="font-mono font-bold text-sky-700 text-xs">
@@ -2550,6 +2596,188 @@
         </div>
       </div>
     </div>
+
+    <!-- Barra Flotante / Contextual de Selección para Impresión de Etiquetas A4 -->
+    <div
+      v-if="puedeImprimirEtiquetasA4 && activosSeleccionadosIds.size > 0 && pestanaActiva === 'padron'"
+      data-testid="barra-seleccion-etiquetas"
+      class="fixed bottom-4 left-4 right-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-40 bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700/80 px-4 py-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:min-w-[420px] max-w-2xl"
+    >
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-300 shrink-0">
+          <Printer class="w-4 h-4" />
+        </div>
+        <div class="text-xs sm:text-sm font-semibold">
+          <span>{{ activosSeleccionadosIds.size }} activo(s) seleccionado(s)</span>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2">
+        <button
+          type="button"
+          data-testid="btn-limpiar-seleccion-barra"
+          @click="limpiarSeleccionEtiquetas"
+          class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition-colors"
+        >
+          Limpiar
+        </button>
+        <button
+          type="button"
+          data-testid="btn-abrir-modal-etiquetas"
+          @click="abrirModalEtiquetasA4"
+          class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-sky-500 hover:bg-sky-400 text-white shadow-sm inline-flex items-center gap-1.5 transition-colors"
+        >
+          <Printer class="w-3.5 h-3.5" />
+          <span>Imprimir Etiquetas A4</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Modal de Configuración de Impresión Masiva A4 (Code 128) -->
+    <div
+      v-if="mostrarModalEtiquetasA4"
+      data-testid="modal-impresion-etiquetas-a4"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4"
+      @click.self="cerrarModalEtiquetasA4"
+    >
+      <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+        <!-- Cabecera -->
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/70">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+              <Printer class="w-5 h-5" />
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Impresión Masiva de Etiquetas A4 (Code 128)</h3>
+              <p class="text-[11px] text-slate-500">Generación vectorial optimizada para escáneres de cámara móvil</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            @click="cerrarModalEtiquetasA4"
+            :disabled="generandoEtiquetasA4"
+            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/70 transition-colors"
+            aria-label="Cerrar modal de impresión de etiquetas"
+          >
+            <XCircle class="w-5 h-5" />
+          </button>
+        </div>
+
+        <!-- Cuerpo -->
+        <div class="p-5 space-y-4 overflow-y-auto text-sm">
+          <!-- Resumen de selección -->
+          <div class="p-3.5 rounded-xl bg-sky-50/80 border border-sky-200/80 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="text-xs font-semibold text-sky-900 block">Activos vigentes seleccionados</span>
+              <span class="text-xl font-black text-sky-700">{{ activosSeleccionadosIds.size }}</span>
+            </div>
+            <div class="text-right" data-testid="resumen-hojas-a4">
+              <span class="text-xs font-semibold text-slate-600 block">
+                Total: <strong class="text-slate-900">{{ totalEtiquetasA4Estimadas }}</strong> etiqueta(s)
+              </span>
+              <span class="text-xs font-bold text-sky-700">
+                ≈ {{ totalHojasA4Estimadas }} hoja(s) A4
+              </span>
+            </div>
+          </div>
+
+          <!-- Selector de Formato de Hoja A4 -->
+          <div>
+            <label for="select-formato-a4" class="block text-xs font-bold text-slate-700 mb-1.5">
+              Formato de hoja A4
+            </label>
+            <select
+              id="select-formato-a4"
+              data-testid="select-formato-a4"
+              v-model="formEtiquetasA4.formatoGrilla"
+              :disabled="generandoEtiquetasA4"
+              class="gp-input w-full text-xs sm:text-sm"
+            >
+              <option value="3x8">Compacto: 24 etiquetas/hoja (3×8)</option>
+              <option value="2x7">Estándar: 14 etiquetas/hoja (2×7)</option>
+            </select>
+          </div>
+
+          <!-- Selector de Copias por Activo -->
+          <div>
+            <label for="select-copias-etiquetas" class="block text-xs font-bold text-slate-700 mb-1.5">
+              Copias por activo (1 a 5)
+            </label>
+            <select
+              id="select-copias-etiquetas"
+              data-testid="select-copias-etiquetas"
+              v-model.number="formEtiquetasA4.copiasPorActivo"
+              :disabled="generandoEtiquetasA4"
+              class="gp-input w-full text-xs sm:text-sm"
+            >
+              <option :value="1">1 copia por activo</option>
+              <option :value="2">2 copias por activo</option>
+              <option :value="3">3 copias por activo</option>
+              <option :value="4">4 copias por activo</option>
+              <option :value="5">5 copias por activo</option>
+            </select>
+          </div>
+
+          <!-- Motivo opcional -->
+          <div>
+            <label for="input-motivo-etiquetas" class="block text-xs font-bold text-slate-700 mb-1.5">
+              Motivo de impresión <span class="font-normal text-slate-400">(opcional, máx. 200 caracteres)</span>
+            </label>
+            <input
+              id="input-motivo-etiquetas"
+              data-testid="input-motivo-etiquetas"
+              v-model="formEtiquetasA4.motivo"
+              type="text"
+              maxlength="200"
+              :disabled="generandoEtiquetasA4"
+              placeholder="Ej. Etiquetado inicial o reposición de etiquetas deterioradas"
+              class="gp-input w-full text-xs sm:text-sm"
+            />
+          </div>
+
+          <!-- Aviso de Auditoría -->
+          <div class="p-3 rounded-xl bg-amber-50 border border-amber-200/90 flex items-start gap-2.5 text-xs text-amber-900">
+            <ShieldCheck class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>
+              Esta impresión quedará registrada automáticamente en la Bitácora de Auditoría con su usuario, fecha y código UUID de lote.
+            </span>
+          </div>
+        </div>
+
+        <!-- Footer de acciones -->
+        <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2">
+          <button
+            type="button"
+            @click="cerrarModalEtiquetasA4"
+            :disabled="generandoEtiquetasA4"
+            class="gp-btn gp-btn-secondary text-xs justify-center"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            data-testid="btn-vista-previa-etiquetas"
+            @click="ejecutarImpresionEtiquetasA4('preview')"
+            :disabled="generandoEtiquetasA4 || activosSeleccionadosIds.size === 0"
+            class="gp-btn gp-btn-secondary text-xs justify-center"
+          >
+            <Loader2 v-if="generandoEtiquetasA4 && modoImpresionEtiquetas === 'preview'" class="w-3.5 h-3.5 animate-spin text-sky-600" />
+            <ExternalLink v-else class="w-3.5 h-3.5 text-sky-600" />
+            <span>Vista previa en nueva pestaña</span>
+          </button>
+          <button
+            type="button"
+            data-testid="btn-descargar-etiquetas-a4"
+            @click="ejecutarImpresionEtiquetasA4('download')"
+            :disabled="generandoEtiquetasA4 || activosSeleccionadosIds.size === 0"
+            class="gp-btn gp-btn-primary text-xs justify-center"
+          >
+            <Loader2 v-if="generandoEtiquetasA4 && modoImpresionEtiquetas === 'download'" class="w-3.5 h-3.5 animate-spin" />
+            <Download v-else class="w-3.5 h-3.5" />
+            <span>{{ generandoEtiquetasA4 && modoImpresionEtiquetas === 'download' ? 'Generando PDF...' : 'Descargar PDF A4' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -2595,11 +2823,15 @@ import {
   evaluarPermisosOperacionActivo
 } from '@/utils/filtrosInventario'
 import { notifyExito, notifyError, notifyAdvertencia, confirmar, toast } from '@/utils/notify'
+import { triggerFileDownload } from '@/utils/downloadHelper'
 import {
   Package,
   Search,
   Scan,
   FileText,
+  Printer,
+  Download,
+  ExternalLink,
   Filter,
   CheckCircle2,
   XCircle,
@@ -2648,6 +2880,159 @@ const isNivelCentral = computed(() => authStore.isNivelCentral)
 
 // Permiso para el Lapicito (solo Director y Secretaría)
 const puedeGestionarEnAula = computed(() => isDirector.value || isSecretaria.value)
+
+// Permiso para Impresión Masiva de Etiquetas Code 128 en A4 (solo UBM Rol 1 y Director Titular Rol 4)
+const puedeImprimirEtiquetasA4 = computed(() => (isAdmin.value || isDirector.value) && modoDirectorio.value !== 'saliente')
+
+// Estado reactivo de selección persistente entre páginas y filtros
+const activosSeleccionadosIds = ref(new Set())
+const mostrarModalEtiquetasA4 = ref(false)
+const generandoEtiquetasA4 = ref(false)
+const modoImpresionEtiquetas = ref('download')
+const formEtiquetasA4 = ref({
+  formatoGrilla: '3x8',
+  copiasPorActivo: 1,
+  motivo: ''
+})
+
+function esActivoSeleccionableParaEtiqueta(item) {
+  return Boolean(item && item.idActivo != null && !esDadoDeBaja(item))
+}
+
+const activosVigentesFiltrados = computed(() =>
+  (activosFiltrados.value || []).filter(esActivoSeleccionableParaEtiqueta)
+)
+
+const activosVigentesPaginaActual = computed(() =>
+  (activosPaginados.value || []).filter(esActivoSeleccionableParaEtiqueta)
+)
+
+const todosPaginaActualSeleccionados = computed(() => {
+  const vigentes = activosVigentesPaginaActual.value
+  return vigentes.length > 0 && vigentes.every((a) => activosSeleccionadosIds.value.has(Number(a.idActivo)))
+})
+
+const totalEtiquetasA4Estimadas = computed(() => {
+  const copias = Math.max(1, Math.min(5, Number(formEtiquetasA4.value.copiasPorActivo) || 1))
+  return activosSeleccionadosIds.value.size * copias
+})
+
+const totalHojasA4Estimadas = computed(() => {
+  const porHoja = formEtiquetasA4.value.formatoGrilla === '2x7' ? 14 : 24
+  return totalEtiquetasA4Estimadas.value > 0
+    ? Math.ceil(totalEtiquetasA4Estimadas.value / porHoja)
+    : 0
+})
+
+function estaActivoSeleccionado(idActivo) {
+  if (idActivo == null) return false
+  return activosSeleccionadosIds.value.has(Number(idActivo))
+}
+
+function toggleSeleccionActivo(idActivo) {
+  if (idActivo == null) return
+  const idNum = Number(idActivo)
+  const siguiente = new Set(activosSeleccionadosIds.value)
+  if (siguiente.has(idNum)) {
+    siguiente.delete(idNum)
+  } else {
+    siguiente.add(idNum)
+  }
+  activosSeleccionadosIds.value = siguiente
+}
+
+function toggleSeleccionPaginaActual() {
+  const vigentes = activosVigentesPaginaActual.value
+  if (vigentes.length === 0) return
+  const siguiente = new Set(activosSeleccionadosIds.value)
+  if (todosPaginaActualSeleccionados.value) {
+    vigentes.forEach((a) => siguiente.delete(Number(a.idActivo)))
+  } else {
+    vigentes.forEach((a) => siguiente.add(Number(a.idActivo)))
+  }
+  activosSeleccionadosIds.value = siguiente
+}
+
+function seleccionarTodosFiltrados() {
+  const vigentes = activosVigentesFiltrados.value
+  if (vigentes.length === 0) return
+  const siguiente = new Set(activosSeleccionadosIds.value)
+  vigentes.forEach((a) => siguiente.add(Number(a.idActivo)))
+  activosSeleccionadosIds.value = siguiente
+}
+
+function limpiarSeleccionEtiquetas() {
+  activosSeleccionadosIds.value = new Set()
+}
+
+function abrirModalEtiquetasA4() {
+  if (activosSeleccionadosIds.value.size === 0) {
+    notifyAdvertencia('Seleccione al menos un activo fijo vigente para imprimir etiquetas.', 'Sin Selección')
+    return
+  }
+  mostrarModalEtiquetasA4.value = true
+}
+
+function cerrarModalEtiquetasA4() {
+  if (generandoEtiquetasA4.value) return
+  mostrarModalEtiquetasA4.value = false
+}
+
+async function extraerMensajeErrorBlob(err) {
+  const data = err?.response?.data
+  if (data instanceof Blob) {
+    try {
+      const texto = await data.text()
+      const parsed = JSON.parse(texto)
+      return parsed?.mensaje || parsed?.message || null
+    } catch {
+      return null
+    }
+  }
+  return data?.mensaje || data?.message || err?.message || null
+}
+
+async function ejecutarImpresionEtiquetasA4(modo = 'download') {
+  const ids = Array.from(activosSeleccionadosIds.value)
+  if (ids.length === 0) {
+    notifyAdvertencia('Debe seleccionar al menos un activo vigente.', 'Sin Selección')
+    return
+  }
+
+  generandoEtiquetasA4.value = true
+  modoImpresionEtiquetas.value = modo
+  try {
+    const payload = {
+      idsActivos: ids,
+      formatoGrilla: formEtiquetasA4.value.formatoGrilla || '3x8',
+      copiasPorActivo: Number(formEtiquetasA4.value.copiasPorActivo) || 1,
+      motivo: (formEtiquetasA4.value.motivo || '').trim() || undefined
+    }
+    const { blob, uuid, filename } = await inventarioService.generarPdfEtiquetasMasivasA4(payload)
+
+    if (modo === 'preview') {
+      const url = URL.createObjectURL(blob)
+      window.open(url, '_blank', 'noopener,noreferrer')
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+    } else {
+      triggerFileDownload(blob, filename, 'application/pdf')
+    }
+
+    const sufijoUuid = uuid ? ` Código de auditoría UUID: ${uuid}` : ''
+    notifyExito(
+      modo === 'preview'
+        ? `Vista previa A4 generada (${totalEtiquetasA4Estimadas.value} etiquetas en ${totalHojasA4Estimadas.value} hoja(s)).${sufijoUuid}`
+        : `PDF A4 descargado correctamente (${totalEtiquetasA4Estimadas.value} etiquetas en ${totalHojasA4Estimadas.value} hoja(s)).${sufijoUuid}`,
+      'Etiquetas A4 Generadas'
+    )
+    mostrarModalEtiquetasA4.value = false
+  } catch (err) {
+    const msg = (await extraerMensajeErrorBlob(err)) || 'No se pudo generar el PDF de etiquetas A4.'
+    notifyError(msg, 'Error al Generar Etiquetas A4')
+  } finally {
+    generandoEtiquetasA4.value = false
+  }
+}
 
 // Estado de navegación
 const pestanaActiva = ref('padron') // 'padron' | 'catalogo' | 'totales'

@@ -325,8 +325,9 @@
                 <span
                   class="gp-badge text-xs font-mono inline-flex items-center gap-1"
                   :class="obtenerBadgeAccion(log.accion || log.accionRealizada)"
+                  :title="log.accion || log.accionRealizada || 'TRANSACCION_SEGURA'"
                 >
-                  {{ log.accion || log.accionRealizada || 'TRANSACCION_SEGURA' }}
+                  {{ obtenerEtiquetaAccion(log.accion || log.accionRealizada) }}
                 </span>
               </td>
 
@@ -663,6 +664,7 @@ const opcionesAcciones = [
   { value: 'BAJA', label: 'Bajas y Daños (REPORTE_DANO, BAJA_UBM)', badge: 'Bajas' },
   { value: 'AUTORIZACION', label: 'Autorizaciones y Resoluciones (VOBO, APROBACION)', badge: 'Resoluciones' },
   { value: 'INSPECCION_GPS', label: 'Inspecciones Físicas In Situ (GPS)', badge: 'GPS' },
+  { value: 'IMPRESION_ETIQUETAS_A4', label: 'Impresión Etiquetas A4 (Code 128)', badge: 'Etiquetas' },
   { value: 'AUTENTICACION', label: 'Inicios de Sesión y Autenticación (INICIO_SESION)', badge: 'Seguridad' },
   { value: 'INTENTO_LOGIN_FALLIDO', label: 'Intentos de Inicio de Sesión Fallidos', badge: 'Alerta' }
 ]
@@ -913,9 +915,20 @@ function obtenerBadgeRol(rol) {
   }
 }
 
+function obtenerEtiquetaAccion(accion) {
+  if (!accion) return 'TRANSACCION_SEGURA'
+  if (accion.toUpperCase() === 'IMPRESION_ETIQUETAS_A4') {
+    return 'Impresión Etiquetas A4'
+  }
+  return accion
+}
+
 function obtenerBadgeAccion(accion) {
   if (!accion) return 'gp-badge-neutral'
   const act = accion.toUpperCase()
+  if (act === 'IMPRESION_ETIQUETAS_A4') {
+    return 'gp-badge-purple'
+  }
   if (act.includes('INTENTO_LOGIN_FALLIDO') || act.includes('FALLIDO')) {
     return 'gp-badge-danger'
   }

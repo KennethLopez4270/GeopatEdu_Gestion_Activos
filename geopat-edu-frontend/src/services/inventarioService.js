@@ -474,6 +474,29 @@ export const inventarioService = {
       contentType,
       url: URL.createObjectURL(blob)
     }
+  },
+
+  /**
+   * Genera planchas A4 de etiquetas Code 128 vectoriales para los activos seleccionados
+   * y registra automáticamente el lote en bitacora_auditoria.
+   * @param {object} payload { idsActivos: number[], formatoGrilla: '3x8'|'2x7', copiasPorActivo: number, motivo?: string }
+   * @returns {Promise<{ blob: Blob, uuid: string|null, filename: string }>}
+   */
+  async generarPdfEtiquetasMasivasA4(payload) {
+    const response = await api.post('/inventario/activos/etiquetas-a4-pdf', payload, {
+      responseType: 'blob'
+    })
+    const blob = response.data instanceof Blob
+      ? response.data
+      : new Blob([response.data], { type: 'application/pdf' })
+    const headers = response.headers || {}
+    const uuid = headers['x-bitacora-uuid'] || headers['X-Bitacora-Uuid'] || null
+    const contentDisposition = headers['content-disposition'] || headers['Content-Disposition'] || ''
+    const matchFilename = contentDisposition.match(/filename="?([^";]+)"?/i)
+    const fechaHoy = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const cant = Array.isArray(payload?.idsActivos) ? payload.idsActivos.length : 0
+    const filename = matchFilename ? matchFilename[1] : `Etiquetas_A4_${fechaHoy}_${cant}activos.pdf`
+    return { blob, uuid, filename }
   }
 }
 
