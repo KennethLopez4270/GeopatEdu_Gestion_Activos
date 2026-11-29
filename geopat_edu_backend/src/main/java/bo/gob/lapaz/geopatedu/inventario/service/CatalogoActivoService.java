@@ -53,6 +53,10 @@ public interface CatalogoActivoService {
 
     List<DeficitMobiliarioDTO> listarDeficitTodosEdificios();
 
+    bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigPredioDTO obtenerResumenInventarioSigPredio(Integer idSieInfraestructura);
+
+    List<bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigPredioDTO> listarResumenInventarioSigTodosPredios();
+
     List<CustodioReporteDTO> listarCustodiosParaReporte(Integer idUsuarioSolicitante);
 
     byte[] generarPdfReporteAsignacionesFuncionario(Integer idUsuarioCustodio, Integer idUsuarioSolicitante);

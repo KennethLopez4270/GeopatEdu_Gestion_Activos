@@ -107,8 +107,10 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 }
             }
         }
-        // Rol 4 (Director), Rol 5 (Secretaría/Apoyo) y Rol 6 (Conserje/Apoyo): NO ven activos dados de baja.
-        // Rol 1 (UBM), Rol 3 (DME) o sin contexto HTTP (consultas internas/tests sin request): SÍ los ven.
+        // Rol 4 (Director), Rol 5 (Secretaría/Apoyo) y Rol 6 (Conserje/Apoyo): NO ven
+        // activos dados de baja.
+        // Rol 1 (UBM), Rol 3 (DME) o sin contexto HTTP (consultas internas/tests sin
+        // request): SÍ los ven.
         return rol != null && (rol == 4 || rol == 5 || rol == 6);
     }
 
@@ -514,7 +516,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         // Si un ambiente exclusivo quedó huérfano (unidadEducativa null) pero el activo
         // está en custodia del director titular de la UE,
         // no excluirlo defensivamente para evitar su desaparición patrimonial.
-        // Para Directores (Rol 4) y Secretaría/Apoyo (Rol 5/6), excluir completamente activos dados de baja definitiva;
+        // Para Directores (Rol 4) y Secretaría/Apoyo (Rol 5/6), excluir completamente
+        // activos dados de baja definitiva;
         // para UBM (Rol 1) y DME (Rol 3), conservarlos para auditoría e historial.
         final Integer dirTitularRef = idDirectorTitularUe;
         List<ActivoFijo> filtrados = activos.stream()
@@ -718,6 +721,257 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         return sieInfraestructuraRepository.findAll().stream()
                 .map(infra -> calcularDeficitPorInfraestructura(infra.getIdSieInfraestructura()))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigPredioDTO obtenerResumenInventarioSigPredio(
+            Integer idSieInfraestructura) {
+        log.info("Calculando resumen patrimonial SIG por categorías MEFP 2026 para predio ID: {}", idSieInfraestructura);
+        SieInfraestructura infra = sieInfraestructuraRepository.findById(idSieInfraestructura)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Infraestructura no encontrada con ID: " + idSieInfraestructura));
+
+        Map<Integer, String> mapaCategorias = cargarMapaCategoriasConceptos();
+        return construirResumenSigPredio(infra, mapaCategorias);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigPredioDTO> listarResumenInventarioSigTodosPredios() {
+        log.info("Calculando resumen patrimonial SIG por categorías MEFP 2026 para todos los predios activos");
+        Map<Integer, String> mapaCategorias = cargarMapaCategoriasConceptos();
+        List<SieInfraestructura> predios = sieInfraestructuraRepository.findAll().stream()
+                .filter(p -> p != null && !Boolean.TRUE.equals(p.getMarcaBaja()))
+                .toList();
+        return predios.stream()
+                .map(p -> construirResumenSigPredio(p, mapaCategorias))
+                .toList();
+    }
+
+    private bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigPredioDTO construirResumenSigPredio(
+            SieInfraestructura infra,
+            Map<Integer, String> mapaCategorias) {
+        Integer idSie = infra.getIdSieInfraestructura();
+        List<UnidadEducativa> ues = unidadEducativaRepository
+                .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(idSie);
+        if (ues == null) {
+            ues = List.of();
+        }
+
+        List<ActivoFijo> activosPredioRaw = activoFijoRepository
+                .findByAmbiente_SieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalse(idSie);
+        List<ActivoFijo> activosVigentesPredio = activosPredioRaw == null ? List.of()
+                : activosPredioRaw.stream()
+                        .filter(a -> a != null && !esActivoDadoDeBaja(a))
+                        .toList();
+
+        // Conteo consolidado del predio (sin duplicar ambientes compartidos entre turnos)
+        int totalVigentesPredio = activosVigentesPredio.size();
+        int totalOperativosPredio = 0;
+        int totalCompartidosPredio = 0;
+        int totalExclusivosPredio = 0;
+        for (ActivoFijo a : activosVigentesPredio) {
+            if (esActivoOperativoSig(a)) {
+                totalOperativosPredio++;
+            }
+            if (esAmbienteCompartidoSig(a)) {
+                totalCompartidosPredio++;
+            } else {
+                totalExclusivosPredio++;
+            }
+        }
+        int totalFueraDeUsoPredio = totalVigentesPredio - totalOperativosPredio;
+        double porcentajePredio = calcularPorcentajeOperatividad(totalOperativosPredio, totalVigentesPredio);
+        String semaforoPredio = clasificarSemaforoOperatividad(totalVigentesPredio, porcentajePredio);
+
+        List<bo.gob.lapaz.geopatedu.inventario.dto.ConteoCategoriaSigDTO> categoriasPredio =
+                agruparConteoPorCategoriaSig(activosVigentesPredio, mapaCategorias);
+
+        int matriculaMaximaTurno = ues.stream()
+                .map(UnidadEducativa::getCantidadEstudiantes)
+                .filter(Objects::nonNull)
+                .max(Integer::compareTo)
+                .orElse(0);
+
+        // Construir desglose estricto por cada Unidad Educativa del predio:
+        // ambientes compartidos (tipoUso == 2) del edificio + exclusivos (tipoUso == 1) de esa U.E.
+        List<bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigUeDTO> resumenesUes = new ArrayList<>();
+        for (UnidadEducativa ue : ues) {
+            Integer idUe = ue.getIdUe();
+            Integer idDirectorTitularUe = ue.getUsuarioDirectorTitularActual();
+
+            List<ActivoFijo> activosUe = activosVigentesPredio.stream()
+                    .filter(a -> perteneceActivoAUeEnSig(a, idUe, idDirectorTitularUe))
+                    .toList();
+
+            int totUe = activosUe.size();
+            int opUe = 0;
+            int compUe = 0;
+            int exclUe = 0;
+            for (ActivoFijo a : activosUe) {
+                if (esActivoOperativoSig(a)) {
+                    opUe++;
+                }
+                if (esAmbienteCompartidoSig(a)) {
+                    compUe++;
+                } else {
+                    exclUe++;
+                }
+            }
+            int fueraUe = totUe - opUe;
+            double porcUe = calcularPorcentajeOperatividad(opUe, totUe);
+            String semUe = clasificarSemaforoOperatividad(totUe, porcUe);
+
+            resumenesUes.add(bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigUeDTO.builder()
+                    .idUe(idUe)
+                    .codigoSieAcademico(ue.getCodigoSieAcademico())
+                    .nombreColegio(ue.getNombreColegio())
+                    .turno(ue.getTurno())
+                    .nivelEducativo(ue.getNivelEducativo())
+                    .matriculaEstudiantes(ue.getCantidadEstudiantes() != null ? ue.getCantidadEstudiantes() : 0)
+                    .totalActivosVigentes(totUe)
+                    .totalOperativos(opUe)
+                    .totalFueraDeUso(fueraUe)
+                    .porcentajeOperatividad(porcUe)
+                    .totalCompartidos(compUe)
+                    .totalExclusivos(exclUe)
+                    .estadoOperativoSemaforo(semUe)
+                    .conteoPorCategoria(agruparConteoPorCategoriaSig(activosUe, mapaCategorias))
+                    .build());
+        }
+
+        Integer numeroDistrito = infra.getDistritoMunicipal() != null
+                ? infra.getDistritoMunicipal().getNumeroDistrito()
+                : null;
+        String nombreSubalcaldia = (infra.getDistritoMunicipal() != null
+                && infra.getDistritoMunicipal().getSubalcaldia() != null)
+                        ? infra.getDistritoMunicipal().getSubalcaldia().getNombreSubalcaldia()
+                        : null;
+
+        return bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigPredioDTO.builder()
+                .idSieInfraestructura(idSie)
+                .codigoSieInfraestructura(infra.getCodigoSieInfraestructura())
+                .nombreEdificio(infra.getNombreEdificio())
+                .numeroDistrito(numeroDistrito)
+                .nombreSubalcaldia(nombreSubalcaldia)
+                .matriculaMaximaTurno(matriculaMaximaTurno)
+                .totalActivosVigentes(totalVigentesPredio)
+                .totalOperativos(totalOperativosPredio)
+                .totalFueraDeUso(totalFueraDeUsoPredio)
+                .porcentajeOperatividad(porcentajePredio)
+                .totalCompartidos(totalCompartidosPredio)
+                .totalExclusivos(totalExclusivosPredio)
+                .estadoOperativoSemaforo(semaforoPredio)
+                .estadoSemaforo(semaforoPredio)
+                .conteoPorCategoria(categoriasPredio)
+                .unidadesEducativas(resumenesUes)
+                .build();
+    }
+
+    private boolean esActivoOperativoSig(ActivoFijo a) {
+        return Boolean.TRUE.equals(a.getEsOperativo()) && !Objects.equals(a.getEstadoFisico(), 4);
+    }
+
+    private boolean esAmbienteCompartidoSig(ActivoFijo a) {
+        return a.getAmbiente() != null && Integer.valueOf(2).equals(a.getAmbiente().getTipoUso());
+    }
+
+    private boolean perteneceActivoAUeEnSig(ActivoFijo a, Integer idUe, Integer idDirectorTitularUe) {
+        Ambiente amb = a.getAmbiente();
+        if (amb == null) {
+            return false;
+        }
+        if (Integer.valueOf(2).equals(amb.getTipoUso())) {
+            return true;
+        }
+        if (amb.getUnidadEducativa() != null && Objects.equals(amb.getUnidadEducativa().getIdUe(), idUe)) {
+            return true;
+        }
+        return amb.getUnidadEducativa() == null
+                && idDirectorTitularUe != null
+                && Objects.equals(a.getUsuarioCustodio(), idDirectorTitularUe);
+    }
+
+    private double calcularPorcentajeOperatividad(int operativos, int totalVigentes) {
+        if (totalVigentes <= 0) {
+            return 0.0;
+        }
+        return Math.round((operativos * 1000.0) / totalVigentes) / 10.0;
+    }
+
+    private String clasificarSemaforoOperatividad(int totalVigentes, double porcentajeOperatividad) {
+        if (totalVigentes <= 0 || porcentajeOperatividad < 60.0) {
+            return "CRITICO";
+        }
+        if (porcentajeOperatividad < 85.0) {
+            return "ATENCION";
+        }
+        return "OPTIMO";
+    }
+
+    private List<bo.gob.lapaz.geopatedu.inventario.dto.ConteoCategoriaSigDTO> agruparConteoPorCategoriaSig(
+            List<ActivoFijo> activos,
+            Map<Integer, String> mapaCategorias) {
+        Map<Integer, List<ActivoFijo>> porCat = new HashMap<>();
+        for (ActivoFijo a : activos) {
+            Integer catId = (a.getCatalogoBien() != null && a.getCatalogoBien().getCategoria() != null)
+                    ? a.getCatalogoBien().getCategoria()
+                    : 0;
+            porCat.computeIfAbsent(catId, k -> new ArrayList<>()).add(a);
+        }
+
+        List<bo.gob.lapaz.geopatedu.inventario.dto.ConteoCategoriaSigDTO> resultado = new ArrayList<>();
+        for (Map.Entry<Integer, List<ActivoFijo>> entry : porCat.entrySet()) {
+            Integer catId = entry.getKey();
+            List<ActivoFijo> listaCat = entry.getValue();
+            int opCat = (int) listaCat.stream().filter(this::esActivoOperativoSig).count();
+            int fueraCat = listaCat.size() - opCat;
+
+            // Desglose por tipo de bien (codigoClasificador + nombreBien)
+            Map<String, List<ActivoFijo>> porBien = new HashMap<>();
+            for (ActivoFijo a : listaCat) {
+                CatalogoBien cb = a.getCatalogoBien();
+                String cod = (cb != null && cb.getCodigoClasificador() != null) ? cb.getCodigoClasificador().trim() : "S/C";
+                String nom = (cb != null && cb.getNombreBien() != null) ? cb.getNombreBien().trim() : "Bien sin clasificar";
+                String key = cod + "||" + nom;
+                porBien.computeIfAbsent(key, k -> new ArrayList<>()).add(a);
+            }
+
+            List<bo.gob.lapaz.geopatedu.inventario.dto.DetalleBienResumenDTO> detalles = porBien.entrySet().stream()
+                    .map(e -> {
+                        String[] parts = e.getKey().split("\\|\\|", 2);
+                        List<ActivoFijo> bienes = e.getValue();
+                        int opBien = (int) bienes.stream().filter(this::esActivoOperativoSig).count();
+                        return bo.gob.lapaz.geopatedu.inventario.dto.DetalleBienResumenDTO.builder()
+                                .codigoClasificador(parts[0])
+                                .nombreBien(parts.length > 1 ? parts[1] : "Bien sin clasificar")
+                                .cantidad(bienes.size())
+                                .operativos(opBien)
+                                .fueraDeUso(bienes.size() - opBien)
+                                .build();
+                    })
+                    .sorted((b1, b2) -> {
+                        int cmp = Integer.compare(b2.getCantidad(), b1.getCantidad());
+                        return cmp != 0 ? cmp : b1.getNombreBien().compareToIgnoreCase(b2.getNombreBien());
+                    })
+                    .toList();
+
+            resultado.add(bo.gob.lapaz.geopatedu.inventario.dto.ConteoCategoriaSigDTO.builder()
+                    .idCategoria(catId)
+                    .nombreCategoria(resolverNombreCategoria(catId, mapaCategorias))
+                    .totalActivos(listaCat.size())
+                    .operativos(opCat)
+                    .fueraDeUso(fueraCat)
+                    .detalleBienes(detalles)
+                    .build());
+        }
+
+        resultado.sort((c1, c2) -> {
+            int cmp = Integer.compare(c2.getTotalActivos(), c1.getTotalActivos());
+            return cmp != 0 ? cmp : Integer.compare(c1.getIdCategoria(), c2.getIdCategoria());
+        });
+        return resultado;
     }
 
     @Override
@@ -1444,8 +1698,10 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         boolean dadoDeBaja = esActivoDadoDeBaja(activo);
 
         if (dadoDeBaja) {
-            // Activo desincorporado definitivamente: desvincular visual y nominalmente de cualquier Director custodio
-            // conservando únicamente la trazabilidad histórica del ambiente y unidad educativa / edificio.
+            // Activo desincorporado definitivamente: desvincular visual y nominalmente de
+            // cualquier Director custodio
+            // conservando únicamente la trazabilidad histórica del ambiente y unidad
+            // educativa / edificio.
             nombreCustodio = "Sin custodio (Dado de Baja)";
             ciCustodio = null;
             cargoCustodio = "Bien Desincorporado (UBM)";
@@ -1463,127 +1719,129 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 }
             }
         } else {
-        // 1. Resolver custodio legal desde el usuario registrado en activo
-        if (usuarioRepository != null && activo.getUsuarioCustodio() != null) {
-            Usuario uCust = usuarioRepository.findById(activo.getUsuarioCustodio()).orElse(null);
-            if (uCust != null) {
-                nombreCustodio = ((uCust.getNombres() != null ? uCust.getNombres() : "") + " "
-                        + (uCust.getApellidos() != null ? uCust.getApellidos() : "")).trim();
-                ciCustodio = uCust.getCarnetIdentidad();
-                if (uCust.getUnidadEducativa() != null && uCust.getUnidadEducativa().getNombreColegio() != null) {
-                    nombreUeCustodio = uCust.getUnidadEducativa().getNombreColegio();
-                } else if (unidadEducativaRepository != null && uCust.getIdUsuario() != null) {
-                    nombreUeCustodio = unidadEducativaRepository
-                            .findByUsuarioDirectorTitularActualAndMarcaBajaFalse(uCust.getIdUsuario())
-                            .map(UnidadEducativa::getNombreColegio)
-                            .orElse(null);
-                }
-                int rolCust = uCust.getRol() != null ? uCust.getRol() : 0;
-                cargoCustodio = switch (rolCust) {
-                    case 1 -> "Administrador UBM";
-                    case 2 -> "Técnico de Inventarios UBM";
-                    case 3 -> "Director Municipal de Educación";
-                    case 4 -> "Director de Unidad Educativa";
-                    case 5 -> "Secretaría de Colegio";
-                    case 6 -> "Personal de Apoyo / Conserje";
-                    default -> "Custodio Titular";
-                };
-            }
-        }
-
-        // 2. Si el ambiente es Exclusivo (tipoUso == 1) y tiene Unidad Educativa,
-        // verificar el Director titular actual
-        if (!esCompartido && ue != null && usuarioRepository != null) {
-            List<Usuario> directores = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4,
-                    ue.getIdUe());
-            if (directores != null && !directores.isEmpty()) {
-                Usuario dirTitular = directores.get(0);
-                nombreCustodio = ((dirTitular.getNombres() != null ? dirTitular.getNombres() : "") + " "
-                        + (dirTitular.getApellidos() != null ? dirTitular.getApellidos() : "")).trim();
-                ciCustodio = dirTitular.getCarnetIdentidad();
-                cargoCustodio = "Director de Unidad Educativa";
-            }
-        }
-
-        // 3. Si el ambiente es Compartido (tipoUso == 2), resolver colegios
-        // co-habitantes y responsable/directores
-        if (esCompartido && infra != null) {
-            if (unidadEducativaRepository != null) {
-                List<UnidadEducativa> uesCompartidas = unidadEducativaRepository
-                        .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(
-                                infra.getIdSieInfraestructura());
-                if (uesCompartidas != null && !uesCompartidas.isEmpty()) {
-                    List<String> nombresTurnos = uesCompartidas.stream()
-                            .map(u -> u.getNombreColegio()
-                                    + (u.getTurno() != null ? " (" + formatearTurno(u.getTurno()) + ")" : ""))
-                            .toList();
-                    nombreUeCalculado = "Co-habitación: " + String.join(" / ", nombresTurnos);
+            // 1. Resolver custodio legal desde el usuario registrado en activo
+            if (usuarioRepository != null && activo.getUsuarioCustodio() != null) {
+                Usuario uCust = usuarioRepository.findById(activo.getUsuarioCustodio()).orElse(null);
+                if (uCust != null) {
+                    nombreCustodio = ((uCust.getNombres() != null ? uCust.getNombres() : "") + " "
+                            + (uCust.getApellidos() != null ? uCust.getApellidos() : "")).trim();
+                    ciCustodio = uCust.getCarnetIdentidad();
+                    if (uCust.getUnidadEducativa() != null && uCust.getUnidadEducativa().getNombreColegio() != null) {
+                        nombreUeCustodio = uCust.getUnidadEducativa().getNombreColegio();
+                    } else if (unidadEducativaRepository != null && uCust.getIdUsuario() != null) {
+                        nombreUeCustodio = unidadEducativaRepository
+                                .findByUsuarioDirectorTitularActualAndMarcaBajaFalse(uCust.getIdUsuario())
+                                .map(UnidadEducativa::getNombreColegio)
+                                .orElse(null);
+                    }
+                    int rolCust = uCust.getRol() != null ? uCust.getRol() : 0;
+                    cargoCustodio = switch (rolCust) {
+                        case 1 -> "Administrador UBM";
+                        case 2 -> "Técnico de Inventarios UBM";
+                        case 3 -> "Director Municipal de Educación";
+                        case 4 -> "Director de Unidad Educativa";
+                        case 5 -> "Secretaría de Colegio";
+                        case 6 -> "Personal de Apoyo / Conserje";
+                        default -> "Custodio Titular";
+                    };
                 }
             }
 
-            // Priorizar SIEMPRE el usuario_custodio real del activo cuando existe;
-            // usar ueResponsable o co-responsabilidad del edificio únicamente como fallback
-            // si usuario_custodio == null.
-            if (activo.getUsuarioCustodio() != null && nombreCustodio != null && !nombreCustodio.isBlank()) {
-                List<String> metadatos = new ArrayList<>();
-                if (nombreUeCustodio != null && !nombreUeCustodio.isBlank()) {
-                    metadatos.add(nombreUeCustodio);
+            // 2. Si el ambiente es Exclusivo (tipoUso == 1) y tiene Unidad Educativa,
+            // verificar el Director titular actual
+            if (!esCompartido && ue != null && usuarioRepository != null) {
+                List<Usuario> directores = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4,
+                        ue.getIdUe());
+                if (directores != null && !directores.isEmpty()) {
+                    Usuario dirTitular = directores.get(0);
+                    nombreCustodio = ((dirTitular.getNombres() != null ? dirTitular.getNombres() : "") + " "
+                            + (dirTitular.getApellidos() != null ? dirTitular.getApellidos() : "")).trim();
+                    ciCustodio = dirTitular.getCarnetIdentidad();
+                    cargoCustodio = "Director de Unidad Educativa";
                 }
-                if (ciCustodio != null && !ciCustodio.isBlank()) {
-                    metadatos.add("CI: " + ciCustodio);
-                }
-                detalleCustodiaCompartida = metadatos.isEmpty()
-                        ? "Custodio titular: " + nombreCustodio
-                        : "Custodio titular: " + nombreCustodio + " (" + String.join(" • ", metadatos) + ")";
-            } else if (infra.getUeResponsable() != null) {
-                UnidadEducativa ueResp = infra.getUeResponsable();
-                String nomUeResp = ueResp.getNombreColegio();
-                String nomDirResp = null;
-                Integer idDirResp = ueResp.getUsuarioDirectorTitularActual();
-                if (idDirResp == null && usuarioRepository != null && ueResp.getIdUe() != null) {
-                    List<Usuario> dirs = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4,
-                            ueResp.getIdUe());
-                    if (dirs != null && !dirs.isEmpty()) {
-                        idDirResp = dirs.get(0).getIdUsuario();
+            }
+
+            // 3. Si el ambiente es Compartido (tipoUso == 2), resolver colegios
+            // co-habitantes y responsable/directores
+            if (esCompartido && infra != null) {
+                if (unidadEducativaRepository != null) {
+                    List<UnidadEducativa> uesCompartidas = unidadEducativaRepository
+                            .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(
+                                    infra.getIdSieInfraestructura());
+                    if (uesCompartidas != null && !uesCompartidas.isEmpty()) {
+                        List<String> nombresTurnos = uesCompartidas.stream()
+                                .map(u -> u.getNombreColegio()
+                                        + (u.getTurno() != null ? " (" + formatearTurno(u.getTurno()) + ")" : ""))
+                                .toList();
+                        nombreUeCalculado = "Co-habitación: " + String.join(" / ", nombresTurnos);
                     }
                 }
-                if (idDirResp != null && usuarioRepository != null) {
-                    Usuario dirU = usuarioRepository.findById(idDirResp).orElse(null);
-                    if (dirU != null) {
-                        nomDirResp = ((dirU.getNombres() != null ? dirU.getNombres() : "") + " "
-                                + (dirU.getApellidos() != null ? dirU.getApellidos() : "")).trim();
+
+                // Priorizar SIEMPRE el usuario_custodio real del activo cuando existe;
+                // usar ueResponsable o co-responsabilidad del edificio únicamente como fallback
+                // si usuario_custodio == null.
+                if (activo.getUsuarioCustodio() != null && nombreCustodio != null && !nombreCustodio.isBlank()) {
+                    List<String> metadatos = new ArrayList<>();
+                    if (nombreUeCustodio != null && !nombreUeCustodio.isBlank()) {
+                        metadatos.add(nombreUeCustodio);
                     }
-                }
-                detalleCustodiaCompartida = nomDirResp != null
-                        ? "A cargo de: " + nomUeResp + " - " + nomDirResp
-                        : "A cargo de: " + nomUeResp;
-            } else if (unidadEducativaRepository != null && usuarioRepository != null) {
-                List<UnidadEducativa> uesCompartidas = unidadEducativaRepository
-                        .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(
-                                infra.getIdSieInfraestructura());
-                if (uesCompartidas != null && !uesCompartidas.isEmpty()) {
-                    List<String> coDirectores = new ArrayList<>();
-                    for (UnidadEducativa uComp : uesCompartidas) {
+                    if (ciCustodio != null && !ciCustodio.isBlank()) {
+                        metadatos.add("CI: " + ciCustodio);
+                    }
+                    detalleCustodiaCompartida = metadatos.isEmpty()
+                            ? "Custodio titular: " + nombreCustodio
+                            : "Custodio titular: " + nombreCustodio + " (" + String.join(" • ", metadatos) + ")";
+                } else if (infra.getUeResponsable() != null) {
+                    UnidadEducativa ueResp = infra.getUeResponsable();
+                    String nomUeResp = ueResp.getNombreColegio();
+                    String nomDirResp = null;
+                    Integer idDirResp = ueResp.getUsuarioDirectorTitularActual();
+                    if (idDirResp == null && usuarioRepository != null && ueResp.getIdUe() != null) {
                         List<Usuario> dirs = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4,
-                                uComp.getIdUe());
+                                ueResp.getIdUe());
                         if (dirs != null && !dirs.isEmpty()) {
-                            Usuario d = dirs.get(0);
-                            String nom = ((d.getNombres() != null ? d.getNombres() : "") + " "
-                                    + (d.getApellidos() != null ? d.getApellidos() : "")).trim();
-                            coDirectores.add(
-                                    nom + " (" + uComp.getNombreColegio() + ", CI: " + d.getCarnetIdentidad() + ")");
+                            idDirResp = dirs.get(0).getIdUsuario();
                         }
                     }
-                    if (!coDirectores.isEmpty()) {
-                        detalleCustodiaCompartida = "Directores Co-responsables: " + String.join(" • ", coDirectores);
-                        if (nombreCustodio == null) {
-                            nombreCustodio = "Custodia Compartida Multiturno";
-                            cargoCustodio = "Dirección Colegiada";
+                    if (idDirResp != null && usuarioRepository != null) {
+                        Usuario dirU = usuarioRepository.findById(idDirResp).orElse(null);
+                        if (dirU != null) {
+                            nomDirResp = ((dirU.getNombres() != null ? dirU.getNombres() : "") + " "
+                                    + (dirU.getApellidos() != null ? dirU.getApellidos() : "")).trim();
+                        }
+                    }
+                    detalleCustodiaCompartida = nomDirResp != null
+                            ? "A cargo de: " + nomUeResp + " - " + nomDirResp
+                            : "A cargo de: " + nomUeResp;
+                } else if (unidadEducativaRepository != null && usuarioRepository != null) {
+                    List<UnidadEducativa> uesCompartidas = unidadEducativaRepository
+                            .findBySieInfraestructura_IdSieInfraestructuraAndMarcaBajaFalseOrderByTurnoAsc(
+                                    infra.getIdSieInfraestructura());
+                    if (uesCompartidas != null && !uesCompartidas.isEmpty()) {
+                        List<String> coDirectores = new ArrayList<>();
+                        for (UnidadEducativa uComp : uesCompartidas) {
+                            List<Usuario> dirs = usuarioRepository.findByRolAndUnidadEducativa_IdUeAndMarcaBajaFalse(4,
+                                    uComp.getIdUe());
+                            if (dirs != null && !dirs.isEmpty()) {
+                                Usuario d = dirs.get(0);
+                                String nom = ((d.getNombres() != null ? d.getNombres() : "") + " "
+                                        + (d.getApellidos() != null ? d.getApellidos() : "")).trim();
+                                coDirectores.add(
+                                        nom + " (" + uComp.getNombreColegio() + ", CI: " + d.getCarnetIdentidad()
+                                                + ")");
+                            }
+                        }
+                        if (!coDirectores.isEmpty()) {
+                            detalleCustodiaCompartida = "Directores Co-responsables: "
+                                    + String.join(" • ", coDirectores);
+                            if (nombreCustodio == null) {
+                                nombreCustodio = "Custodia Compartida Multiturno";
+                                cargoCustodio = "Dirección Colegiada";
+                            }
                         }
                     }
                 }
             }
-        }
         }
 
         return ActivoFijoDTO.builder()

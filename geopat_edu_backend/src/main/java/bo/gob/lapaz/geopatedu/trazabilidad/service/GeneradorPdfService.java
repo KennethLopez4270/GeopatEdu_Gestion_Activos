@@ -137,5 +137,13 @@ public interface GeneradorPdfService {
             HistorialMovimiento movimiento,
             Usuario directorCustodio,
             Usuario evaluadorUbm);
+
+    /**
+     * Genera el Reporte Técnico de Infraestructura / Unidad Educativa del Visor Geográfico SIG
+     * con conteo real de activos vigentes, operatividad y desglose por categorías MEFP 2026.
+     */
+    byte[] generarPdfReporteInfraestructuraSig(
+            bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigPredioDTO resumenPredio,
+            Integer idUeSeleccionada);
 }
 

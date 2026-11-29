@@ -2537,7 +2537,8 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
 
                         String nroActa = null;
                         if (solicitud != null && solicitud.getObservacion() != null) {
-                                java.util.regex.Matcher mActa = java.util.regex.Pattern.compile("ACTA-INC-\\d{4}-\\d{1,5}")
+                                java.util.regex.Matcher mActa = java.util.regex.Pattern
+                                                .compile("ACTA-INC-\\d{4}-\\d{1,5}")
                                                 .matcher(solicitud.getObservacion());
                                 if (mActa.find()) {
                                         nroActa = mActa.group(0);
@@ -3099,5 +3100,157 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                         log.error("Error al generar Acta Oficial de Baja Definitiva en PDF: {}", e.getMessage(), e);
                         throw new RuntimeException("Error al generar Acta Oficial de Baja Definitiva en PDF", e);
                 }
+        }
+
+        @Override
+        public byte[] generarPdfReporteInfraestructuraSig(
+                        bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigPredioDTO resumenPredio,
+                        Integer idUeSeleccionada) {
+                log.info("Generando Reporte Técnico SIG en PDF para predio {} (idUe={})",
+                                resumenPredio != null ? resumenPredio.getCodigoSieInfraestructura() : "N/A",
+                                idUeSeleccionada);
+                try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                        Document document = new Document(PageSize.LETTER, 36, 36, 36, 48);
+                        PdfWriter writer = PdfWriter.getInstance(document, baos);
+                        String codigoDocSig = resumenPredio != null && resumenPredio.getCodigoSieInfraestructura() != null
+                                        ? "SIG-" + resumenPredio.getCodigoSieInfraestructura()
+                                        : "SIG-INFRA";
+                        writer.setPageEvent(new PiePaginaOficialPdfEvent("Visor Geográfico SIG — GAMLP", codigoDocSig));
+                        document.open();
+
+                        Font fontBold = new Font(Font.HELVETICA, 8.5f, Font.BOLD, Color.BLACK);
+                        Font fontNormal = new Font(Font.HELVETICA, 8.5f, Font.NORMAL, Color.BLACK);
+                        Font fontHeader = new Font(Font.HELVETICA, 8f, Font.BOLD, Color.WHITE);
+                        Font fontFooter = new Font(Font.HELVETICA, 7.5f, Font.ITALIC, Color.GRAY);
+
+                        bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigUeDTO ueFoco = null;
+                        if (idUeSeleccionada != null && resumenPredio != null && resumenPredio.getUnidadesEducativas() != null) {
+                                ueFoco = resumenPredio.getUnidadesEducativas().stream()
+                                                .filter(u -> java.util.Objects.equals(u.getIdUe(), idUeSeleccionada))
+                                                .findFirst()
+                                                .orElse(null);
+                        }
+
+                        document.add(EncabezadoOficialPdfHelper.crearEncabezadoInstitucional(
+                                        "DIRECCIÓN MUNICIPAL DE EDUCACIÓN / UNIDAD DE BIENES MUEBLES — GAMLP",
+                                        ueFoco != null
+                                                        ? "REPORTE PATRIMONIAL SIG — UNIDAD EDUCATIVA (CATEGORÍAS MEFP 2026)"
+                                                        : "REPORTE PATRIMONIAL SIG — INFRAESTRUCTURA ESCOLAR (CATEGORÍAS MEFP 2026)"));
+
+                        int totalVigentes = ueFoco != null ? ueFoco.getTotalActivosVigentes()
+                                        : (resumenPredio != null ? resumenPredio.getTotalActivosVigentes() : 0);
+                        int totalOperativos = ueFoco != null ? ueFoco.getTotalOperativos()
+                                        : (resumenPredio != null ? resumenPredio.getTotalOperativos() : 0);
+                        int totalFueraDeUso = ueFoco != null ? ueFoco.getTotalFueraDeUso()
+                                        : (resumenPredio != null ? resumenPredio.getTotalFueraDeUso() : 0);
+                        double porcentajeOp = ueFoco != null ? ueFoco.getPorcentajeOperatividad()
+                                        : (resumenPredio != null ? resumenPredio.getPorcentajeOperatividad() : 0.0);
+                        int totalCompartidos = ueFoco != null ? ueFoco.getTotalCompartidos()
+                                        : (resumenPredio != null ? resumenPredio.getTotalCompartidos() : 0);
+                        int totalExclusivos = ueFoco != null ? ueFoco.getTotalExclusivos()
+                                        : (resumenPredio != null ? resumenPredio.getTotalExclusivos() : 0);
+                        String semaforo = ueFoco != null ? ueFoco.getEstadoOperativoSemaforo()
+                                        : (resumenPredio != null ? resumenPredio.getEstadoOperativoSemaforo() : "CRITICO");
+                        List<bo.gob.lapaz.geopatedu.inventario.dto.ConteoCategoriaSigDTO> categorias = ueFoco != null
+                                        ? ueFoco.getConteoPorCategoria()
+                                        : (resumenPredio != null ? resumenPredio.getConteoPorCategoria() : List.of());
+
+                        PdfPTable meta = new PdfPTable(2);
+                        meta.setWidthPercentage(100f);
+                        meta.setSpacingBefore(6f);
+                        meta.setSpacingAfter(8f);
+                        String nomEdif = resumenPredio != null && resumenPredio.getNombreEdificio() != null
+                                        ? resumenPredio.getNombreEdificio() : "N/A";
+                        String sieEdif = resumenPredio != null && resumenPredio.getCodigoSieInfraestructura() != null
+                                        ? resumenPredio.getCodigoSieInfraestructura() : "N/A";
+                        String subalc = resumenPredio != null && resumenPredio.getNombreSubalcaldia() != null
+                                        ? resumenPredio.getNombreSubalcaldia() : "Central";
+                        String dist = resumenPredio != null && resumenPredio.getNumeroDistrito() != null
+                                        ? "Distrito " + resumenPredio.getNumeroDistrito() : "N/A";
+
+                        meta.addCell(celdaMeta("Predio / Edificio:", nomEdif + " (SIE: " + sieEdif + ")", fontBold, fontNormal));
+                        meta.addCell(celdaMeta("Jurisdicción:", dist + " — " + subalc, fontBold, fontNormal));
+                        if (ueFoco != null) {
+                                meta.addCell(celdaMeta("Unidad Educativa:",
+                                                ueFoco.getNombreColegio() + " (SIE: " + ueFoco.getCodigoSieAcademico() + ")",
+                                                fontBold, fontNormal));
+                                meta.addCell(celdaMeta("Matrícula (Informativa):",
+                                                ueFoco.getMatriculaEstudiantes() + " alumnos", fontBold, fontNormal));
+                        } else {
+                                meta.addCell(celdaMeta("Alcance del Reporte:", "Consolidado del Predio Completo", fontBold, fontNormal));
+                                meta.addCell(celdaMeta("Semáforo Operativo:", semaforo + " (" + porcentajeOp + "% operativo)", fontBold, fontNormal));
+                        }
+                        meta.addCell(celdaMeta("Activos Vigentes:",
+                                        totalVigentes + " (Operativos: " + totalOperativos + " | Fuera de uso: " + totalFueraDeUso + ")",
+                                        fontBold, fontNormal));
+                        meta.addCell(celdaMeta("Régimen de Espacios:",
+                                        "Exclusivos: " + totalExclusivos + " | Compartidos: " + totalCompartidos
+                                                        + " | Estado: " + semaforo,
+                                        fontBold, fontNormal));
+                        document.add(meta);
+
+                        // Tabla de Categorías MEFP 2026 y Desglose de Bienes
+                        Paragraph pSecCat = new Paragraph("1. Conteo de Activos Vigentes por Categoría (MEFP 2026)", fontBold);
+                        pSecCat.setSpacingBefore(4f);
+                        pSecCat.setSpacingAfter(4f);
+                        document.add(pSecCat);
+
+                        PdfPTable tablaCat = new PdfPTable(5);
+                        tablaCat.setWidthPercentage(100f);
+                        tablaCat.setWidths(new float[] { 34f, 10f, 10f, 10f, 36f });
+                        for (String h : new String[] { "Categoría MEFP 2026", "Total", "Operat.", "Fuera Uso", "Desglose por Tipo de Bien" }) {
+                                PdfPCell hc = new PdfPCell(new Phrase(h, fontHeader));
+                                hc.setBackgroundColor(COLOR_PRIMARIO);
+                                hc.setPadding(5f);
+                                tablaCat.addCell(hc);
+                        }
+
+                        if (categorias == null || categorias.isEmpty()) {
+                                PdfPCell empty = new PdfPCell(new Phrase("Sin activos vigentes registrados en este alcance.", fontNormal));
+                                empty.setColspan(5);
+                                empty.setPadding(6f);
+                                tablaCat.addCell(empty);
+                        } else {
+                                for (bo.gob.lapaz.geopatedu.inventario.dto.ConteoCategoriaSigDTO cat : categorias) {
+                                        tablaCat.addCell(new PdfPCell(new Phrase(
+                                                        cat.getNombreCategoria() != null ? cat.getNombreCategoria() : "General", fontBold)));
+                                        tablaCat.addCell(new PdfPCell(new Phrase(String.valueOf(cat.getTotalActivos()), fontNormal)));
+                                        tablaCat.addCell(new PdfPCell(new Phrase(String.valueOf(cat.getOperativos()), fontNormal)));
+                                        tablaCat.addCell(new PdfPCell(new Phrase(String.valueOf(cat.getFueraDeUso()), fontNormal)));
+                                        String detalleTxt = (cat.getDetalleBienes() == null || cat.getDetalleBienes().isEmpty())
+                                                        ? "—"
+                                                        : cat.getDetalleBienes().stream()
+                                                                        .map(b -> b.getNombreBien() + ": " + b.getCantidad())
+                                                                        .collect(java.util.stream.Collectors.joining(" | "));
+                                        tablaCat.addCell(new PdfPCell(new Phrase(detalleTxt, fontNormal)));
+                                }
+                        }
+                        document.add(tablaCat);
+
+                        Paragraph pFooter = new Paragraph(
+                                        "Documento técnico emitido por GEOPAT-EDU (GAMLP) — Visor Geográfico SIG | Emisión: "
+                                                        + LocalDateTime.now().format(DATE_TIME_FORMATTER),
+                                        fontFooter);
+                        pFooter.setSpacingBefore(10f);
+                        pFooter.setAlignment(Element.ALIGN_CENTER);
+                        document.add(pFooter);
+
+                        document.close();
+                        return baos.toByteArray();
+                } catch (Exception e) {
+                        log.error("Error al generar Reporte Técnico SIG en PDF: {}", e.getMessage(), e);
+                        throw new RuntimeException("Error al generar Reporte Técnico SIG en PDF", e);
+                }
+        }
+
+        private PdfPCell celdaMeta(String etiqueta, String valor, Font fontBold, Font fontNormal) {
+                PdfPCell c = new PdfPCell();
+                c.setBorderColor(COLOR_BORDE);
+                c.setPadding(4.5f);
+                Paragraph p = new Paragraph();
+                p.add(new com.lowagie.text.Chunk(etiqueta + " ", fontBold));
+                p.add(new com.lowagie.text.Chunk(valor != null ? valor : "—", fontNormal));
+                c.addElement(p);
+                return c;
         }
 }

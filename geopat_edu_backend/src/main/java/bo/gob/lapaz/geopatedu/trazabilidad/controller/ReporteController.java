@@ -33,6 +33,7 @@ public class ReporteController {
     private final ActivoFijoRepository activoFijoRepository;
     private final UnidadEducativaRepository unidadEducativaRepository;
     private final UsuarioRepository usuarioRepository;
+    private final bo.gob.lapaz.geopatedu.inventario.service.CatalogoActivoService catalogoActivoService;
 
     @GetMapping("/padron-activos-pdf")
     @Operation(summary = "Descargar Padrón Oficial de Activos Fijos en PDF Carta", description = "Genera el padrón consolidado de bienes muebles escolares")
@@ -95,6 +96,24 @@ public class ReporteController {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"informe_bajas_deterioro_" + (ue != null ? ue.getCodigoSieAcademico() : "general") + ".pdf\"")
+                .body(pdf);
+    }
+
+    @GetMapping("/infraestructura-sig-pdf/{idSieInfraestructura}")
+    @Operation(summary = "Descargar Reporte Técnico SIG de Infraestructura o Unidad Educativa en PDF Carta", description = "Genera el reporte patrimonial por categorías MEFP 2026 y estado operativo del predio o de la U.E. seleccionada")
+    public ResponseEntity<byte[]> descargarReporteInfraestructuraSigPdf(
+            @Parameter(description = "ID de la infraestructura física (predio)", example = "1")
+            @org.springframework.web.bind.annotation.PathVariable Integer idSieInfraestructura,
+            @Parameter(description = "ID opcional de la Unidad Educativa seleccionada dentro del predio")
+            @RequestParam(required = false) Integer idUe) {
+        log.info("REST: Generando Reporte Técnico SIG en PDF para predio ID: {}, idUe: {}", idSieInfraestructura, idUe);
+        bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigPredioDTO resumen =
+                catalogoActivoService.obtenerResumenInventarioSigPredio(idSieInfraestructura);
+        byte[] pdf = generadorPdfService.generarPdfReporteInfraestructuraSig(resumen, idUe);
+        String sufijo = idUe != null ? ("ue_" + idUe) : ("predio_" + resumen.getCodigoSieInfraestructura());
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"reporte_sig_" + sufijo + ".pdf\"")
                 .body(pdf);
     }
 }

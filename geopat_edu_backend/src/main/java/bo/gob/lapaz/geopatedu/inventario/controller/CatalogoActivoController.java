@@ -222,6 +222,22 @@ public class CatalogoActivoController {
         return ResponseEntity.ok(catalogoActivoService.listarDeficitTodosEdificios());
     }
 
+    @GetMapping("/edificio/{idSieInfraestructura}/resumen-sig")
+    @Operation(summary = "Resumen patrimonial SIG por predio y U.E.", description = "Retorna conteo real de activos vigentes, desglose por categorías MEFP 2026, detalle por tipo de bien y semáforo de operatividad")
+    public ResponseEntity<bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigPredioDTO> obtenerResumenInventarioSigPredio(
+            @Parameter(description = "ID de la infraestructura física", example = "1")
+            @PathVariable Integer idSieInfraestructura) {
+        log.info("REST: Solicitud de resumen patrimonial SIG para edificio ID: {}", idSieInfraestructura);
+        return ResponseEntity.ok(catalogoActivoService.obtenerResumenInventarioSigPredio(idSieInfraestructura));
+    }
+
+    @GetMapping("/edificios/resumen-sig")
+    @Operation(summary = "Resumen patrimonial SIG consolidado de todos los predios", description = "Retorna el conteo real de activos y semáforo de operatividad por predio y por U.E. para el Visor Geográfico SIG")
+    public ResponseEntity<List<bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigPredioDTO>> listarResumenInventarioSigTodosPredios() {
+        log.info("REST: Solicitud de resumen patrimonial SIG para todos los edificios escolares");
+        return ResponseEntity.ok(catalogoActivoService.listarResumenInventarioSigTodosPredios());
+    }
+
     @GetMapping("/publico/{codigoPatrimonial}")
     @Operation(summary = "Consulta pública de transparencia ciudadana", description = "Permite a cualquier ciudadano o padre de familia consultar los datos de un activo mediante su código o QR patrimonial (HU-15)")
     public ResponseEntity<ActivoFijoDTO> consultarPublicoPorCodigo(
