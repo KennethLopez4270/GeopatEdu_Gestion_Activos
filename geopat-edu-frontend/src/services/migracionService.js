@@ -18,9 +18,21 @@ export const migracionService = {
       params,
       responseType: 'blob'
     })
+
+    let filename = 'plantilla_inventario_historico_gamlp.xlsx'
+    const disposition = response.headers?.['content-disposition'] || response.headers?.get?.('content-disposition')
+    if (disposition && disposition.includes('filename=')) {
+      const match = disposition.match(/filename=["']?([^"';]+)["']?/)
+      if (match && match[1]) {
+        filename = match[1].trim()
+      }
+    } else if (idUe) {
+      filename = `Plantilla_Migracion_UE_${idUe}.xlsx`
+    }
+
     triggerFileDownload(
       response.data,
-      'plantilla_inventario_historico_gamlp.xlsx',
+      filename,
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     )
     return response.data

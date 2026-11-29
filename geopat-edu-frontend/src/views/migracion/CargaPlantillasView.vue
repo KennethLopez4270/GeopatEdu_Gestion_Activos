@@ -19,17 +19,39 @@
       </div>
 
       <div class="flex items-center gap-2 flex-wrap">
+        <!-- Selector de Unidad Educativa para UBM / DME (Nivel Central) -->
+        <div v-if="isNivelCentral" class="min-w-[280px]">
+          <SearchableSelect
+            v-model="idUeSeleccionada"
+            :options="opcionesUnidadesEducativas"
+            placeholder="Seleccione Unidad Educativa..."
+            searchPlaceholder="Buscar por nombre o SIE..."
+            @update:modelValue="onUeSeleccionadaChange"
+          />
+        </div>
+
         <!-- Botón Descargar Plantilla Excel -->
-        <button
-          type="button"
-          @click="descargarPlantilla"
-          :disabled="descargandoPlantilla"
-          class="gp-btn gp-btn-secondary"
-        >
-          <Loader2 v-if="descargandoPlantilla" class="w-4 h-4 animate-spin text-sky-600" />
-          <Download v-else class="w-4 h-4 text-emerald-600" />
-          <span>{{ descargandoPlantilla ? 'Descargando...' : 'Descargar Plantilla Excel (.xlsx)' }}</span>
-        </button>
+        <div class="flex flex-col">
+          <button
+            type="button"
+            data-testid="btn-descargar-plantilla"
+            @click="descargarPlantilla"
+            :disabled="descargandoPlantilla || (isNivelCentral && !idUeEfectivo)"
+            class="gp-btn gp-btn-secondary"
+            :title="isNivelCentral && !idUeEfectivo ? 'Seleccione primero una Unidad Educativa para descargar su plantilla con ambientes válidos.' : ''"
+          >
+            <Loader2 v-if="descargandoPlantilla" class="w-4 h-4 animate-spin text-sky-600" />
+            <Download v-else class="w-4 h-4 text-emerald-600" />
+            <span>{{ descargandoPlantilla ? 'Descargando...' : 'Descargar Plantilla Excel (.xlsx)' }}</span>
+          </button>
+          <span
+            v-if="isNivelCentral && !idUeEfectivo"
+            data-testid="aviso-requiere-ue-plantilla"
+            class="text-[11px] text-amber-600 font-medium mt-1"
+          >
+            Seleccione primero una Unidad Educativa para descargar su plantilla con ambientes válidos.
+          </span>
+        </div>
 
         <button
           type="button"
@@ -1145,6 +1167,7 @@ const rolNombre = computed(() => authStore.rolNombre)
 const isAdmin = computed(() => authStore.isAdmin)
 const isDirector = computed(() => authStore.isDirector)
 const isSecretaria = computed(() => authStore.isSecretaria)
+const isNivelCentral = computed(() => authStore.isNivelCentral || [1, 3].includes(authStore.userRole))
 
 // Estado de navegación
 const etapaActiva = ref(isAdmin.value ? 3 : isDirector.value ? 2 : 1)
@@ -1161,7 +1184,41 @@ const lotes = ref([])
 const catalogo = ref([])
 const ambientes = ref([])
 const todasUnidades = ref([])
+const idUeSeleccionada = ref(null)
 const archivoExcel = ref(null)
+
+const opcionesUnidadesEducativas = computed(() =>
+  (todasUnidades.value || []).map(u => ({
+    value: Number(u.idUe ?? u.id_ue),
+    label: `${u.nombreColegio || u.nombre} (SIE: ${u.codigoSieAcademico || u.codigoSie || 'S/N'})`
+  }))
+)
+
+const idUeEfectivo = computed(() => {
+  if (authStore.usuario?.idUe) {
+    return Number(authStore.usuario.idUe)
+  }
+  if (authStore.ueEntranteTitular?.idUe) {
+    return Number(authStore.ueEntranteTitular.idUe)
+  }
+  if (idUeSeleccionada.value) {
+    return Number(idUeSeleccionada.value)
+  }
+  if (formCabecera.value?.idUe) {
+    return Number(formCabecera.value.idUe)
+  }
+  return null
+})
+
+function onUeSeleccionadaChange(id) {
+  if (!id) return
+  const ue = todasUnidades.value.find(u => Number(u.idUe ?? u.id_ue) === Number(id))
+  if (ue) {
+    if (ue.codigoSieAcademico || ue.codigoSie) formCabecera.value.codigoSie = ue.codigoSieAcademico || ue.codigoSie
+    if (ue.nombreColegio) formCabecera.value.centroEducativo = ue.nombreColegio
+    cargarAmbientesDinamicos(ue.codigoSieAcademico || ue.codigoSie)
+  }
+}
 
 const opcionesAmbientesStaging = computed(() =>
   (ambientes.value || []).map(a => ({
@@ -1518,12 +1575,18 @@ async function cargarDatos() {
 }
 
 async function descargarPlantilla() {
+  if (isNivelCentral.value && !idUeEfectivo.value) {
+    await notifyAdvertencia('Seleccione primero una Unidad Educativa para descargar su plantilla con ambientes válidos.')
+    return
+  }
   descargandoPlantilla.value = true
   try {
-    const idUe = authStore.usuario?.idUe || (formCabecera.value?.idUe ? Number(formCabecera.value.idUe) : null)
+    const idUe = idUeEfectivo.value ? Number(idUeEfectivo.value) : null
     await migracionService.descargarPlantillaExcel(idUe)
+    await notifyExito('Plantilla oficial descargada exitosamente con ambientes autorizados de la U.E.')
   } catch (err) {
     console.error('Error al descargar plantilla Excel:', err)
+    await notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'Error al descargar la plantilla Excel.')
   } finally {
     descargandoPlantilla.value = false
   }

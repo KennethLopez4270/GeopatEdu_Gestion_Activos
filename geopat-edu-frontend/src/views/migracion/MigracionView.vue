@@ -12,17 +12,47 @@
         </p>
       </div>
 
-      <div>
-        <button
-          @click="descargarPlantilla"
-          :disabled="descargando"
-          class="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white text-xs font-medium shadow-sm transition-colors flex items-center gap-2"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-          </svg>
-          <span>{{ descargando ? 'Descargando...' : 'Descargar Plantilla .XLSX' }}</span>
-        </button>
+      <div class="flex flex-col sm:flex-row items-end sm:items-center gap-2">
+        <!-- Selector de Unidad Educativa para UBM / DME (Nivel Central) -->
+        <div v-if="isNivelCentral" class="w-full sm:w-64">
+          <select
+            v-model="idUeSeleccionada"
+            data-testid="select-ue-migracion"
+            class="w-full text-xs p-2 rounded-lg border border-slate-300 bg-white"
+            @change="onUeSeleccionadaChange"
+          >
+            <option :value="null">-- Seleccionar Unidad Educativa --</option>
+            <option
+              v-for="u in todasUnidades"
+              :key="u.idUe || u.id_ue"
+              :value="Number(u.idUe || u.id_ue)"
+            >
+              {{ u.nombreColegio || u.nombre }} (SIE: {{ u.codigoSieAcademico || u.codigoSie || 'S/N' }})
+            </option>
+          </select>
+        </div>
+
+        <div class="flex flex-col items-end">
+          <button
+            data-testid="btn-descargar-plantilla-migracion"
+            @click="descargarPlantilla"
+            :disabled="descargando || (isNivelCentral && !idUeEfectivo)"
+            class="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-medium shadow-sm transition-colors flex items-center gap-2"
+            :title="isNivelCentral && !idUeEfectivo ? 'Seleccione primero una Unidad Educativa para descargar su plantilla con ambientes válidos.' : ''"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span>{{ descargando ? 'Descargando...' : 'Descargar Plantilla .XLSX' }}</span>
+          </button>
+          <span
+            v-if="isNivelCentral && !idUeEfectivo"
+            data-testid="aviso-requiere-ue-migracion"
+            class="text-[11px] text-amber-600 font-medium mt-1 text-right"
+          >
+            Seleccione primero una Unidad Educativa para descargar su plantilla con ambientes válidos.
+          </span>
+        </div>
       </div>
     </div>
 
@@ -132,11 +162,12 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { FileSpreadsheet, Loader2 } from 'lucide-vue-next'
-import migracionService from '@/services/migracionService'
+import { migracionService } from '@/services/migracionService'
+import { infraestructuraService } from '@/services/infraestructuraService'
 import { useAuthStore } from '@/store/authStore'
-import { notifyError, notifyExito } from '@/utils/notify'
+import { notifyError, notifyExito, notifyAdvertencia } from '@/utils/notify'
 
 const authStore = useAuthStore()
 
@@ -145,6 +176,46 @@ const subiendo = ref(false)
 const archivoSeleccionado = ref(null)
 const resultadoCarga = ref(null)
 const errorCarga = ref(null)
+const todasUnidades = ref([])
+const idUeSeleccionada = ref(null)
+
+const isNivelCentral = computed(() => authStore.isNivelCentral || [1, 3].includes(authStore.userRole))
+
+const idUeEfectivo = computed(() => {
+  if (authStore.usuario?.idUe) {
+    return Number(authStore.usuario.idUe)
+  }
+  if (authStore.ueEntranteTitular?.idUe) {
+    return Number(authStore.ueEntranteTitular.idUe)
+  }
+  if (idUeSeleccionada.value) {
+    return Number(idUeSeleccionada.value)
+  }
+  if (formMeta.idUe) {
+    return Number(formMeta.idUe)
+  }
+  return null
+})
+
+onMounted(async () => {
+  if (isNivelCentral.value) {
+    try {
+      const ues = await infraestructuraService.listarTodasUnidades()
+      todasUnidades.value = Array.isArray(ues) ? ues : []
+    } catch (err) {
+      console.warn('Error al cargar lista de unidades educativas:', err)
+    }
+  }
+})
+
+function onUeSeleccionadaChange() {
+  if (!idUeSeleccionada.value) return
+  const ue = todasUnidades.value.find(u => Number(u.idUe || u.id_ue) === Number(idUeSeleccionada.value))
+  if (ue) {
+    if (ue.codigoSieAcademico || ue.codigoSie) formMeta.codigoSie = ue.codigoSieAcademico || ue.codigoSie
+    if (ue.nombreColegio) formMeta.centroEducativo = ue.nombreColegio
+  }
+}
 
 const formMeta = reactive({
   codigoSie: '80730091',
@@ -156,14 +227,18 @@ const formMeta = reactive({
 })
 
 async function descargarPlantilla() {
+  if (isNivelCentral.value && !idUeEfectivo.value) {
+    await notifyAdvertencia('Seleccione primero una Unidad Educativa para descargar su plantilla con ambientes válidos.')
+    return
+  }
   descargando.value = true
   try {
-    const idUe = authStore.usuario?.idUe || formMeta.idUe || null
+    const idUe = idUeEfectivo.value ? Number(idUeEfectivo.value) : null
     await migracionService.descargarPlantillaExcel(idUe)
-    notifyExito('Plantilla oficial descargada exitosamente con pestañas Plantilla_Migracion y Datos_Validos.')
+    await notifyExito('Plantilla oficial descargada exitosamente con pestañas Plantilla_Migracion y Datos_Validos.')
   } catch (err) {
     console.warn('Error al descargar plantilla:', err)
-    notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'No se pudo descargar la plantilla Excel.')
+    await notifyError(err?.response?.data?.mensaje || err?.response?.data?.message || 'No se pudo descargar la plantilla Excel.')
   } finally {
     descargando.value = false
   }
