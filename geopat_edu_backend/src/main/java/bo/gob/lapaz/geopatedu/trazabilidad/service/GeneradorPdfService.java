@@ -145,5 +145,18 @@ public interface GeneradorPdfService {
     byte[] generarPdfReporteInfraestructuraSig(
             bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigPredioDTO resumenPredio,
             Integer idUeSeleccionada);
+
+    /**
+     * Genera planchas A4 de etiquetas patrimoniales con códigos de barras Code 128 vectoriales
+     * en formato grilla "3x8" (24 etiquetas/hoja) o "2x7" (14 etiquetas/hoja), con pie de página
+     * de trazabilidad contra bitacora_auditoria.
+     */
+    byte[] generarPdfEtiquetasMasivasA4(
+            List<ActivoFijo> activos,
+            String formatoGrilla,
+            int copiasPorActivo,
+            String codigoUuidLote,
+            String nombreOperador,
+            String nombreUeResumen);
 }
 

@@ -3232,17 +3232,25 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                                 for (bo.gob.lapaz.geopatedu.inventario.dto.ConteoCategoriaSigDTO cat : categorias) {
                                         Color bg = (filaCat++ % 2 == 1) ? COLOR_GRIS_FONDO : Color.WHITE;
                                         tablaCat.addCell(celdaTablaSig(
-                                                        cat.getNombreCategoria() != null ? cat.getNombreCategoria() : "General",
+                                                        cat.getNombreCategoria() != null ? cat.getNombreCategoria()
+                                                                        : "General",
                                                         fontBold, Element.ALIGN_LEFT, bg));
-                                        tablaCat.addCell(celdaTablaSig(String.valueOf(cat.getTotalActivos()), fontBold, Element.ALIGN_CENTER, bg));
-                                        tablaCat.addCell(celdaTablaSig(String.valueOf(cat.getOperativos()), fontNormal, Element.ALIGN_CENTER, bg));
-                                        tablaCat.addCell(celdaTablaSig(String.valueOf(cat.getFueraDeUso()), fontNormal, Element.ALIGN_CENTER, bg));
+                                        tablaCat.addCell(celdaTablaSig(String.valueOf(cat.getTotalActivos()), fontBold,
+                                                        Element.ALIGN_CENTER, bg));
+                                        tablaCat.addCell(celdaTablaSig(String.valueOf(cat.getOperativos()), fontNormal,
+                                                        Element.ALIGN_CENTER, bg));
+                                        tablaCat.addCell(celdaTablaSig(String.valueOf(cat.getFueraDeUso()), fontNormal,
+                                                        Element.ALIGN_CENTER, bg));
                                 }
                                 // Fila Total General
-                                tablaCat.addCell(celdaTablaSig("TOTAL GENERAL", fontBold, Element.ALIGN_RIGHT, COLOR_GRIS_FONDO));
-                                tablaCat.addCell(celdaTablaSig(String.valueOf(totalVigentes), fontBold, Element.ALIGN_CENTER, COLOR_GRIS_FONDO));
-                                tablaCat.addCell(celdaTablaSig(String.valueOf(totalOperativos), fontBold, Element.ALIGN_CENTER, COLOR_GRIS_FONDO));
-                                tablaCat.addCell(celdaTablaSig(String.valueOf(totalFueraDeUso), fontBold, Element.ALIGN_CENTER, COLOR_GRIS_FONDO));
+                                tablaCat.addCell(celdaTablaSig("TOTAL GENERAL", fontBold, Element.ALIGN_RIGHT,
+                                                COLOR_GRIS_FONDO));
+                                tablaCat.addCell(celdaTablaSig(String.valueOf(totalVigentes), fontBold,
+                                                Element.ALIGN_CENTER, COLOR_GRIS_FONDO));
+                                tablaCat.addCell(celdaTablaSig(String.valueOf(totalOperativos), fontBold,
+                                                Element.ALIGN_CENTER, COLOR_GRIS_FONDO));
+                                tablaCat.addCell(celdaTablaSig(String.valueOf(totalFueraDeUso), fontBold,
+                                                Element.ALIGN_CENTER, COLOR_GRIS_FONDO));
                         }
                         document.add(tablaCat);
 
@@ -3255,39 +3263,53 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                         PdfPTable tablaBienes = new PdfPTable(7);
                         tablaBienes.setWidthPercentage(100f);
                         tablaBienes.setWidths(new float[] { 6f, 12f, 26f, 32f, 8f, 8f, 8f });
-                        String[] headersBienes = { "N°", "Cód. Clasif.", "Categoría MEFP 2026", "Tipo de Bien", "Total", "Operat.", "Fuera Uso" };
+                        String[] headersBienes = { "N°", "Cód. Clasif.", "Categoría MEFP 2026", "Tipo de Bien", "Total",
+                                        "Operat.", "Fuera Uso" };
                         for (int idx = 0; idx < headersBienes.length; idx++) {
                                 PdfPCell hb = new PdfPCell(new Phrase(headersBienes[idx], fontHeader));
                                 hb.setBackgroundColor(COLOR_PRIMARIO);
                                 hb.setPadding(5f);
-                                hb.setHorizontalAlignment((idx == 2 || idx == 3) ? Element.ALIGN_LEFT : Element.ALIGN_CENTER);
+                                hb.setHorizontalAlignment(
+                                                (idx == 2 || idx == 3) ? Element.ALIGN_LEFT : Element.ALIGN_CENTER);
                                 tablaBienes.addCell(hb);
                         }
 
                         int nroBien = 0;
                         if (categorias != null) {
                                 for (bo.gob.lapaz.geopatedu.inventario.dto.ConteoCategoriaSigDTO cat : categorias) {
-                                        if (cat.getDetalleBienes() == null) continue;
-                                        String nomCat = cat.getNombreCategoria() != null ? cat.getNombreCategoria() : "General";
-                                        for (bo.gob.lapaz.geopatedu.inventario.dto.DetalleBienResumenDTO bien : cat.getDetalleBienes()) {
+                                        if (cat.getDetalleBienes() == null)
+                                                continue;
+                                        String nomCat = cat.getNombreCategoria() != null ? cat.getNombreCategoria()
+                                                        : "General";
+                                        for (bo.gob.lapaz.geopatedu.inventario.dto.DetalleBienResumenDTO bien : cat
+                                                        .getDetalleBienes()) {
                                                 Color bg = (nroBien % 2 == 1) ? COLOR_GRIS_FONDO : Color.WHITE;
                                                 nroBien++;
-                                                tablaBienes.addCell(celdaTablaSig(String.valueOf(nroBien), fontNormal, Element.ALIGN_CENTER, bg));
+                                                tablaBienes.addCell(celdaTablaSig(String.valueOf(nroBien), fontNormal,
+                                                                Element.ALIGN_CENTER, bg));
                                                 tablaBienes.addCell(celdaTablaSig(
-                                                                bien.getCodigoClasificador() != null ? bien.getCodigoClasificador() : "S/C",
+                                                                bien.getCodigoClasificador() != null
+                                                                                ? bien.getCodigoClasificador()
+                                                                                : "S/C",
                                                                 fontNormal, Element.ALIGN_CENTER, bg));
-                                                tablaBienes.addCell(celdaTablaSig(nomCat, fontNormal, Element.ALIGN_LEFT, bg));
+                                                tablaBienes.addCell(celdaTablaSig(nomCat, fontNormal,
+                                                                Element.ALIGN_LEFT, bg));
                                                 tablaBienes.addCell(celdaTablaSig(
-                                                                bien.getNombreBien() != null ? bien.getNombreBien() : "Bien sin clasificar",
+                                                                bien.getNombreBien() != null ? bien.getNombreBien()
+                                                                                : "Bien sin clasificar",
                                                                 fontBold, Element.ALIGN_LEFT, bg));
-                                                tablaBienes.addCell(celdaTablaSig(String.valueOf(bien.getCantidad()), fontBold, Element.ALIGN_CENTER, bg));
-                                                tablaBienes.addCell(celdaTablaSig(String.valueOf(bien.getOperativos()), fontNormal, Element.ALIGN_CENTER, bg));
-                                                tablaBienes.addCell(celdaTablaSig(String.valueOf(bien.getFueraDeUso()), fontNormal, Element.ALIGN_CENTER, bg));
+                                                tablaBienes.addCell(celdaTablaSig(String.valueOf(bien.getCantidad()),
+                                                                fontBold, Element.ALIGN_CENTER, bg));
+                                                tablaBienes.addCell(celdaTablaSig(String.valueOf(bien.getOperativos()),
+                                                                fontNormal, Element.ALIGN_CENTER, bg));
+                                                tablaBienes.addCell(celdaTablaSig(String.valueOf(bien.getFueraDeUso()),
+                                                                fontNormal, Element.ALIGN_CENTER, bg));
                                         }
                                 }
                         }
                         if (nroBien == 0) {
-                                PdfPCell emptyBien = new PdfPCell(new Phrase("Sin bienes vigentes registrados en este alcance.", fontNormal));
+                                PdfPCell emptyBien = new PdfPCell(new Phrase(
+                                                "Sin bienes vigentes registrados en este alcance.", fontNormal));
                                 emptyBien.setColspan(7);
                                 emptyBien.setPadding(6f);
                                 emptyBien.setBorderColor(COLOR_BORDE);
@@ -3330,5 +3352,259 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                 c.setBorderColor(COLOR_BORDE);
                 c.setPadding(4.5f);
                 return c;
+        }
+
+        @Override
+        public byte[] generarPdfEtiquetasMasivasA4(
+                        List<ActivoFijo> activos,
+                        String formatoGrilla,
+                        int copiasPorActivo,
+                        String codigoUuidLote,
+                        String nombreOperador,
+                        String nombreUeResumen) {
+                if (activos == null || activos.isEmpty()) {
+                        throw new IllegalArgumentException("Debe proporcionar al menos un activo para generar etiquetas A4.");
+                }
+                int copias = Math.max(1, Math.min(copiasPorActivo, 5));
+                boolean es2x7 = "2x7".equalsIgnoreCase(formatoGrilla != null ? formatoGrilla.trim() : "3x8");
+                int columnas = es2x7 ? 2 : 3;
+                float altoCelda = es2x7 ? 110f : 96f;
+                String uuidEfectivo = (codigoUuidLote != null && !codigoUuidLote.isBlank())
+                                ? codigoUuidLote.trim()
+                                : java.util.UUID.randomUUID().toString();
+                String operadorEfectivo = (nombreOperador != null && !nombreOperador.isBlank())
+                                ? nombreOperador.trim()
+                                : "Operador GEOPAT-EDU";
+                String ueFallback = (nombreUeResumen != null && !nombreUeResumen.isBlank())
+                                ? nombreUeResumen.trim()
+                                : "GAMLP";
+
+                log.info("Generando PDF A4 de etiquetas Code 128 (formato={}, activos={}, copias={}, uuid={})",
+                                es2x7 ? "2x7" : "3x8", activos.size(), copias, uuidEfectivo);
+
+                try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                        Document document = new Document(PageSize.A4, 18f, 18f, 18f, 32f);
+                        PdfWriter writer = PdfWriter.getInstance(document, baos);
+                        writer.setPageEvent(new PiePaginaEtiquetasA4Event(uuidEfectivo, operadorEfectivo));
+                        document.open();
+
+                        Font fontHeaderInst = FontFactory.getFont(FontFactory.HELVETICA_BOLD, es2x7 ? 7.2f : 6.2f, COLOR_PRIMARIO);
+                        Font fontHeaderUe = FontFactory.getFont(FontFactory.HELVETICA, es2x7 ? 6.8f : 5.8f, Color.DARK_GRAY);
+                        Font fontCodigo = FontFactory.getFont(FontFactory.COURIER_BOLD, es2x7 ? 9.5f : 8.2f, Color.BLACK);
+                        Font fontBien = FontFactory.getFont(FontFactory.HELVETICA_BOLD, es2x7 ? 7.8f : 6.6f, Color.BLACK);
+                        Font fontMeta = FontFactory.getFont(FontFactory.HELVETICA, es2x7 ? 6.6f : 5.6f, new Color(75, 85, 99));
+
+                        PdfPTable tabla = new PdfPTable(columnas);
+                        tabla.setWidthPercentage(100f);
+                        tabla.setSplitLate(false);
+                        tabla.setSplitRows(false);
+
+                        com.lowagie.text.pdf.PdfPCellEvent bordePunteadoEvent = (cell, position, canvases) -> {
+                                com.lowagie.text.pdf.PdfContentByte cb = canvases[PdfPTable.LINECANVAS];
+                                cb.saveState();
+                                cb.setColorStroke(new Color(165, 175, 190));
+                                cb.setLineWidth(0.55f);
+                                cb.setLineDash(2.5f, 2.0f, 0f);
+                                cb.rectangle(
+                                                position.getLeft() + 1.5f,
+                                                position.getBottom() + 1.5f,
+                                                position.getWidth() - 3.0f,
+                                                position.getHeight() - 3.0f);
+                                cb.stroke();
+                                cb.restoreState();
+                        };
+
+                        int totalEtiquetas = 0;
+                        com.lowagie.text.pdf.PdfContentByte cbDirect = writer.getDirectContent();
+
+                        for (ActivoFijo activo : activos) {
+                                if (activo == null) continue;
+                                String codigoPatrimonial = (activo.getCodigoPatrimonial() != null
+                                                && !activo.getCodigoPatrimonial().isBlank())
+                                                                ? activo.getCodigoPatrimonial().trim()
+                                                                : ("SIN-COD-" + (activo.getIdActivo() != null ? activo.getIdActivo() : "0"));
+
+                                String nombreUe = resolverNombreUeCortoEtiqueta(activo, ueFallback, es2x7 ? 32 : 22);
+                                String nombreBienRaw = (activo.getCatalogoBien() != null
+                                                && activo.getCatalogoBien().getNombreBien() != null
+                                                && !activo.getCatalogoBien().getNombreBien().isBlank())
+                                                                ? activo.getCatalogoBien().getNombreBien().trim()
+                                                                : "Bien Mueble Escolar";
+                                String nombreBien = truncarTextoEtiqueta(nombreBienRaw, es2x7 ? 42 : 28);
+
+                                String codMefp = (activo.getCatalogoBien() != null
+                                                && activo.getCatalogoBien().getCodigoClasificador() != null
+                                                && !activo.getCatalogoBien().getCodigoClasificador().isBlank())
+                                                                ? activo.getCatalogoBien().getCodigoClasificador().trim()
+                                                                : "S/C";
+                                String nombreAmb = (activo.getAmbiente() != null
+                                                && activo.getAmbiente().getNombreAmbiente() != null
+                                                && !activo.getAmbiente().getNombreAmbiente().isBlank())
+                                                                ? activo.getAmbiente().getNombreAmbiente().trim()
+                                                                : "Sin ambiente";
+                                String lineaMefpAmb = truncarTextoEtiqueta("MEFP: " + codMefp + " · " + nombreAmb, es2x7 ? 46 : 32);
+
+                                com.lowagie.text.pdf.Barcode128 barcode = new com.lowagie.text.pdf.Barcode128();
+                                barcode.setCodeType(com.lowagie.text.pdf.Barcode128.CODE128);
+                                barcode.setCode(codigoPatrimonial);
+                                barcode.setFont(null);
+                                barcode.setBarHeight(es2x7 ? 34f : 27f);
+                                barcode.setX(es2x7 ? 0.95f : 0.78f);
+
+                                for (int c = 0; c < copias; c++) {
+                                        PdfPCell cell = new PdfPCell();
+                                        cell.setFixedHeight(altoCelda);
+                                        cell.setBorder(com.lowagie.text.Rectangle.NO_BORDER);
+                                        cell.setCellEvent(bordePunteadoEvent);
+                                        cell.setPaddingTop(es2x7 ? 5f : 4f);
+                                        cell.setPaddingBottom(es2x7 ? 4f : 3f);
+                                        cell.setPaddingLeft(es2x7 ? 7f : 5f);
+                                        cell.setPaddingRight(es2x7 ? 7f : 5f);
+                                        cell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+                                        cell.setHorizontalAlignment(Element.ALIGN_CENTER);
+
+                                        // 1. Encabezado compacto: GEOPAT-EDU • GAMLP y nombre corto de la U.E.
+                                        Paragraph pHead = new Paragraph();
+                                        pHead.setAlignment(Element.ALIGN_CENTER);
+                                        pHead.setSpacingAfter(es2x7 ? 3f : 2f);
+                                        pHead.setLeading(es2x7 ? 8.5f : 7.2f);
+                                        pHead.add(new com.lowagie.text.Chunk("GEOPAT-EDU • GAMLP", fontHeaderInst));
+                                        pHead.add(new com.lowagie.text.Chunk(" | " + nombreUe, fontHeaderUe));
+                                        cell.addElement(pHead);
+
+                                        // 2. Código de barras Code 128 vectorial
+                                        com.lowagie.text.Image imgBarcode = barcode.createImageWithBarcode(cbDirect, Color.BLACK, Color.BLACK);
+                                        imgBarcode.scaleToFit(es2x7 ? 235f : 162f, es2x7 ? 36f : 28f);
+                                        imgBarcode.setAlignment(Element.ALIGN_CENTER);
+                                        cell.addElement(imgBarcode);
+
+                                        // 3. Código patrimonial legible en fuente monoespaciada/negrita
+                                        Paragraph pCod = new Paragraph(codigoPatrimonial, fontCodigo);
+                                        pCod.setAlignment(Element.ALIGN_CENTER);
+                                        pCod.setSpacingBefore(es2x7 ? 2f : 1.5f);
+                                        pCod.setSpacingAfter(es2x7 ? 2f : 1.5f);
+                                        pCod.setLeading(es2x7 ? 10f : 8.5f);
+                                        cell.addElement(pCod);
+
+                                        // 4. Nombre del bien + código MEFP y Ambiente
+                                        Paragraph pBien = new Paragraph(nombreBien, fontBien);
+                                        pBien.setAlignment(Element.ALIGN_CENTER);
+                                        pBien.setLeading(es2x7 ? 9f : 7.5f);
+                                        cell.addElement(pBien);
+
+                                        Paragraph pMeta = new Paragraph(lineaMefpAmb, fontMeta);
+                                        pMeta.setAlignment(Element.ALIGN_CENTER);
+                                        pMeta.setLeading(es2x7 ? 8f : 6.8f);
+                                        cell.addElement(pMeta);
+
+                                        tabla.addCell(cell);
+                                        totalEtiquetas++;
+                                }
+                        }
+
+                        // Completar celdas vacías de la última fila para que OpenPDF nunca descarte la fila incompleta
+                        int resto = totalEtiquetas % columnas;
+                        if (resto != 0) {
+                                int faltantes = columnas - resto;
+                                for (int i = 0; i < faltantes; i++) {
+                                        PdfPCell emptyCell = new PdfPCell(new Phrase(""));
+                                        emptyCell.setFixedHeight(altoCelda);
+                                        emptyCell.setBorder(com.lowagie.text.Rectangle.NO_BORDER);
+                                        tabla.addCell(emptyCell);
+                                }
+                        }
+
+                        document.add(tabla);
+                        document.close();
+                        return baos.toByteArray();
+                } catch (IllegalArgumentException e) {
+                        throw e;
+                } catch (Exception e) {
+                        log.error("Error al generar PDF masivo A4 de etiquetas Code 128: {}", e.getMessage(), e);
+                        throw new RuntimeException("Error al generar el PDF A4 de etiquetas patrimoniales", e);
+                }
+        }
+
+        private String resolverNombreUeCortoEtiqueta(ActivoFijo activo, String fallback, int maxLen) {
+                String nombre = null;
+                if (activo.getAmbiente() != null) {
+                        if (activo.getAmbiente().getUnidadEducativa() != null
+                                        && activo.getAmbiente().getUnidadEducativa().getNombreColegio() != null
+                                        && !activo.getAmbiente().getUnidadEducativa().getNombreColegio().isBlank()) {
+                                nombre = activo.getAmbiente().getUnidadEducativa().getNombreColegio().trim();
+                        } else if (activo.getAmbiente().getSieInfraestructura() != null
+                                        && activo.getAmbiente().getSieInfraestructura().getNombreEdificio() != null
+                                        && !activo.getAmbiente().getSieInfraestructura().getNombreEdificio().isBlank()) {
+                                nombre = activo.getAmbiente().getSieInfraestructura().getNombreEdificio().trim();
+                        }
+                }
+                if (nombre == null || nombre.isBlank()) {
+                        nombre = fallback;
+                }
+                return truncarTextoEtiqueta(nombre, maxLen);
+        }
+
+        private String truncarTextoEtiqueta(String texto, int maxLen) {
+                if (texto == null) return "";
+                String limpio = texto.replaceAll("\\s+", " ").trim();
+                if (limpio.length() <= maxLen) return limpio;
+                return limpio.substring(0, Math.max(1, maxLen - 1)).trim() + "…";
+        }
+
+        private static class PiePaginaEtiquetasA4Event extends com.lowagie.text.pdf.PdfPageEventHelper {
+                private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+                private static final float FONT_SIZE = 7f;
+                private final String uuidLote;
+                private final String nombreOperador;
+                private final String fechaStr;
+                private com.lowagie.text.pdf.BaseFont baseFont;
+
+                PiePaginaEtiquetasA4Event(String uuidLote, String nombreOperador) {
+                        this.uuidLote = uuidLote != null ? uuidLote : "N/A";
+                        this.nombreOperador = nombreOperador != null && nombreOperador.length() > 36
+                                        ? nombreOperador.substring(0, 33) + "..."
+                                        : (nombreOperador != null ? nombreOperador : "Operador");
+                        this.fechaStr = LocalDateTime.now().format(FMT);
+                }
+
+                @Override
+                public void onOpenDocument(PdfWriter writer, Document document) {
+                        try {
+                                this.baseFont = com.lowagie.text.pdf.BaseFont.createFont(
+                                                com.lowagie.text.pdf.BaseFont.HELVETICA,
+                                                com.lowagie.text.pdf.BaseFont.CP1252,
+                                                com.lowagie.text.pdf.BaseFont.NOT_EMBEDDED);
+                        } catch (Exception e) {
+                                throw new com.lowagie.text.ExceptionConverter(e);
+                        }
+                }
+
+                @Override
+                public void onEndPage(PdfWriter writer, Document document) {
+                        com.lowagie.text.pdf.PdfContentByte cb = writer.getDirectContent();
+                        float left = document.left();
+                        float right = document.right();
+                        float yLinea = 24f;
+                        float yTexto = 14f;
+
+                        cb.saveState();
+                        cb.setColorStroke(new Color(205, 213, 224));
+                        cb.setLineWidth(0.5f);
+                        cb.moveTo(left, yLinea);
+                        cb.lineTo(right, yLinea);
+                        cb.stroke();
+
+                        String texto = "Lote impresión UUID: " + uuidLote
+                                        + " | Operador: " + nombreOperador
+                                        + " | Fecha: " + fechaStr
+                                        + " | Página " + writer.getPageNumber();
+
+                        cb.beginText();
+                        cb.setFontAndSize(baseFont, FONT_SIZE);
+                        cb.setColorFill(new Color(90, 100, 115));
+                        cb.showTextAligned(Element.ALIGN_CENTER, texto, (left + right) / 2f, yTexto, 0f);
+                        cb.endText();
+                        cb.restoreState();
+                }
         }
 }

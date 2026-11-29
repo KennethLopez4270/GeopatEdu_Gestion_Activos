@@ -279,5 +279,47 @@ public class CatalogoActivoController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"reporte_asignaciones_funcionario_" + idUsuario + ".pdf\"")
                 .body(pdfBytes);
     }
+
+    @PostMapping("/etiquetas-a4-pdf")
+    @Operation(summary = "Imprimir etiquetas Code 128 en hojas A4", description = "Genera un PDF A4 (formato 3x8 o 2x7) con códigos de barras Code 128 vectoriales para activos vigentes seleccionados y registra el lote en bitacora_auditoria")
+    public ResponseEntity<byte[]> generarPdfEtiquetasMasivasA4(
+            @RequestBody bo.gob.lapaz.geopatedu.inventario.dto.ImpresionEtiquetasA4RequestDTO request,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        Integer idOperador = resolverIdSolicitante(authHeader, null);
+        String ipOrigen = extraerIpCliente(httpRequest);
+        log.info("REST: Solicitud de impresión masiva A4 de etiquetas por operador ID: {} (IP: {})", idOperador, ipOrigen);
+
+        bo.gob.lapaz.geopatedu.inventario.dto.ResultadoImpresionEtiquetasA4DTO resultado =
+                catalogoActivoService.generarPdfEtiquetasMasivasA4(request, idOperador, ipOrigen);
+
+        String fechaArchivo = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+        String nombreArchivo = "Etiquetas_A4_" + fechaArchivo + "_" + resultado.getCantidadActivosUnicos() + "activos.pdf";
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + nombreArchivo + "\"")
+                .header("X-Bitacora-Uuid", resultado.getUuidLote())
+                .body(resultado.getPdfBytes());
+    }
+
+    private String extraerIpCliente(jakarta.servlet.http.HttpServletRequest request) {
+        if (request == null) {
+            return "127.0.0.1";
+        }
+        String xff = request.getHeader("X-Forwarded-For");
+        if (xff != null && !xff.isBlank()) {
+            String primera = xff.split(",")[0].trim();
+            if (!primera.isEmpty()) {
+                return primera;
+            }
+        }
+        String realIp = request.getHeader("X-Real-IP");
+        if (realIp != null && !realIp.isBlank()) {
+            return realIp.trim();
+        }
+        String remote = request.getRemoteAddr();
+        return (remote != null && !remote.isBlank()) ? remote.trim() : "127.0.0.1";
+    }
 }
 

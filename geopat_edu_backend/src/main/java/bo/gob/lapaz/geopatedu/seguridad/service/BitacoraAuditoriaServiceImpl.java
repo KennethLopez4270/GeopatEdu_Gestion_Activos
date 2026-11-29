@@ -209,7 +209,8 @@ public class BitacoraAuditoriaServiceImpl implements BitacoraAuditoriaService {
                     || actUpper.equals("RECORDATORIO_DECLARACION_UBM")
                     || actUpper.equals("CAMBIO_CONTRASENA_PROPIA")
                     || actUpper.equals("RESTABLECIMIENTO_CONTRASENA")
-                    || actUpper.equals("INTENTO_LOGIN_FALLIDO")) {
+                    || actUpper.equals("INTENTO_LOGIN_FALLIDO")
+                    || actUpper.equals("IMPRESION_ETIQUETAS_A4")) {
                 // Conservar la acción descriptiva de usuarios, personal de apoyo, infraestructura, catálogo, migración y dotaciones
                 accionNormalizada = actUpper;
             } else if (actUpper.contains("CREAC") || actUpper.contains("ALTA") || actUpper.contains("REGISTRO")) accionNormalizada = "CREACION";

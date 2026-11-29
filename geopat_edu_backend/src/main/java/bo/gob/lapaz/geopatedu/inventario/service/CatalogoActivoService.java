@@ -60,5 +60,10 @@ public interface CatalogoActivoService {
     List<CustodioReporteDTO> listarCustodiosParaReporte(Integer idUsuarioSolicitante);
 
     byte[] generarPdfReporteAsignacionesFuncionario(Integer idUsuarioCustodio, Integer idUsuarioSolicitante);
+
+    bo.gob.lapaz.geopatedu.inventario.dto.ResultadoImpresionEtiquetasA4DTO generarPdfEtiquetasMasivasA4(
+            bo.gob.lapaz.geopatedu.inventario.dto.ImpresionEtiquetasA4RequestDTO request,
+            Integer idUsuarioOperador,
+            String ipOrigen);
 }
 

@@ -727,7 +727,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
     @Transactional(readOnly = true)
     public bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigPredioDTO obtenerResumenInventarioSigPredio(
             Integer idSieInfraestructura) {
-        log.info("Calculando resumen patrimonial SIG por categorías MEFP 2026 para predio ID: {}", idSieInfraestructura);
+        log.info("Calculando resumen patrimonial SIG por categorías MEFP 2026 para predio ID: {}",
+                idSieInfraestructura);
         SieInfraestructura infra = sieInfraestructuraRepository.findById(idSieInfraestructura)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Infraestructura no encontrada con ID: " + idSieInfraestructura));
@@ -766,7 +767,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                         .filter(a -> a != null && !esActivoDadoDeBaja(a))
                         .toList();
 
-        // Conteo consolidado del predio (sin duplicar ambientes compartidos entre turnos)
+        // Conteo consolidado del predio (sin duplicar ambientes compartidos entre
+        // turnos)
         int totalVigentesPredio = activosVigentesPredio.size();
         int totalOperativosPredio = 0;
         int totalCompartidosPredio = 0;
@@ -785,8 +787,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
         double porcentajePredio = calcularPorcentajeOperatividad(totalOperativosPredio, totalVigentesPredio);
         String semaforoPredio = clasificarSemaforoOperatividad(totalVigentesPredio, porcentajePredio);
 
-        List<bo.gob.lapaz.geopatedu.inventario.dto.ConteoCategoriaSigDTO> categoriasPredio =
-                agruparConteoPorCategoriaSig(activosVigentesPredio, mapaCategorias);
+        List<bo.gob.lapaz.geopatedu.inventario.dto.ConteoCategoriaSigDTO> categoriasPredio = agruparConteoPorCategoriaSig(
+                activosVigentesPredio, mapaCategorias);
 
         int matriculaMaximaTurno = ues.stream()
                 .map(UnidadEducativa::getCantidadEstudiantes)
@@ -795,7 +797,8 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
                 .orElse(0);
 
         // Construir desglose estricto por cada Unidad Educativa del predio:
-        // ambientes compartidos (tipoUso == 2) del edificio + exclusivos (tipoUso == 1) de esa U.E.
+        // ambientes compartidos (tipoUso == 2) del edificio + exclusivos (tipoUso == 1)
+        // de esa U.E.
         List<bo.gob.lapaz.geopatedu.inventario.dto.ResumenInventarioSigUeDTO> resumenesUes = new ArrayList<>();
         for (UnidadEducativa ue : ues) {
             Integer idUe = ue.getIdUe();
@@ -932,8 +935,10 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             Map<String, List<ActivoFijo>> porBien = new HashMap<>();
             for (ActivoFijo a : listaCat) {
                 CatalogoBien cb = a.getCatalogoBien();
-                String cod = (cb != null && cb.getCodigoClasificador() != null) ? cb.getCodigoClasificador().trim() : "S/C";
-                String nom = (cb != null && cb.getNombreBien() != null) ? cb.getNombreBien().trim() : "Bien sin clasificar";
+                String cod = (cb != null && cb.getCodigoClasificador() != null) ? cb.getCodigoClasificador().trim()
+                        : "S/C";
+                String nom = (cb != null && cb.getNombreBien() != null) ? cb.getNombreBien().trim()
+                        : "Bien sin clasificar";
                 String key = cod + "||" + nom;
                 porBien.computeIfAbsent(key, k -> new ArrayList<>()).add(a);
             }
@@ -2269,5 +2274,246 @@ public class CatalogoActivoServiceImpl implements CatalogoActivoService {
             return dm.getSubalcaldia().getNombreSubalcaldia();
         }
         return null;
+    }
+
+    @Override
+    @Transactional
+    public bo.gob.lapaz.geopatedu.inventario.dto.ResultadoImpresionEtiquetasA4DTO generarPdfEtiquetasMasivasA4(
+            bo.gob.lapaz.geopatedu.inventario.dto.ImpresionEtiquetasA4RequestDTO request,
+            Integer idUsuarioOperador,
+            String ipOrigen) {
+        // 1. Validar operador autenticado (RBAC estricto: solo Rol 1 UBM o Rol 4 Director Titular activos)
+        if (idUsuarioOperador == null) {
+            throw new SecurityException("Acceso denegado: debe autenticarse para imprimir etiquetas patrimoniales.");
+        }
+        Usuario operador = usuarioRepository.findById(idUsuarioOperador).orElse(null);
+        if (operador == null || Boolean.TRUE.equals(operador.getMarcaBaja())) {
+            throw new SecurityException("Acceso denegado: el usuario operador no existe o se encuentra inactivo.");
+        }
+        Integer rol = operador.getRol();
+        if (!Objects.equals(rol, 1) && !Objects.equals(rol, 4)) {
+            throw new SecurityException(
+                    "Acceso denegado: solo el Administrador UBM (Rol 1) o el Director Titular (Rol 4) pueden imprimir etiquetas A4.");
+        }
+
+        // 2. Validar parámetros de solicitud
+        if (request == null || request.getIdsActivos() == null || request.getIdsActivos().isEmpty()) {
+            throw new IllegalArgumentException("Debe seleccionar al menos un activo fijo vigente para imprimir etiquetas.");
+        }
+
+        java.util.LinkedHashSet<Integer> idsUnicosSet = new java.util.LinkedHashSet<>();
+        for (Integer id : request.getIdsActivos()) {
+            if (id != null && id > 0) {
+                idsUnicosSet.add(id);
+            }
+        }
+        if (idsUnicosSet.isEmpty()) {
+            throw new IllegalArgumentException("Debe proporcionar al menos un identificador de activo válido.");
+        }
+        if (idsUnicosSet.size() > 1000) {
+            throw new IllegalArgumentException("El lote máximo permitido por impresión es de 1.000 activos.");
+        }
+        List<Integer> idsUnicos = new ArrayList<>(idsUnicosSet);
+
+        String formatoRaw = request.getFormatoGrilla() != null ? request.getFormatoGrilla().trim().toLowerCase() : "3x8";
+        if (formatoRaw.isEmpty()) {
+            formatoRaw = "3x8";
+        }
+        if (!"3x8".equals(formatoRaw) && !"2x7".equals(formatoRaw)) {
+            throw new IllegalArgumentException("Formato de grilla A4 no soportado: '" + request.getFormatoGrilla()
+                    + "'. Valores permitidos: '3x8' o '2x7'.");
+        }
+
+        int copias = request.getCopiasPorActivo() != null ? request.getCopiasPorActivo() : 1;
+        if (copias < 1 || copias > 5) {
+            throw new IllegalArgumentException("La cantidad de copias por activo debe estar entre 1 y 5.");
+        }
+
+        String motivoLimpio = request.getMotivo() != null ? request.getMotivo().trim() : "";
+        if (motivoLimpio.length() > 200) {
+            throw new IllegalArgumentException("El motivo de impresión no puede superar los 200 caracteres.");
+        }
+
+        // 3. Recuperar activos y verificar existencia completa
+        List<ActivoFijo> encontrados = activoFijoRepository.findAllById(idsUnicos);
+        Map<Integer, ActivoFijo> porId = new HashMap<>();
+        if (encontrados != null) {
+            for (ActivoFijo a : encontrados) {
+                if (a != null && a.getIdActivo() != null) {
+                    porId.put(a.getIdActivo(), a);
+                }
+            }
+        }
+        List<Integer> faltantes = new ArrayList<>();
+        List<ActivoFijo> activosOrdenados = new ArrayList<>(idsUnicos.size());
+        for (Integer id : idsUnicos) {
+            ActivoFijo a = porId.get(id);
+            if (a == null) {
+                faltantes.add(id);
+            } else {
+                activosOrdenados.add(a);
+            }
+        }
+        if (!faltantes.isEmpty()) {
+            throw new IllegalArgumentException("No se encontraron los siguientes activos solicitados: " + faltantes);
+        }
+
+        // 4. Rechazar activos dados de baja (para Director y UBM)
+        for (ActivoFijo a : activosOrdenados) {
+            if (esActivoDadoDeBaja(a)) {
+                throw new IllegalArgumentException("No se pueden imprimir etiquetas de activos dados de baja.");
+            }
+        }
+
+        // 5. Anti-IDOR para Director (Rol 4): cada activo debe pertenecer a su U.E.
+        UnidadEducativa ueDirector = null;
+        if (Objects.equals(rol, 4)) {
+            ueDirector = unidadEducativaRepository
+                    .findByUsuarioDirectorTitularActualAndMarcaBajaFalse(operador.getIdUsuario())
+                    .orElse(operador.getUnidadEducativa());
+            if (ueDirector == null || ueDirector.getIdUe() == null) {
+                throw new SecurityException(
+                        "Acceso denegado: el Director no cuenta con una Unidad Educativa titular asignada.");
+            }
+            Integer idUeDir = ueDirector.getIdUe();
+            Integer idSieDir = ueDirector.getSieInfraestructura() != null
+                    ? ueDirector.getSieInfraestructura().getIdSieInfraestructura()
+                    : null;
+
+            for (ActivoFijo a : activosOrdenados) {
+                if (!perteneceActivoADirectorParaEtiquetas(a, idUeDir, idSieDir, operador.getIdUsuario())) {
+                    throw new SecurityException(
+                            "Acceso denegado: el activo " + (a.getCodigoPatrimonial() != null ? a.getCodigoPatrimonial() : "#" + a.getIdActivo())
+                                    + " pertenece a otra Unidad Educativa.");
+                }
+            }
+        }
+
+        // 6. Preparar metadatos de trazabilidad y generar PDF A4
+        String uuidLote = UUID.randomUUID().toString();
+        String nombreOperador = ((operador.getNombres() != null ? operador.getNombres() : "") + " "
+                + (operador.getApellidos() != null ? operador.getApellidos() : "")).trim();
+        if (nombreOperador.isEmpty()) {
+            nombreOperador = "Usuario #" + operador.getIdUsuario();
+        }
+        String nombreUeResumen = resolverResumenUeEtiquetas(ueDirector, activosOrdenados);
+
+        byte[] pdfBytes = generadorPdfService.generarPdfEtiquetasMasivasA4(
+                activosOrdenados,
+                formatoRaw,
+                copias,
+                uuidLote,
+                nombreOperador,
+                nombreUeResumen);
+
+        // 7. Registro obligatorio e inmutable en bitacora_auditoria
+        int totalEtiquetas = activosOrdenados.size() * copias;
+        String muestraCodigos = construirMuestraCodigosPatrimoniales(activosOrdenados);
+        StringBuilder detalle = new StringBuilder();
+        detalle.append("Impresión masiva A4 de etiquetas Code 128: ")
+                .append(activosOrdenados.size()).append(" activo(s) único(s) × ")
+                .append(copias).append(" copia(s) = ")
+                .append(totalEtiquetas).append(" etiqueta(s) | Formato: ").append(formatoRaw)
+                .append(" | U.E.: ").append(nombreUeResumen);
+        if (!motivoLimpio.isEmpty()) {
+            detalle.append(" | Motivo: ").append(motivoLimpio);
+        }
+        detalle.append(" | Códigos: ").append(muestraCodigos);
+
+        String ipLimpia = (ipOrigen != null && !ipOrigen.isBlank()) ? ipOrigen.trim() : "127.0.0.1";
+        if (ipLimpia.length() > 50) {
+            ipLimpia = ipLimpia.substring(0, 50);
+        }
+
+        if (bitacoraAuditoriaService != null) {
+            bitacoraAuditoriaService.registrarEvento(bo.gob.lapaz.geopatedu.seguridad.dto.BitacoraCreateDTO.builder()
+                    .idUsuario(operador.getIdUsuario())
+                    .accion("IMPRESION_ETIQUETAS_A4")
+                    .accionRealizada("IMPRESION_ETIQUETAS_A4")
+                    .tablaAfectada("activos_fijos")
+                    .idRegistroAfectado(activosOrdenados.get(0).getIdActivo())
+                    .ipOrigen(ipLimpia)
+                    .codigoUuidRespaldo(uuidLote)
+                    .detalleCambio(detalle.toString())
+                    .build());
+        }
+
+        return bo.gob.lapaz.geopatedu.inventario.dto.ResultadoImpresionEtiquetasA4DTO.builder()
+                .pdfBytes(pdfBytes)
+                .uuidLote(uuidLote)
+                .cantidadActivosUnicos(activosOrdenados.size())
+                .copiasPorActivo(copias)
+                .totalEtiquetas(totalEtiquetas)
+                .formatoGrilla(formatoRaw)
+                .build();
+    }
+
+    private boolean perteneceActivoADirectorParaEtiquetas(
+            ActivoFijo a,
+            Integer idUeDirector,
+            Integer idSieDirector,
+            Integer idDirector) {
+        Ambiente amb = a.getAmbiente();
+        if (amb == null) {
+            return false;
+        }
+        // 1. Ambiente compartido (tipoUso == 2) dentro de la infraestructura de su U.E.
+        if (Integer.valueOf(2).equals(amb.getTipoUso())) {
+            Integer idSieAmb = amb.getSieInfraestructura() != null
+                    ? amb.getSieInfraestructura().getIdSieInfraestructura()
+                    : null;
+            return idSieDirector != null && Objects.equals(idSieDirector, idSieAmb);
+        }
+        // 2. Ambiente exclusivo asignado directamente a la U.E. del Director
+        if (amb.getUnidadEducativa() != null) {
+            return Objects.equals(amb.getUnidadEducativa().getIdUe(), idUeDirector);
+        }
+        // 3. Ambiente exclusivo huérfano (unidadEducativa null) bajo custodia directa del Director
+        if (Integer.valueOf(1).equals(amb.getTipoUso()) && Objects.equals(a.getUsuarioCustodio(), idDirector)) {
+            if (idSieDirector == null || amb.getSieInfraestructura() == null) {
+                return true;
+            }
+            return Objects.equals(idSieDirector, amb.getSieInfraestructura().getIdSieInfraestructura());
+        }
+        return false;
+    }
+
+    private String resolverResumenUeEtiquetas(UnidadEducativa ueDirector, List<ActivoFijo> activos) {
+        if (ueDirector != null && ueDirector.getNombreColegio() != null && !ueDirector.getNombreColegio().isBlank()) {
+            return ueDirector.getNombreColegio().trim();
+        }
+        java.util.LinkedHashSet<String> ues = new java.util.LinkedHashSet<>();
+        for (ActivoFijo a : activos) {
+            if (a.getAmbiente() != null && a.getAmbiente().getUnidadEducativa() != null
+                    && a.getAmbiente().getUnidadEducativa().getNombreColegio() != null
+                    && !a.getAmbiente().getUnidadEducativa().getNombreColegio().isBlank()) {
+                ues.add(a.getAmbiente().getUnidadEducativa().getNombreColegio().trim());
+            } else if (a.getAmbiente() != null && a.getAmbiente().getSieInfraestructura() != null
+                    && a.getAmbiente().getSieInfraestructura().getNombreEdificio() != null
+                    && !a.getAmbiente().getSieInfraestructura().getNombreEdificio().isBlank()) {
+                ues.add(a.getAmbiente().getSieInfraestructura().getNombreEdificio().trim());
+            }
+        }
+        if (ues.isEmpty()) {
+            return "Nivel Central GAMLP";
+        }
+        if (ues.size() == 1) {
+            return ues.iterator().next();
+        }
+        return "Múltiples U.E. (" + ues.size() + ")";
+    }
+
+    private String construirMuestraCodigosPatrimoniales(List<ActivoFijo> activos) {
+        int limite = Math.min(10, activos.size());
+        List<String> muestra = new ArrayList<>(limite);
+        for (int i = 0; i < limite; i++) {
+            ActivoFijo a = activos.get(i);
+            muestra.add(a.getCodigoPatrimonial() != null ? a.getCodigoPatrimonial().trim() : ("#" + a.getIdActivo()));
+        }
+        String joined = String.join(", ", muestra);
+        if (activos.size() > 10) {
+            joined += "... (+" + (activos.size() - 10) + " más)";
+        }
+        return joined;
     }
 }
