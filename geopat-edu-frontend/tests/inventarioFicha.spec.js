@@ -427,4 +427,132 @@ describe('InventarioView - Ficha Tecnica y Custodio Titular', () => {
     expect(opciones.some(o => o.value === 101)).toBe(false)
     expect(opciones.some(o => o.value === 102)).toBe(true)
   })
+
+  it('filtro reactivo Bien / Tipo de Bien: sincronización con categoría, restricción de tabla y reseteo automático', async () => {
+    // Configurar catálogo oficial mockeado
+    inventarioService.listarCatalogo.mockResolvedValue([
+      { idCatalogo: 1, codigoClasificador: '43110-01', nombreBien: 'Pupitre Unipersonal Metálico', categoria: 1, marcaBaja: false },
+      { idCatalogo: 3, codigoClasificador: '43110-02', nombreBien: 'Silla Escolar Ergonómica', categoria: 1, marcaBaja: false },
+      { idCatalogo: 6, codigoClasificador: '43120-01', nombreBien: 'Computadora de Escritorio Completa', categoria: 2, marcaBaja: false }
+    ])
+
+    // Configurar activos en la tabla
+    inventarioService.listarActivosPorUnidadEducativa.mockResolvedValue([
+      {
+        idActivo: 1,
+        idCatalogo: 1,
+        codigoClasificador: '43110-01',
+        nombreBien: 'Pupitre Unipersonal Metálico',
+        categoria: 1,
+        idAmbiente: 1,
+        idUe: 1,
+        idSieInfraestructura: 1,
+        tipoUsoAmbiente: 1,
+        esAmbienteCompartido: false,
+        marcaBaja: false,
+        esOperativo: true
+      },
+      {
+        idActivo: 2,
+        idCatalogo: 3,
+        codigoClasificador: '43110-02',
+        nombreBien: 'Silla Escolar Ergonómica',
+        categoria: 1,
+        idAmbiente: 1,
+        idUe: 1,
+        idSieInfraestructura: 1,
+        tipoUsoAmbiente: 1,
+        esAmbienteCompartido: false,
+        marcaBaja: false,
+        esOperativo: true
+      },
+      {
+        idActivo: 3,
+        idCatalogo: 3,
+        codigoClasificador: '43110-02',
+        nombreBien: 'Silla Escolar Ergonómica',
+        categoria: 1,
+        idAmbiente: 1,
+        idUe: 1,
+        idSieInfraestructura: 1,
+        tipoUsoAmbiente: 1,
+        esAmbienteCompartido: false,
+        marcaBaja: false,
+        esOperativo: true
+      },
+      {
+        idActivo: 4,
+        idCatalogo: 6,
+        codigoClasificador: '43120-01',
+        nombreBien: 'Computadora de Escritorio Completa',
+        categoria: 2,
+        idAmbiente: 2,
+        idUe: 1,
+        idSieInfraestructura: 1,
+        tipoUsoAmbiente: 1,
+        esAmbienteCompartido: false,
+        marcaBaja: false,
+        esOperativo: true
+      }
+    ])
+
+    const authStore = useAuthStore()
+    authStore.usuario = {
+      idUsuario: 4,
+      nombres: 'Victor Hugo',
+      apellidos: 'Morales',
+      rol: 4,
+      rolNombre: 'DIRECTOR',
+      idUe: 1,
+      nombreColegio: 'Copacabana Mañana'
+    }
+    authStore.token = 'fake-jwt'
+
+    const wrapper = mount(InventarioView, {
+      global: {
+        plugins: [pinia, router],
+        stubs: {
+          SearchableSelect: true,
+          Code128Barcode: true,
+          BarcodeCameraScannerModal: true
+        }
+      }
+    })
+
+    await flushPromises()
+
+    // 1. Sin filtro de bien, se muestran todos los activos (4 activos)
+    expect(wrapper.vm.activosFiltrados).toHaveLength(4)
+    expect(wrapper.vm.opcionesBienes.length).toBeGreaterThanOrEqual(3)
+
+    // 2. Al seleccionar Silla Escolar Ergonómica (idCatalogo = 3), se muestran únicamente los activos de ese bien (2 sillas)
+    wrapper.vm.filtroBien = 3
+    await wrapper.vm.$nextTick()
+    expect(wrapper.vm.activosFiltrados).toHaveLength(2)
+    expect(wrapper.vm.activosFiltrados.every(a => a.idCatalogo === 3)).toBe(true)
+
+    // 3. Sincronización con Categoría: al seleccionar Categoría 1 (Mobiliario), opcionesBienes contiene Pupitre y Silla pero NO Computadora
+    wrapper.vm.filtroCategoria = 1
+    await wrapper.vm.$nextTick()
+    expect(wrapper.vm.opcionesBienes.some(b => b.value === 1)).toBe(true)
+    expect(wrapper.vm.opcionesBienes.some(b => b.value === 3)).toBe(true)
+    expect(wrapper.vm.opcionesBienes.some(b => b.value === 6)).toBe(false)
+    expect(wrapper.vm.filtroBien).toBe(3) // Silla sigue seleccionada porque pertenece a Cat 1
+
+    // 4. Al cambiar a Categoría 2 (Cómputo), la Silla ya no pertenece a las nuevas opciones, por lo que filtroBien se resetea automáticamente a null
+    wrapper.vm.filtroCategoria = 2
+    await wrapper.vm.$nextTick()
+    expect(wrapper.vm.filtroBien).toBeNull()
+    expect(wrapper.vm.opcionesBienes.some(b => b.value === 6)).toBe(true)
+    expect(wrapper.vm.opcionesBienes.some(b => b.value === 3)).toBe(false)
+
+    // 5. Restablecer Filtros limpia filtroBien
+    wrapper.vm.filtroBien = 6
+    await wrapper.vm.$nextTick()
+    expect(wrapper.vm.filtroBien).toBe(6)
+    wrapper.vm.limpiarFiltros()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.vm.filtroBien).toBeNull()
+    expect(wrapper.vm.filtroCategoria).toBeNull()
+  })
 })

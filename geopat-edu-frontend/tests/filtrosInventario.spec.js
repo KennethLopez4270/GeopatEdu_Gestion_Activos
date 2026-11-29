@@ -325,4 +325,44 @@ describe('filtrosInventario.js - Pruebas Unitarias de Lógica Pura de Filtrado',
       expect(res.some(a => a.idActivo === 3)).toBe(true)
     })
   })
+
+  // Test 9: Filtro por Bien / Tipo de Bien (filtroBien)
+  describe('Filtro por Bien / Tipo de Bien (filtroBien)', () => {
+    const mockActivos = [
+      { idActivo: 1, idCatalogo: 1, codigoClasificador: '43110-01', nombreBien: 'Pupitre Unipersonal Metálico' },
+      { idActivo: 2, idCatalogo: 3, codigoClasificador: '43110-02', nombreBien: 'Silla Escolar Ergonómica' },
+      { idActivo: 3, idCatalogo: 3, codigoClasificador: '43110-02', nombreBien: 'Silla Escolar Ergonómica' },
+      { idActivo: 4, idCatalogo: 6, codigoClasificador: '43120-01', nombreBien: 'Computadora de Escritorio Completa' },
+      { idActivo: 5, idCatalogo: null, codigoClasificador: '43110-02', nombreBien: 'Silla Escolar Ergonómica' }
+    ]
+
+    it('debe filtrar activos por idCatalogo numérico exacto', () => {
+      const res = filtrarActivos(mockActivos, { filtroBien: 3 })
+      expect(res).toHaveLength(2)
+      expect(res.every(a => a.idCatalogo === 3)).toBe(true)
+    })
+
+    it('debe filtrar por idCatalogo cuando se pasa como idCatalogoBien', () => {
+      const res = filtrarActivos(mockActivos, { idCatalogoBien: 6 })
+      expect(res).toHaveLength(1)
+      expect(res[0].idActivo).toBe(4)
+    })
+
+    it('debe aplicar fallback por codigoClasificador o nombreBien si el activo no trae idCatalogo', () => {
+      const resClas = filtrarActivos(mockActivos, { filtroBien: '43110-02' })
+      expect(resClas).toHaveLength(3) // activos 2, 3 y 5
+      expect(resClas.map(a => a.idActivo)).toEqual([2, 3, 5])
+
+      const resNom = filtrarActivos(mockActivos, { filtroBien: 'Silla Escolar Ergonómica' })
+      expect(resNom).toHaveLength(3)
+    })
+
+    it('debe devolver todos los activos si filtroBien es null, vacío o no definido', () => {
+      const resNull = filtrarActivos(mockActivos, { filtroBien: null })
+      expect(resNull).toHaveLength(5)
+
+      const resEmpty = filtrarActivos(mockActivos, { filtroBien: '' })
+      expect(resEmpty).toHaveLength(5)
+    })
+  })
 })
