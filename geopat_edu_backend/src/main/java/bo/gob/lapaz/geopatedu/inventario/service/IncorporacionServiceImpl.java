@@ -57,6 +57,8 @@ public class IncorporacionServiceImpl implements IncorporacionService {
     public static final long MAX_BYTES_PDF = 15L * 1024L * 1024L;
     public static final long MAX_BYTES_FOTO = 5L * 1024L * 1024L;
     private static final List<String> ESTADOS_RELEVO_ABIERTO = List.of("PENDIENTE_FIRMA", "EN_VALIDACION_UBM");
+    private static final java.util.regex.Pattern PATRON_CORRELATIVO_INC =
+            java.util.regex.Pattern.compile("ACTA-INC-(\\d{4})-(\\d{1,5})");
 
     private final SolicitudIncorporacionRepository solicitudIncorporacionRepository;
     private final DetalleActivoIncorporacionRepository detalleActivoIncorporacionRepository;
@@ -305,7 +307,7 @@ public class IncorporacionServiceImpl implements IncorporacionService {
                 .collect(Collectors.toMap(CatalogacionDetalleDTO::getIdDetalleInc, c -> c, (a, b) -> b))
                 : Collections.emptyMap();
 
-        String nroActaInc = "ACTA-INC-" + Year.now().getValue() + "-" + String.format("%04d", idSolicitudInc);
+        String nroActaInc = generarCorrelativoActaIncorporacionAnual(Year.now().getValue());
         byte[] respaldoActa = solicitud.getDocumentoActa();
         boolean tieneRespaldoActa = respaldoActa != null && respaldoActa.length > 0;
         Set<String> codigosUsadosLote = new HashSet<>();
@@ -413,8 +415,12 @@ public class IncorporacionServiceImpl implements IncorporacionService {
 
         solicitud.setEstadoTramite(2); // 2 = Procesado / Aprobado
         solicitud.setUsuarioEvaluadorUbm(evaluadorUbm.getIdUsuario());
-        solicitud.setObservacion(dto.getObservacion() != null && !dto.getObservacion().isBlank()
-                ? dto.getObservacion().trim() : "Trámite aprobado e incorporado por UBM");
+        String obsActual = dto.getObservacion() != null && !dto.getObservacion().isBlank()
+                ? dto.getObservacion().trim() : "Trámite aprobado e incorporado por UBM";
+        if (!obsActual.contains(nroActaInc)) {
+            obsActual += " [" + nroActaInc + "]";
+        }
+        solicitud.setObservacion(obsActual);
         SolicitudIncorporacion procesada = solicitudIncorporacionRepository.save(solicitud);
 
         // Registro en bitácora legible
@@ -459,9 +465,27 @@ public class IncorporacionServiceImpl implements IncorporacionService {
 
         List<ActivoFijo> activos = new ArrayList<>();
         if (historialMovimientoRepository != null) {
-            String sufijo = "-" + String.format("%04d", idSolicitudInc);
+            String sufijo5 = "-" + String.format("%05d", idSolicitudInc);
+            String sufijo4 = "-" + String.format("%04d", idSolicitudInc);
             List<HistorialMovimiento> movs = historialMovimientoRepository
-                    .findByTipoMovimientoAndNroResolucionRespaldoEndingWithOrderByIdMovimientoAsc(1, sufijo);
+                    .findByTipoMovimientoAndNroResolucionRespaldoEndingWithOrderByIdMovimientoAsc(1, sufijo5);
+            if (movs == null || movs.isEmpty()) {
+                movs = historialMovimientoRepository
+                        .findByTipoMovimientoAndNroResolucionRespaldoEndingWithOrderByIdMovimientoAsc(1, sufijo4);
+            }
+            if ((movs == null || movs.isEmpty()) && solicitud.getObservacion() != null) {
+                java.util.regex.Matcher m = PATRON_CORRELATIVO_INC.matcher(solicitud.getObservacion());
+                if (m.find()) {
+                    String actaCodigo = m.group(0);
+                    List<HistorialMovimiento> todos = historialMovimientoRepository
+                            .findByTipoMovimientoOrderByFechaHoraMovimientoDesc(1);
+                    if (todos != null) {
+                        movs = todos.stream()
+                                .filter(mv -> actaCodigo.equals(mv.getNroResolucionRespaldo()))
+                                .toList();
+                    }
+                }
+            }
             if (movs != null) {
                 for (HistorialMovimiento m : movs) {
                     if (m.getNroResolucionRespaldo() != null
@@ -482,6 +506,50 @@ public class IncorporacionServiceImpl implements IncorporacionService {
                 : null;
 
         return generadorPdfService.generarPdfActaIncorporacion(solicitud, detalles, activos, directorTitular, evaluadorUbm);
+    }
+
+    @Override
+    public String generarCorrelativoActaIncorporacionAnual(int anio) {
+        String prefijo = "ACTA-INC-" + anio + "-";
+        int maxCorrelativo = 0;
+        if (historialMovimientoRepository != null) {
+            List<String> existentes = historialMovimientoRepository.findNrosResolucionConPrefijo(prefijo);
+            if (existentes != null) {
+                for (String ref : existentes) {
+                    if (ref == null) continue;
+                    String trimmed = ref.trim();
+                    java.util.regex.Matcher matcher = PATRON_CORRELATIVO_INC.matcher(trimmed);
+                    if (matcher.find()) {
+                        int anioEncontrado = Integer.parseInt(matcher.group(1));
+                        if (anioEncontrado == anio) {
+                            try {
+                                int val = Integer.parseInt(matcher.group(2));
+                                if (val > maxCorrelativo) {
+                                    maxCorrelativo = val;
+                                }
+                            } catch (NumberFormatException ignored) {
+                            }
+                        }
+                    } else if (trimmed.startsWith(prefijo)) {
+                        String resto = trimmed.substring(prefijo.length()).trim();
+                        if (resto.contains("|")) resto = resto.substring(0, resto.indexOf('|')).trim();
+                        if (resto.contains(" ")) resto = resto.substring(0, resto.indexOf(' ')).trim();
+                        try {
+                            int val = Integer.parseInt(resto);
+                            if (val > maxCorrelativo) {
+                                maxCorrelativo = val;
+                            }
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                }
+            }
+        }
+        int siguiente = maxCorrelativo + 1;
+        if (siguiente > 99999) {
+            throw new IllegalStateException("Se alcanzó el límite máximo anual de 99999 actas de incorporación para la gestión " + anio + ".");
+        }
+        return String.format("%s%05d", prefijo, siguiente);
     }
 
     public static String describirOrigenIncorporacion(Integer origenIncorporacion) {

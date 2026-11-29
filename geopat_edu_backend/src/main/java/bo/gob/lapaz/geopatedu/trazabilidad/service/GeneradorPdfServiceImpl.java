@@ -1094,7 +1094,9 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                         PdfPCell cellDirector = new PdfPCell();
                         cellDirector.setBorder(PdfPCell.NO_BORDER);
                         cellDirector.setHorizontalAlignment(Element.ALIGN_CENTER);
-                        String sieTexto = (codigoSie != null && !codigoSie.isBlank() && !"N/A".equals(codigoSie)) ? " • SIE: " + codigoSie : "";
+                        String sieTexto = (codigoSie != null && !codigoSie.isBlank() && !"N/A".equals(codigoSie))
+                                        ? " • SIE: " + codigoSie
+                                        : "";
                         Paragraph pFirma1 = new Paragraph("\n\n_________________________________________\n" +
                                         "DIRECTOR / FUNCIONARIO CUSTODIO\n" +
                                         nombreDirSolo + "\n" +
@@ -2533,8 +2535,18 @@ public class GeneradorPdfServiceImpl implements GeneradorPdfService {
                                         ? solicitud.getFechaRegistro()
                                         : LocalDateTime.now();
 
-                        String nroActa = "ACTA-INC-" + fechaBase.getYear() + "-"
-                                        + String.format("%04d", idInc != null ? idInc : 0);
+                        String nroActa = null;
+                        if (solicitud != null && solicitud.getObservacion() != null) {
+                                java.util.regex.Matcher mActa = java.util.regex.Pattern.compile("ACTA-INC-\\d{4}-\\d{1,5}")
+                                                .matcher(solicitud.getObservacion());
+                                if (mActa.find()) {
+                                        nroActa = mActa.group(0);
+                                }
+                        }
+                        if (nroActa == null || nroActa.isBlank()) {
+                                nroActa = "ACTA-INC-" + fechaBase.getYear() + "-"
+                                                + String.format("%05d", idInc != null ? idInc : 0);
+                        }
 
                         String nomEvaluador = evaluadorUbm != null
                                         ? ((evaluadorUbm.getNombres() != null ? evaluadorUbm.getNombres() : "") + " "

@@ -23,5 +23,16 @@ public interface IncorporacionService {
     byte[] obtenerDocumentoRespaldo(Integer idSolicitudInc);
 
     byte[] generarPdfActaOficial(Integer idSolicitudInc);
+
+    /**
+     * Genera el correlativo anual único de 5 dígitos para el Acta Oficial de Incorporación.
+     * Formato: ACTA-INC-{YYYY}-{00001..99999}
+     *
+     * @param anio Gestión anual
+     * @return Código correlativo generado
+     */
+    default String generarCorrelativoActaIncorporacionAnual(int anio) {
+        return String.format("ACTA-INC-%d-00001", anio);
+    }
 }
 
